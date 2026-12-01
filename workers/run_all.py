@@ -35,9 +35,33 @@ def _stop_all(procs: list[tuple[str, subprocess.Popen[bytes]]], timeout: float =
             proc.wait()
 
 
+def _clear_queues_on_start(queues: list[str]) -> None:
+    if os.getenv("CLEAR_QUEUES_ON_START", "1").strip().lower() in {"0", "false", "no", "off"}:
+        print("[supervisor] CLEAR_QUEUES_ON_START disabled; leaving existing queues intact", flush=True)
+        return
+    redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+    try:
+        from redis import Redis
+
+        client = Redis.from_url(redis_url, decode_responses=True, socket_connect_timeout=5)
+        try:
+            for key in queues:
+                count = client.llen(key)
+                client.delete(key)
+                print(f"[supervisor] cleared queue '{key}' ({count} item(s) removed)", flush=True)
+        finally:
+            client.close()
+    except Exception as exc:  # noqa: BLE001
+        print(f"[supervisor] warning: could not clear queues on startup ({exc})", file=sys.stderr, flush=True)
+
+
 def main() -> int:
     queue_10kq = os.getenv("REDIS_QUEUE_10KQ", "sec:filings:10kq")
     queue_8k = os.getenv("REDIS_QUEUE_8K", "sec:filings:8k")
+    dlq_10kq = os.getenv("REDIS_DEAD_LETTER_QUEUE_10KQ", "sec:filings:dlq:10kq")
+    dlq_8k = os.getenv("REDIS_DEAD_LETTER_QUEUE_8K", "sec:filings:dlq:8k")
+
+    _clear_queues_on_start([queue_10kq, queue_8k, dlq_10kq, dlq_8k])
 
     specs = [
         ("worker-10kq", [sys.executable, "-m", "workers.queue_worker", "--queue-name", queue_10kq]),
