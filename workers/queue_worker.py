@@ -128,7 +128,7 @@ def _build_app() -> SECDataScraperApp:
         target_fiscal_quarter=None,
         reload=False,
         latest=False,
-        html_download_path=os.getenv("SEC_HTML_DOWNLOAD_PATH"),
+        html_download_path=os.getenv("SEC_HTML_DOWNLOAD_PATH") or None,
         enable_reconciliation=True,
         progress=progress,
     )
@@ -217,7 +217,7 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     app.no_new_concept = bool(payload.get("no_new_concept"))
     raw_stmt = payload.get("statement") or payload.get("target_statement")
     if raw_stmt and str(raw_stmt).strip():
-        from shared.cli_flags import canonicalize_statement_type
+        from cli.forms import canonicalize_statement_type
         app.target_statement = canonicalize_statement_type(str(raw_stmt).strip())
     else:
         app.target_statement = None
@@ -339,7 +339,7 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
         # Best-effort continuous profile update after official XBRL filing saves
         try:
             from shared.company_profile import refresh_company_profile
-            refresh_company_profile(cik, mode="default")
+            refresh_company_profile(cik, mode="default", html_dir=app.html_download_path)
         except Exception as _prof_exc:  # noqa: BLE001
             logger.debug("Post-save profile refresh skipped for %s: %s", label, _prof_exc)
 

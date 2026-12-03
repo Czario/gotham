@@ -4,7 +4,38 @@
 ```bash
 cp env.example .env
 uv sync
+uv run playwright install --only-shell chromium
 ```
+
+---
+
+## SEC HTML sign verification
+
+New downloads are stored as `<ticker>/<accession>.htm` under
+`SEC_HTML_DOWNLOAD_PATH` (default `~/sec_html_filings`). Existing `.html.gz`
+files remain readable and can be restored to `.htm` without a network download.
+The verifier renders the cached filing HTML in a headless browser.
+
+New XBRL filing statement values require a matching visible inline-XBRL fact
+in the SEC HTML, including its target period and dimensions. Values without matching
+evidence are withheld; this includes derived Q4 and deaccumulated quarterly
+values and companyfacts gap fills from XBRL processing. The earnings
+text extractor, including 8-K, 6-K, and PDF sources, retains its existing
+sign handling and does not use this verification gate.
+The verifier uses headless Chromium to check visibility. SEC.gov's Akamai CDN
+edge-injected tail `<script>` wrapper before `</body></html>` is stripped at
+download and verification time rather than executed. For pages with legitimate
+external SEC scripts, the verifier requires Chromium's sandbox, fetches declared
+SEC-hosted scripts and images without redirects or browser cookies, and blocks
+all other requests (including `POST`s). Inline scripts, event handlers, external
+stylesheets, generated CSS content, missing assets, and blocked script requests
+are rejected. The Docker worker runs as non-root user `gotham` with
+`PLAYWRIGHT_BROWSERS_PATH=/ms-playwright`, `init: true`, `shm_size: "1gb"`, and
+`docker/chrome-seccomp.json` so Chromium's OS sandbox (`chromium_sandbox=True`)
+is supported inside the container.
+Other browser rendering edge cases may remain; this is not a guarantee of
+matching every public display.
+Existing records are not backfilled or verified.
 
 ---
 
@@ -46,6 +77,7 @@ uv run main --companies ASML --form 20f-6k --guidence-only --year 2024
 # Utilities
 uv run main --companies MSFT --profile-only --upsert
 uv run main --companies MSFT --fix-hierarchy
+uv run main --companies MSFT --fill-restated  # backfill ONLY restated values for already-inserted companies
 uv run main --failures --companies MSFT
 uv run load-statement --company AAPL --fiscal-year 2024 --quarter Q1 -s income --upsert
 ```
@@ -81,15 +113,17 @@ uv run earnings-8k-worker                     # local 8-K/6-K/IR PDF worker
 | `--statement TYPE`, `-s` | Statement filter: `income`/`is`, `balance_sheet`/`bs`, `cash_flow`/`cf` |
 | `--latest` | Process only the newest filing for each company |
 | `--upsert` | Non-destructive re-run: updates differing values, fills gaps, keeps extra rows (default skips stored filings) |
-| `--replace` | Hard replace: deletes all existing values for the target period first, then inserts fresh |
+| `--replace` | Hard replace after all incoming values pass SEC-cell verification |
 | `--guidence-only`, `--guidance-only` | Extract & save guidance only (skips financial statements & company stage) |
 | `--profile-only` | Create/update `company_profiles` from SEC submissions, DEI shares, and latest `10-K`/`20-F` |
 | `--no-new-concept` | Keep stored hierarchy untouched (map to existing concepts only) |
+| `--fill-restated` | Backfill restated values **only** for already-inserted companies (updates existing rows that were restated in later comparative/amended filings; leaves unchanged rows & hierarchies untouched; enabled automatically on new stocks/filings) |
+| `--no-restated` | Disable comparative prior-period restatement tracking (enabled by default) |
 | `--no-dimensions` | Skip dimensional (segment/product/geography) extraction |
-| `--no-reconciliation` | Skip SEC `companyfacts` gap-fill reconciliation |
+| `--no-reconciliation` | Skip SEC `companyfacts` reconciliation (unverified values are not inserted) |
 | `--fix-hierarchy`, `--fix-hi` | Fix stored hierarchy in place without re-scraping values |
 | `--accession ACC [...]` | Pin exact accession number(s) for `8-K`/`6-K` |
-| `--quarterly-only` | Skip annual filings & Q4 derivation for `8-K`/`6-K` |
+| `--quarterly-only` | Skip annual filings for `8-K`/`6-K` |
 | `--dry-run` | Preview `8-K`/`6-K` candidates / test connectivity without LLM calls or writes |
 | `--failures` | List degraded/failed `8-K`/`6-K` runs from MongoDB |
 | `--no-download-html-filings` | Skip downloading filing HTML files |

@@ -17,6 +17,14 @@ services:
       context: .
       dockerfile: Dockerfile
       target: worker
+      args:
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
+    init: true
+    shm_size: "1gb"
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./docker/chrome-seccomp.json
     env_file:
       - path: .env
         required: false
@@ -39,7 +47,7 @@ services:
     volumes:
       - .:/app
       - /app/.venv
-      - /Users/aijaz/sec_html_filings:/app/sec_html_filings
+      - ${SEC_HTML_DOWNLOAD_PATH:-/Users/aijaz/sec_html_filings}:/app/sec_html_filings
       - ../admin_backend/uploads/ir-filings:/app/uploads/ir-filings
     restart: unless-stopped
     networks:
