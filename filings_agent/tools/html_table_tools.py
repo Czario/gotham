@@ -34,16 +34,21 @@ def load_filing_html(
     if not accession_number:
         return None
     try:
+        from pathlib import Path
         from filings_agent.mda import find_local_html, read_html_file
 
-        resolved_dir = html_dir or os.getenv("SEC_HTML_DOWNLOAD_PATH")
+        resolved_dir = (
+            html_dir
+            or os.getenv("SEC_HTML_DOWNLOAD_PATH")
+            or (None if os.getenv("SEC_NO_DOWNLOAD_HTML", "") else str(Path.home() / "sec_html_filings"))
+        )
         path = find_local_html(
             str(accession_number),
             ticker=str(ticker or ""),
             html_dir=resolved_dir,
         )
         if path:
-            return read_html_file(path)
+            return read_html_file(path, max_bytes=None)
     except Exception:
         return None
     return None

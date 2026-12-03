@@ -93,7 +93,7 @@ class FinancialLineItem:
     abstract: bool             # Whether concept is abstract
     parent_concept: Optional[str] = None
     preferred_label_role: Optional[str] = None
-    html_display_sign: Optional[int] = None
+    fact_id: Optional[str] = None
     dimensions: List[DimensionalContext] = field(default_factory=list)  # Dimensional breakdowns
     all_dimensional_facts: List[Dict[str, Any]] = field(default_factory=list)  # All facts with dimensions
     comparative_facts: List[Dict[str, Any]] = field(default_factory=list)  # Comparative prior-period main-line facts
@@ -1335,6 +1335,16 @@ class FlexibleXBRLExtractor:
         
         # Enhanced fact processing for dimensional data with comprehensive extraction
         all_dimensional_facts = self._extract_dimensional_facts_comprehensive(modelXbrl, concept, concept_facts)
+        # Cross-tag Revenue & Cost-of-Revenue disaggregation harvester:
+        # Companies often report Revenues on the income statement under one tag
+        # (e.g. us-gaap:Revenues) while tagging Note 2 Disaggregation of Revenue or
+        # Note 14 Segment Reporting under a sibling tag (e.g.
+        # us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax), and similarly
+        # for CostOfRevenue vs CostOfGoodsAndServicesSold. Harvest all sibling
+        # dimensional breakdowns so zero XBRL revenue/COGS dimensions are missed.
+        all_dimensional_facts = self._harvest_sibling_revenue_cost_dimensions(
+            modelXbrl, concept_name, label, all_dimensional_facts
+        )
         
         # Select best primary fact
         best_fact = self._select_best_primary_fact(concept_facts)
@@ -1399,43 +1409,6 @@ class FlexibleXBRLExtractor:
                 # Skip dimensional context if there's an access issue
                 pass
         
-        # Extract exact human-visible HTML cell display sign from Inline XBRL <td> when available
-        html_display_sign: Optional[int] = None
-        if best_fact is not None and value is not None and value != 0:
-            try:
-                tag_local = str(getattr(best_fact, 'tag', '')).split('}')[-1].lower()
-                if tag_local == 'nonfraction' and hasattr(best_fact, 'getparent'):
-                    curr_el = best_fact.getparent()
-                    td_el = None
-                    for _ in range(5):
-                        if curr_el is None:
-                            break
-                        el_name = str(getattr(curr_el, 'tag', '')).split('}')[-1].lower()
-                        if el_name in ('td', 'th'):
-                            td_el = curr_el
-                            break
-                        curr_el = curr_el.getparent() if hasattr(curr_el, 'getparent') else None
-                    target_el = td_el if td_el is not None else best_fact.getparent()
-                    if target_el is not None and hasattr(target_el, 'itertext'):
-                        # Also check adjacent sibling td (some filings put '(' in next/prev td, or inside target_el)
-                        cell_text = "".join(target_el.itertext()).strip()
-                        if td_el is not None and hasattr(td_el, 'getnext'):
-                            nxt_td = td_el.getnext()
-                            if nxt_td is not None and hasattr(nxt_td, 'itertext'):
-                                nxt_txt = "".join(nxt_td.itertext()).strip()
-                                if nxt_txt == ")":
-                                    cell_text = f"{cell_text})"
-                        cleaned_cell = re.sub(r"[\s\$€£¥\xa0]", "", cell_text)
-                        if (
-                            (cleaned_cell.startswith("(") and cleaned_cell.endswith(")"))
-                            or cleaned_cell.startswith(("-", "−", "–"))
-                        ):
-                            html_display_sign = -1
-                        elif any(ch.isdigit() for ch in cleaned_cell):
-                            html_display_sign = 1
-            except Exception:
-                pass
-
         # Get presentation order and preferred label role from SEC presentation linkbase
         order = 0.0
         preferred_label_role = None
@@ -1487,6 +1460,8 @@ class FlexibleXBRLExtractor:
                 except (ValueError, TypeError):
                     continue
                 has_dims = bool(getattr(cf.context, 'qnameDims', None))
+                cf_decimals = str(cf.decimals) if getattr(cf, 'decimals', None) is not None else None
+                cf_fact_id = getattr(cf, 'id', None)
                 if not has_dims:
                     if cf_period not in seen_comp_periods:
                         seen_comp_periods.add(cf_period)
@@ -1495,6 +1470,8 @@ class FlexibleXBRLExtractor:
                             'label': label,
                             'value': cf_val,
                             'context_id': cf.contextID,
+                            'fact_id': cf_fact_id,
+                            'decimals': cf_decimals,
                             'unit': cf.unitID if (cf.unit is not None) else unit_id,
                             'period': cf_period,
                             'period_type': cf_period_type,
@@ -1502,22 +1479,51 @@ class FlexibleXBRLExtractor:
                             'end_date': str(cf_end)[:10] if cf_end else None,
                         })
                 else:
+                    comp_dims = {}
                     dim_details = {}
                     for dq, dv in cf.context.qnameDims.items():
                         ax = str(dq)
-                        mem = str(getattr(dv, 'memberQname', None) or getattr(dv, 'typedMember', ''))
-                        dim_details[ax] = mem
+                        ax_local = dq.localName if hasattr(dq, 'localName') else ax.split(':')[-1]
+                        if getattr(dv, 'isExplicit', False) and getattr(dv, 'memberQname', None):
+                            mq = dv.memberQname
+                            mem = str(mq)
+                            mem_local = mq.localName if hasattr(mq, 'localName') else mem.split(':')[-1]
+                            comp_dims[ax_local] = mem_local
+                            dim_details[ax_local] = {
+                                'type': 'explicit_enhanced',
+                                'axis_qname': ax,
+                                'member_qname': mem,
+                                'member_local_name': mem_local,
+                                'axis_local_name': ax_local,
+                                'source': 'comparative_extraction',
+                            }
+                        elif getattr(dv, 'isTyped', False) and getattr(dv, 'typedMember', None) is not None:
+                            tval = str(getattr(dv.typedMember, 'stringValue', None) or dv.typedMember)
+                            comp_dims[ax_local] = tval
+                            dim_details[ax_local] = {
+                                'type': 'typed_enhanced',
+                                'axis_qname': ax,
+                                'typed_value': tval,
+                                'axis_local_name': ax_local,
+                                'source': 'comparative_extraction',
+                            }
                     comparative_dimensional_facts.append({
                         'concept': concept_name,
+                        'concept_name': concept_name,
                         'label': label,
                         'value': cf_val,
                         'context_id': cf.contextID,
+                        'fact_id': cf_fact_id,
+                        'decimals': cf_decimals,
                         'unit': cf.unitID if (cf.unit is not None) else unit_id,
+                        'unit_id': cf.unitID if (cf.unit is not None) else unit_id,
                         'period': cf_period,
                         'period_type': cf_period_type,
                         'start_date': str(cf_start)[:10] if cf_start else None,
                         'end_date': str(cf_end)[:10] if cf_end else None,
+                        'dimensions': comp_dims,
                         'dimension_details': dim_details,
+                        'has_dimensions': True,
                     })
         except Exception as comp_exc:
             logger.debug(f"Comparative fact extraction skipped for {concept_name}: {comp_exc}")
@@ -1546,7 +1552,7 @@ class FlexibleXBRLExtractor:
             order=order,
             abstract=abstract_value,
             preferred_label_role=preferred_label_role,
-            html_display_sign=html_display_sign,
+            fact_id=getattr(best_fact, 'id', None) if best_fact is not None else None,
             dimensions=dimensions,
             all_dimensional_facts=all_dimensional_facts,
             comparative_facts=comparative_facts,
@@ -1876,17 +1882,20 @@ class FlexibleXBRLExtractor:
         if fact.context is None:
             return context_dimensions, context_details
         
-        # Extract from segment
+        # Extract from segment (skip standard xbrldi:explicitMember / typedMember,
+        # which are already extracted cleanly via fact.context.qnameDims)
         if hasattr(fact.context, 'segment') and fact.context.segment is not None:
             for element in fact.context.segment:
                 if hasattr(element, 'tag') and hasattr(element, 'text'):
                     tag_name = element.tag.split('}')[-1] if '}' in element.tag else element.tag
+                    if tag_name.lower() in ('explicitmember', 'typedmember'):
+                        continue
                     element_value = element.text if element.text else None
-                    
-                    if (element_value and 
-                        any(keyword in tag_name.lower() for keyword in 
+
+                    if (element_value and
+                        any(keyword in tag_name.lower() for keyword in
                             ['axis', 'member', 'dimension', 'segment'])):
-                        
+
                         context_dimensions[tag_name] = element_value
                         context_details[tag_name] = {
                             'type': 'segment_element',
@@ -1895,12 +1904,14 @@ class FlexibleXBRLExtractor:
                             'axis_local_name': tag_name,
                             'source': 'context_segment'
                         }
-        
+
         # Extract from scenario
         if hasattr(fact.context, 'scenario') and fact.context.scenario is not None:
             for element in fact.context.scenario:
                 if hasattr(element, 'tag') and hasattr(element, 'text'):
                     tag_name = element.tag.split('}')[-1] if '}' in element.tag else element.tag
+                    if tag_name.lower() in ('explicitmember', 'typedmember'):
+                        continue
                     element_value = element.text if element.text else None
                     
                     if (element_value and 
@@ -2371,6 +2382,139 @@ class FlexibleXBRLExtractor:
             # If anything fails, default to including the fact
             return True
     
+    _REVENUE_SIBLING_LOCAL_NAMES = frozenset({
+        "Revenues",
+        "RevenueFromContractWithCustomerExcludingAssessedTax",
+        "RevenueFromContractWithCustomerIncludingAssessedTax",
+        "SalesRevenueNet",
+        "SalesRevenueGoodsNet",
+        "SalesRevenueServicesNet",
+        "RegulatedAndUnregulatedOperatingRevenue",
+        "RevenueFromContractWithCustomerAndLease",
+        "OperatingLeaseLeaseIncome",
+        "RealEstateRevenueNet",
+        "HealthcareOrganizationRevenue",
+        "OilAndGasRevenue",
+        "ElectricUtilityRevenue",
+        "BrokerageCommissionsRevenue",
+        "RevenueNotFromContractWithCustomer",
+    })
+    _COST_OF_REVENUE_SIBLING_LOCAL_NAMES = frozenset({
+        "CostOfRevenue",
+        "CostOfGoodsAndServicesSold",
+        "CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization",
+        "CostOfGoodsSold",
+        "CostOfServices",
+        "CostOfGoodsAndServicesSoldDepreciationAndAmortization",
+        "DirectOperatingCosts",
+    })
+
+    @classmethod
+    def _classify_rev_cost_family(cls, concept_name: str, label: str = "") -> Optional[str]:
+        local = str(concept_name or "").split(":")[-1]
+        if local in cls._REVENUE_SIBLING_LOCAL_NAMES:
+            return "revenue"
+        if local in cls._COST_OF_REVENUE_SIBLING_LOCAL_NAMES:
+            return "cost_of_revenue"
+        low = local.lower()
+        lbl = str(label or "").lower()
+        if (
+            ("costofrevenue" in low or "costofsales" in low or "costofgoodsandservices" in low)
+            and "percent" not in low and "ratio" not in low
+        ):
+            return "cost_of_revenue"
+        if (
+            (low in ("totalrevenues", "totalrevenue", "netrevenues", "netsales", "totalnetsales")
+             or "cost of revenue" in lbl or "cost of sales" in lbl or "cost of goods sold" in lbl)
+        ):
+            if "cost of" in lbl:
+                return "cost_of_revenue"
+            return "revenue"
+        return None
+
+    def _harvest_sibling_revenue_cost_dimensions(
+        self,
+        modelXbrl: Any,
+        concept_name: str,
+        label: str,
+        existing_dim_facts: List[Dict[str, Any]],
+    ) -> List[Dict[str, Any]]:
+        """Harvest dimensional breakdowns from sibling Revenue / Cost-of-Revenue XBRL tags."""
+        family = self._classify_rev_cost_family(concept_name, label)
+        if not family or modelXbrl is None or not getattr(modelXbrl, "facts", None):
+            return existing_dim_facts
+
+        sibling_locals = (
+            self._REVENUE_SIBLING_LOCAL_NAMES
+            if family == "revenue"
+            else self._COST_OF_REVENUE_SIBLING_LOCAL_NAMES
+        )
+        own_local = str(concept_name or "").split(":")[-1]
+
+        def _dim_sig_key(fact_dict: Dict[str, Any]) -> Tuple[Any, ...]:
+            dims = fact_dict.get("dimensions") or {}
+            det = fact_dict.get("dimension_details") or {}
+            pairs = []
+            if isinstance(det, dict) and det:
+                for ax, info in det.items():
+                    if isinstance(info, dict):
+                        m = info.get("member_qname") or info.get("member_local_name") or info.get("typed_value") or ""
+                        pairs.append((str(ax).split(":")[-1].lower(), str(m).split(":")[-1].lower()))
+                    else:
+                        pairs.append((str(ax).split(":")[-1].lower(), str(info).split(":")[-1].lower()))
+            elif isinstance(dims, dict):
+                for ax, m in dims.items():
+                    pairs.append((str(ax).split(":")[-1].lower(), str(m).split(":")[-1].lower()))
+            return tuple(sorted(pairs))
+
+        seen_sigs = {_dim_sig_key(f) for f in existing_dim_facts if isinstance(f, dict)}
+        seen_sigs.discard(())
+
+        sibling_facts = []
+        for f in modelXbrl.facts:
+            fc = getattr(f, "concept", None)
+            fq = getattr(fc, "qname", None)
+            if fq is None:
+                continue
+            f_local = getattr(fq, "localName", None) or str(fq).split(":")[-1]
+            if f_local == own_local or f_local not in sibling_locals:
+                continue
+            ctx = getattr(f, "context", None)
+            if ctx is None or not getattr(ctx, "qnameDims", None):
+                continue
+            sibling_facts.append(f)
+
+        if not sibling_facts:
+            return existing_dim_facts
+
+        primary_siblings = self._filter_facts_to_primary_period(sibling_facts, modelXbrl)
+        extracted_siblings = self._extract_dimensional_facts(primary_siblings)
+        if not extracted_siblings:
+            return existing_dim_facts
+
+        merged = list(existing_dim_facts)
+        added = 0
+        for sf in extracted_siblings:
+            if not isinstance(sf, dict) or sf.get("value") is None:
+                continue
+            sig = _dim_sig_key(sf)
+            if not sig or sig in seen_sigs:
+                continue
+            seen_sigs.add(sig)
+            sf_copy = dict(sf)
+            sf_copy["source_concept"] = sf.get("concept_name")
+            sf_copy["concept_name"] = concept_name
+            sf_copy["source"] = "xbrl_sibling_disaggregation"
+            merged.append(sf_copy)
+            added += 1
+
+        if added:
+            logger.info(
+                "Cross-tag %s disaggregation harvester: added %d sibling dimensional fact(s) to %s",
+                family, added, concept_name,
+            )
+        return merged
+
     def _extract_dimensional_facts_comprehensive(self, modelXbrl, concept, concept_facts):
         """
         Comprehensive dimensional facts extraction using Arelle's full dimensional model
@@ -3481,7 +3625,7 @@ class FlexibleXBRLExtractor:
                 abstract=item.abstract,
                 parent_concept=item.parent_concept,
                 preferred_label_role=item.preferred_label_role,
-                html_display_sign=item.html_display_sign,
+                fact_id=None,
                 dimensions=[],
                 all_dimensional_facts=[],
                 comparative_facts=list(getattr(item, 'comparative_facts', None) or []),
@@ -3493,6 +3637,7 @@ class FlexibleXBRLExtractor:
             if item.period == primary_period and item.value is not None:
                 filtered_item.value = item.value
                 filtered_item.context_id = item.context_id
+                filtered_item.fact_id = item.fact_id
                 filtered_item.period = item.period
                 filtered_item.dimensions = item.dimensions
             
