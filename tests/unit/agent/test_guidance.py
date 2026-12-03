@@ -8,7 +8,9 @@ from langchain_core.messages import AIMessage
 from data_normalization_service.core.models import StatementBundle
 from filings_agent.agent.guidance import normalize_guidance_records
 from filings_agent.agent.prompts import GUIDANCE_SYSTEM_PROMPT
-from filings_agent.mda import extract_mda_section, fetch_mda_text, html_to_text
+from filings_agent.mda import (
+    extract_mda_section, fetch_mda_text, find_local_html, html_to_text, read_html_file,
+)
 from filings_agent.nodes.guidance import (
     filing_currency,
     make_guidance_extract_node,
@@ -93,6 +95,24 @@ def test_fetch_mda_text_returns_none_without_html(monkeypatch, tmp_path):
     assert fetch_mda_text(
         accession_number="0000000000-00-000000", form_type="10-K"
     ) is None
+
+
+def test_cached_html_prefers_htm_and_reads_legacy_gzip(tmp_path):
+    import gzip
+
+    folder = tmp_path / "AAPL"
+    folder.mkdir()
+    accession = "0000320193-24-000123"
+    compressed = folder / f"{accession}.html.gz"
+    with gzip.open(compressed, "wt", encoding="utf-8") as file:
+        file.write("<html>older</html>")
+    assert find_local_html(accession, ticker="AAPL", html_dir=str(tmp_path)) == compressed
+    assert read_html_file(compressed, max_bytes=None) == "<html>older</html>"
+
+    htm = folder / f"{accession}.htm"
+    htm.write_text("<html>current</html>", encoding="utf-8")
+    assert find_local_html(accession, ticker="AAPL", html_dir=str(tmp_path)) == htm
+    assert read_html_file(htm, max_bytes=None) == "<html>current</html>"
 
 
 def test_extract_mda_section_handles_unicode_quotes_10q():

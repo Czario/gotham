@@ -93,6 +93,56 @@ def make_persist_node(
         written = 0
         skipped_statements: list[Any] = []
         write_errors: list[dict] = []
+        restatements_recorded: list[dict] = []
+
+        from shared.sec_html_sign import (
+            SecHtmlSignVerifier,
+            SignVerificationError,
+            verify_statement_bundle,
+        )
+
+        try:
+            verifier = SecHtmlSignVerifier(
+                state.get("html_text"), cik=state.get("cik"),
+                accession_number=state.get("accession_number"),
+            )
+        except SignVerificationError as exc:
+            logger.error("persist: refusing to write without SEC HTML: %s", exc)
+            return {**state, "status": "failed", "error": str(exc)}
+        for bundle in bundles:
+            statement_type = getattr(bundle, "statement_type", None)
+            if not _allows(plan, statement_type):
+                continue
+            drops = set((plan.get("drop_concepts") or {}).get(statement_type) or [])
+            if drops:
+                _drop_concepts(bundle, drops)
+                logger.info(
+                    "persist: excluded %d concept(s) from %s: %s",
+                    len(drops), statement_type, sorted(drops),
+                )
+        sign_results = [
+            verify_statement_bundle(bundle, verifier)
+            for bundle in bundles if _allows(plan, getattr(bundle, "statement_type", None))
+        ]
+        withheld = [entry for result in sign_results for entry in result["withheld"]]
+        primary_withheld = [
+            entry for result in sign_results
+            for entry in result.get("primary_withheld", result["withheld"])
+        ]
+        verified = sum(result["verified"] for result in sign_results)
+        if withheld:
+            logger.warning("persist: withholding %d values without verified SEC cells: %s",
+                           len(withheld), withheld[:10])
+        if not verified:
+            return {**state, "status": "failed", "error": "No value has a verified SEC HTML cell",
+                    "sec_sign_verification": {"verified": 0, "withheld": withheld}}
+        if primary_withheld and callable(state.get("pre_write_hook")) and state.get("pre_write_is_destructive", True):
+            return {
+                **state, "status": "failed",
+                "error": "Cannot run a pre-write replacement while SEC cell verification is incomplete",
+                "sec_sign_verification": {"verified": verified, "withheld": withheld},
+            }
+        state = {**state, "sec_sign_verification": {"verified": verified, "withheld": withheld}}
 
         # A write is now certain: run the deferred pre-write step (the scraper
         # uses this for the --reload delete, so a skip can never delete data).
@@ -114,6 +164,8 @@ def make_persist_node(
         )
 
         no_new_concept = bool(state.get("no_new_concept"))
+        enable_restatements = state.get("enable_restatements", True) is not False
+        only_if_restated = bool(state.get("only_if_restated"))
         # Newest-period concept promotion.  The resolve node decided that an
         # incoming tag is EQUIVALENT to a stored concept AND belongs to a newer
         # period; execute the merge here, before the write, so the bundle is
@@ -162,14 +214,6 @@ def make_persist_node(
                 skipped_statements.append(statement_type)
                 continue
 
-            drops = set((plan.get("drop_concepts") or {}).get(statement_type) or [])
-            if drops:
-                _drop_concepts(bundle, drops)
-                logger.info(
-                    "persist: excluded %d concept(s) from %s: %s",
-                    len(drops), statement_type, sorted(drops),
-                )
-
             concepts = getattr(bundle, "concepts", None)
             if isinstance(concepts, list) and not concepts:
                 skipped_statements.append(statement_type)
@@ -180,22 +224,30 @@ def make_persist_node(
                     "enforce_allowed_types": enforce_allowed_types,
                     "replace_existing": bool(state.get("replace_existing")),
                 }
-                if no_new_concept:
-                    try:
-                        sig = inspect.signature(norm_service.persist_statement_bundle)
-                        if "allow_new_concepts" in sig.parameters or any(
-                            p.kind == inspect.Parameter.VAR_KEYWORD
-                            for p in sig.parameters.values()
-                        ):
-                            persist_kwargs["allow_new_concepts"] = False
-                    except (TypeError, ValueError):
-                        pass
+                try:
+                    sig = inspect.signature(norm_service.persist_statement_bundle)
+                    accepts_var_kw = any(
+                        p.kind == inspect.Parameter.VAR_KEYWORD
+                        for p in sig.parameters.values()
+                    )
+                    if no_new_concept and ("allow_new_concepts" in sig.parameters or accepts_var_kw):
+                        persist_kwargs["allow_new_concepts"] = False
+                    if not enable_restatements and ("enable_restatements" in sig.parameters or accepts_var_kw):
+                        persist_kwargs["enable_restatements"] = False
+                    if only_if_restated and ("only_if_restated" in sig.parameters or accepts_var_kw):
+                        persist_kwargs["only_if_restated"] = True
+                    if "source_html" in sig.parameters or accepts_var_kw:
+                        persist_kwargs["source_html"] = state.get("html_text")
+                except (TypeError, ValueError):
+                    pass
                 wrote = norm_service.persist_statement_bundle(
                     bundle,
                     **persist_kwargs,
                 )
                 for defect in (getattr(norm_service, "last_write_failures", None) or []):
                     write_errors.append({"statement_type": statement_type, **defect})
+                for r_item in (getattr(norm_service, "last_restatements", None) or []):
+                    restatements_recorded.append(r_item)
             except Exception as exc:  # noqa: BLE001 — a write defect must not block the filing
                 logger.error(
                     "persist: %s write raised; continuing with the other statements: %s",
@@ -274,6 +326,24 @@ def make_persist_node(
             except Exception as exc:  # noqa: BLE001
                 logger.warning("persist: could not update hierarchy seed metadata: %s", exc)
 
+        if restatements_recorded:
+            report_call(
+                f"  [restatement]  ↻ {len(restatements_recorded)} restated value(s) recorded"
+            )
+            try:
+                target_db = getattr(getattr(norm_service, "db_connection", None), "target_db", None)
+                if target_db is not None and state.get("cik"):
+                    from core.processors.q4_calculator import auto_calculate_q4_for_fiscal_year
+                    restated_fys = sorted({
+                        int(r["fiscal_year"])
+                        for r in restatements_recorded
+                        if isinstance(r.get("fiscal_year"), int)
+                    })
+                    for r_fy in restated_fys:
+                        auto_calculate_q4_for_fiscal_year(target_db, str(state["cik"]), r_fy)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("persist: restated Q4 recalculation withheld: %s", exc)
+
         post_write_hook = state.get("post_write_hook")
         if callable(post_write_hook):
             try:
@@ -299,8 +369,8 @@ def make_persist_node(
             "blocking_findings": len(blocking_findings(state.get("findings") or [])),
             "dropped_concepts": plan.get("drop_concepts") or {},
             "promotions": promotion_receipts,
+            "restatements_recorded": restatements_recorded,
             "write_errors": write_errors,
-            "sign_fixes": state.get("sign_fixes") or [],
             "action": plan.get("action"),
             "decided_by": plan.get("decided_by"),
             "decision_reason": plan.get("reason"),

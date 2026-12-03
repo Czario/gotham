@@ -172,7 +172,7 @@ def test_delete_reload_data_non_destructive_upsert():
     assert "upserting existing rows" in app.progress.status.call_args[0][0]
 
 
-def test_process_financial_statements_enhanced_filters_statement():
+def test_process_financial_statements_enhanced_filters_statement(tmp_path):
     app = SECDataScraperApp.__new__(SECDataScraperApp)
     app._audit_checked = True
     app._presenter = None
@@ -181,6 +181,11 @@ def test_process_financial_statements_enhanced_filters_statement():
     app.current_company_data = {}
     app.current_company_doc = {}
     app.progress = MagicMock()
+    app.html_download_path = str(tmp_path)
+    html_folder = tmp_path / "TEST"
+    html_folder.mkdir()
+    cached_html = "<html><body>Cached SEC filing</body></html>"
+    (html_folder / "0000320193-23-000077.htm").write_text(cached_html, encoding="utf-8")
 
     # XBRL data returns both income and balancesheet
     app.financial_processor = MagicMock()
@@ -191,6 +196,7 @@ def test_process_financial_statements_enhanced_filters_statement():
             "cashflow": {"hierarchy": []},
         },
         "reporting_period": {"fiscal_year": 2023, "quarter": 2},
+        "html_content": "<html>stale in-memory HTML</html>",
     }
     app._extract_line_items_from_hierarchy = MagicMock(return_value=[{"concept": "Assets", "value": 100}])
     app._validate_statement_has_data = MagicMock(return_value=True)
@@ -202,9 +208,11 @@ def test_process_financial_statements_enhanced_filters_statement():
     app.sec_client.get_ticker_from_cik.return_value = "TEST"
 
     captured_statements = []
+    captured_html = []
     fake_graph = MagicMock()
     def _invoke(state):
         captured_statements.extend([doc.get("statement_type") for doc in state.get("statement_docs", [])])
+        captured_html.append(state.get("html_text"))
         return {"status": "saved", "persist_receipt": {"statements_written": len(captured_statements)}}
 
     fake_graph.invoke.side_effect = _invoke
@@ -222,6 +230,7 @@ def test_process_financial_statements_enhanced_filters_statement():
     assert written == 1
     # Only balancesheet was processed and passed to the agent
     assert captured_statements == ["balancesheet"]
+    assert captured_html == [cached_html]
     assert app.financial_transformer.transform_statement_data.call_count == 1
     call_args = app.financial_transformer.transform_statement_data.call_args[0]
     assert call_args[3] == "balancesheet"
@@ -280,8 +289,7 @@ def test_cli_main_statement_command():
     assert args.statement == "cash_flow"
 
 
-def test_download_html_filing_saves_both_htm_and_html_gz(tmp_path):
-    import gzip
+def test_download_html_filing_saves_only_accession_htm(tmp_path):
     from api.sec_client import SECAPIClient
 
     client = SECAPIClient.__new__(SECAPIClient)
@@ -304,13 +312,11 @@ def test_download_html_filing_saves_both_htm_and_html_gz(tmp_path):
     doc_file = ticker_folder / "aapl-20230701.htm"
 
     assert htm_file.exists()
-    assert gz_file.exists()
-    assert doc_file.exists()
+    assert not gz_file.exists()
+    assert not doc_file.exists()
 
     # Check contents
     assert htm_file.read_text(encoding="utf-8") == "<html><body>Financial Report</body></html>"
-    with gzip.open(gz_file, "rt", encoding="utf-8") as f:
-        assert f.read() == "<html><body>Financial Report</body></html>"
 
 
 def test_download_html_filing_extracts_missing_htm_from_gz_cache(tmp_path):
@@ -341,6 +347,24 @@ def test_download_html_filing_extracts_missing_htm_from_gz_cache(tmp_path):
     assert htm_file.read_text(encoding="utf-8") == "<html>Cached Filing</html>"
 
 
+def test_download_html_filing_reuses_existing_htm_without_gzip(tmp_path):
+    from api.sec_client import SECAPIClient
+
+    client = SECAPIClient.__new__(SECAPIClient)
+    client.url_detector = MagicMock()
+    accession = "0000320193-23-000077"
+    ticker_folder = tmp_path / "AAPL"
+    ticker_folder.mkdir()
+    htm_file = ticker_folder / f"{accession}.htm"
+    htm_file.write_text("<html>Existing</html>", encoding="utf-8")
+
+    assert client.download_html_filing(
+        "0000320193", accession, "2023-08-04", str(tmp_path), ticker="AAPL"
+    )
+    client.url_detector.detect_filing_urls.assert_not_called()
+    assert not (ticker_folder / f"{accession}.html.gz").exists()
+
+
 def test_download_html_filing_reload_overwrites(tmp_path):
     from api.sec_client import SECAPIClient
 
@@ -364,3 +388,24 @@ def test_download_html_filing_reload_overwrites(tmp_path):
     assert success is True
     client.url_detector.detect_filing_urls.assert_called_once()
     assert (ticker_folder / f"{accession}.htm").read_text(encoding="utf-8") == "<html>Updated Filing</html>"
+
+
+def test_download_html_filing_preserves_cache_if_replace_fails(tmp_path, mocker):
+    from api.sec_client import SECAPIClient
+
+    client = SECAPIClient.__new__(SECAPIClient)
+    client.url_detector = MagicMock()
+    client.url_detector.detect_filing_urls.return_value = {"html_url": "https://www.sec.gov/filing.htm"}
+    client.url_detector.download_file.return_value = (True, "<html>Updated</html>", None)
+    folder = tmp_path / "AAPL"
+    folder.mkdir()
+    cached = folder / "0000320193-23-000077.htm"
+    cached.write_text("<html>Original</html>", encoding="utf-8")
+    mocker.patch("api.sec_client.os.replace", side_effect=OSError("disk error"))
+
+    assert not client.download_html_filing(
+        "0000320193", "0000320193-23-000077", "2023-08-04",
+        str(tmp_path), ticker="AAPL", reload=True,
+    )
+    assert cached.read_text(encoding="utf-8") == "<html>Original</html>"
+    assert list(folder.iterdir()) == [cached]

@@ -47,9 +47,7 @@ class FilingAgentState(TypedDict):
     # ── sign conventions (post-extraction) ─────────────────────────────────
     # In-memory sign corrections applied by the sign subagent before validation:
     # [{statement_type, concept, old_value, new_value, required_sign, source}].
-    sign_fixes: NotRequired[Optional[list]]
     # Covered rows the agent left unfixed (should be empty; reported, never blocking).
-    sign_fix_unresolved: NotRequired[Optional[list]]
 
     # ── validation / repair (P3/P4) ────────────────────────────────────────
     # [{type, severity, message, evidence}] — same shape as the earning_agent.
@@ -78,6 +76,8 @@ class FilingAgentState(TypedDict):
     hierarchy_plan: NotRequired[Optional[dict]]
     hierarchy_seeded: NotRequired[Optional[bool]]
     no_new_concept: NotRequired[Optional[bool]]
+    enable_restatements: NotRequired[Optional[bool]]
+    only_if_restated: NotRequired[Optional[bool]]
 
     # ── concept resolution (P5b) ───────────────────────────────────────────
     # Summary of the agent's concept-equivalence decisions for this filing.
@@ -97,6 +97,7 @@ class FilingAgentState(TypedDict):
     guidance_save: NotRequired[Optional[dict]]
 
     # ── persistence ────────────────────────────────────────────────────────
+    recovered_breakdowns: NotRequired[Optional[list]]
     persist_receipt: NotRequired[Optional[dict]]
     # Informational: set when an existing period will be replaced atomically.
     _pending_replace: NotRequired[Optional[dict]]
@@ -115,6 +116,8 @@ def new_state(
     filing_date: Optional[str] = None,
     sec_client: Optional[Any] = None,
     no_new_concept: bool = False,
+    enable_restatements: bool = True,
+    only_if_restated: bool = False,
 ) -> FilingAgentState:
     """Build an initial graph state for one filing."""
     return FilingAgentState(
@@ -130,6 +133,8 @@ def new_state(
         filing_date=filing_date,
         sec_client=sec_client,
         no_new_concept=no_new_concept,
+        enable_restatements=enable_restatements,
+        only_if_restated=only_if_restated,
     )
 
 

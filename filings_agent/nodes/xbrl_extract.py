@@ -72,14 +72,19 @@ def make_xbrl_extract_node(
             if not html_text:
                 try:
                     import os
+                    from pathlib import Path
                     from filings_agent.mda import find_local_html, read_html_file
                     local_html = find_local_html(
                         str(accession_number or ""),
                         ticker=str(state.get("ticker") or ""),
-                        html_dir=os.getenv("SEC_HTML_DOWNLOAD_PATH"),
+                        html_dir=(
+                            state.get("html_dir")
+                            or os.getenv("SEC_HTML_DOWNLOAD_PATH")
+                            or (None if os.getenv("SEC_NO_DOWNLOAD_HTML", "") else str(Path.home() / "sec_html_filings"))
+                        ),
                     )
                     if local_html:
-                        html_text = read_html_file(local_html)
+                        html_text = read_html_file(local_html, max_bytes=None)
                 except Exception:
                     html_text = None
 

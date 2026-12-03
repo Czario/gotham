@@ -100,30 +100,6 @@ def check_sec_presentation_diff(
                     },
                 )
             )
-        else:
-            # Verify value sign matches human-visible HTML table / SEC presentation sign
-            b_val = matched_item.get("value")
-            exp_sign = node.get("html_display_sign") or node.get("expected_display_sign")
-            if isinstance(b_val, (int, float)) and b_val != 0 and exp_sign in (-1, 1):
-                b_sign = -1 if b_val < 0 else 1
-                if b_sign != exp_sign:
-                    findings.append(
-                        Finding(
-                            "sec_presentation_sign_mismatch",
-                            HIGH,
-                            f"{st_label}: concept '{c_name}' has value {b_val} in bundle, "
-                            f"but human-visible SEC HTML/presentation displays sign "
-                            f"{'negative (in parentheses)' if exp_sign == -1 else 'positive'}",
-                            statement_type=st_label,
-                            concept=c_name,
-                            evidence={
-                                "bundle_value": b_val,
-                                "expected_display_sign": exp_sign,
-                                "sec_value": sec_val,
-                            },
-                        )
-                    )
-
         # 4. Check dimensional breakdown completeness for this line item
         sec_dims = [
             dm for dm in (node.get("dimensional_members") or [])

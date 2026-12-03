@@ -521,7 +521,7 @@ def build_sec_presentation_snapshot(
             stmt_entry = snapshot["statements"][canon_type]
             stmt_entry["rendered_html_row_count"] = len(html_rows)
             stmt_entry["rendered_html_rows"] = html_rows
-            # Cross-reference rendered HTML display signs, order, and hierarchy onto XBRL nodes
+            # Cross-reference rendered HTML order and hierarchy onto XBRL nodes.
             html_by_concept = {r["concept"]: r for r in html_rows if r.get("concept")}
             html_by_label = {
                 str(r.get("label") or "").strip().lower().rstrip(":"): r
@@ -533,11 +533,6 @@ def build_sec_presentation_snapshot(
                 lbl_key = str(node.get("label") or "").strip().lower().rstrip(":")
                 h_match = html_by_concept.get(c_name) or html_by_label.get(lbl_key)
                 if h_match is not None:
-                    if h_match.get("display_sign") in (-1, 1):
-                        node["html_display_sign"] = h_match["display_sign"]
-                        node["expected_display_sign"] = h_match["display_sign"]
-                        if isinstance(node.get("value"), (int, float)) and node["value"] != 0:
-                            node["value"] = float(h_match["display_sign"]) * abs(float(node["value"]))
                     if h_match.get("parent_concept") and not str(h_match["parent_concept"]).startswith("custom:"):
                         node["html_parent_concept"] = h_match["parent_concept"]
                         if not node.get("parent_concept"):

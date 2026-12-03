@@ -30,10 +30,8 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 from bson import ObjectId
-from pymongo.errors import DuplicateKeyError
 
 from ..core.concept_canonicalization import canonical_concept, equivalence_class
-from ..core.models import ValueDocument
 
 logger = logging.getLogger(__name__)
 
@@ -253,7 +251,7 @@ class CompanyFactsReconciliationService:
         include_edge: bool = True,
         target_period_end: Optional[datetime] = None,
     ) -> Dict[str, int]:
-        """Fill genuine gaps for one company+frequency from companyfacts.
+        """Find companyfacts gaps without writing values lacking SEC cell evidence.
 
         ``include_edge=True`` (default) also fills trailing/leading-edge
         periods, so the latest filing's gaps are recovered on the same run.
@@ -264,7 +262,8 @@ class CompanyFactsReconciliationService:
         incremental reconciliation: it still makes one companyfacts call but
         only attempts to fill that filing's missing concepts.
 
-        Returns counts: gaps, filled, skipped_absent, skipped_exists.
+        Returns counts including values withheld because companyfacts does not
+        identify their visible SEC HTML cells.
         """
         if frequency == "annual":
             concepts_coll, values_coll = ("normalized_concepts_annual",
@@ -296,7 +295,7 @@ class CompanyFactsReconciliationService:
         if target_period_end is not None:
             gaps = [g for g in gaps if g["period_end"] == target_period_end]
 
-        stats = {"gaps": len(gaps), "filled": 0,
+        stats = {"gaps": len(gaps), "filled": 0, "skipped_unverified": 0,
                  "skipped_absent": 0, "skipped_exists": 0}
         if not gaps:
             return stats
@@ -373,57 +372,11 @@ class CompanyFactsReconciliationService:
                 stats["skipped_exists"] += 1
                 continue
 
-            if dry_run:
-                stats["filled"] += 1
-                logger.info(
-                    f"[DRY] would fill {match['short_tag']} "
-                    f"{gap['period_str']} = {match['value']} (cik {cik})")
-                continue
-
-            raw_val = float(match["value"]) if isinstance(match["value"], (int, float)) else match["value"]
-            if isinstance(raw_val, float) and raw_val != 0:
-                c_low = str(gap.get("concept") or match.get("short_tag") or "").lower()
-                can_flip_naturally = any(
-                    k in c_low
-                    for k in ("netincome", "operatingincome", "incomeloss", "increasedecrease", "changein", "othercomprehensive", "profitloss", "gainloss")
-                )
-                if not can_flip_naturally:
-                    stored_signs = {
-                        (-1 if float(sv["value"]) < 0 else 1)
-                        for sv in vcoll.find(
-                            {"cik": cik, "concept_id": concept_id, "dimension_value": False, "source": {"$ne": "sec_companyfacts"}},
-                            projection={"value": 1},
-                        )
-                        if isinstance(sv.get("value"), (int, float)) and sv["value"] != 0
-                    }
-                    if len(stored_signs) == 1:
-                        raw_val = float(next(iter(stored_signs))) * abs(raw_val)
-
-            value_doc = ValueDocument(
-                concept_id=concept_id,
-                company_cik=cik,
-                statement_type=gap["statement_type"],
-                form_type=form_type,
-                reporting_period=reporting_period,
-                value=raw_val,
-                created_at=datetime.now(),
-                dimension_value=False,
-                decimals=str(match["decimals"]) if match["decimals"] is not None else None,
-                source="sec_companyfacts",
-                accession_number=match.get("accession"),
+            stats["skipped_unverified"] += 1
+            logger.warning(
+                "companyfacts: withholding %s for %s; the API does not identify its SEC HTML cell",
+                match["short_tag"], gap["period_str"],
             )
-            doc = value_doc.to_dict()
-            doc["calculated"] = False
-            doc.pop("_id", None)
-
-            # FIX: atomic insert + DuplicateKeyError catch as the final safety net
-            # (the pre-check above closes the common case, the unique index closes
-            # the race-condition case).
-            try:
-                vcoll.insert_one(doc)
-                stats["filled"] += 1
-            except DuplicateKeyError:
-                stats["skipped_exists"] += 1
 
         return stats
 

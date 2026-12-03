@@ -5,6 +5,7 @@ the state, ``with_hooks`` converts node exceptions into a ``failed`` status
 that short-circuits to END, and the normalize phase never writes to the DB.
 """
 from unittest.mock import Mock
+from types import SimpleNamespace
 
 import pytest
 
@@ -12,6 +13,27 @@ from filings_agent.graph import build_filing_graph
 from filings_agent.nodes.normalize import make_normalize_node
 from filings_agent.nodes.persist import make_persist_node
 from filings_agent.state import new_state, state_summary
+
+_HTML = ('<xbrli:context id="c"><xbrli:period>'
+         '<xbrli:startDate>2024-01-01</xbrli:startDate><xbrli:endDate>2024-12-31</xbrli:endDate>'
+         '</xbrli:period></xbrli:context>'
+         '<xbrli:context id="b"><xbrli:period><xbrli:instant>2024-12-31</xbrli:instant>'
+         '</xbrli:period></xbrli:context>'
+         '<table><tr><td><ix:nonFraction id="income" name="us-gaap:Revenues" '
+         'contextRef="c">1</ix:nonFraction></td>'
+         '<td><ix:nonFraction id="balancesheet" name="us-gaap:Assets" '
+         'contextRef="b">1</ix:nonFraction></td></tr></table>')
+
+
+def _bundle(statement_type):
+    return SimpleNamespace(
+        statement_type=statement_type,
+        reporting_period={"end_date": "2024-12-31", "fiscal_year": 2024},
+        concepts=[{"concept": "us-gaap:Revenues" if statement_type == "income" else "us-gaap:Assets",
+                   "fact_id": statement_type,
+                   "context_id": "c" if statement_type == "income" else "b", "value": 1}],
+        values=[], comparative_periods=[],
+    )
 
 
 class FakeNormService:
@@ -33,7 +55,7 @@ class FakeNormService:
         self.normalize_calls.append(statement_doc)
         if not self._produce:
             return None
-        return f"bundle:{statement_doc.get('statement_type')}"
+        return _bundle(statement_doc.get("statement_type"))
 
     def persist_statement_bundle(self, bundle, *, enforce_allowed_types=True, **kwargs):
         self.persist_calls.append((bundle, enforce_allowed_types))
@@ -52,7 +74,9 @@ def _state(**overrides):
         company_doc={"cik": "0000320193", "name": "Apple Inc."},
     )
     defaults.update(overrides)
-    return new_state(**defaults)
+    state = new_state(**defaults)
+    state["html_text"] = _HTML
+    return state
 
 
 # ── graph happy path ────────────────────────────────────────────────────────
@@ -77,7 +101,7 @@ def test_graph_runs_normalize_then_persist():
         "dropped_concepts": {},
         "promotions": [],
         "write_errors": [],
-        "sign_fixes": [],
+        "restatements_recorded": [],
         "action": "write",
         "decided_by": "policy",
         "decision_reason": "validation passed",
@@ -101,10 +125,10 @@ def test_persist_node_receives_enforce_allowed_types_flag():
     node = make_persist_node(svc, enforce_allowed_types=False)
 
     state = _state()
-    state["bundles"] = ["b1"]
+    state["bundles"] = [_bundle("income")]
     node(state)
 
-    assert svc.persist_calls == [("b1", False)]
+    assert svc.persist_calls == [(state["bundles"][0], False)]
 
 
 # ── short-circuit / failure handling ────────────────────────────────────────
@@ -176,6 +200,10 @@ def test_statement_write_exception_is_non_fatal_and_skips_only_that_statement():
     class _Bundle:
         def __init__(self, statement_type):
             self.statement_type = statement_type
+            self.concepts = _bundle(statement_type).concepts
+            self.reporting_period = {"end_date": "2024-12-31", "fiscal_year": 2024}
+            self.values = []
+            self.comparative_periods = []
 
     class _OneStatementRaises(FakeNormService):
         def normalize_statement_to_bundle(self, statement_doc, filing_doc, company_doc):

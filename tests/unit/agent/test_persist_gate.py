@@ -23,6 +23,8 @@ def _item(concept, value, **overrides):
         "concept": concept,
         "label": concept,
         "value": value,
+        "fact_id": f"{concept}-{value}",
+        "context_id": "period",
         "period": "2024-01-01 00:00:00 to 2024-12-31 00:00:00",
         "level": 1,
         "order": 1,
@@ -86,7 +88,7 @@ class _FakeReportStore:
 
 
 def _state():
-    return new_state(
+    state = new_state(
         cik="0000320193",
         ticker="AAPL",
         form_type="10-K",
@@ -95,6 +97,21 @@ def _state():
         filing_doc={"form_type": "10-K"},
         company_doc={"cik": "0000320193"},
     )
+    cells = [
+        ("us-gaap:Revenues", 1_000_000),
+        ("us-gaap:CostOfRevenue", 400_000),
+        ("us-gaap:GrossProfit", 600_000),
+        ("us-gaap:GrossProfit", 999_999),
+    ]
+    state["html_text"] = ('<xbrli:context id="period"><xbrli:period>'
+        '<xbrli:startDate>2024-01-01</xbrli:startDate>'
+        '<xbrli:endDate>2024-12-31</xbrli:endDate>'
+        '</xbrli:period></xbrli:context><table>') + "".join(
+        f'<tr><td><ix:nonFraction id="{concept}-{value}" '
+        f'name="{concept}" contextRef="period">{value}</ix:nonFraction></td></tr>'
+        for concept, value in cells
+    ) + "</table>"
+    return state
 
 
 # ── gate behaviour ──────────────────────────────────────────────────────────

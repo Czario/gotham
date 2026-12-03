@@ -1,10 +1,6 @@
 """XBRL review tools for the P4 agent node.
 
-Tools are deliberately read/propose-only. ``query_*`` and ``verify_math``
-inspect the in-memory bundle; ``propose_repair`` appends a proposal to a local
-list. None of these tools writes MongoDB. The repair node applies only
-CorrectionGate-approved proposals, and the persist node remains the sole DB
-writer.
+Tools inspect in-memory values and never modify them.
 """
 from __future__ import annotations
 
@@ -59,7 +55,7 @@ def _safe_arithmetic(expression: str) -> float:
     return float(visit(tree.body))
 
 
-def build_review_tools(bundles: list[Any], proposals: list[dict[str, Any]]) -> list[Any]:
+def build_review_tools(bundles: list[Any]) -> list[Any]:
     """Build the scoped tools available to one review turn."""
     rows = _concept_rows(bundles)
 
@@ -88,33 +84,4 @@ def build_review_tools(bundles: list[Any], proposals: list[dict[str, Any]]) -> l
         except Exception as exc:  # noqa: BLE001
             return f"Error: {exc}"
 
-    @tool
-    def propose_repair(
-        statement_type: str,
-        concept: str,
-        old_value: float,
-        new_value: float,
-        reason: str,
-        source: str = "agent_confirmed",
-        approved: bool = False,
-        confidence: float | None = None,
-    ) -> str:
-        """Propose a provenance-tagged correction; does not write the DB.
-
-        The CorrectionGate and repair node decide whether this proposal is
-        allowed and apply it only in memory before the final validation.
-        """
-        proposal = {
-            "statement_type": statement_type,
-            "concept": concept,
-            "old_value": old_value,
-            "new_value": new_value,
-            "reason": reason,
-            "source": source,
-            "approved": approved,
-            "confidence": confidence,
-        }
-        proposals.append(proposal)
-        return f"Repair proposal recorded (proposal #{len(proposals)}); no database write occurred."
-
-    return [query_concepts, query_values, verify_math, propose_repair]
+    return [query_concepts, query_values, verify_math]

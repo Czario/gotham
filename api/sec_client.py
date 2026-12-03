@@ -8,6 +8,8 @@ import time
 import gzip
 import os
 import re
+import tempfile
+import zlib
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 from pathlib import Path
@@ -19,6 +21,23 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_FINANCIAL_FORMS = ("10-K", "10-Q", "20-F", "20-F/A")
 FOREIGN_ANNUAL_FORMS = frozenset({"20-F", "20-F/A"})
+
+
+def _write_html_file(path: Path, content: str) -> None:
+    from shared.sec_html_sign import strip_sec_cdn_telemetry
+
+    content = strip_sec_cdn_telemetry(content)
+    temporary_path: Optional[Path] = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, delete=False,
+        ) as file:
+            temporary_path = Path(file.name)
+            file.write(content)
+        os.replace(temporary_path, path)
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
 
 
 class SECAPIClient:
@@ -407,8 +426,7 @@ class SECAPIClient:
         reload: bool = False,
     ) -> bool:
         """
-        Download HTML/HTM filing and save both uncompressed (.htm) and compressed (.html.gz)
-        organized by ticker.
+        Download an HTML filing to an accession-named .htm file organized by ticker.
         Uses unified URL detector that handles both modern and legacy filings.
         
         Args:
@@ -448,11 +466,11 @@ class SECAPIClient:
             htm_filename = f"{clean_accession_number}.htm"
             htm_filepath = ticker_folder / htm_filename
             
-            # If not reloading and files already exist with content, skip download
+            # Reuse an existing HTML file or recover it from the legacy gzip cache.
             if not reload:
                 gz_valid = gz_filepath.exists() and gz_filepath.stat().st_size > 0
                 htm_valid = htm_filepath.exists() and htm_filepath.stat().st_size > 0
-                if gz_valid and htm_valid:
+                if htm_valid:
                     logger.debug(f"HTML/HTM filing already exists, skipping: /{ticker.upper()}/{htm_filename}")
                     return True
                 # If compressed .html.gz exists but .htm is missing, extract it locally
@@ -460,12 +478,13 @@ class SECAPIClient:
                     try:
                         with gzip.open(gz_filepath, 'rt', encoding='utf-8', errors='replace') as gf:
                             cached_content = gf.read()
-                        with open(htm_filepath, 'w', encoding='utf-8') as hf:
-                            hf.write(cached_content)
+                        if not cached_content:
+                            raise ValueError("compressed filing is empty")
+                        _write_html_file(htm_filepath, cached_content)
                         logger.info(f"Extracted missing .htm file from cache: /{ticker.upper()}/{htm_filename}")
                         return True
-                    except Exception as e:
-                        logger.debug(f"Could not extract .htm from .html.gz: {e}; will re-download")
+                    except (OSError, EOFError, ValueError, zlib.error) as e:
+                        logger.warning(f"Could not extract .htm from .html.gz: {e}; will re-download")
             
             # Use unified URL detector to find HTML filing
             logger.info(f"Detecting URLs for filing: {clean_accession_number} (date: {filing_date})")
@@ -488,23 +507,7 @@ class SECAPIClient:
                     logger.warning(f"Failed to download HTML: {error or 'No content received'}")
                     return False
                 
-                # Write compressed file (.html.gz)
-                with gzip.open(gz_filepath, 'wt', encoding='utf-8') as f:
-                    f.write(html_content)
-                
-                # Write uncompressed .htm file
-                with open(htm_filepath, 'w', encoding='utf-8') as f:
-                    f.write(html_content)
-                
-                # Also save with the primary document name if distinct (e.g. aapl-20240928.htm)
-                doc_name = str(html_url).split('/')[-1].split('?')[0]
-                if doc_name and doc_name.lower().endswith(('.htm', '.html')) and doc_name != htm_filename:
-                    doc_filepath = ticker_folder / doc_name
-                    try:
-                        with open(doc_filepath, 'w', encoding='utf-8') as f:
-                            f.write(html_content)
-                    except Exception as e:
-                        logger.debug(f"Could not write secondary doc name {doc_name}: {e}")
+                _write_html_file(htm_filepath, html_content)
                 
                 logger.info(f"Downloaded HTML/HTM filing: /{ticker.upper()}/{htm_filename} ({len(html_content):,} chars)")
                 return True

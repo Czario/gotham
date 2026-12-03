@@ -132,42 +132,47 @@ def find_local_html(
     ticker: Optional[str] = None,
     html_dir: Optional[str] = None,
 ) -> Optional[Path]:
-    """Locate a cached HTML filing (``<dir>/<TICKER>/<accession>.html.gz``)."""
+    """Locate a cached HTML filing, preferring the uncompressed accession file."""
     acc = _clean_accession(accession_number)
     if not acc:
         return None
-    base = Path(html_dir or os.getenv("SEC_HTML_DOWNLOAD_PATH") or "")
-    if not str(base) or not base.exists():
+    raw_base = html_dir or os.getenv("SEC_HTML_DOWNLOAD_PATH")
+    if not raw_base and not os.getenv("SEC_NO_DOWNLOAD_HTML", ""):
+        raw_base = str(Path.home() / "sec_html_filings")
+    base = Path(raw_base) if raw_base else None
+    if base is None or not base.exists():
         return None
 
     candidates: list[Path] = []
     if ticker:
         folder = base / ticker.upper()
-        candidates += [folder / f"{acc}.html.gz", folder / f"{acc}.html", folder / f"{acc}.htm"]
+        candidates += [folder / f"{acc}.htm", folder / f"{acc}.html", folder / f"{acc}.html.gz"]
     candidates += [
-        base / f"{acc}.html.gz",
+        base / f"{acc}.htm",
         base / f"{acc}.html",
+        base / f"{acc}.html.gz",
     ]
     for candidate in candidates:
         if candidate.is_file():
             return candidate
 
     # Fall back to a recursive search (one level of ticker folders is typical).
-    for pattern in (f"{acc}.html.gz", f"{acc}.html", f"{acc}.htm"):
+    for pattern in (f"{acc}.htm", f"{acc}.html", f"{acc}.html.gz"):
         for found in base.glob(f"*/{pattern}"):
             if found.is_file():
                 return found
     return None
 
 
-def read_html_file(path: Path) -> Optional[str]:
+def read_html_file(path: Path, *, max_bytes: Optional[int] = _MAX_READ_BYTES) -> Optional[str]:
     """Read (and gunzip) a cached filing file."""
     try:
         if str(path).endswith(".gz"):
             with gzip.open(path, "rb") as fh:
-                data = fh.read(_MAX_READ_BYTES)
+                data = fh.read(max_bytes if max_bytes is not None else -1)
         else:
-            data = path.read_bytes()[:_MAX_READ_BYTES]
+            with path.open("rb") as fh:
+                data = fh.read(max_bytes if max_bytes is not None else -1)
     except OSError as exc:
         logger.warning("could not read filing html %s: %s", path, exc)
         return None
@@ -203,11 +208,16 @@ def fetch_mda_text(
             )
             if path is None and sec_client is not None and filing_date:
                 try:
+                    _dl_dir = (
+                        html_dir
+                        or os.getenv("SEC_HTML_DOWNLOAD_PATH")
+                        or ("" if os.getenv("SEC_NO_DOWNLOAD_HTML", "") else str(Path.home() / "sec_html_filings"))
+                    )
                     sec_client.download_html_filing(
                         cik=(cik or ticker or ""),
                         accession_number=accession_number,
                         filing_date=filing_date,
-                        download_path=html_dir or os.getenv("SEC_HTML_DOWNLOAD_PATH") or "",
+                        download_path=_dl_dir,
                         ticker=ticker,
                     )
                 except Exception as exc:  # noqa: BLE001

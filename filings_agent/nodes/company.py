@@ -112,6 +112,7 @@ def make_companyfacts_node(
         padded = str(cik or "").zfill(10)
         by_frequency: dict[str, Any] = {}
         filled = 0
+        withheld = 0
         try:
             for freq in frequencies:
                 stats = service.reconcile_company(
@@ -119,6 +120,7 @@ def make_companyfacts_node(
                 )
                 by_frequency[freq] = stats
                 filled += int((stats or {}).get("filled", 0) or 0)
+                withheld += int((stats or {}).get("skipped_unverified", 0) or 0)
         except Exception as exc:  # noqa: BLE001 — backstop only
             logger.warning("companyfacts reconciliation failed for %s: %s", cik, exc, exc_info=True)
             return {
@@ -132,8 +134,9 @@ def make_companyfacts_node(
         return {
             **state,
             "reconciliation": {
-                "status": "ok",
+                "status": "withheld" if withheld else "ok",
                 "filled": filled,
+                "withheld_unverified": withheld,
                 "by_frequency": by_frequency,
             },
             "status": _next_status(state, "reconciled"),

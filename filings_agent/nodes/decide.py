@@ -54,11 +54,7 @@ def _ask_decision_agent(
     from filings_agent.agent.prompts import DECISION_FINALIZE_DESCRIPTION, decision_system_prompt_TEMPLATE
     from filings_agent.tools.review_tools import build_review_tools
 
-    tools = [
-        tool
-        for tool in build_review_tools(state.get("bundles") or [], [])
-        if getattr(tool, "name", "") != "propose_repair"
-    ]
+    tools = build_review_tools(state.get("bundles") or [])
     system_prompt = (
         decision_system_prompt_TEMPLATE
         + "\n\nTHIS FILING\n"

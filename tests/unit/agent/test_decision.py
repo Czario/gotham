@@ -35,6 +35,8 @@ def item(concept, value, **overrides):
         "abstract": False,
         "path": "001",
         "order_key": "a",
+        "fact_id": f"{concept}-{value}",
+        "context_id": "current",
     }
     data.update(overrides)
     return data
@@ -386,6 +388,20 @@ def _graph_state(bundles):
         company_doc={"cik": "0000320193"},
     )
     state["reporting_period"] = {"end_date": "2024-12-31", "fiscal_year": 2024}
+    facts = [
+        ("us-gaap:Revenues", 1_000_000.0),
+        ("us-gaap:CostOfRevenue", 400_000.0),
+        ("us-gaap:GrossProfit", 600_000.0),
+        ("us-gaap:GrossProfit", 999_999.0),
+    ]
+    state["html_text"] = ('<xbrli:context id="current"><xbrli:period>'
+        '<xbrli:startDate>2024-01-01</xbrli:startDate>'
+        '<xbrli:endDate>2024-12-31</xbrli:endDate>'
+        '</xbrli:period></xbrli:context><table><tr>') + "".join(
+        f'<td><ix:nonFraction id="{concept}-{value}" name="{concept}" '
+        f'contextRef="current">{int(value)}</ix:nonFraction></td>'
+        for concept, value in facts
+    ) + "</tr></table>"
     return state
 
 

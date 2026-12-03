@@ -1135,6 +1135,8 @@ class PeriodBasedFinancialCalculationService:
 
     def _save_period_data(self, period_data: PeriodData, is_calculated: bool = False) -> None:
         """Save period data to the normalized database with retries."""
+        from shared.sec_html_sign import reject_unverified_value
+        reject_unverified_value("Quarterly recalculation")
         try:
             # Prefer values embedded by _build_period_data_from_memory (merged pipeline),
             # otherwise fall back to source-DB reads (legacy standalone runs).

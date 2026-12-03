@@ -5,7 +5,7 @@ Orchestrates the filing pipeline using Google ADK's ``ADKSequentialAgent``,
 and ``InMemoryMemoryService``:
 
     fetch_filing → xbrl_extract → normalize_bundle →
-    hierarchy_agent → validate → (repair / agent_review if needed) →
+    hierarchy_agent → validate →
     decide → persist → (guidance if configured) → END
 """
 from __future__ import annotations
@@ -22,8 +22,7 @@ from .nodes.guidance import make_guidance_extract_node, make_guidance_save_node
 from .nodes.hierarchy_agent import make_hierarchy_agent_node
 from .nodes.normalize import make_normalize_node
 from .nodes.persist import make_persist_node
-from .nodes.repair import make_repair_node
-from .nodes.review import make_review_node
+from .nodes.revenue_cost_breakdowns import make_revenue_cost_breakdown_node
 from .nodes.validate import make_validate_node
 from .nodes.xbrl_extract import make_xbrl_extract_node
 from .state import FilingAgentState
@@ -62,7 +61,6 @@ def build_filing_graph(
     enforce_allowed_types: bool = True,
     report_store: Any = None,
     review_chat_llm: Any = None,
-    repair_mode: str | None = None,
     guidance_chat_llm: Any = None,
     mda_provider: Any = None,
     decision_chat_llm: Any = None,
@@ -73,13 +71,6 @@ def build_filing_graph(
     db_collections: Any = None,
 ) -> ADKGraphRunner:
     """Build and compile the streamlined Google ADK filings-agent workflow."""
-
-    def _route_needs(state: dict) -> str:
-        if state.get("status") in _SHORT_CIRCUIT:
-            return "__end__"
-        if any(bool(f.get("needs_decision")) for f in (state.get("findings") or [])):
-            return "agent_review"
-        return "hierarchy_agent"
 
     def _route_after_save(state: dict) -> str:
         if state.get("status") == "saved":
@@ -155,6 +146,17 @@ def build_filing_graph(
             description="Normalize extracted statement documents into in-memory bundles.",
         ),
         ADKStepAgent(
+            "revenue_cost_breakdowns",
+            _wrap(
+                make_revenue_cost_breakdown_node(
+                    norm_service, chat_llm=review_chat_llm or decision_chat_llm, on_event=on_event
+                ),
+                "revenue_cost_breakdown_node",
+                decision_chat_llm,
+            ),
+            description="Ensure 100% Revenue and Cost-of-Revenue dimensional breakdown coverage via SEC HTML fallback agent.",
+        ),
+        ADKStepAgent(
             "hierarchy_agent",
             _wrap(
                 make_hierarchy_agent_node(
@@ -171,23 +173,9 @@ def build_filing_graph(
             description="Run deterministic validation suite including SEC presentation diff.",
         ),
         ADKStepAgent(
-            "agent_review",
-            _wrap(
-                make_review_node(chat_llm=review_chat_llm, on_event=on_event),
-                "agent_review_node",
-                decision_chat_llm,
-            ),
-            description="ADK review agent for validation findings requiring a decision.",
-        ),
-        ADKStepAgent(
-            "repair",
-            _wrap(make_repair_node(mode=repair_mode), "repair_node", decision_chat_llm),
-            description="Provenance-gated repair execution.",
-        ),
-        ADKStepAgent(
             "validate_final",
             _wrap(make_validate_node(report_store), "validate_final_node", decision_chat_llm),
-            description="Post-repair validation.",
+            description="Post-hierarchy validation.",
         ),
         ADKStepAgent(
             "decide",
@@ -230,10 +218,9 @@ def build_filing_graph(
     edges = {
         "fetch_filing": _route_after("xbrl_extract"),
         "xbrl_extract": _route_after("normalize_bundle"),
-        "normalize_bundle": _route_after("validate"),
-        "validate": _route_needs,
-        "agent_review": "repair",
-        "repair": "hierarchy_agent",
+        "normalize_bundle": _route_after("revenue_cost_breakdowns"),
+        "revenue_cost_breakdowns": _route_after("validate"),
+        "validate": _route_after("hierarchy_agent"),
         "hierarchy_agent": _route_after("validate_final"),
         "validate_final": _route_after("decide"),
         "decide": _route_after("persist"),

@@ -179,7 +179,7 @@ class DimensionalDataCleaner:
             if not has_meaningful_dimensions:
                 continue
             
-            # Standardize the fact structure
+            # Standardize the fact structure while preserving XBRL/sign-verification identity
             cleaned_fact = {
                 'concept_name': fact.get('concept_name', ''),
                 'value': value,
@@ -188,10 +188,10 @@ class DimensionalDataCleaner:
                 'dimensions': dimensions,
                 'dimension_details': dimension_details,  # CRITICAL: Preserve dimension metadata
             }
-            
-            # Add context information if available
-            if 'context_id' in fact:
-                cleaned_fact['context_id'] = fact['context_id']
+
+            for optional_key in ('context_id', 'fact_id', 'source_concept', 'decimals', 'label', 'fact_label', 'source'):
+                if fact.get(optional_key) is not None:
+                    cleaned_fact[optional_key] = fact[optional_key]
             
             cleaned_facts.append(cleaned_fact)
         
@@ -362,61 +362,6 @@ class EnhancedFinancialDataTransformer:
             standardized_value, standardized_unit = self.unit_standardizer.standardize_units(value, unit)
             transformed_item['value'] = standardized_value
             transformed_item['unit'] = standardized_unit
-            
-            # Apply sign conventions to match SEC presentation
-            if statement_type:
-                from core.transformers.sign_conventions import SignConventionHandler
-                
-                # Extract calculation weight if available
-                calc_weight = None
-                calculations = item.get('calculations', {})
-                if calculations:
-                    # Check if this item is a summation child with a weight
-                    summation_parents = calculations.get('summation_parents', [])
-                    if summation_parents and len(summation_parents) > 0:
-                        calc_weight = summation_parents[0].get('weight')
-                
-                # Apply sign conventions
-                pref_role = item.get('preferred_label_role')
-                html_sign = item.get('html_display_sign') or item.get('display_sign')
-                corrected_value = SignConventionHandler.apply_sign_conventions(
-                    value=standardized_value,
-                    concept=item.get('concept', item.get('concept_name', '')),
-                    statement_type=statement_type,
-                    calc_weight=calc_weight,
-                    label=item.get('label', ''),
-                    preferred_label_role=pref_role,
-                    html_display_sign=html_sign,
-                )
-                
-                # Store both original and corrected values for transparency
-                transformed_item['original_value'] = standardized_value
-                transformed_item['value'] = corrected_value
-                if calc_weight is not None:
-                    transformed_item['calc_weight'] = calc_weight
-
-        # Also apply sign conventions to dimensional_facts and comparative_facts so breakdowns
-        # and comparative columns match the human-visible HTML statement tables
-        if statement_type:
-            from core.transformers.sign_conventions import SignConventionHandler
-            c_name = item.get('concept', item.get('concept_name', ''))
-            pref_role = item.get('preferred_label_role')
-            html_sign = item.get('html_display_sign') or item.get('display_sign')
-            calc_weight = transformed_item.get('calc_weight')
-            for list_key in ('dimensional_facts', 'comparative_facts', 'comparative_dimensional_facts'):
-                sub_facts = transformed_item.get(list_key)
-                if isinstance(sub_facts, list):
-                    for sf in sub_facts:
-                        if isinstance(sf, dict) and sf.get('value') is not None:
-                            sf['value'] = SignConventionHandler.apply_sign_conventions(
-                                value=sf['value'],
-                                concept=sf.get('concept') or c_name,
-                                statement_type=statement_type,
-                                calc_weight=calc_weight,
-                                label=sf.get('label') or item.get('label', ''),
-                                preferred_label_role=pref_role,
-                                html_display_sign=sf.get('display_sign') or html_sign,
-                            )
         
         # Validate period dates if present
         period = item.get('period')

@@ -85,7 +85,7 @@ def build_state_from_fixture(payload: dict) -> dict:
         or []
     )
 
-    return new_state(
+    state = new_state(
         cik=cik,
         ticker=payload.get("ticker") or cik,
         company_name=payload.get("company_name") or company_doc.get("name", ""),
@@ -95,6 +95,20 @@ def build_state_from_fixture(payload: dict) -> dict:
         filing_doc=filing_doc,
         company_doc=company_doc,
     )
+    if payload.get("html_text"):
+        state["html_text"] = payload["html_text"]
+    elif accession_number:
+        from filings_agent.mda import find_local_html, read_html_file
+        local_html = find_local_html(
+            str(accession_number),
+            ticker=str(state.get("ticker") or ""),
+            html_dir=payload.get("html_dir"),
+        )
+        if local_html:
+            html_text = read_html_file(local_html, max_bytes=None)
+            if html_text:
+                state["html_text"] = html_text
+    return state
 
 
 def load_fixture_state(path: str | Path) -> dict:
