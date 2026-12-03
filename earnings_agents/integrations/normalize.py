@@ -9,6 +9,7 @@ from __future__ import annotations
 import atexit
 import hashlib
 import logging
+import math
 import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
@@ -872,6 +873,24 @@ def upsert_concept_values(
 
     db = _get_client()[_NORMALIZE_DB]
     collection = db[collection_name]
+
+    # Prefetch existing value rows for this period (single query) so 8-K/6-K
+    # upserts preserve existing as_reported / revisions[] and never clobber a
+    # formal 10-Q/10-K or lose prior revision history.
+    existing_by_cid: dict[ObjectId, dict[str, Any]] = {}
+    if not hard_replace:
+        prefetch_q: dict[str, Any] = {
+            "cik": cik,
+            "reporting_period.fiscal_year": fiscal_year,
+        }
+        if period_type == "quarterly":
+            prefetch_q["reporting_period.quarter"] = quarter
+        for ex in collection.find(prefetch_q):
+            if isinstance(ex, dict) and ex.get("concept_id"):
+                existing_by_cid[ex["concept_id"]] = ex
+
+    from data_normalization_service.services.revision_tracker import merge_value_observation
+
     # Concept ids upserted by THIS call.  The post-write stale sweep deletes
     # only docs whose concept_id is not in here, which gives the same
     # write-first atomic replace as a per-save marker field without storing one.
@@ -946,6 +965,45 @@ def upsert_concept_values(
             doc["source_snippet"] = str(meta["source_snippet"])[:500]
         if accession_number:
             doc["accession_number"] = accession_number
+
+        existing_doc = existing_by_cid.get(concept_oid)
+        merged = merge_value_observation(
+            existing_doc,
+            value=float(value),
+            form_type=form_type,
+            accession_number=accession_number,
+            filing_date=period_date_str,
+            is_earning_release=True,
+        )
+        if merged.get("action") == "skip":
+            written_ids.append(concept_oid)
+            continue
+        doc["value"] = merged["value"]
+        winner = merged.get("winning_revision") or {}
+        existing_value = existing_doc.get("value") if existing_doc else None
+        preserve_sign_evidence = (
+            existing_doc is not None
+            and bool(existing_doc.get("sec_html_sign"))
+            and bool(winner.get("accession_number"))
+            and winner.get("accession_number") == existing_doc.get("accession_number")
+            and isinstance(existing_value, (int, float))
+            and float(existing_value) == float(merged["value"])
+            and math.copysign(1, float(existing_value)) == math.copysign(1, float(merged["value"]))
+        )
+        doc["is_restated"] = merged["is_restated"]
+        doc["revisions"] = merged["revisions"]
+        if merged.get("as_reported") is not None:
+            doc["as_reported"] = merged["as_reported"]
+        if merged.get("restated_info") is not None:
+            doc["restated_info"] = merged["restated_info"]
+        # If a formal 10-Q/10-K already owns this row, keep its form/accession/earning_data=False
+        if existing_doc and not existing_doc.get("earning_data") and (merged.get("winning_revision") or {}).get("role") != "preliminary_earnings":
+            doc["earning_data"] = False
+            if existing_doc.get("form_type"):
+                doc["form_type"] = existing_doc["form_type"]
+            if existing_doc.get("accession_number"):
+                doc["accession_number"] = existing_doc["accession_number"]
+
         filter_doc: dict[str, Any] = {
             "cik": cik,
             "concept_id": concept_oid,
@@ -967,12 +1025,15 @@ def upsert_concept_values(
         # `$set` never removes fields, so explicitly drop retired fields from
         # the document shape instead of leaving them behind on a row that
         # already exists.  Keeps the written contract exact on every run.
+        unset_fields = {field: "" for field in _RETIRED_VALUE_FIELDS}
+        if not preserve_sign_evidence:
+            unset_fields["sec_html_sign"] = ""
         ops.append(
             UpdateOne(
                 filter_doc,
                 {
                     "$set": doc,
-                    "$unset": {field: "" for field in _RETIRED_VALUE_FIELDS},
+                    "$unset": unset_fields,
                 },
                 upsert=True,
             )

@@ -163,6 +163,7 @@ class ValueDocument:
     # SEC accession number is stored at the value-document top level so filing
     # identity can be queried consistently across annual and quarterly data.
     accession_number: Optional[str] = None
+    filing_date: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for MongoDB insertion."""
@@ -182,6 +183,8 @@ class ValueDocument:
             result["filing_id"] = self.filing_id
         if self.accession_number is not None:
             result["accession_number"] = self.accession_number
+        if self.filing_date is not None:
+            result["filing_date"] = self.filing_date
         # Preserve audit/provenance metadata when supplied by the validation
         # and repair agent. Older rows simply omit these optional fields.
         if self.fact_id is not None:
@@ -273,6 +276,7 @@ class Filing:
     id: ObjectId
     form_type: str
     accession_number: Optional[str] = None
+    filing_date: Optional[str] = None
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'Filing':
@@ -280,7 +284,8 @@ class Filing:
         return cls(
             id=data['_id'],
             form_type=data.get('form_type', 'UNKNOWN'),
-            accession_number=data.get('accession_number')
+            accession_number=data.get('accession_number'),
+            filing_date=data.get('filing_date'),
         )
 
 
@@ -307,6 +312,7 @@ class StatementBundle:
     statement_id: ObjectId
     filing_id: ObjectId
     accession_number: Optional[str] = None
+    filing_date: Optional[str] = None
 
     # ── data ───────────────────────────────────────────────────────────────
     # Concrete (non-structural) line items carrying their full fact payload
@@ -332,6 +338,9 @@ class StatementBundle:
     # Company master doc (same shape as the ``companies`` collection).
     # Persisted (idempotently) when it carries a ``cik``.
     company_doc: Dict[str, Any] = field(default_factory=dict)
+    # Comparative prior-period slices extracted from this filing's XBRL/HTML
+    # comparative columns (used to detect and persist restatements).
+    comparative_periods: List[Dict[str, Any]] = field(default_factory=list)
 
     @property
     def is_allowed_statement_type(self) -> bool:

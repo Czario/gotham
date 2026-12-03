@@ -40,6 +40,9 @@ def auto_calculate_q4_for_fiscal_year(
     db: Any,
     cik: str,
     fiscal_year: int,
+    *,
+    only_annual_concept_ids: Optional[set] = None,
+    only_existing: bool = False,
 ) -> Dict[str, int]:
     """Compute and upsert Q4 values for ``(cik, fiscal_year)`` when required periods exist.
 
@@ -89,6 +92,8 @@ def auto_calculate_q4_for_fiscal_year(
 
         # For income & cashflow, preload Q1, Q2, Q3 values keyed by (concept_id, quarter)
         q_vals_by_cid: dict[Any, dict[int, float]] = {}
+        q_orig_by_cid: dict[Any, dict[int, float]] = {}
+        q_restated_by_cid: dict[Any, bool] = {}
         if stmt_type != "balancesheet":
             for qv in qv_col.find({
                 "cik": cik,
@@ -102,9 +107,16 @@ def auto_calculate_q4_for_fiscal_year(
                 val = qv.get("value")
                 if cid and q_num in (1, 2, 3) and isinstance(val, (int, float)):
                     q_vals_by_cid.setdefault(cid, {})[q_num] = float(val)
+                    as_rep = qv.get("as_reported")
+                    orig_v = as_rep.get("value") if isinstance(as_rep, dict) and isinstance(as_rep.get("value"), (int, float)) else float(val)
+                    q_orig_by_cid.setdefault(cid, {})[q_num] = float(orig_v)
+                    if qv.get("is_restated"):
+                        q_restated_by_cid[cid] = True
 
         count = 0
         for av in annual_vals:
+            if only_annual_concept_ids is not None and str(av.get("concept_id")) not in only_annual_concept_ids:
+                continue
             a_val = av.get("value")
             if not isinstance(a_val, (int, float)):
                 continue
@@ -123,16 +135,48 @@ def auto_calculate_q4_for_fiscal_year(
             if not q_cid:
                 continue
 
+            av_as_rep = av.get("as_reported")
+            a_orig_val = (
+                float(av_as_rep["value"])
+                if isinstance(av_as_rep, dict) and isinstance(av_as_rep.get("value"), (int, float))
+                else float(a_val)
+            )
+            any_input_restated = bool(av.get("is_restated")) or bool(q_restated_by_cid.get(q_cid))
+
             if stmt_type == "balancesheet":
                 q4_val = float(a_val)
+                q4_orig_val = a_orig_val
             else:
                 q_map = q_vals_by_cid.get(q_cid) or {}
                 if not all(q in q_map for q in (1, 2, 3)):
                     continue
+                q_orig = q_orig_by_cid.get(q_cid) or q_map
                 if _is_share_count_concept(c_name):
                     q4_val = float(a_val)
+                    q4_orig_val = a_orig_val
                 else:
                     q4_val = round(float(a_val) - (q_map[1] + q_map[2] + q_map[3]), 6)
+                    q4_orig_val = round(a_orig_val - (q_orig.get(1, q_map[1]) + q_orig.get(2, q_map[2]) + q_orig.get(3, q_map[3])), 6)
+
+            q4_is_restated = any_input_restated and abs(q4_val - q4_orig_val) > max(abs(q4_val) * 1e-6, 1.0)
+            orig_acc = (av_as_rep.get("accession_number") if isinstance(av_as_rep, dict) else None) or av.get("accession_number")
+            q4_as_reported = {
+                "value": q4_orig_val,
+                "accession_number": orig_acc,
+                "form_type": (av_as_rep.get("form_type") if isinstance(av_as_rep, dict) else None) or av.get("form_type") or "10-K",
+                "source": "auto_q4_from_annual",
+            }
+            q4_restated_info = None
+            if q4_is_restated:
+                delta = round(q4_val - q4_orig_val, 6)
+                q4_restated_info = {
+                    "previous_value": q4_orig_val,
+                    "delta": delta,
+                    "delta_pct": round(delta / abs(q4_orig_val), 6) if q4_orig_val != 0 else None,
+                    "restated_by_accession": av.get("accession_number"),
+                    "restated_by_form": av.get("form_type") or "10-K",
+                    "restatement_type": "derived_from_restated",
+                }
 
             a_rp = av.get("reporting_period") or {}
             q4_rp = {
@@ -149,22 +193,24 @@ def auto_calculate_q4_for_fiscal_year(
                 "reporting_period.quarter": 4,
                 "dimension_value": {"$ne": True},
             })
+            from shared.sec_html_sign import reject_unverified_value
+            reject_unverified_value("Derived Q4 value")
             if existing:
-                qv_col.update_one(
-                    {"_id": existing["_id"]},
-                    {
-                        "$set": {
-                            "value": q4_val,
-                            "reporting_period": q4_rp,
-                            "calculated": True,
-                            "source": "auto_q4_from_annual",
-                            "form_type": av.get("form_type") or "10-K",
-                            "accession_number": av.get("accession_number"),
-                        }
-                    },
-                )
-            else:
-                qv_col.insert_one({
+                set_doc: dict[str, Any] = {
+                    "value": q4_val,
+                    "reporting_period": q4_rp,
+                    "calculated": True,
+                    "source": "auto_q4_from_annual",
+                    "form_type": av.get("form_type") or "10-K",
+                    "accession_number": av.get("accession_number"),
+                    "as_reported": existing.get("as_reported") or q4_as_reported,
+                    "is_restated": q4_is_restated,
+                }
+                if q4_restated_info:
+                    set_doc["restated_info"] = q4_restated_info
+                qv_col.update_one({"_id": existing["_id"]}, {"$set": set_doc})
+            elif not only_existing:
+                ins_doc: dict[str, Any] = {
                     "concept_id": q_cid,
                     "cik": cik,
                     "statement_type": stmt_type,
@@ -176,7 +222,14 @@ def auto_calculate_q4_for_fiscal_year(
                     "calculated": True,
                     "source": "auto_q4_from_annual",
                     "accession_number": av.get("accession_number"),
-                })
+                    "as_reported": q4_as_reported,
+                    "is_restated": q4_is_restated,
+                }
+                if q4_restated_info:
+                    ins_doc["restated_info"] = q4_restated_info
+                qv_col.insert_one(ins_doc)
+            else:
+                continue
             count += 1
 
         if count > 0:

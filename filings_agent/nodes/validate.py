@@ -16,6 +16,7 @@ import logging
 from typing import Any, Callable, Optional
 
 from ..validation import validate_bundles
+from ..validation.restatements import filter_valid_comparative_slices
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +26,7 @@ def make_validate_node(report_store: Optional[Any] = None) -> Callable[[dict], d
 
     def validate_node(state: dict) -> dict:
         bundles = state.get("bundles") or []
+        comp_warnings = filter_valid_comparative_slices(bundles)
 
         report = validate_bundles(
             bundles,
@@ -44,6 +46,9 @@ def make_validate_node(report_store: Optional[Any] = None) -> Callable[[dict], d
             item = finding.to_dict()
             item["needs_decision"] = finding.is_blocking
             findings.append(item)
+        for cw in comp_warnings:
+            cw["needs_decision"] = False
+            findings.append(cw)
 
         if report_store is not None:
             try:

@@ -1,7 +1,9 @@
 """Tests for automatic Q4 calculation from Annual + Q1-Q3 data."""
 from bson import ObjectId
+import pytest
 
 from core.processors.q4_calculator import auto_calculate_q4_for_fiscal_year
+from shared.sec_html_sign import SignVerificationError
 
 
 class _FakeColl:
@@ -46,7 +48,7 @@ class _FakeColl:
             doc.update(upd["$set"])
 
 
-def test_auto_calculate_q4_income_bs_cf_and_missing_quarter_guard():
+def test_auto_calculate_q4_withholds_values_without_a_verified_cell():
     db = {
         "normalized_concepts_annual": _FakeColl(),
         "normalized_concepts_quarterly": _FakeColl(),
@@ -87,29 +89,7 @@ def test_auto_calculate_q4_income_bs_cf_and_missing_quarter_guard():
          "reporting_period": {"fiscal_year": 2025, "quarter": 2}},
     ])
 
-    written1 = auto_calculate_q4_for_fiscal_year(db, cik, 2025)
-    assert "income" not in written1
-    assert written1["balancesheet"] == 1
-    bs_q4 = db["concept_values_quarterly"].find_one({"cik": cik, "concept_id": assets_q_id, "reporting_period.quarter": 4})
-    assert bs_q4["value"] == 5000.0
-    assert bs_q4["calculated"] is True
-
-    # Add Q3 for Revenues + Q1, Q2, Q3 for shares -> now Q4 income computes
-    db["concept_values_quarterly"].insert_many([
-        {"cik": cik, "statement_type": "income", "concept_id": rev_q_id, "value": 260.0, "dimension_value": False,
-         "reporting_period": {"fiscal_year": 2025, "quarter": 3}},
-        {"cik": cik, "statement_type": "income", "concept_id": sh_q_id, "value": 322.0, "dimension_value": False,
-         "reporting_period": {"fiscal_year": 2025, "quarter": 1}},
-        {"cik": cik, "statement_type": "income", "concept_id": sh_q_id, "value": 321.0, "dimension_value": False,
-         "reporting_period": {"fiscal_year": 2025, "quarter": 2}},
-        {"cik": cik, "statement_type": "income", "concept_id": sh_q_id, "value": 320.0, "dimension_value": False,
-         "reporting_period": {"fiscal_year": 2025, "quarter": 3}},
-    ])
-
-    written2 = auto_calculate_q4_for_fiscal_year(db, cik, 2025)
-    assert written2["income"] == 2
-    rev_q4 = db["concept_values_quarterly"].find_one({"cik": cik, "concept_id": rev_q_id, "reporting_period.quarter": 4})
-    sh_q4 = db["concept_values_quarterly"].find_one({"cik": cik, "concept_id": sh_q_id, "reporting_period.quarter": 4})
-    assert rev_q4["value"] == 290.0
-    assert rev_q4["calculated"] is True
-    assert sh_q4["value"] == 320.0
+    before = list(db["concept_values_quarterly"].docs)
+    with pytest.raises(SignVerificationError, match="Derived Q4"):
+        auto_calculate_q4_for_fiscal_year(db, cik, 2025)
+    assert db["concept_values_quarterly"].docs == before

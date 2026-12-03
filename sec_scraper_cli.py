@@ -94,6 +94,7 @@ class SECDataScraperApp:
         html_download_path: Optional[str] = None,
         enable_reconciliation: bool = True,
         no_new_concept: bool = False,
+        enable_restatements: bool = True,
         guidance_only: bool = False,
         target_forms: Optional[List[str]] = None,
         progress: Optional["ProgressManager"] = None,
@@ -108,6 +109,7 @@ class SECDataScraperApp:
         self.enable_dimensions = enable_dimensions
         self.enable_reconciliation = enable_reconciliation
         self.no_new_concept = bool(no_new_concept)
+        self.enable_restatements = bool(enable_restatements)
         self.guidance_only = bool(guidance_only)
         self.target_forms = list(target_forms) if target_forms else list(DEFAULT_XBRL_FORMS)
         self.progress = progress or ProgressManager(verbose=True)  # safe default: verbose (no bars)
@@ -286,7 +288,7 @@ class SECDataScraperApp:
                 summary = ", ".join(f"{k}={v}" for k, v in written.items())
                 report_call(f"  [auto-q4]  ✓ FY{fy} Q4 calculated ({summary})")
         except Exception as exc:  # noqa: BLE001
-            logger.debug(f"Auto Q4 calculation skipped for {cik} FY{fy}: {exc}")
+            logger.warning(f"Auto Q4 calculation withheld for {cik} FY{fy}: {exc}")
 
     def _deaccumulate_quarterly_cashflow_immediately(self, cik: str, entry: dict) -> None:
         """Immediately deaccumulate a persisted 10-Q cash flow statement into 3-month figures."""
@@ -1095,7 +1097,7 @@ class SECDataScraperApp:
                             from datetime import datetime as _dt
                             report_dt  = _dt.strptime(report_date_str, '%Y-%m-%d')
                             latest_dt  = _dt.strptime(latest_stored,   '%Y-%m-%d')
-                            if report_dt <= latest_dt and str(target_filing.get('form') or '').upper() != '20-F/A':
+                            if report_dt <= latest_dt and str(target_filing.get('form') or '').upper() not in ('10-K/A', '10-Q/A', '20-F/A'):
                                 logger.info(
                                     f"Filing {accession_number} period {report_date_str} "
                                     f"already covered (latest stored: {latest_stored}) — skipping"
@@ -1215,7 +1217,10 @@ class SECDataScraperApp:
             present: set[str] = set()
             for collection in collections:
                 try:
-                    present.update(_normalize_stmt_set(collection.distinct('statement_type', query_filter)))
+                    raw_distinct = collection.distinct('statement_type', query_filter)
+                    if not isinstance(raw_distinct, (list, tuple, set)):
+                        raise TypeError("non-iterable distinct result")
+                    present.update(_normalize_stmt_set(raw_distinct))
                 except Exception:
                     # Fallback if fake/mock collection in tests lacks distinct()
                     existing = collection.find_one(query_filter, projection={'_id': 1, 'statement_type': 1})
@@ -1260,8 +1265,8 @@ class SECDataScraperApp:
                 # later scan of the original accession should not reprocess it.
                 period_filter['form_type'] = {'$in': ['20-F', '20-F/A']}
             else:
-                # An incoming 20-F/A must still be allowed to replace the
-                # original 20-F for the same fiscal year.
+                # An incoming /A amendment (10-K/A, 10-Q/A, 20-F/A) must still be
+                # allowed to update the original filing when its accession is new.
                 period_filter['form_type'] = form_type
 
         report_date = filing.get('reportDate') or filing.get('report_date')
@@ -2239,6 +2244,7 @@ class SECDataScraperApp:
                 '_id': filing_id,
                 'form_type': filing_info.get('form', filing_info.get('form_type', 'UNKNOWN')),
                 'accession_number': accession_number,
+                'filing_date': filing_info.get('filingDate') or filing_info.get('filing_date') or filing_info.get('reportDate'),
             }
 
             try:
@@ -2262,24 +2268,28 @@ class SECDataScraperApp:
                     filing_date=filing_date,
                     sec_client=self.sec_client,
                     no_new_concept=getattr(self, 'no_new_concept', False),
+                    enable_restatements=getattr(self, 'enable_restatements', True),
                 )
                 agent_state['reporting_period'] = reporting_period
                 try:
                     from core.extractors.sec_presentation_extractor import build_sec_presentation_snapshot
-                    _html_text = statements_data.get('html_content')
-                    if not _html_text:
-                        _tkr = agent_state.get('ticker') or ''
-                        _html_base = Path(self.html_download_path or os.getenv('SEC_HTML_DOWNLOAD_PATH') or (Path.home() / 'sec_html_filings'))
-                        for _cand_html in (
-                            _html_base / _tkr / f"{accession_number}.htm",
-                            _html_base / str(cik) / f"{accession_number}.htm",
-                        ):
-                            if _cand_html.is_file():
-                                try:
-                                    _html_text = _cand_html.read_text(encoding='utf-8', errors='ignore')
-                                    break
-                                except Exception:
-                                    pass
+                    from filings_agent.mda import find_local_html, read_html_file
+                    _html_base = self.html_download_path or os.getenv('SEC_HTML_DOWNLOAD_PATH') or str(Path.home() / 'sec_html_filings')
+                    _html_file = find_local_html(
+                        str(accession_number or ''),
+                        ticker=agent_state.get('ticker') or '',
+                        html_dir=_html_base,
+                    )
+                    if _html_file:
+                        _html_text = read_html_file(_html_file, max_bytes=None)
+                        if not _html_text:
+                            raise ValueError(f"Could not read cached filing HTML: {_html_file}")
+                    else:
+                        _html_text = statements_data.get('html_content')
+                    if _html_text:
+                        agent_state['html_text'] = _html_text
+                    if self.html_download_path:
+                        agent_state['html_dir'] = self.html_download_path
                     agent_state['sec_presentation'] = build_sec_presentation_snapshot(
                         extracted_xbrl=statements_data.get('arelle_data') or statements_data,
                         statement_docs=[doc for _, doc in prepared_statements],
@@ -2295,11 +2305,10 @@ class SECDataScraperApp:
                     is_20f_amendment
                     and self._has_complete_annual_statement_set(prepared_statements)
                 )
-                if complete_20f_amendment:
-                    # A complete amended annual statement set supersedes the
-                    # original 20-F period. Delete only after the filing agent
-                    # approves the write; include both original and prior
-                    # amendment values in that one fiscal-year replacement.
+                if complete_20f_amendment and (getattr(self, 'replace', False) or not getattr(self, 'enable_restatements', True)):
+                    # Hard replacement only when --replace is explicitly requested
+                    # or restatement tracking is disabled; otherwise revision-aware
+                    # persistence merges in-place so original 20-F as_reported survives.
                     agent_state['pre_write_hook'] = (
                         lambda c=cik, f=filing_info: self._delete_reload_data(
                             c, f, force=True
@@ -2317,12 +2326,13 @@ class SECDataScraperApp:
                         accession_number,
                     )
                     agent_state['replace_existing'] = True
-                elif self.reload:
+                elif getattr(self, 'reload', False):
                     # Deferred reload: only delete if the agent writes, and
                     # replace (not skip) rows that survive the delete.
                     agent_state['pre_write_hook'] = (
                         lambda c=cik, f=filing_info: self._delete_reload_data(c, f)
                     )
+                    agent_state['pre_write_is_destructive'] = bool(getattr(self, 'replace', True))
                     agent_state['replace_existing'] = True
 
                 post_write_accumulated = False
@@ -2480,11 +2490,16 @@ class SECDataScraperApp:
                         'value': item.value,
                         'abstract': item.abstract,
                         'concept_name': item.concept_name,
+                        'source_concept': item.concept_name,
+                        'context_id': item.context_id,
+                        'fact_id': getattr(item, 'fact_id', None),
+                        'unit': item.unit_id,
                         'period': item.period,
                         'dimensional_facts': item.all_dimensional_facts,
+                        'comparative_facts': list(getattr(item, 'comparative_facts', None) or []),
+                        'comparative_dimensional_facts': list(getattr(item, 'comparative_dimensional_facts', None) or []),
                         'level': getattr(item, 'level', 0),
                         'preferred_label_role': getattr(item, 'preferred_label_role', None),
-                        'html_display_sign': getattr(item, 'html_display_sign', None),
                         'parent_concept': getattr(item, 'parent_concept', None),
                         'sec_parent_concept': getattr(item, 'sec_parent_concept', None),
                         'reading_order': getattr(item, 'reading_order', None),
@@ -2513,11 +2528,16 @@ class SECDataScraperApp:
                     'value': item.value,
                     'abstract': item.abstract,
                     'concept_name': item.concept_name,
+                    'source_concept': item.concept_name,
+                    'context_id': item.context_id,
+                    'fact_id': getattr(item, 'fact_id', None),
+                    'unit': item.unit_id,
                     'period': item.period,
                     'dimensional_facts': item.all_dimensional_facts,
+                    'comparative_facts': list(getattr(item, 'comparative_facts', None) or []),
+                    'comparative_dimensional_facts': list(getattr(item, 'comparative_dimensional_facts', None) or []),
                     'level': getattr(item, 'level', 0),
                     'preferred_label_role': getattr(item, 'preferred_label_role', None),
-                    'html_display_sign': getattr(item, 'html_display_sign', None),
                     'parent_concept': getattr(item, 'parent_concept', None),
                     'sec_parent_concept': getattr(item, 'sec_parent_concept', None),
                     'reading_order': getattr(item, 'reading_order', None),
@@ -3234,6 +3254,7 @@ def _run_mixed_forms_cli(
                     html_download_path=html_download_path,
                     enable_reconciliation=not args.no_reconciliation,
                     no_new_concept=args.no_new_concept,
+                    enable_restatements=not getattr(args, 'no_restated', False),
                     guidance_only=args.guidance_only,
                     target_forms=[newest_form],
                     progress=progress,
@@ -3306,6 +3327,7 @@ def _run_mixed_forms_cli(
                 html_download_path=html_download_path,
                 enable_reconciliation=not args.no_reconciliation,
                 no_new_concept=args.no_new_concept,
+                enable_restatements=not getattr(args, 'no_restated', False),
                 guidance_only=args.guidance_only,
                 target_forms=xbrl_forms,
                 progress=progress,
@@ -3478,6 +3500,14 @@ def main(argv: Optional[Sequence[str]] = None):
              'existing stored concepts, and skip genuinely new concepts so values '
              'are only inserted into existing hierarchy concepts.')
     proc.add_argument(
+        '--fill-restated', action='store_true', dest='fill_restated',
+        help='Backfill restated values only for already-inserted companies: scans '
+             'SEC filings chronologically and updates ONLY existing stored rows '
+             'that have genuine restated values (hierarchy and unchanged rows untouched).')
+    proc.add_argument(
+        '--no-restated', action='store_true', dest='no_restated',
+        help='Disable comparative prior-period restatement tracking (enabled by default).')
+    proc.add_argument(
         '--guidance-only', '--guidence-only',
         action='store_true', dest='guidance_only',
         help='Extract and save forward-looking MD&A guidance only — skips XBRL '
@@ -3556,7 +3586,7 @@ def main(argv: Optional[Sequence[str]] = None):
         return
 
     # Require --form (or --from) for all filing processing so nothing runs accidentally
-    if not args.form and not args.fix_hierarchy and not args.profile_only:
+    if not args.form and not args.fix_hierarchy and not args.profile_only and not getattr(args, 'fill_restated', False):
         if args.earnings:
             print("❌ --form is required even with --earnings (e.g. --form 8-K or --form 6-K).")
         else:
@@ -3824,6 +3854,7 @@ def main(argv: Optional[Sequence[str]] = None):
                 html_download_path=html_download_path,
                 enable_reconciliation=not args.no_reconciliation,
                 no_new_concept=args.no_new_concept,
+                enable_restatements=not getattr(args, 'no_restated', False),
                 guidance_only=args.guidance_only,
                 progress=progress,
             )
@@ -4050,7 +4081,7 @@ def main(argv: Optional[Sequence[str]] = None):
             return
 
         # Handle mixed XBRL + earnings forms (--form 8k-10k-10q, --form 20f-6k)
-        if form_spec['earnings_forms'] and form_spec['xbrl_forms']:
+        if form_spec['earnings_forms'] and form_spec['xbrl_forms'] and not getattr(args, 'fill_restated', False):
             _run_mixed_forms_cli(
                 args,
                 raw_argv,
@@ -4077,6 +4108,7 @@ def main(argv: Optional[Sequence[str]] = None):
             html_download_path=html_download_path,
             enable_reconciliation=not args.no_reconciliation,
             no_new_concept=args.no_new_concept,
+            enable_restatements=not getattr(args, 'no_restated', False),
             guidance_only=args.guidance_only,
             target_forms=form_spec['xbrl_forms'],
             progress=progress,
@@ -4085,6 +4117,30 @@ def main(argv: Optional[Sequence[str]] = None):
         if not app.setup_database():
             print("Failed to setup database")
             sys.exit(1)
+
+        if getattr(args, 'fill_restated', False):
+            from data_normalization_service.services.restatement_backfill_service import (
+                backfill_restated_values_for_company,
+            )
+            print(f"\n↻ Backfilling restated values ONLY for {len(companies)} company(ies)...")
+            total_restated = 0
+            for cik in companies:
+                ticker = progress.cik_labels.get(cik) or app.sec_client.get_ticker_from_cik(cik) or cik
+                res = backfill_restated_values_for_company(app, cik, ticker=ticker)
+                if res.get('skipped'):
+                    print(f"  ⏭ {ticker} ({cik}): skipped ({res.get('reason')})")
+                else:
+                    rc = res.get('restated_count', 0)
+                    total_restated += rc
+                    fys = res.get('restated_fiscal_years') or []
+                    fy_note = f" [FY: {', '.join(map(str, fys))}]" if fys else ""
+                    print(
+                        f"  ✓ {ticker} ({cik}): scanned {res.get('filings_scanned', 0)} filing(s) "
+                        f"→ {rc} restated value(s) updated{fy_note}"
+                    )
+            app.cleanup()
+            print(f"\nDone — {total_restated} restated value(s) updated across {len(companies)} company(ies).")
+            sys.exit(0)
 
         if args.fix_hierarchy:
             from pymongo import MongoClient

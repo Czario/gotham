@@ -56,6 +56,7 @@ def _statement_doc(statement_type: str = "income") -> dict:
                 "order": 1,
                 "abstract": False,
                 "fact_id": "fact-1",
+                "context_id": "context-1",
                 "decimals": "-6",
                 "unit": "USD",
             },
@@ -65,6 +66,12 @@ def _statement_doc(statement_type: str = "income") -> dict:
 
 FILING_DOC = {"_id": ObjectId(), "form_type": "10-Q", "accession_number": "0000320193-24-000001"}
 COMPANY_DOC = {"cik": "0000320193", "name": "Apple Inc."}
+SOURCE_HTML = ('<xbrli:context id="context-1"><xbrli:period>'
+               '<xbrli:startDate>2024-01-01</xbrli:startDate>'
+               '<xbrli:endDate>2024-03-31</xbrli:endDate>'
+               '</xbrli:period></xbrli:context>'
+               '<table><tr><td><ix:nonFraction id="fact-1" name="us-gaap:Revenues" '
+               'contextRef="context-1">100</ix:nonFraction></td></tr></table>')
 
 
 # ── pure compute ────────────────────────────────────────────────────────────
@@ -147,7 +154,7 @@ def test_persist_writes_in_historical_order(service):
     )
     service, calls = _recording_service(service)
 
-    written = service.persist_statement_bundle(bundle)
+    written = service.persist_statement_bundle(bundle, source_html=SOURCE_HTML)
 
     assert written is True
     # company ensure → concept create/reuse → value write
@@ -183,7 +190,9 @@ def test_persist_allowed_type_enforced_off_writes_everything(service):
     )
     service, calls = _recording_service(service)
 
-    written = service.persist_statement_bundle(bundle, enforce_allowed_types=False)
+    written = service.persist_statement_bundle(
+        bundle, enforce_allowed_types=False, source_html=SOURCE_HTML
+    )
 
     assert written is True
     assert calls == ["company", "concept", "value"]
@@ -209,9 +218,9 @@ def test_wrapper_is_compute_then_persist(service):
 # ── legacy source-DB path ───────────────────────────────────────────────────
 
 
-def test_legacy_path_builds_bundle_from_models_and_persists(service):
-    """The source-DB path builds a bundle from model objects and writes it,
-    without applying the allowed-statement-type filter."""
+def test_legacy_path_refuses_to_persist_without_sec_html(service):
+    """The legacy source-DB path must not write without SEC HTML."""
+    from shared.sec_html_sign import SignVerificationError
     from data_normalization_service.core.models import FinancialStatement, Filing
 
     filing_id = ObjectId()
@@ -227,9 +236,9 @@ def test_legacy_path_builds_bundle_from_models_and_persists(service):
     filing = Filing(id=filing_id, form_type="10-K", accession_number="acc-1")
     service, calls = _recording_service(service)
 
-    service._process_financial_statement_with_filing(statement, filing)
-
-    assert calls == ["company", "concept", "value"]
+    with pytest.raises(SignVerificationError):
+        service._process_financial_statement_with_filing(statement, filing)
+    assert calls == []
 
 
 # ── write defects are recorded, never fatal (hierarchy must not block writes) ─
@@ -246,7 +255,7 @@ def test_persist_records_concept_defect_and_still_writes_the_statement(service):
         side_effect=ValueError("Failed to create or find concept us-gaap:Revenues")
     )
 
-    written = service.persist_statement_bundle(bundle)
+    written = service.persist_statement_bundle(bundle, source_html=SOURCE_HTML)
 
     assert written is True                       # statement is NOT lost
     assert service.last_write_failures == [{
@@ -264,7 +273,7 @@ def test_persist_records_value_defect_and_keeps_the_row(service):
     service, calls = _recording_service(service)
     service._create_value_record = Mock(side_effect=RuntimeError("dup key"))
 
-    written = service.persist_statement_bundle(bundle)
+    written = service.persist_statement_bundle(bundle, source_html=SOURCE_HTML)
 
     assert written is True
     assert [f["stage"] for f in service.last_write_failures] == ["value"]

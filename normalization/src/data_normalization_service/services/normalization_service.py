@@ -539,11 +539,25 @@ class FinancialNormalizationService:
                     'unit': item.get('unit'),
                 })
 
+        comparative_periods: list[dict] = []
+        try:
+            from .comparative_extractor import extract_comparative_period_slices
+            comparative_periods = extract_comparative_period_slices(
+                concrete_concepts,
+                statement_type=statement.statement_type,
+                form_type=filing.form_type,
+                primary_reporting_period=statement.reporting_period if isinstance(statement.reporting_period, dict) else {},
+                company_doc=company_doc,
+            )
+        except Exception as _comp_exc:
+            logger.debug("Comparative slice extraction skipped: %s", _comp_exc)
+
         return StatementBundle(
             company_cik=statement.company_cik,
             statement_type=statement.statement_type,
             form_type=filing.form_type,
             accession_number=filing.accession_number,
+            filing_date=filing.filing_date,
             reporting_period=statement.reporting_period,
             created_at=statement.created_at,
             statement_id=statement.id,
@@ -556,6 +570,7 @@ class FinancialNormalizationService:
             hierarchy=hierarchy_data,
             source_items=list(statement.financial_data),
             company_doc=dict(company_doc or {}),
+            comparative_periods=comparative_periods,
         )
 
     def normalize_statement_to_bundle(
@@ -588,6 +603,7 @@ class FinancialNormalizationService:
             form_type=filing_doc.get('form_type', filing_doc.get('form', 'UNKNOWN')),
             accession_number=filing_doc.get('accession_number',
                                             filing_doc.get('accessionNumber')),
+            filing_date=filing_doc.get('filing_date', filing_doc.get('filingDate')),
         )
 
         statement = _FS(
@@ -609,6 +625,9 @@ class FinancialNormalizationService:
         enforce_allowed_types: bool = True,
         replace_existing: bool = False,
         allow_new_concepts: bool = True,
+        enable_restatements: bool = True,
+        only_if_restated: bool = False,
+        source_html: Optional[str] = None,
     ) -> bool:
         """WRITES: persist an approved bundle to the target database.
 
@@ -633,17 +652,34 @@ class FinancialNormalizationService:
         if bundle is None:
             return False
 
+        if enforce_allowed_types and bundle.statement_type not in _ALLOWED_STATEMENT_TYPES:
+            if not only_if_restated:
+                self._ensure_company_in_target_from_dict(bundle.company_doc)
+            logger.debug(f"Skipping statement_type='{bundle.statement_type}' (not in allowed set)")
+            return False
+
+        from shared.sec_html_sign import SecHtmlSignVerifier, verify_statement_bundle
+
+        result = verify_statement_bundle(bundle, SecHtmlSignVerifier(
+            source_html, cik=bundle.company_cik, accession_number=bundle.accession_number,
+        ))
+        if result["withheld"]:
+            logger.warning("persist: withholding unverified SEC values: %s", result["withheld"][:10])
+        if not result["verified"]:
+            raise ValueError("No value has a verified SEC HTML cell")
+
         # Recorded (never raised) per-item write defects for THIS call so the
         # caller can surface them without the statement being lost.
         self.last_write_failures: list[dict] = []
+        self.last_restatements: list[dict] = []
+
+        if only_if_restated:
+            allow_new_concepts = False
 
         # Companies are ensured before the statement-type filter (historical
         # behaviour).  A bundle with an empty company_doc is a safe no-op.
-        self._ensure_company_in_target_from_dict(bundle.company_doc)
-
-        if enforce_allowed_types and bundle.statement_type not in _ALLOWED_STATEMENT_TYPES:
-            logger.debug(f"Skipping statement_type='{bundle.statement_type}' (not in allowed set)")
-            return False
+        if not only_if_restated:
+            self._ensure_company_in_target_from_dict(bundle.company_doc)
 
         from ..core.models import FinancialStatement as _FS, Filing as _Filing
 
@@ -651,6 +687,7 @@ class FinancialNormalizationService:
             id=bundle.filing_id,
             form_type=bundle.form_type,
             accession_number=bundle.accession_number,
+            filing_date=getattr(bundle, 'filing_date', None),
         )
         statement = _FS(
             id=bundle.statement_id,
@@ -816,6 +853,7 @@ class FinancialNormalizationService:
                             value=value,
                             is_calculated=bool(item.get('calculated', False)),
                             replace_existing=replace_existing,
+                            only_if_restated=only_if_restated,
                         )
                     except Exception as exc:  # noqa: BLE001 — skip the value, keep the row
                         logger.error(
@@ -836,6 +874,7 @@ class FinancialNormalizationService:
                         replace_existing=replace_existing,
                         allow_new_concepts=allow_new_concepts,
                         concept_mapping=concept_mapping,
+                        only_if_restated=only_if_restated,
                     )
                 except Exception as exc:  # noqa: BLE001
                     logger.error(
@@ -854,6 +893,24 @@ class FinancialNormalizationService:
                 [f["concept"] for f in self.last_write_failures][:10],
             )
 
+        # PHASE 5: Comparative prior-period restatements (enabled by default)
+        if enable_restatements and getattr(bundle, 'comparative_periods', None):
+            try:
+                self._persist_comparative_period_slices(
+                    bundle=bundle,
+                    filing=filing,
+                    statement=statement,
+                    concept_mapping=concept_mapping,
+                    dimensional_concept_mapping=dimensional_concept_mapping,
+                    allow_new_concepts=allow_new_concepts,
+                    only_if_restated=only_if_restated,
+                )
+            except Exception as exc:  # noqa: BLE001 — comparative defect never fails primary statement
+                logger.warning(
+                    "persist: comparative restatement pass failed for %s %s: %s",
+                    statement.company_cik, statement.statement_type, exc, exc_info=True,
+                )
+
         # Align dates and accession numbers across the fiscal period so older/divergent rows in the DB
         # (e.g. from 8-K or 6-K earnings releases with off-by-one dates or separate accession numbers)
         # do not produce split columns and use a unified canonical accession number.
@@ -862,7 +919,7 @@ class FinancialNormalizationService:
         pd = rp.get('period_date')
         ed = rp.get('end_date')
         q = rp.get('quarter') if not _is_annual_form_type(filing.form_type) else None
-        if fy and pd:
+        if not only_if_restated and fy and pd:
             self._align_period_dates_for_fiscal_period(
                 company_cik=statement.company_cik,
                 fiscal_year=fy,
@@ -874,6 +931,156 @@ class FinancialNormalizationService:
             )
 
         return True
+
+    def _persist_comparative_period_slices(
+        self,
+        *,
+        bundle: StatementBundle,
+        filing: Any,
+        statement: Any,
+        concept_mapping: Dict[str, ObjectId],
+        dimensional_concept_mapping: Dict[tuple, ObjectId],
+        allow_new_concepts: bool = True,
+        only_if_restated: bool = False,
+    ) -> None:
+        """Persist comparative prior-period facts against stored periods to capture restatements."""
+        from ..core.models import FinancialStatement as _FS
+
+        same_cadence_annual = _is_annual_form_type(filing.form_type)
+
+        for sl in getattr(bundle, 'comparative_periods', None) or []:
+            target_ft = sl.get('target_form_type') or filing.form_type
+            p_kind = sl.get('period_kind') or ''
+            comp_rp = dict(sl.get('reporting_period') or {})
+            comp_fy = comp_rp.get('fiscal_year')
+            comp_q = comp_rp.get('quarter')
+            if not comp_fy:
+                continue
+
+            target_is_annual = _is_annual_form_type(target_ft)
+            value_repo = self._get_value_repo_by_form_type(target_ft)
+            concept_repo = self._get_concept_repo_by_form_type(target_ft)
+
+            # Only apply comparative updates to historical periods that have already been loaded
+            # in the database (prevents single-period --fiscal-year runs from creating unloaded years).
+            period_probe: Dict[str, Any] = {
+                'cik': statement.company_cik,
+                'statement_type': statement.statement_type,
+                'reporting_period.fiscal_year': comp_fy,
+            }
+            if not target_is_annual and comp_q is not None:
+                period_probe['reporting_period.quarter'] = comp_q
+            if value_repo.collection.find_one(period_probe, {'_id': 1}) is None:
+                continue
+
+            comp_stmt = _FS(
+                id=statement.id,
+                company_cik=statement.company_cik,
+                filing_id=filing.id,
+                statement_type=statement.statement_type,
+                reporting_period=comp_rp,
+                created_at=statement.created_at,
+                financial_data=[],
+            )
+
+            def _resolve_target_cid(c_name: str, lbl: Optional[str] = None) -> Optional[ObjectId]:
+                if target_is_annual == same_cadence_annual and c_name in concept_mapping:
+                    return concept_mapping[c_name]
+                existing = concept_repo.find_existing(
+                    statement.company_cik,
+                    statement.statement_type,
+                    c_name,
+                    dimension_concept=False,
+                    label=lbl,
+                )
+                return existing['_id'] if existing else None
+
+            if p_kind in ('ytd_6m', 'ytd_9m') and statement.statement_type == 'cashflow' and comp_q in (2, 3):
+                prior_qs = [1] if comp_q == 2 else [1, 2]
+                for c_item in sl.get('concepts') or []:
+                    cid = _resolve_target_cid(c_item['concept'], c_item.get('label'))
+                    if not cid:
+                        continue
+                    prior_docs = list(value_repo.collection.find({
+                        'cik': statement.company_cik,
+                        'concept_id': cid,
+                        'reporting_period.fiscal_year': comp_fy,
+                        'reporting_period.quarter': {'$in': prior_qs},
+                        'dimension_value': {'$ne': True},
+                    }))
+                    by_q = {
+                        (d.get('reporting_period') or {}).get('quarter'): float(d['value'])
+                        for d in prior_docs
+                        if isinstance(d.get('value'), (int, float))
+                    }
+                    if not all(pq in by_q for pq in prior_qs):
+                        continue
+                    standalone_val = round(float(c_item['value']) - sum(by_q[pq] for pq in prior_qs), 6)
+                    self._create_value_record(
+                        concept_id=cid,
+                        statement=comp_stmt,
+                        filing=filing,
+                        item=c_item,
+                        value=standalone_val,
+                        is_calculated=True,
+                        is_comparative=True,
+                        only_if_restated=only_if_restated,
+                        target_form_override=target_ft,
+                    )
+                continue
+
+            if p_kind not in ('annual', 'quarterly'):
+                continue
+
+            for c_item in sl.get('concepts') or []:
+                cid = _resolve_target_cid(c_item['concept'], c_item.get('label'))
+                if not cid:
+                    continue
+                self._create_value_record(
+                    concept_id=cid,
+                    statement=comp_stmt,
+                    filing=filing,
+                    item=c_item,
+                    value=float(c_item['value']),
+                    is_calculated=bool(c_item.get('calculated', False)),
+                    is_comparative=True,
+                    only_if_restated=only_if_restated,
+                    target_form_override=target_ft,
+                )
+
+            for df_entry in sl.get('dimensional_facts') or []:
+                p_concept = df_entry.get('parent_concept')
+                dim_data = df_entry.get('dimension_data') or {}
+                if not p_concept or dim_data.get('value') is None:
+                    continue
+                seg_type, dim_concept = self._determine_segment_info(dim_data)
+                if seg_type == 'unknown' and dim_concept == 'unknown':
+                    continue
+                dim_cid = None
+                if target_is_annual == same_cadence_annual:
+                    dim_cid = dimensional_concept_mapping.get((p_concept, dim_concept))
+                if not dim_cid:
+                    p_cid = _resolve_target_cid(p_concept)
+                    if p_cid:
+                        dim_cid = self._get_or_create_dimensional_concept(
+                            concept_id=p_cid,
+                            company_cik=statement.company_cik,
+                            statement_type=statement.statement_type,
+                            dimension_data=dim_data,
+                            form_type=target_ft,
+                            allow_create=False,
+                        )
+                if not dim_cid:
+                    continue
+                self._create_dimensional_value_record(
+                    dimensional_concept_id=dim_cid,
+                    statement=comp_stmt,
+                    filing=filing,
+                    dimension_data=dim_data,
+                    is_comparative=True,
+                    only_if_restated=only_if_restated,
+                    target_form_override=target_ft,
+                )
 
     def _align_period_dates_for_fiscal_period(
         self,
@@ -897,6 +1104,7 @@ class FinancialNormalizationService:
         query: Dict[str, Any] = {
             'cik': company_cik,
             'reporting_period.fiscal_year': fiscal_year,
+            'is_restated': {'$ne': True},
         }
         if quarter is not None:
             query['reporting_period.quarter'] = quarter
@@ -1718,20 +1926,28 @@ class FinancialNormalizationService:
         logger.debug(f"Successfully created new concept: {item['concept']} with hierarchy path: {item.get('path', 'N/A')}")
         return concept_id
 
-    def _create_value_record(self, concept_id: ObjectId, statement, filing, item: dict, value: float, is_calculated: bool = False, replace_existing: bool = False) -> Optional[ObjectId]:
+    def _create_value_record(
+        self,
+        concept_id: ObjectId,
+        statement,
+        filing,
+        item: dict,
+        value: float,
+        is_calculated: bool = False,
+        replace_existing: bool = False,
+        *,
+        is_comparative: bool = False,
+        only_if_restated: bool = False,
+        target_form_override: Optional[str] = None,
+    ) -> Optional[ObjectId]:
         """
-        Create a value record for a specific time period - with sync behavior (only insert if not exists).
-        
-        SYNC BEHAVIOR FOR REPROCESSING:
-        - If value already exists: SKIP IT (don't duplicate)
-        - If value doesn't exist: INSERT IT
-        
-        This ensures that when reprocessing a statement after deleting values,
-        only the new/missing values are added without duplicating existing ones.
+        Create or revision-merge a value record for a specific time period.
+        Preserves immutable ``as_reported`` provenance and chronological ``revisions[]``
+        while keeping ``value`` at the latest authoritative (restated) figure.
+        """
+        from .revision_tracker import merge_value_observation
 
-        Returns the ``_id`` of the existing or newly inserted value document so
-        callers (the persistence/validation agent) can reference the row.
-        """
+        effective_repo_form = target_form_override or filing.form_type
         # Extract period information from the item
         period_info = self._extract_period_info_from_item(item)
         
@@ -1742,13 +1958,13 @@ class FinancialNormalizationService:
             if k in _ALLOWED_RP_KEYS
         }
         # Annual values are keyed by fiscal year, without a quarter.
-        if _is_annual_form_type(filing.form_type):
+        if _is_annual_form_type(effective_repo_form):
             clean_reporting_period.pop('quarter', None)
 
         # Never insert values for polluted 404/555 concepts (mirrors earning_agent)
         concept_path = item.get('path')
         if not concept_path:
-            concept_repo = self._get_concept_repo_by_form_type(filing.form_type)
+            concept_repo = self._get_concept_repo_by_form_type(effective_repo_form)
             finder = getattr(concept_repo, 'find_by_id', None)
             concept_doc = finder(concept_id) if callable(finder) else None
             concept_path = (concept_doc or {}).get('path')
@@ -1757,16 +1973,8 @@ class FinancialNormalizationService:
             return None
 
         # Get the appropriate value repository based on form type
-        value_repo = self._get_value_repo_by_form_type(filing.form_type)
+        value_repo = self._get_value_repo_by_form_type(effective_repo_form)
         
-        # Dedup on EXACTLY the DB unique index key:
-        #   quarterly (cik, concept_id, reporting_period.fiscal_year, .quarter)
-        #   annual    (cik, concept_id, reporting_period.fiscal_year)
-        #   (quarter is already popped for 10-K above, matching the annual index)
-        # Any EXTRA filter (statement_type / form_type / calculated /
-        # reporting_period.period_date) can miss a row the index considers
-        # identical, so the insert then fails with E11000 DuplicateKeyError.
-        # The repository finder encodes this key — always use it.
         existing_value = value_repo.find_existing_value(
             concept_id,
             clean_reporting_period,
@@ -1775,101 +1983,162 @@ class FinancialNormalizationService:
         )
         
         if existing_value:
-            # When there is existing data in any quarter, priority is ALWAYS given to the
-            # extracted document from the filing. Properly update dates, values, accession numbers,
-            # and all other fields as extracted.
             existing_val = existing_value.get('value')
+            merged = merge_value_observation(
+                existing_value,
+                value=value,
+                form_type=filing.form_type,
+                accession_number=filing.accession_number,
+                filing_date=getattr(filing, 'filing_date', None),
+                decimals=item.get('decimals'),
+                fact_id=item.get('fact_id'),
+                source=item.get('source'),
+                is_comparative=is_comparative,
+                only_if_restated=only_if_restated,
+            )
+            if merged['action'] == 'skip':
+                return existing_value.get('_id')
+
+            canonical_val = merged['value']
+            win = merged['winning_revision']
+            win_is_incoming = (win.get('accession_number') == filing.accession_number)
             try:
                 val_differs = existing_val is None or abs(
-                    float(existing_val) - float(value)
-                ) > max(abs(float(value)) * 1e-6, 1.0)
+                    float(existing_val) - float(canonical_val)
+                ) > max(abs(float(canonical_val)) * 1e-6, 1.0)
             except (TypeError, ValueError):
-                val_differs = existing_val != value
+                val_differs = existing_val != canonical_val
 
+            eff_rp = (
+                clean_reporting_period
+                if (not is_comparative and win_is_incoming) or not existing_value.get('reporting_period')
+                else existing_value.get('reporting_period')
+            )
             update_fields: Dict[str, Any] = {
-                'value': value,
-                'reporting_period': clean_reporting_period,
+                'value': canonical_val,
+                'reporting_period': eff_rp,
                 'calculated': is_calculated,
+                'is_restated': merged['is_restated'],
+                'revisions': merged['revisions'],
             }
-            if filing.accession_number:
-                update_fields['accession_number'] = filing.accession_number
-            if filing.form_type:
-                update_fields['form_type'] = filing.form_type
+            if merged.get('as_reported') is not None:
+                update_fields['as_reported'] = merged['as_reported']
+            if merged.get('restated_info') is not None:
+                update_fields['restated_info'] = merged['restated_info']
+
+            eff_acc = win.get('accession_number') if win.get('accession_number') is not None else filing.accession_number
+            eff_ft = win.get('form_type') if win.get('form_type') is not None else filing.form_type
+            eff_fd = win.get('filing_date') if win.get('filing_date') is not None else getattr(filing, 'filing_date', None)
+            if eff_acc:
+                update_fields['accession_number'] = eff_acc
+            if eff_ft and not (is_comparative and target_form_override and target_form_override != eff_ft):
+                update_fields['form_type'] = eff_ft
+            if eff_fd:
+                update_fields['filing_date'] = eff_fd
             if statement.statement_type:
                 update_fields['statement_type'] = statement.statement_type
-            if item.get('source'):
-                update_fields['source'] = item.get('source')
-            if item.get('fact_id'):
-                update_fields['fact_id'] = item.get('fact_id')
-            if item.get('decimals') is not None:
-                update_fields['decimals'] = item.get('decimals')
+            if win_is_incoming:
+                if item.get('sec_html_sign'):
+                    update_fields['sec_html_sign'] = item['sec_html_sign']
+                if item.get('source'):
+                    update_fields['source'] = item.get('source')
+                if item.get('fact_id'):
+                    update_fields['fact_id'] = item.get('fact_id')
+                if item.get('decimals') is not None:
+                    update_fields['decimals'] = item.get('decimals')
 
             if val_differs and existing_val is not None:
                 update_fields['corrected_from'] = existing_val
                 update_fields['corrected_at'] = datetime.utcnow()
 
-            if item.get('repaired'):
-                update_fields['source'] = item.get('source', 'deterministic_identity')
-                if item.get('corrected_from') is not None:
-                    update_fields['corrected_from'] = item.get('corrected_from')
-                if item.get('correction_reason'):
-                    update_fields['correction_reason'] = item.get('correction_reason')
-                if item.get('correction_source') or item.get('source'):
-                    update_fields['correction_source'] = item.get('correction_source', item.get('source'))
-                update_fields['corrected_at'] = datetime.utcnow()
+            unset_fields: Dict[str, Any] = {}
+            if 'earning_data' in existing_value:
+                unset_fields['earning_data'] = ''
+            if merged.get('restated_info') is None and 'restated_info' in existing_value:
+                unset_fields['restated_info'] = ''
 
             update_op: Dict[str, Any] = {'$set': update_fields}
-            if 'earning_data' in existing_value:
-                update_op['$unset'] = {'earning_data': ''}
+            if unset_fields:
+                update_op['$unset'] = unset_fields
 
             value_repo.collection.update_one(
                 {'_id': existing_value['_id']},
                 update_op,
             )
+            if merged['is_restated'] and merged['value_changed']:
+                if not hasattr(self, 'last_restatements') or self.last_restatements is None:
+                    self.last_restatements = []
+                self.last_restatements.append({
+                    'concept_id': str(concept_id),
+                    'concept': item.get('concept'),
+                    'statement_type': statement.statement_type,
+                    'fiscal_year': clean_reporting_period.get('fiscal_year'),
+                    'quarter': clean_reporting_period.get('quarter'),
+                    'as_reported_value': (merged.get('as_reported') or {}).get('value'),
+                    'restated_value': canonical_val,
+                    'restated_by_accession': eff_acc,
+                    'dimension_value': False,
+                })
             if val_differs:
                 logger.info(
-                    "Upsert: corrected value for concept %s: %s -> %s (period %s, accession %s)",
-                    concept_id, existing_val, value, clean_reporting_period.get('period_date', 'unknown'),
-                    filing.accession_number,
+                    "Upsert: updated value for concept %s: %s -> %s (period %s, accession %s, restated=%s)",
+                    concept_id, existing_val, canonical_val, clean_reporting_period.get('period_date', 'unknown'),
+                    eff_acc, merged['is_restated'],
                 )
             else:
                 logger.debug(
                     "Upsert: updated dates/accession/metadata for concept %s (period %s, accession %s)",
                     concept_id, clean_reporting_period.get('period_date', 'unknown'),
-                    filing.accession_number,
+                    eff_acc,
                 )
             return existing_value['_id']
         
         # Extract metadata from metadata-only dimensional facts
         metadata_from_dimensional_facts = self._extract_metadata_from_dimensional_facts(item)
+        eff_decimals = item.get('decimals') if item.get('decimals') is not None else metadata_from_dimensional_facts.get('decimals')
+        merged_new = merge_value_observation(
+            None,
+            value=value,
+            form_type=filing.form_type,
+            accession_number=filing.accession_number,
+            filing_date=getattr(filing, 'filing_date', None),
+            decimals=eff_decimals,
+            fact_id=item.get('fact_id'),
+            source=item.get('source'),
+            is_comparative=is_comparative,
+            only_if_restated=only_if_restated,
+        )
+        if merged_new['action'] == 'skip':
+            return None
         
         value_doc = ValueDocument(
             concept_id=concept_id,
             company_cik=statement.company_cik,
             statement_type=statement.statement_type,
-            form_type=filing.form_type,
+            form_type=effective_repo_form if is_comparative else filing.form_type,
             reporting_period=clean_reporting_period,
-            value=value,
+            value=merged_new['value'],
             created_at=statement.created_at,
             fact_id=item.get('fact_id'),  # Preserve fact_id for auditing
-            decimals=item.get('decimals') or metadata_from_dimensional_facts.get('decimals'),  # Preserve decimals from item or dimensional facts
+            decimals=eff_decimals,  # Preserve decimals from item or dimensional facts
             source=item.get('source'),
             accession_number=filing.accession_number,
+            filing_date=getattr(filing, 'filing_date', None),
         )
         
         # Add calculated field to distinguish direct vs derived data
         value_doc_dict = value_doc.to_dict()
+        if item.get('sec_html_sign'):
+            value_doc_dict['sec_html_sign'] = item['sec_html_sign']
         value_doc_dict['calculated'] = is_calculated
+        value_doc_dict['is_restated'] = merged_new['is_restated']
+        value_doc_dict['revisions'] = merged_new['revisions']
+        if merged_new.get('as_reported') is not None:
+            value_doc_dict['as_reported'] = merged_new['as_reported']
+        if merged_new.get('restated_info') is not None:
+            value_doc_dict['restated_info'] = merged_new['restated_info']
         if filing.accession_number:
             value_doc_dict['accession_number'] = filing.accession_number
-        if item.get('repaired'):
-            value_doc_dict.update({
-                'corrected_from': item.get('corrected_from'),
-                'correction_reason': item.get('correction_reason'),
-                'correction_source': item.get('correction_source', item.get('source')),
-                'corrected_at': datetime.utcnow(),
-            })
-        
         # Insert the value (only new data)
         try:
             insert_result = value_repo.collection.insert_one(value_doc_dict)
@@ -2400,6 +2669,8 @@ class FinancialNormalizationService:
                                                fiscal_year: int, quarter: int, value: float, 
                                                is_calculated: bool = True) -> None:
         """Create a value record for normalized cashflow data - with sync behavior (only insert if not exists)."""
+        from shared.sec_html_sign import reject_unverified_value
+        reject_unverified_value("Derived quarterly cash-flow value")
         # Create reporting period for the normalized quarter (canonical fields only)
         end_date = self._get_quarter_end_date(fiscal_year, quarter)
         reporting_period = {
@@ -2522,6 +2793,7 @@ class FinancialNormalizationService:
         replace_existing: bool = False,
         allow_new_concepts: bool = True,
         concept_mapping: Optional[Dict[str, ObjectId]] = None,
+        only_if_restated: bool = False,
     ) -> None:
         """Process dimensional values using pre-created dimensional concepts."""
         if 'dimensional_facts' not in item:
@@ -2601,6 +2873,7 @@ class FinancialNormalizationService:
                             filing=filing,
                             dimension_data=dimension_data,
                             replace_existing=replace_existing,
+                            only_if_restated=only_if_restated,
                         )
                         processed_dimensional_count += 1
                     else:
@@ -3471,33 +3744,29 @@ class FinancialNormalizationService:
     def _create_dimensional_value_record(
         self, dimensional_concept_id: ObjectId, statement, filing,
         dimension_data: dict, replace_existing: bool = False,
+        *,
+        is_comparative: bool = False,
+        only_if_restated: bool = False,
+        target_form_override: Optional[str] = None,
     ) -> None:
         """
-        Create a dimensional value record with duplicate prevention.
-        
-        SYNC BEHAVIOR FOR REPROCESSING:
-        - If dimensional value already exists: SKIP IT (don't duplicate)
-        - If dimensional value doesn't exist: INSERT IT
-        
-        This ensures dimensional values follow the same sync pattern as regular values.
-        
-        Args:
-            dimensional_concept_id: The ID of the dimensional concept (which is now the concept_id for the value)
-            statement: Financial statement data
-            filing: Filing data
-            dimension_data: The dimensional data containing value, fact_id, decimals, etc.
+        Create or revision-merge a dimensional value record with duplicate prevention
+        and Original vs. Restated tracking.
         """
+        from .revision_tracker import merge_value_observation
+
+        effective_repo_form = target_form_override or filing.form_type
         # Clean reporting_period — keep only canonical fields (same as regular values)
         _ALLOWED_RP_KEYS = {'end_date', 'period_date', 'fiscal_year', 'quarter'}
         clean_reporting_period = {
             k: v for k, v in (statement.reporting_period or {}).items()
             if k in _ALLOWED_RP_KEYS
         }
-        if _is_annual_form_type(filing.form_type):
+        if _is_annual_form_type(effective_repo_form):
             clean_reporting_period.pop('quarter', None)
 
         # Never insert values for polluted 404/555 concepts (mirrors earning_agent)
-        concept_repo = self._get_concept_repo_by_form_type(filing.form_type)
+        concept_repo = self._get_concept_repo_by_form_type(effective_repo_form)
         finder = getattr(concept_repo, 'find_by_id', None)
         dim_doc = finder(dimensional_concept_id) if callable(finder) else None
         if dim_doc and is_polluted_path(dim_doc.get("path")):
@@ -3507,54 +3776,91 @@ class FinancialNormalizationService:
             )
             return
 
-        # Check for existing dimensional value to prevent duplicates
         # Get the appropriate value repository based on form type
-        value_repo = self._get_value_repo_by_form_type(filing.form_type)
+        value_repo = self._get_value_repo_by_form_type(effective_repo_form)
         
         existing_value = value_repo.find_dimensional_existing_value(
             dimensional_concept_id, clean_reporting_period, company_cik=statement.company_cik
         )
+        new_val = dimension_data.get('value')
+        if new_val is None:
+            return
         
         if existing_value:
-            # When there is existing data in any quarter, priority is ALWAYS given to the
-            # extracted document from the filing. Properly update dates, values, accession numbers,
-            # and all other fields as extracted.
             existing_val = existing_value.get('value')
-            new_val = dimension_data.get('value')
+            merged = merge_value_observation(
+                existing_value,
+                value=float(new_val),
+                form_type=filing.form_type,
+                accession_number=filing.accession_number,
+                filing_date=getattr(filing, 'filing_date', None),
+                decimals=dimension_data.get('decimals'),
+                fact_id=dimension_data.get('fact_id'),
+                source=dimension_data.get('source'),
+                is_comparative=is_comparative,
+                only_if_restated=only_if_restated,
+            )
+            if merged['action'] == 'skip':
+                return
+
+            canonical_val = merged['value']
+            win = merged['winning_revision']
+            win_is_incoming = (win.get('accession_number') == filing.accession_number)
             try:
                 val_differs = (
                     existing_val is None
-                    or (new_val is not None and abs(float(existing_val) - float(new_val)) > max(abs(float(new_val)) * 1e-6, 1.0))
+                    or abs(float(existing_val) - float(canonical_val)) > max(abs(float(canonical_val)) * 1e-6, 1.0)
                 )
             except (TypeError, ValueError):
-                val_differs = existing_val != new_val
+                val_differs = existing_val != canonical_val
 
+            eff_rp = (
+                clean_reporting_period
+                if (not is_comparative and win_is_incoming) or not existing_value.get('reporting_period')
+                else existing_value.get('reporting_period')
+            )
             replacement: Dict[str, Any] = {
-                'reporting_period': clean_reporting_period,
+                'reporting_period': eff_rp,
                 'calculated': False,
                 'dimension_value': True,
                 'concept_id': dimensional_concept_id,
+                'value': canonical_val,
+                'is_restated': merged['is_restated'],
+                'revisions': merged['revisions'],
             }
-            if new_val is not None:
-                replacement['value'] = new_val
-            if filing.form_type:
-                replacement['form_type'] = filing.form_type
+            if merged.get('as_reported') is not None:
+                replacement['as_reported'] = merged['as_reported']
+            if merged.get('restated_info') is not None:
+                replacement['restated_info'] = merged['restated_info']
+
+            eff_acc = win.get('accession_number') if win.get('accession_number') is not None else filing.accession_number
+            eff_ft = win.get('form_type') if win.get('form_type') is not None else filing.form_type
+            eff_fd = win.get('filing_date') if win.get('filing_date') is not None else getattr(filing, 'filing_date', None)
+            if eff_ft and not (is_comparative and target_form_override and target_form_override != eff_ft):
+                replacement['form_type'] = eff_ft
             if statement.statement_type:
                 replacement['statement_type'] = statement.statement_type
-            if filing.accession_number:
-                replacement['accession_number'] = filing.accession_number
-            if dimension_data.get('fact_id') is not None:
-                replacement['fact_id'] = dimension_data.get('fact_id')
-            if dimension_data.get('decimals') is not None:
-                replacement['decimals'] = dimension_data.get('decimals')
+            if eff_acc:
+                replacement['accession_number'] = eff_acc
+            if eff_fd:
+                replacement['filing_date'] = eff_fd
+            if win_is_incoming:
+                if dimension_data.get('sec_html_sign'):
+                    replacement['sec_html_sign'] = dimension_data['sec_html_sign']
+                if dimension_data.get('fact_id') is not None:
+                    replacement['fact_id'] = dimension_data.get('fact_id')
+                if dimension_data.get('decimals') is not None:
+                    replacement['decimals'] = dimension_data.get('decimals')
 
-            if val_differs and existing_val is not None and new_val is not None:
+            if val_differs and existing_val is not None:
                 replacement['corrected_from'] = existing_val
                 replacement['corrected_at'] = datetime.utcnow()
 
             unset_fields: Dict[str, Any] = {'dimensional_concept_id': ''}
             if 'earning_data' in existing_value:
                 unset_fields['earning_data'] = ''
+            if merged.get('restated_info') is None and 'restated_info' in existing_value:
+                unset_fields['restated_info'] = ''
             update_op: Dict[str, Any] = {
                 '$set': replacement,
                 '$unset': unset_fields,
@@ -3563,34 +3869,74 @@ class FinancialNormalizationService:
             value_repo.collection.update_one(
                 {'_id': existing_value['_id']}, update_op
             )
+            if merged['is_restated'] and merged['value_changed']:
+                if not hasattr(self, 'last_restatements') or self.last_restatements is None:
+                    self.last_restatements = []
+                self.last_restatements.append({
+                    'concept_id': str(dimensional_concept_id),
+                    'concept': (dim_doc or {}).get('concept'),
+                    'statement_type': statement.statement_type,
+                    'fiscal_year': clean_reporting_period.get('fiscal_year'),
+                    'quarter': clean_reporting_period.get('quarter'),
+                    'as_reported_value': (merged.get('as_reported') or {}).get('value'),
+                    'restated_value': canonical_val,
+                    'restated_by_accession': eff_acc,
+                    'dimension_value': True,
+                })
             if val_differs:
                 logger.info(
-                    "Upsert: corrected dimensional value for %s: %s -> %s (period %s, accession %s)",
-                    dimensional_concept_id, existing_val, new_val,
-                    clean_reporting_period.get('period_date', 'unknown'), filing.accession_number,
+                    "Upsert: updated dimensional value for %s: %s -> %s (period %s, accession %s, restated=%s)",
+                    dimensional_concept_id, existing_val, canonical_val,
+                    clean_reporting_period.get('period_date', 'unknown'), eff_acc, merged['is_restated'],
                 )
             else:
                 logger.debug(
                     "Upsert: updated dimensional metadata/dates for %s (period %s, accession %s)",
                     dimensional_concept_id, clean_reporting_period.get('period_date', 'unknown'),
-                    filing.accession_number,
+                    eff_acc,
                 )
             return
         
+        merged_new = merge_value_observation(
+            None,
+            value=float(new_val),
+            form_type=filing.form_type,
+            accession_number=filing.accession_number,
+            filing_date=getattr(filing, 'filing_date', None),
+            decimals=dimension_data.get('decimals'),
+            fact_id=dimension_data.get('fact_id'),
+            source=dimension_data.get('source'),
+            is_comparative=is_comparative,
+            only_if_restated=only_if_restated,
+        )
+        if merged_new['action'] == 'skip':
+            return
+
         dimensional_value_doc = ValueDocument(
             concept_id=dimensional_concept_id,
             company_cik=statement.company_cik,
             statement_type=statement.statement_type,
-            form_type=filing.form_type,
+            form_type=effective_repo_form if is_comparative else filing.form_type,
             reporting_period=clean_reporting_period,
-            value=dimension_data.get('value'),
+            value=merged_new['value'],
             created_at=statement.created_at,
             dimension_value=True,
+            fact_id=dimension_data.get('fact_id'),
+            decimals=dimension_data.get('decimals'),
             accession_number=filing.accession_number,
+            filing_date=getattr(filing, 'filing_date', None),
         )
         
         value_doc_dict = dimensional_value_doc.to_dict()
+        if dimension_data.get('sec_html_sign'):
+            value_doc_dict['sec_html_sign'] = dimension_data['sec_html_sign']
         value_doc_dict['calculated'] = False
+        value_doc_dict['is_restated'] = merged_new['is_restated']
+        value_doc_dict['revisions'] = merged_new['revisions']
+        if merged_new.get('as_reported') is not None:
+            value_doc_dict['as_reported'] = merged_new['as_reported']
+        if merged_new.get('restated_info') is not None:
+            value_doc_dict['restated_info'] = merged_new['restated_info']
         value_doc_dict.pop('dimensional_concept_id', None)
         if filing.accession_number:
             value_doc_dict['accession_number'] = filing.accession_number

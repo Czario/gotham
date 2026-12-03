@@ -381,9 +381,11 @@ class EnhancedFinancialStatementProcessor:
             # Convert FinancialLineItem to dictionary format
             fact_dict = {
                 'concept': item.concept_name,
+                'source_concept': item.concept_name,
                 'label': item.label,
                 'value': item.value,
                 'context_id': item.context_id,
+                'fact_id': getattr(item, 'fact_id', None),
                 'unit': item.unit_id,
                 'period': item.period,
                 'level': level,
@@ -393,7 +395,6 @@ class EnhancedFinancialStatementProcessor:
                 'parent_concept': resolved_parent,
                 'sec_parent_concept': raw_parent,
                 'preferred_label_role': getattr(item, 'preferred_label_role', None),
-                'html_display_sign': getattr(item, 'html_display_sign', None),
             }
             if getattr(item, 'comparative_facts', None):
                 fact_dict['comparative_facts'] = list(item.comparative_facts)

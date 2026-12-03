@@ -1,0 +1,467 @@
+"""Unit tests for Original (As-Reported) vs. Restated values design & backfill."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from unittest.mock import MagicMock
+
+import pytest
+from bson import ObjectId
+
+from core.processors.q4_calculator import auto_calculate_q4_for_fiscal_year
+from data_normalization_service.core.models import Filing, FinancialStatement, StatementBundle
+from data_normalization_service.services.comparative_extractor import (
+    extract_comparative_period_slices,
+)
+from data_normalization_service.services.normalization_service import (
+    FinancialNormalizationService,
+)
+from data_normalization_service.services.restatement_backfill_service import (
+    backfill_restated_values_for_company,
+    expand_forms_with_amendments,
+)
+from data_normalization_service.services.revision_tracker import (
+    is_within_rounding_tolerance,
+    merge_value_observation,
+)
+from filings_agent.validation.restatements import filter_valid_comparative_slices
+
+
+def test_chronological_comparative_restatement_preserves_as_reported_and_revisions():
+    # Step 1: Original FY2025 10-K
+    res1 = merge_value_observation(
+        None,
+        value=394_328_000_000.0,
+        form_type="10-K",
+        accession_number="0000320193-25-000079",
+        filing_date="2025-11-01",
+        decimals="-6",
+        fact_id="f-orig",
+    )
+    assert res1["action"] == "insert"
+    assert res1["value"] == 394_328_000_000.0
+    assert res1["is_restated"] is False
+    assert res1["as_reported"]["value"] == 394_328_000_000.0
+    assert res1["as_reported"]["accession_number"] == "0000320193-25-000079"
+
+    stored_doc = {
+        "_id": ObjectId(),
+        "value": res1["value"],
+        "accession_number": "0000320193-25-000079",
+        "form_type": "10-K",
+        "filing_date": "2025-11-01",
+        "as_reported": res1["as_reported"],
+        "is_restated": res1["is_restated"],
+        "revisions": res1["revisions"],
+    }
+
+    # Step 2: FY2026 10-K comparative column restates FY2025 Revenue
+    res2 = merge_value_observation(
+        stored_doc,
+        value=391_035_000_000.0,
+        form_type="10-K",
+        accession_number="0000320193-26-000050",
+        filing_date="2026-10-30",
+        decimals="-6",
+        fact_id="f-comp",
+        is_comparative=True,
+    )
+    assert res2["action"] == "update"
+    assert res2["value"] == 391_035_000_000.0
+    assert res2["is_restated"] is True
+    # Original value remains permanently frozen in as_reported!
+    assert res2["as_reported"]["value"] == 394_328_000_000.0
+    assert res2["as_reported"]["accession_number"] == "0000320193-25-000079"
+    assert res2["restated_info"]["previous_value"] == 394_328_000_000.0
+    assert res2["restated_info"]["delta"] == -3_293_000_000.0
+    assert res2["restated_info"]["restatement_type"] == "comparative_period"
+    assert len(res2["revisions"]) == 2
+    assert [r["role"] for r in res2["revisions"]] == ["original_primary", "comparative_restatement"]
+
+
+def test_out_of_order_backfill_older_filing_does_not_overwrite_newer_restated():
+    # Suppose FY2026 10-K comparative figure (391,035M) is already in DB
+    existing_doc = {
+        "_id": ObjectId(),
+        "value": 391_035_000_000.0,
+        "accession_number": "0000320193-26-000050",
+        "form_type": "10-K",
+        "filing_date": "2026-10-30",
+        "is_restated": True,
+        "revisions": [{
+            "value": 391_035_000_000.0,
+            "accession_number": "0000320193-26-000050",
+            "form_type": "10-K",
+            "filing_date": "2026-10-30",
+            "decimals": "-6",
+            "role": "comparative_restatement",
+        }],
+    }
+    # Now someone backfills the older FY2025 10-K (394,328M, filed 2025-11-01)
+    res = merge_value_observation(
+        existing_doc,
+        value=394_328_000_000.0,
+        form_type="10-K",
+        accession_number="0000320193-25-000079",
+        filing_date="2025-11-01",
+        decimals="-6",
+        is_comparative=False,
+    )
+    assert res["action"] == "update"
+    # Newer restated value wins top-level value; older filing anchors as_reported!
+    assert res["value"] == 391_035_000_000.0
+    assert res["as_reported"]["value"] == 394_328_000_000.0
+    assert res["as_reported"]["accession_number"] == "0000320193-25-000079"
+    assert res["is_restated"] is True
+    assert [r["accession_number"] for r in res["revisions"]] == [
+        "0000320193-25-000079",
+        "0000320193-26-000050",
+    ]
+
+
+def test_same_accession_reload_idempotency():
+    doc = {
+        "_id": ObjectId(),
+        "value": 1000.0,
+        "accession_number": "0000320193-26-000020",
+        "form_type": "10-Q",
+        "filing_date": "2026-07-31",
+        "as_reported": {"value": 1000.0, "accession_number": "0000320193-26-000020", "form_type": "10-Q"},
+        "is_restated": False,
+        "revisions": [{
+            "value": 1000.0,
+            "accession_number": "0000320193-26-000020",
+            "form_type": "10-Q",
+            "filing_date": "2026-07-31",
+            "role": "original_primary",
+        }],
+    }
+    res = merge_value_observation(
+        doc,
+        value=1000.0,
+        form_type="10-Q",
+        accession_number="0000320193-26-000020",
+        filing_date="2026-07-31",
+    )
+    assert res["is_restated"] is False
+    assert len(res["revisions"]) == 1
+
+
+def test_decimals_rounding_guard_blocks_false_restatement_and_keeps_precision():
+    # Prior 10-Q reported in thousands (-3): $143,000,412,000
+    # Later 10-K comparative reported in millions (-6): $143,000,000,000 (diff = $412k <= $550k half-million)
+    assert is_within_rounding_tolerance(143_000_412_000.0, 143_000_000_000.0, "-3", "-6") is True
+    # Genuine $2M change exceeds $550k rounding tolerance:
+    assert is_within_rounding_tolerance(143_000_412_000.0, 141_000_000_000.0, "-3", "-6") is False
+
+    existing = {
+        "_id": ObjectId(),
+        "value": 143_000_412_000.0,
+        "accession_number": "0000320193-25-000010",
+        "form_type": "10-Q",
+        "filing_date": "2025-05-02",
+        "decimals": "-3",
+        "as_reported": {"value": 143_000_412_000.0, "accession_number": "0000320193-25-000010", "decimals": "-3"},
+        "is_restated": False,
+    }
+    res = merge_value_observation(
+        existing,
+        value=143_000_000_000.0,
+        form_type="10-Q",
+        accession_number="0000320193-26-000020",
+        filing_date="2026-05-01",
+        decimals="-6",
+        is_comparative=True,
+    )
+    assert res["action"] == "skip"
+    assert res["value"] == 143_000_412_000.0
+    assert res["is_restated"] is False
+
+
+def test_8k_preliminary_to_10q_primary_locks_as_reported_without_restatement():
+    existing_8k = {
+        "_id": ObjectId(),
+        "value": 100_000_000.0,
+        "accession_number": "0000320193-26-000018",
+        "form_type": "8-K",
+        "filing_date": "2026-07-28",
+        "earning_data": True,
+    }
+    res = merge_value_observation(
+        existing_8k,
+        value=100_500_000.0,
+        form_type="10-Q",
+        accession_number="0000320193-26-000020",
+        filing_date="2026-07-31",
+        decimals="-5",
+    )
+    assert res["action"] == "update"
+    assert res["value"] == 100_500_000.0
+    assert res["as_reported"]["value"] == 100_500_000.0
+    assert res["as_reported"]["form_type"] == "10-Q"
+    assert res["is_restated"] is False
+    assert len(res["revisions"]) == 2
+    assert [r["role"] for r in res["revisions"]] == ["preliminary_earnings", "original_primary"]
+
+
+def test_comparative_extractor_routes_10q_bs_to_annual_and_income_to_quarterly():
+    company_doc = {"corporate_info": {"fiscal_year_end": "0927"}}
+    # Q3 FY2026 10-Q (ended 2026-06-27):
+    # - Income has 3M comparative ended 2025-06-28 (Q3 FY2025) + 9M YTD comparative (ignored on income)
+    # - Balance Sheet has instant comparative as of 2025-09-27 (FY2025 Annual end!)
+    inc_slices = extract_comparative_period_slices(
+        [{
+            "concept": "us-gaap:Revenues",
+            "label": "Net sales",
+            "value": 90_000.0,
+            "comparative_facts": [
+                {
+                    "concept": "us-gaap:Revenues",
+                    "value": 85_777.0,
+                    "period_type": "duration",
+                    "start_date": "2025-03-30",
+                    "end_date": "2025-06-28",
+                    "decimals": "-6",
+                },
+                {
+                    "concept": "us-gaap:Revenues",
+                    "value": 296_000.0,
+                    "period_type": "duration",
+                    "start_date": "2024-09-29",
+                    "end_date": "2025-06-28",
+                    "decimals": "-6",
+                },
+            ],
+        }],
+        statement_type="income",
+        form_type="10-Q",
+        primary_reporting_period={"fiscal_year": 2026, "quarter": 3, "period_date": "2026-06-27"},
+        company_doc=company_doc,
+    )
+    assert len(inc_slices) == 1
+    assert inc_slices[0]["target_form_type"] == "10-Q"
+    assert inc_slices[0]["period_kind"] == "quarterly"
+    assert inc_slices[0]["reporting_period"]["fiscal_year"] == 2025
+    assert inc_slices[0]["reporting_period"]["quarter"] == 3
+    assert inc_slices[0]["concepts"][0]["value"] == 85_777.0
+
+    bs_slices = extract_comparative_period_slices(
+        [{
+            "concept": "us-gaap:Assets",
+            "label": "Total assets",
+            "value": 350_000.0,
+            "comparative_facts": [{
+                "concept": "us-gaap:Assets",
+                "value": 364_980.0,
+                "period_type": "instant",
+                "end_date": "2025-09-27",
+                "decimals": "-6",
+            }],
+        }],
+        statement_type="balancesheet",
+        form_type="10-Q",
+        primary_reporting_period={"fiscal_year": 2026, "quarter": 3, "period_date": "2026-06-27"},
+        company_doc=company_doc,
+    )
+    assert len(bs_slices) == 1
+    assert bs_slices[0]["target_form_type"] == "10-K"
+    assert bs_slices[0]["period_kind"] == "annual"
+    assert bs_slices[0]["reporting_period"]["fiscal_year"] == 2025
+
+
+def test_comparative_validation_drops_imbalanced_comparative_bs():
+    b = StatementBundle(
+        company_cik="0000320193",
+        statement_type="balancesheet",
+        form_type="10-K",
+        reporting_period={"fiscal_year": 2026, "period_date": "2026-09-26"},
+        created_at=datetime.now(timezone.utc),
+        statement_id=ObjectId(),
+        filing_id=ObjectId(),
+        comparative_periods=[{
+            "target_form_type": "10-K",
+            "period_kind": "annual",
+            "reporting_period": {"fiscal_year": 2025, "period_date": "2025-09-27"},
+            "concepts": [
+                {"concept": "us-gaap:Assets", "value": 1000.0},
+                {"concept": "us-gaap:LiabilitiesAndStockholdersEquity", "value": 500.0},
+            ],
+            "dimensional_facts": [],
+        }],
+    )
+    warnings = filter_valid_comparative_slices([b])
+    assert len(warnings) == 1
+    assert b.comparative_periods == []
+
+
+def test_fill_restated_mode_only_writes_genuinely_restated_existing_rows():
+    rev_cid = ObjectId()
+    cost_cid = ObjectId()
+    stored_concepts = {
+        "us-gaap:Revenues": {"_id": rev_cid, "concept": "us-gaap:Revenues", "path": "001", "order_key": "a"},
+        "us-gaap:CostOfRevenue": {"_id": cost_cid, "concept": "us-gaap:CostOfRevenue", "path": "002", "order_key": "b"},
+    }
+    # Existing FY2025 stored values: Revenue=1000 (will be restated to 950), Cost=600 (unchanged!)
+    stored_fy25_values = {
+        rev_cid: {
+            "_id": ObjectId(), "cik": "0000320193", "concept_id": rev_cid,
+            "value": 1000.0, "accession_number": "0000320193-25-000079",
+            "form_type": "10-K", "filing_date": "2025-11-01",
+            "reporting_period": {"fiscal_year": 2025, "period_date": "2025-09-27"},
+        },
+        cost_cid: {
+            "_id": ObjectId(), "cik": "0000320193", "concept_id": cost_cid,
+            "value": 600.0, "accession_number": "0000320193-25-000079",
+            "form_type": "10-K", "filing_date": "2025-11-01",
+            "reporting_period": {"fiscal_year": 2025, "period_date": "2025-09-27"},
+        },
+    }
+    stored_fy26_values = {
+        rev_cid: {
+            "_id": ObjectId(), "cik": "0000320193", "concept_id": rev_cid,
+            "value": 1100.0, "accession_number": "0000320193-26-000050",
+            "form_type": "10-K", "filing_date": "2026-10-30",
+            "reporting_period": {"fiscal_year": 2026, "period_date": "2026-09-26"},
+        },
+        cost_cid: {
+            "_id": ObjectId(), "cik": "0000320193", "concept_id": cost_cid,
+            "value": 650.0, "accession_number": "0000320193-26-000050",
+            "form_type": "10-K", "filing_date": "2026-10-30",
+            "reporting_period": {"fiscal_year": 2026, "period_date": "2026-09-26"},
+        },
+    }
+
+    service = FinancialNormalizationService.__new__(FinancialNormalizationService)
+    service.concept_cache = {}
+    service.last_write_failures = []
+    service.last_restatements = []
+    service._ensure_company_in_target_from_dict = MagicMock()
+    service._resolve_concept_alias = MagicMock(return_value=None)
+    service._create_concept = MagicMock(side_effect=AssertionError("must never create concepts"))
+
+    concept_repo = MagicMock()
+    concept_repo.find_existing.side_effect = lambda cik, st, c, **kw: stored_concepts.get(c)
+    concept_repo.find_by_id.side_effect = lambda oid: next((v for v in stored_concepts.values() if v["_id"] == oid), None)
+
+    value_repo = MagicMock()
+    value_repo.collection.find_one.return_value = {"_id": ObjectId()}  # FY2025 already loaded
+
+    def _find_val(cid, rp, **kw):
+        fy = rp.get("fiscal_year")
+        if fy == 2025:
+            return stored_fy25_values.get(cid)
+        if fy == 2026:
+            return stored_fy26_values.get(cid)
+        return None
+
+    value_repo.find_existing_value.side_effect = _find_val
+    service._get_concept_repo_by_form_type = MagicMock(return_value=concept_repo)
+    service._get_value_repo_by_form_type = MagicMock(return_value=value_repo)
+
+    bundle = StatementBundle(
+        company_cik="0000320193",
+        statement_type="income",
+        form_type="10-K",
+        accession_number="0000320193-26-000050",
+        filing_date="2026-10-30",
+        reporting_period={"fiscal_year": 2026, "period_date": "2026-09-26"},
+        created_at=datetime.now(timezone.utc),
+        statement_id=ObjectId(),
+        filing_id=ObjectId(),
+        concepts=[
+            {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 1100.0, "period": "2026-09-26"},
+            {"concept": "us-gaap:CostOfRevenue", "label": "Cost", "value": 650.0, "period": "2026-09-26"},
+            {"concept": "us-gaap:BrandNewLine", "label": "Brand New", "value": 50.0, "period": "2026-09-26"},
+        ],
+        comparative_periods=[{
+            "target_form_type": "10-K",
+            "period_kind": "annual",
+            "reporting_period": {"fiscal_year": 2025, "period_date": "2025-09-27"},
+            "concepts": [
+                {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 950.0, "period": "2025-09-27"},
+                {"concept": "us-gaap:CostOfRevenue", "label": "Cost", "value": 600.0, "period": "2025-09-27"},
+            ],
+            "dimensional_facts": [],
+        }],
+    )
+
+    wrote = service.persist_statement_bundle(
+        bundle,
+        allow_new_concepts=False,
+        enable_restatements=True,
+        only_if_restated=True,
+    )
+    assert wrote is True
+    # Zero concept updates or creations, zero inserts!
+    concept_repo.collection.update_one.assert_not_called()
+    value_repo.collection.insert_one.assert_not_called()
+    # Strictly ONE value_repo.collection.update_one call: ONLY FY2025 Revenues (1000 -> 950)!
+    assert value_repo.collection.update_one.call_count == 1
+    upd_filter, upd_op = value_repo.collection.update_one.call_args.args
+    assert upd_filter == {"_id": stored_fy25_values[rev_cid]["_id"]}
+    assert upd_op["$set"]["value"] == 950.0
+    assert upd_op["$set"]["is_restated"] is True
+    assert upd_op["$set"]["as_reported"]["value"] == 1000.0
+    assert len(service.last_restatements) == 1
+    assert service.last_restatements[0]["fiscal_year"] == 2025
+
+
+def test_backfill_service_skips_uninserted_company_and_expands_amendments():
+    assert expand_forms_with_amendments(["10-K", "10-Q"]) == ["10-K", "10-K/A", "10-Q", "10-Q/A"]
+
+    fake_db = {
+        "normalized_concepts_quarterly": MagicMock(find_one=MagicMock(return_value=None)),
+        "normalized_concepts_annual": MagicMock(find_one=MagicMock(return_value=None)),
+    }
+    fake_app = MagicMock()
+    fake_app._norm_service.db_connection.target_db = fake_db
+    res = backfill_restated_values_for_company(fake_app, "0009999999", ticker="NEWCO")
+    assert res["skipped"] is True
+    assert res["reason"] == "company_not_in_db"
+    fake_app.sec_client.get_company_submissions.assert_not_called()
+
+
+def test_q4_calculator_propagates_restated_and_preserves_as_reported():
+    a_cid = ObjectId()
+    q_cid = ObjectId()
+
+    inserted_docs = []
+    qv_col = MagicMock()
+    qv_col.find.return_value = [
+        {"concept_id": q_cid, "reporting_period": {"quarter": 1}, "value": 200.0, "as_reported": {"value": 200.0}},
+        {"concept_id": q_cid, "reporting_period": {"quarter": 2}, "value": 250.0, "as_reported": {"value": 250.0}},
+        {"concept_id": q_cid, "reporting_period": {"quarter": 3}, "value": 300.0, "as_reported": {"value": 300.0}},
+    ]
+    qv_col.find_one.return_value = None
+    qv_col.insert_one.side_effect = lambda d: inserted_docs.append(d)
+
+    db = {
+        "normalized_concepts_annual": MagicMock(find=MagicMock(return_value=[
+            {"_id": a_cid, "concept": "us-gaap:Revenues", "abstract": False}
+        ])),
+        "concept_values_annual": MagicMock(find=MagicMock(side_effect=lambda q=None, *a, **kw: [{
+            "concept_id": a_cid,
+            "cik": "0000320193",
+            "statement_type": "income",
+            "form_type": "10-K",
+            "accession_number": "0000320193-26-000050",
+            "reporting_period": {"fiscal_year": 2025, "period_date": "2025-09-27"},
+            # Restated FY25 = 1100 vs As-Reported FY25 = 1150 => Restated Q4 = 350 vs As-Reported Q4 = 400!
+            "value": 1100.0,
+            "is_restated": True,
+            "as_reported": {"value": 1150.0, "accession_number": "0000320193-25-000079", "form_type": "10-K"},
+        }] if (q or {}).get("statement_type") == "income" else [])),
+        "normalized_concepts_quarterly": MagicMock(find=MagicMock(return_value=[
+            {"_id": q_cid, "concept": "us-gaap:Revenues", "dimension_concept": False}
+        ])),
+        "concept_values_quarterly": qv_col,
+    }
+
+    written = auto_calculate_q4_for_fiscal_year(db, "0000320193", 2025)
+    assert written == {"income": 1}
+    assert len(inserted_docs) == 1
+    q4_doc = inserted_docs[0]
+    assert q4_doc["value"] == 350.0
+    assert q4_doc["is_restated"] is True
+    assert q4_doc["as_reported"]["value"] == 400.0
+    assert q4_doc["restated_info"]["previous_value"] == 400.0
+    assert q4_doc["restated_info"]["delta"] == -50.0

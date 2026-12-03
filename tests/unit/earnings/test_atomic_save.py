@@ -5,8 +5,9 @@ import unittest
 from datetime import date
 from unittest.mock import MagicMock, patch
 
-from earnings_agents.agent.period import DetectedPeriod
+from bson import ObjectId
 
+from earnings_agents.agent.period import DetectedPeriod
 
 class _FakeCollection:
     """Records call order: bulk_write must precede the stale sweep."""
@@ -14,6 +15,9 @@ class _FakeCollection:
     def __init__(self) -> None:
         self.events: list[str] = []
         self.ops: list = []
+
+    def find(self, query):
+        return []
 
     def bulk_write(self, ops, ordered=False):  # noqa: ARG002
         self.events.append("bulk_write")
@@ -153,6 +157,115 @@ class TestAtomicUpsert(unittest.TestCase):
         self.assertEqual(n, 0)
         self.assertEqual(col.ops, [])
         self.assertEqual(col.events, [])
+
+    def test_earnings_values_save_without_sec_html_and_keep_extracted_sign(self):
+        from earnings_agents.integrations.normalize import upsert_concept_values
+        period = DetectedPeriod(
+            period_type="quarterly", period_end=date(2026, 6, 30), quarter=2,
+            fiscal_year=2026, period_label="Three Months Ended June 30, 2026",
+        )
+        for source_form in ("8-K", "6-K", None):
+            with self.subTest(source_form=source_form):
+                col = _FakeCollection()
+                db = MagicMock()
+                db.__getitem__.return_value = col
+                client = MagicMock()
+                client.__getitem__.return_value = db
+                with patch("earnings_agents.integrations.normalize._get_client", return_value=client):
+                    written = upsert_concept_values(
+                        cik="000123", company_name="Test Co",
+                        concept_metrics={"5072e8e0c9d3f4a1b2c3d4e5": -1_000_000.0},
+                        period=period, source_form_type=source_form,
+                        derived_concept_ids={"5072e8e0c9d3f4a1b2c3d4e5"},
+                        value_metadata_by_id={"5072e8e0c9d3f4a1b2c3d4e5": {"currency": "USD"}},
+                    )
+                self.assertEqual(written, 1)
+                self.assertEqual(col.ops[0]._doc["$set"]["value"], -1_000_000.0)
+                self.assertTrue(col.ops[0]._doc["$set"]["calculated"])
+
+    def test_prefetch_failure_prevents_writes(self):
+        from earnings_agents.integrations.normalize import upsert_concept_values
+        period = DetectedPeriod(
+            period_type="quarterly", period_end=date(2026, 6, 30), quarter=2,
+            fiscal_year=2026, period_label="Three Months Ended June 30, 2026",
+        )
+        col = _FakeCollection()
+        db = MagicMock()
+        db.__getitem__.return_value = col
+        client = MagicMock()
+        client.__getitem__.return_value = db
+        with patch.object(col, "find", side_effect=RuntimeError("read failed")), patch(
+            "earnings_agents.integrations.normalize._get_client", return_value=client
+        ):
+            with self.assertRaisesRegex(RuntimeError, "read failed"):
+                upsert_concept_values(
+                    cik="000123", company_name="Test Co", period=period,
+                    concept_metrics={"5072e8e0c9d3f4a1b2c3d4e5": 1_000_000.0},
+                    value_metadata_by_id={"5072e8e0c9d3f4a1b2c3d4e5": {
+                        "currency": "USD", "source_concept": "us-gaap:Test",
+                    }},
+                )
+        self.assertEqual(col.events, [])
+
+    def test_formal_winner_keeps_its_own_cell_provenance(self):
+        from earnings_agents.integrations.normalize import upsert_concept_values
+        period = DetectedPeriod(
+            period_type="quarterly", period_end=date(2026, 6, 30), quarter=2,
+            fiscal_year=2026, period_label="Three Months Ended June 30, 2026",
+        )
+        cid = "5072e8e0c9d3f4a1b2c3d4e5"
+        col = _FakeCollection()
+        db = MagicMock()
+        db.__getitem__.return_value = col
+        client = MagicMock()
+        client.__getitem__.return_value = db
+        prior_sign = {"fact_id": "formal-fact", "context_id": "formal-context"}
+        existing = {
+            "concept_id": ObjectId(cid), "value": 1_000_000.0,
+            "accession_number": "0000000001-26-000001", "form_type": "10-Q",
+            "filing_date": "2026-07-01", "earning_data": False,
+            "sec_html_sign": prior_sign,
+        }
+        with patch.object(col, "find", return_value=[existing]), patch(
+            "earnings_agents.integrations.normalize._get_client", return_value=client
+        ):
+            upsert_concept_values(
+                cik="000123", company_name="Test Co", period=period,
+                accession_number="0000000001-26-000002", source_form_type="8-K",
+                concept_metrics={cid: 1_000_000.0},
+                value_metadata_by_id={cid: {"currency": "USD"}},
+            )
+        self.assertNotIn("sec_html_sign", col.ops[0]._doc["$unset"])
+
+    def test_new_earnings_winner_clears_old_cell_provenance(self):
+        from earnings_agents.integrations.normalize import upsert_concept_values
+        period = DetectedPeriod(
+            period_type="quarterly", period_end=date(2026, 6, 30), quarter=2,
+            fiscal_year=2026, period_label="Three Months Ended June 30, 2026",
+        )
+        cid = "5072e8e0c9d3f4a1b2c3d4e5"
+        col = _FakeCollection()
+        db = MagicMock()
+        db.__getitem__.return_value = col
+        client = MagicMock()
+        client.__getitem__.return_value = db
+        existing = {
+            "concept_id": ObjectId(cid), "value": 10.0,
+            "accession_number": "0000000001-26-000001", "form_type": "8-K",
+            "filing_date": "2026-06-01", "earning_data": True,
+            "sec_html_sign": {"fact_id": "old-fact"},
+        }
+        with patch.object(col, "find", return_value=[existing]), patch(
+            "earnings_agents.integrations.normalize._get_client", return_value=client
+        ):
+            upsert_concept_values(
+                cik="000123", company_name="Test Co", period=period,
+                accession_number="0000000001-26-000002", source_form_type="8-K",
+                concept_metrics={cid: -10.0},
+                value_metadata_by_id={cid: {"currency": "USD"}},
+            )
+        self.assertEqual(col.ops[0]._doc["$set"]["value"], -10.0)
+        self.assertIn("sec_html_sign", col.ops[0]._doc["$unset"])
 
 
 if __name__ == "__main__":
