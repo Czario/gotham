@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import atexit
 import hashlib
+import logging
 import os
 import re
 import threading
@@ -17,6 +18,8 @@ import requests
 from bs4 import BeautifulSoup
 from soupsieve import SelectorSyntaxError
 from playwright.sync_api import Error as PlaywrightError, sync_playwright
+
+logger = logging.getLogger(__name__)
 
 
 _HIDDEN_STYLE = re.compile(
@@ -150,6 +153,8 @@ def _get_warm_unscripted_browser() -> Any:
             pass
         entry["browser"] = None
     pw = get_thread_playwright()
+    uid = os.geteuid() if hasattr(os, "geteuid") else "n/a"
+    sandbox_active = False
     try:
         # Prefer Chromium OS sandbox whenever non-root environment supports it;
         # fall back to chromium_sandbox=False only on unscripted static HTML when
@@ -158,16 +163,75 @@ def _get_warm_unscripted_browser() -> Any:
         if can_try_sandbox:
             try:
                 browser = pw.chromium.launch(headless=True, chromium_sandbox=True)
-            except PlaywrightError:
+                sandbox_active = True
+                logger.info(
+                    "Chromium sandbox started (mode=unscripted, chromium_sandbox=True, uid=%s)",
+                    uid,
+                )
+            except PlaywrightError as exc:
+                logger.warning(
+                    "Chromium sandbox NOT started (mode=unscripted, uid=%s): %s — "
+                    "falling back to chromium_sandbox=False",
+                    uid,
+                    exc,
+                )
                 browser = pw.chromium.launch(headless=True, chromium_sandbox=False)
         else:
+            logger.warning(
+                "Chromium sandbox NOT started (mode=unscripted, uid=%s/root) — "
+                "running with chromium_sandbox=False",
+                uid,
+            )
             browser = pw.chromium.launch(headless=True, chromium_sandbox=False)
-    except BaseException:
+    except BaseException as exc:
+        logger.error(
+            "Chromium browser failed to start (mode=unscripted, uid=%s): %s",
+            uid,
+            exc,
+        )
         _close_browser_entry(entry)
         raise
     entry["browser"] = browser
+    entry["sandbox_active"] = sandbox_active
     entry["uses"] = 1
     return browser
+
+
+def log_chromium_sandbox_status(context: str = "startup", *, keep_warm: bool = False) -> bool:
+    """Probe headless Chromium OS sandbox availability and log a clear status line.
+
+    Returns True if Chromium launched with ``chromium_sandbox=True``, False otherwise.
+    """
+    uid = os.geteuid() if hasattr(os, "geteuid") else "n/a"
+    try:
+        _get_warm_unscripted_browser()
+        entry = _get_tls_entry()
+        sandbox_ok = bool(entry.get("sandbox_active"))
+        if sandbox_ok:
+            logger.info(
+                "[%s] ✅ Chromium OS sandbox READY (chromium_sandbox=True, uid=%s)",
+                context,
+                uid,
+            )
+        else:
+            logger.warning(
+                "[%s] ⚠️  Chromium OS sandbox NOT active (chromium_sandbox=False, uid=%s) — "
+                "unscripted static HTML will use unsandboxed fallback; scripted SEC pages will fail closed",
+                context,
+                uid,
+            )
+        if not keep_warm:
+            close_thread_playwright()
+        return sandbox_ok
+    except Exception as exc:
+        logger.error(
+            "[%s] ❌ Chromium OS sandbox NOT started (uid=%s): %s",
+            context,
+            uid,
+            exc,
+        )
+        close_thread_playwright()
+        return False
 
 
 _DOM_EVALUATE_JS = """() => {
@@ -624,7 +688,20 @@ def _render_dom_snapshot(
     try:
         if scripted:
             playwright = get_thread_playwright()
-            browser = playwright.chromium.launch(headless=True, chromium_sandbox=True)
+            uid = os.geteuid() if hasattr(os, "geteuid") else "n/a"
+            try:
+                browser = playwright.chromium.launch(headless=True, chromium_sandbox=True)
+                logger.info(
+                    "Chromium sandbox started (mode=scripted, chromium_sandbox=True, uid=%s)",
+                    uid,
+                )
+            except PlaywrightError as exc:
+                logger.error(
+                    "Chromium sandbox NOT started (mode=scripted, chromium_sandbox=True, uid=%s): %s",
+                    uid,
+                    exc,
+                )
+                raise
             try:
                 context = browser.new_context(java_script_enabled=True, service_workers="block")
                 try:
@@ -1150,10 +1227,94 @@ class SecHtmlSignVerifier:
         raise SignVerificationError("HTML-recovered value has no matching visible rendered table cell")
 
 
+_DERIVED_IDENTITY_OPERANDS: dict[str, tuple[tuple[str, ...], tuple[str, ...], str]] = {
+    "Liabilities": (
+        ("LiabilitiesAndStockholdersEquity", "EquityAndLiabilities"),
+        (
+            "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+            "StockholdersEquity",
+            "Equity",
+        ),
+        "sub",
+    ),
+    "AssetsNoncurrent": (("Assets",), ("AssetsCurrent", "CurrentAssets"), "sub"),
+    "NoncurrentAssets": (("Assets",), ("AssetsCurrent", "CurrentAssets"), "sub"),
+    "LiabilitiesNoncurrent": (
+        ("Liabilities", "TotalLiabilities"),
+        ("LiabilitiesCurrent", "CurrentLiabilities"),
+        "sub",
+    ),
+    "NoncurrentLiabilities": (
+        ("Liabilities", "TotalLiabilities"),
+        ("LiabilitiesCurrent", "CurrentLiabilities"),
+        "sub",
+    ),
+    "GrossProfit": (
+        (
+            "RevenueFromContractWithCustomerExcludingAssessedTax",
+            "RevenueFromContractWithCustomerIncludingAssessedTax",
+            "Revenues",
+            "SalesRevenueNet",
+            "SalesRevenueGoodsNet",
+            "SalesRevenueServicesNet",
+            "RevenueFromSaleOfGoods",
+            "Revenue",
+        ),
+        (
+            "CostOfGoodsAndServicesSold",
+            "CostOfRevenue",
+            "CostOfGoodsSold",
+            "CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization",
+            "CostOfSales",
+        ),
+        "sub_abs_rhs",
+    ),
+}
+
+
+def _verify_derived_item_from_operands(
+    item: dict[str, Any],
+    concept: str,
+    verified_by_local: dict[str, tuple[str, float]],
+) -> bool:
+    """Verify a synthetic ``calculated=True`` subtotal strictly from verified SEC HTML operands."""
+    value = item.get("value")
+    if value is None or isinstance(value, bool):
+        return False
+    local = concept.split(":")[-1]
+    spec = _DERIVED_IDENTITY_OPERANDS.get(local)
+    if not spec:
+        return False
+    lhs_locals, rhs_locals, mode = spec
+    lhs = next((verified_by_local[k] for k in lhs_locals if k in verified_by_local), None)
+    rhs = next((verified_by_local[k] for k in rhs_locals if k in verified_by_local), None)
+    if lhs is None or rhs is None:
+        return False
+    lhs_concept, lhs_val = lhs
+    rhs_concept, rhs_val = rhs
+    expected = lhs_val - abs(rhs_val) if mode == "sub_abs_rhs" else lhs_val - rhs_val
+    supplied = float(value)
+    tol = max(abs(expected) * 1e-6, 1.0)
+    if abs(supplied - expected) > tol:
+        return False
+    rounded = round(expected, 6)
+    item["value"] = rounded
+    item["sec_html_sign"] = {
+        "fact_id": f"derived:{concept}",
+        "context_id": "derived_from_verified_operands",
+        "concept": concept,
+        "displayed_text": f"{lhs_concept} - {rhs_concept}",
+        "derived_from": [lhs_concept, rhs_concept],
+    }
+    verified_by_local[local] = (concept, rounded)
+    return True
+
+
 def verify_statement_bundle(bundle: Any, verifier: SecHtmlSignVerifier) -> dict[str, Any]:
     """Withhold unverified values and apply the source-cell sign to verified facts."""
     withheld: list[dict[str, str]] = []
     verified_values: dict[str, float] = {}
+    verified_primary_by_local: dict[str, tuple[str, float]] = {}
 
     def verify_item(item: dict[str, Any], concept: str, period: dict[str, Any],
                     form_type: str | None) -> bool:
@@ -1221,12 +1382,18 @@ def verify_statement_bundle(bundle: Any, verifier: SecHtmlSignVerifier) -> dict[
 
     primary_period = getattr(bundle, "reporting_period", None) or {}
     primary_form = getattr(bundle, "form_type", None)
+    deferred_calculated: list[tuple[dict[str, Any], str]] = []
     for item in getattr(bundle, "concepts", None) or []:
         if not isinstance(item, dict):
             continue
         concept = str(item.get("concept") or "")
-        if item.get("value") is not None and not verify_item(item, concept, primary_period, primary_form):
-            item["value"] = None
+        if item.get("value") is not None:
+            if item.get("calculated") and not isinstance(item.get("value"), bool):
+                deferred_calculated.append((item, concept))
+            elif verify_item(item, concept, primary_period, primary_form):
+                verified_primary_by_local.setdefault(concept.split(":")[-1], (concept, float(item["value"])))
+            else:
+                item["value"] = None
         facts = item.get("dimensional_facts")
         if isinstance(facts, list):
             item["dimensional_facts"] = [
@@ -1236,12 +1403,24 @@ def verify_statement_bundle(bundle: Any, verifier: SecHtmlSignVerifier) -> dict[
                 )
             ]
 
+    # Second pass: verify synthetic calculated subtotals strictly from verified SEC HTML operands
+    # (evaluate Liabilities before LiabilitiesNoncurrent).
+    deferred_calculated.sort(key=lambda pair: 0 if pair[1].split(":")[-1] == "Liabilities" else 1)
+    for item, concept in deferred_calculated:
+        if _verify_derived_item_from_operands(item, concept, verified_primary_by_local):
+            verified_values[f"derived:{concept}"] = float(item["value"])
+        else:
+            withheld.append({"concept": concept, "reason": "calculated or non-numeric value has no source cell"})
+            item["value"] = None
+
     primary_withheld = list(withheld)
     for period in getattr(bundle, "comparative_periods", None) or []:
         if not isinstance(period, dict):
             continue
         for key in ("concepts", "dimensional_facts"):
             accepted = []
+            comp_verified_by_local: dict[str, tuple[str, float]] = {}
+            comp_deferred_calc: list[tuple[dict[str, Any], str]] = []
             for entry in period.get(key) or []:
                 if not isinstance(entry, dict):
                     continue
@@ -1251,9 +1430,20 @@ def verify_statement_bundle(bundle: Any, verifier: SecHtmlSignVerifier) -> dict[
                 concept = str(entry.get("concept") or entry.get("parent_concept") or "")
                 if period.get("period_kind") in ("ytd_6m", "ytd_9m"):
                     withheld.append({"concept": concept, "reason": "derived quarterly value has no source cell"})
+                elif key == "concepts" and fact.get("calculated") and not isinstance(fact.get("value"), bool):
+                    comp_deferred_calc.append((entry, concept))
                 elif verify_item(fact, concept, period.get("reporting_period") or {},
                                  period.get("target_form_type")):
+                    if key == "concepts":
+                        comp_verified_by_local.setdefault(concept.split(":")[-1], (concept, float(fact["value"])))
                     accepted.append(entry)
+            if comp_deferred_calc:
+                comp_deferred_calc.sort(key=lambda pair: 0 if pair[1].split(":")[-1] == "Liabilities" else 1)
+                for entry, concept in comp_deferred_calc:
+                    if _verify_derived_item_from_operands(entry, concept, comp_verified_by_local):
+                        accepted.append(entry)
+                    else:
+                        withheld.append({"concept": concept, "reason": "calculated or non-numeric value has no source cell"})
             period[key] = accepted
 
     values = getattr(bundle, "values", None)

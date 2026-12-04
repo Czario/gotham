@@ -416,11 +416,16 @@ def main(argv: list[str] | None = None) -> None:
     root.setLevel(logging.WARNING)
     logging.getLogger("worker_10kq").setLevel(logging.INFO)
     logging.getLogger("workers.queue_worker").setLevel(logging.INFO)
+    logging.getLogger("shared.sec_html_sign").setLevel(logging.INFO)
+    logging.getLogger("earnings_agents.integrations.playwright").setLevel(logging.INFO)
     logger.setLevel(logging.INFO)
 
     if args.verbose:
         for _noisy in ("sec_scraper_cli", "data_normalization_service"):
             logging.getLogger(_noisy).setLevel(logging.INFO)
+
+    from shared.sec_html_sign import log_chromium_sandbox_status
+    log_chromium_sandbox_status("worker-10kq", keep_warm=True)
 
     queue_name = normalize_queue_name(args.queue_name)
     dead_letter_queue = normalize_queue_name(args.dead_letter_queue)

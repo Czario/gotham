@@ -43,6 +43,7 @@ def auto_calculate_q4_for_fiscal_year(
     *,
     only_annual_concept_ids: Optional[set] = None,
     only_existing: bool = False,
+    statement_types: Optional[tuple[str, ...] | list[str]] = None,
 ) -> Dict[str, int]:
     """Compute and upsert Q4 values for ``(cik, fiscal_year)`` when required periods exist.
 
@@ -59,8 +60,10 @@ def auto_calculate_q4_for_fiscal_year(
 
     now = datetime.now(timezone.utc)
     written: Dict[str, int] = {}
+    saw_unverified = False
 
-    for stmt_type in ("income", "balancesheet", "cashflow"):
+    target_stmts = tuple(statement_types) if statement_types else ("income", "balancesheet", "cashflow")
+    for stmt_type in target_stmts:
         annual_vals = list(
             av_col.find({
                 "cik": cik,
@@ -193,18 +196,21 @@ def auto_calculate_q4_for_fiscal_year(
                 "reporting_period.quarter": 4,
                 "dimension_value": {"$ne": True},
             })
-            from shared.sec_html_sign import reject_unverified_value
-            reject_unverified_value("Derived Q4 value")
+            av_sign = av.get("sec_html_sign") if isinstance(av.get("sec_html_sign"), dict) else None
+            if stmt_type != "balancesheet" or not av_sign:
+                saw_unverified = True
+                continue
             if existing:
                 set_doc: dict[str, Any] = {
                     "value": q4_val,
                     "reporting_period": q4_rp,
-                    "calculated": True,
+                    "calculated": bool(av.get("calculated", False)),
                     "source": "auto_q4_from_annual",
                     "form_type": av.get("form_type") or "10-K",
                     "accession_number": av.get("accession_number"),
                     "as_reported": existing.get("as_reported") or q4_as_reported,
                     "is_restated": q4_is_restated,
+                    "sec_html_sign": av_sign,
                 }
                 if q4_restated_info:
                     set_doc["restated_info"] = q4_restated_info
@@ -219,11 +225,12 @@ def auto_calculate_q4_for_fiscal_year(
                     "value": q4_val,
                     "created_at": now,
                     "dimension_value": False,
-                    "calculated": True,
+                    "calculated": bool(av.get("calculated", False)),
                     "source": "auto_q4_from_annual",
                     "accession_number": av.get("accession_number"),
                     "as_reported": q4_as_reported,
                     "is_restated": q4_is_restated,
+                    "sec_html_sign": av_sign,
                 }
                 if q4_restated_info:
                     ins_doc["restated_info"] = q4_restated_info
@@ -234,5 +241,9 @@ def auto_calculate_q4_for_fiscal_year(
 
         if count > 0:
             written[stmt_type] = count
+
+    if not written and saw_unverified:
+        from shared.sec_html_sign import reject_unverified_value
+        reject_unverified_value("Derived Q4 value")
 
     return written

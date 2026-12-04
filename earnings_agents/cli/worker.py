@@ -552,6 +552,10 @@ def main(argv: list[str] | None = None) -> None:
 
     client = _make_client(redis_url, args.poll_timeout)
     graph = build_graph()
+    logging.getLogger("shared.sec_html_sign").setLevel(logging.INFO)
+    logging.getLogger("earnings_agents.integrations.playwright").setLevel(logging.INFO)
+    from shared.sec_html_sign import log_chromium_sandbox_status
+    log_chromium_sandbox_status("worker-8k", keep_warm=False)
     logger.info(
         "Gotham earnings worker (8-K, 8-K/A, 6-K, 6-K/A, IR PDFs) listening on Redis queue '%s'",
         queue_name,

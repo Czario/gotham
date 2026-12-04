@@ -41,8 +41,8 @@ _OPEX_ALIASES: tuple[str, ...] = (
     "us-gaap:CostsAndExpenses",
 )
 _EQUITY_ALIASES: tuple[str, ...] = (
-    "us-gaap:StockholdersEquity",
     "us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+    "us-gaap:StockholdersEquity",
 )
 
 

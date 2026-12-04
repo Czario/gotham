@@ -29,14 +29,29 @@ _BLOCKED_RESOURCE_TYPES = frozenset({"media", "font", "websocket", "eventsource"
 def _launch_sandboxed_chromium(playwright, *, extra_args: list[str] | None = None):
     """Launch headless Chromium with OS sandboxing enabled whenever supported."""
     args = list(extra_args or [])
+    uid = os.geteuid() if hasattr(os, "geteuid") else "n/a"
     can_sandbox = not hasattr(os, "geteuid") or os.geteuid() != 0
     if can_sandbox:
         try:
-            return playwright.chromium.launch(headless=True, chromium_sandbox=True, args=args)
+            browser = playwright.chromium.launch(headless=True, chromium_sandbox=True, args=args)
+            logger.info(
+                "Chromium sandbox started (mode=external_ir, chromium_sandbox=True, uid=%s)",
+                uid,
+            )
+            return browser
         except PlaywrightError as exc:
-            logger.warning("Chromium sandbox unavailable (%s); falling back to default launch", exc)
+            logger.warning(
+                "Chromium sandbox NOT started (mode=external_ir, uid=%s): %s — "
+                "falling back to chromium_sandbox=False",
+                uid,
+                exc,
+            )
     else:
-        logger.warning("Running as root (uid=0); Chromium OS sandbox cannot be enabled")
+        logger.warning(
+            "Chromium sandbox NOT started (mode=external_ir, uid=%s/root) — "
+            "falling back to chromium_sandbox=False",
+            uid,
+        )
     return playwright.chromium.launch(headless=True, args=args)
 
 

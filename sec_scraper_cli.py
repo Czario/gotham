@@ -230,6 +230,7 @@ class SECDataScraperApp:
         if stmt_type.lower() in ('balancesheet', 'balance_sheet'):
             if is_annual:
                 self._auto_calculate_q4_if_ready(cik, {
+                    'statement_type': 'balancesheet',
                     'reporting_period': statement_doc.get('reporting_period', {}),
                     '_filing_doc': filing_doc,
                 })
@@ -265,9 +266,16 @@ class SECDataScraperApp:
         fy = rp.get('fiscal_year')
         if not isinstance(fy, int):
             return
-        # Run at most once per (cik, fy, accession) so it does not repeat 3x per annual filing
+        # Run at most once per (cik, fy, accession, statement_type)
         acc = str(filing_doc.get('accession_number') or '')
-        q4_key = (str(cik), fy, acc)
+        raw_st = str(entry.get('statement_type') or '').lower()
+        norm_st = (
+            'balancesheet' if raw_st in ('balancesheet', 'balance_sheet')
+            else ('cashflow' if raw_st in ('cashflow', 'cash_flow')
+                  else ('income' if raw_st in ('income', 'income_statements') else ''))
+        )
+        stmt_filter = [norm_st] if norm_st else None
+        q4_key = (str(cik), fy, acc, norm_st)
         seen_q4 = getattr(self, '_auto_q4_done', None)
         if seen_q4 is None:
             seen_q4 = set()
@@ -281,7 +289,7 @@ class SECDataScraperApp:
             return
         try:
             from core.processors.q4_calculator import auto_calculate_q4_for_fiscal_year
-            written = auto_calculate_q4_for_fiscal_year(target_db, cik, fy)
+            written = auto_calculate_q4_for_fiscal_year(target_db, cik, fy, statement_types=stmt_filter)
             seen_q4.add(q4_key)
             if written:
                 from filings_agent.hooks import report_call
@@ -3750,6 +3758,9 @@ def main(argv: Optional[Sequence[str]] = None):
     logger.info("SEC Data Scraper v9 - Enhanced with DRY Principles")
     logger.info("="*80)
     logger.info(f"Arguments: {vars(args)}")
+    if not getattr(args, 'only_download_files', False) and not getattr(args, 'dry_run', False):
+        from shared.sec_html_sign import log_chromium_sandbox_status
+        log_chromium_sandbox_status("cli", keep_warm=True)
     
     # Validate arguments
     fiscal_quarter = None

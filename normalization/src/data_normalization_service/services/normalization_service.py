@@ -1046,7 +1046,7 @@ class FinancialNormalizationService:
                     value=float(c_item['value']),
                     is_calculated=bool(c_item.get('calculated', False)),
                     is_comparative=True,
-                    only_if_restated=only_if_restated,
+                    only_if_restated=True,
                     target_form_override=target_ft,
                 )
 
@@ -1080,7 +1080,7 @@ class FinancialNormalizationService:
                     filing=filing,
                     dimension_data=dim_data,
                     is_comparative=True,
-                    only_if_restated=only_if_restated,
+                    only_if_restated=True,
                     target_form_override=target_ft,
                 )
 
