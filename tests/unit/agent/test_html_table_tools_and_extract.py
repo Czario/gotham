@@ -107,3 +107,43 @@ def test_extract_statements_from_html_agent():
     assert items["us-gaap:CostOfGoodsAndServicesSold"]["value"] == -16447260000.0
     assert items["us-gaap:EarningsPerShareDiluted"]["value"] == 6.32
     assert items["us-gaap:EarningsPerShareDiluted"]["unit"] == "USD/shares"
+
+
+def test_chromium_2d_grid_css_hierarchy_cues_and_hidden_exclusion():
+    styled_html = """
+    <html>
+    <head>
+      <style>
+        .lvl1 { padding-left: 16px; }
+        .lvl2 { padding-left: 32px; }
+        .sub  { border-top: 1px solid #000; font-weight: 700; }
+        .tot  { border-top: 1px solid #000; border-bottom: 3px double #000; font-weight: bold; }
+        .secret { display: none; }
+      </style>
+    </head>
+    <body>
+      <ix:hidden><ix:nonFraction name="dei:EntityCentralIndexKey">0000320193</ix:nonFraction></ix:hidden>
+      <h2>Disaggregation of Net Sales (in millions)</h2>
+      <table>
+        <tr><th>Category</th><th colspan="2">2026</th><th colspan="2">2025</th></tr>
+        <tr><td>Products</td><td>$</td><td>78,678</td><td>$</td><td>66,613</td></tr>
+        <tr><td class="lvl1">iPhone</td><td></td><td>54,252</td><td></td><td>46,841</td></tr>
+        <tr><td class="lvl2">Pro Models</td><td>(</td><td>1,234</td><td>)</td><td>900</td></tr>
+        <tr class="secret"><td>Hidden Bogus Row</td><td></td><td>999,999</td><td></td><td>888,888</td></tr>
+        <tr><td class="tot">Total net sales</td><td class="tot"></td><td class="tot">109,417</td><td class="tot"></td><td class="tot">94,036</td></tr>
+      </table>
+    </body></html>
+    """
+    tools = {t.name: t for t in build_html_table_tools(html_text=styled_html)}
+    out = tools["read_html_table"].invoke({"table_id": 0})
+
+    # CSS class indentation & total double-underline cues extracted from Chromium
+    assert "indent=1" in out and "iPhone" in out
+    assert "indent=2" in out and "Pro Models" in out
+    assert "(1,234)" in out  # split '(' + '1,234' + ')' merged cleanly
+    assert "total-double-line" in out and "Total net sales" in out
+    # Hidden CSS row and ix:hidden excluded completely
+    assert "Hidden Bogus Row" not in out
+    assert "999,999" not in out
+    assert "No matches" in tools["search_html_text"].invoke({"query": "0000320193"})
+

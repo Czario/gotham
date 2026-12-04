@@ -1,7 +1,12 @@
-"""Verify a reported value against its exact visible SEC inline-XBRL cell."""
+"""Verify reported values and extract visual 2D DOM snapshots via headless Chromium."""
 from __future__ import annotations
 
+import atexit
+import hashlib
+import os
 import re
+import threading
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -49,10 +54,495 @@ class SignVerificationError(ValueError):
     """The source cell cannot establish the value's displayed sign."""
 
 
-def _rendered_cells(
-    html: str, *, script_urls: set[str], image_urls: set[str], document_url: str,
-) -> dict[str, dict[str, Any]]:
+_HTML_RECOVERED_SOURCES = frozenset({
+    "html_breakdown_agent",
+    "html_agent_extraction",
+    "html_extract_agent",
+})
+
+_COST_EXPENSE_CONCEPTS = frozenset({
+    "CostOfRevenue",
+    "CostOfGoodsAndServicesSold",
+    "CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization",
+    "CostOfGoodsSold",
+    "CostOfServices",
+    "DirectOperatingCosts",
+})
+
+_SNAPSHOT_CACHE_LOCK = threading.Lock()
+_SNAPSHOT_CACHE: OrderedDict[str, dict[str, Any]] = OrderedDict()
+_SNAPSHOT_CACHE_MAX = 6
+
+_BROWSER_TLS = threading.local()
+_ALL_TLS_ENTRIES_LOCK = threading.Lock()
+_ALL_TLS_ENTRIES: list[dict[str, Any]] = []
+_MAX_WARM_CONTEXTS = 50
+
+
+def _close_browser_entry(entry: dict[str, Any]) -> None:
+    browser = entry.pop("browser", None)
+    pw = entry.pop("pw", None)
+    entry["uses"] = 0
+    if browser is not None:
+        try:
+            browser.close()
+        except Exception:
+            pass
+    if pw is not None:
+        try:
+            pw.stop()
+        except Exception:
+            pass
+
+
+def _cleanup_all_warm_browsers() -> None:
+    with _ALL_TLS_ENTRIES_LOCK:
+        entries = list(_ALL_TLS_ENTRIES)
+        _ALL_TLS_ENTRIES.clear()
+    for entry in entries:
+        _close_browser_entry(entry)
+
+
+atexit.register(_cleanup_all_warm_browsers)
+
+
+def _get_tls_entry() -> dict[str, Any]:
+    entry = getattr(_BROWSER_TLS, "entry", None)
+    if entry is None:
+        entry = {"pw": None, "browser": None, "uses": 0}
+        _BROWSER_TLS.entry = entry
+        with _ALL_TLS_ENTRIES_LOCK:
+            _ALL_TLS_ENTRIES.append(entry)
+    return entry
+
+
+def get_thread_playwright() -> Any:
+    """Return (or start) the current thread's shared Playwright sync instance."""
+    entry = _get_tls_entry()
+    if entry.get("pw") is None:
+        entry["pw"] = sync_playwright().start()
+    return entry["pw"]
+
+
+def close_thread_playwright() -> None:
+    """Close any warm browser and Playwright sync loop on the current thread."""
+    entry = getattr(_BROWSER_TLS, "entry", None)
+    if entry is not None:
+        _close_browser_entry(entry)
+
+
+def _get_warm_unscripted_browser() -> Any:
+    """Return a thread-local warm headless Chromium browser (isolated per context)."""
+    entry = _get_tls_entry()
+    browser = entry.get("browser")
+    if browser is not None and entry.get("uses", 0) < _MAX_WARM_CONTEXTS:
+        try:
+            if browser.is_connected():
+                entry["uses"] += 1
+                return browser
+        except Exception:
+            pass
+
+    if entry.get("browser") is not None:
+        try:
+            entry["browser"].close()
+        except Exception:
+            pass
+        entry["browser"] = None
+    pw = get_thread_playwright()
+    try:
+        # Prefer Chromium OS sandbox whenever non-root environment supports it;
+        # fall back to chromium_sandbox=False only on unscripted static HTML when
+        # running in environments without userns (e.g. root host shell).
+        can_try_sandbox = hasattr(os, "geteuid") and os.geteuid() != 0
+        if can_try_sandbox:
+            try:
+                browser = pw.chromium.launch(headless=True, chromium_sandbox=True)
+            except PlaywrightError:
+                browser = pw.chromium.launch(headless=True, chromium_sandbox=False)
+        else:
+            browser = pw.chromium.launch(headless=True, chromium_sandbox=False)
+    except BaseException:
+        _close_browser_entry(entry)
+        raise
+    entry["browser"] = browser
+    entry["uses"] = 1
+    return browser
+
+
+_DOM_EVALUATE_JS = """() => {
+    for (const el of document.getElementsByTagName('*')) {
+        const tn = el.tagName ? el.tagName.toLowerCase() : '';
+        if (tn === 'ix:hidden' || tn === 'ix:header' || tn === 'ix:resources') {
+            el.style.setProperty('display', 'none', 'important');
+        }
+    }
+    const visible = element => {
+        if (typeof element.checkVisibility !== 'function' ||
+            !element.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return false;
+        for (let node = element; node; node = node.parentElement) {
+            const style = getComputedStyle(node);
+            if (style.filter !== 'none' || style.clipPath !== 'none' ||
+                style.backgroundImage !== 'none') return false;
+        }
+        const style = getComputedStyle(element);
+        for (const pseudo of ['::before', '::after']) {
+            const content = getComputedStyle(element, pseudo).content;
+            if (content !== 'none' && content !== 'normal') return false;
+        }
+        if (style.color === 'rgba(0, 0, 0, 0)' ||
+            style.webkitTextFillColor === 'rgba(0, 0, 0, 0)') return false;
+        let background = 'rgb(255, 255, 255)';
+        for (let node = element; node; node = node.parentElement) {
+            const color = getComputedStyle(node).backgroundColor;
+            if (color !== 'rgba(0, 0, 0, 0)') {
+                background = color;
+                break;
+            }
+        }
+        if (style.color === background || style.webkitTextFillColor === background) return false;
+        const rect = element.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+    };
+
+    const counts = new Map();
+    for (const element of document.querySelectorAll('[id]')) {
+        counts.set(element.id, (counts.get(element.id) || 0) + 1);
+    }
+    const cells = {};
+    for (const fact of document.querySelectorAll('[id]')) {
+        if (fact.tagName.toLowerCase() !== 'ix:nonfraction') continue;
+        const cell = fact.closest('td, th');
+        if (!cell || counts.get(fact.id) !== 1) continue;
+        const textNodesVisible = [cell, ...cell.querySelectorAll('*')].every(
+            element => !element.textContent.trim() || visible(element)
+        );
+        const siblingsVisible = [cell.previousElementSibling, cell.nextElementSibling]
+            .filter(element => element && ['(', ')', '-', '−'].includes(element.textContent.trim()))
+            .every(visible);
+        const siblingGeneratedContent = [cell.previousElementSibling, cell.nextElementSibling]
+            .filter(Boolean)
+            .some(element => ['::before', '::after'].some(pseudo => {
+                const content = getComputedStyle(element, pseudo).content;
+                return content !== 'none' && content !== 'normal';
+            }));
+        cells[fact.id] = {
+            visible: visible(fact) && textNodesVisible && siblingsVisible && !siblingGeneratedContent,
+            text: cell.innerText,
+            context: fact.getAttribute('contextRef'),
+            concept: fact.getAttribute('name'),
+            previous: cell.previousElementSibling?.textContent.trim() || '',
+            following: cell.nextElementSibling?.textContent.trim() || ''
+        };
+    }
+
+    const cleanText = s => (s || '').replace(/\\u00a0/g, ' ').replace(/\\s+/g, ' ').trim();
+    const titleKeywords = [
+        'consolidated', 'statement', 'balance sheet', 'operations', 'income',
+        'cash flow', 'earnings', 'financial position', 'in thousands',
+        'in millions', 'in billions', 'unaudited', 'disaggregat', 'segment',
+        'revenue', 'net sales', 'cost of'
+    ];
+    const findTableTitle = tbl => {
+        const parts = [];
+        const cap = tbl.querySelector('caption');
+        if (cap) {
+            const ct = cleanText(cap.innerText || cap.textContent);
+            if (ct) parts.push(ct.slice(0, 160));
+        }
+        const headingSelector = 'h1,h2,h3,h4,p,div,b,strong,font';
+        const candidates = Array.from(document.querySelectorAll(headingSelector));
+        // Binary search / reverse scan preceding elements before tbl
+        let checked = 0;
+        for (let i = candidates.length - 1; i >= 0 && checked < 16; i--) {
+            const el = candidates[i];
+            if (!(el.compareDocumentPosition(tbl) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+            if (el.contains(tbl)) continue;
+            checked++;
+            if (typeof el.checkVisibility === 'function' &&
+                !el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) continue;
+            const txt = cleanText(el.innerText || el.textContent);
+            if (!txt || txt.length > 220) continue;
+            const low = txt.toLowerCase();
+            if (titleKeywords.some(kw => low.includes(kw))) {
+                if (!parts.includes(txt.slice(0, 160))) {
+                    parts.unshift(txt.slice(0, 160));
+                    if (parts.length >= 2) break;
+                }
+            }
+        }
+        return parts.join(' | ');
+    };
+
+    const firstCharLeft = cell => {
+        const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+            const val = node.nodeValue || '';
+            const m = val.match(/\\S/);
+            if (m && m.index !== undefined) {
+                const parent = node.parentElement;
+                if (parent && typeof parent.checkVisibility === 'function' &&
+                    !parent.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) continue;
+                const range = document.createRange();
+                range.setStart(node, m.index);
+                range.setEnd(node, Math.min(val.length, m.index + 1));
+                const r = range.getBoundingClientRect();
+                if (r.width > 0 || r.height > 0) {
+                    return { left: r.left, el: parent || cell };
+                }
+            }
+        }
+        const r = cell.getBoundingClientRect();
+        return { left: r.left, el: cell };
+    };
+
+    const isNumericLike = s => /^[\\$€£¥]?\\s*\\(?[-−+]?\\d[\\d,]*(?:\\.\\d+)?%?\\)?$/.test(s);
+
+    const tables = [];
+    const allTables = Array.from(document.querySelectorAll('table'));
+    for (let domIdx = 0; domIdx < allTables.length; domIdx++) {
+        const tbl = allTables[domIdx];
+        if (typeof tbl.checkVisibility === 'function' &&
+            !tbl.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) continue;
+        const tRect = tbl.getBoundingClientRect();
+        if (tRect.width <= 0 || tRect.height <= 0) continue;
+
+        // Direct rows belonging to this table (ignore nested sub-tables)
+        const trs = Array.from(tbl.querySelectorAll('tr')).filter(tr => tr.closest('table') === tbl);
+        if (trs.length < 3) continue;
+
+        const grid = [];
+        const gridSpans = [];
+        const rawRowMeta = [];
+        const occupied = [];
+
+        for (let r = 0; r < trs.length; r++) {
+            const tr = trs[r];
+            if (typeof tr.checkVisibility === 'function' &&
+                !tr.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) continue;
+            const trRect = tr.getBoundingClientRect();
+            if (trRect.height <= 0) continue;
+
+            if (!occupied[r]) occupied[r] = [];
+            const rowCells = [];
+            const rowSpans = [];
+            let colCursor = 0;
+            let labelMeta = null;
+            let topRule = false;
+            let doubleBottom = false;
+
+            const trStyle = getComputedStyle(tr);
+            if (trStyle.borderTopStyle !== 'none' && parseFloat(trStyle.borderTopWidth) >= 0.5) topRule = true;
+            if (trStyle.borderBottomStyle === 'double' ||
+                (trStyle.borderBottomStyle !== 'none' && parseFloat(trStyle.borderBottomWidth) >= 2.5)) {
+                doubleBottom = true;
+            }
+
+            const tds = Array.from(tr.children).filter(
+                c => c.tagName === 'TD' || c.tagName === 'TH'
+            );
+            for (const td of tds) {
+                while (occupied[r][colCursor]) {
+                    if (rowCells[colCursor] === undefined) rowCells[colCursor] = '';
+                    colCursor++;
+                }
+                const cSpan = Math.max(1, Math.min(td.colSpan || 1, 20));
+                const rSpan = Math.max(1, Math.min(td.rowSpan || 1, 20));
+                const tdVisible = typeof td.checkVisibility !== 'function' ||
+                    td.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
+                const txt = tdVisible ? cleanText(td.innerText || td.textContent) : '';
+
+                if (txt && txt !== '$' && !labelMeta) {
+                    const pos = firstCharLeft(td);
+                    const st = getComputedStyle(pos.el);
+                    const fw = st.fontWeight || '';
+                    const isBold = fw === 'bold' || fw === 'bolder' || parseInt(fw, 10) >= 600 ||
+                        td.tagName === 'TH' || Boolean(td.querySelector('b, strong'));
+                    labelMeta = { left: pos.left, bold: isBold };
+                }
+                if (txt && isNumericLike(txt)) {
+                    const tdSt = getComputedStyle(td);
+                    if (tdSt.borderTopStyle !== 'none' && parseFloat(tdSt.borderTopWidth) >= 0.5) topRule = true;
+                    if (tdSt.borderBottomStyle === 'double' ||
+                        (tdSt.borderBottomStyle !== 'none' && parseFloat(tdSt.borderBottomWidth) >= 2.5)) {
+                        doubleBottom = true;
+                    }
+                }
+
+                rowCells[colCursor] = txt === '$' ? '' : txt;
+                rowSpans[colCursor] = cSpan;
+                for (let cs = 1; cs < cSpan; cs++) {
+                    rowCells[colCursor + cs] = '';
+                    rowSpans[colCursor + cs] = 1;
+                }
+                if (rSpan > 1) {
+                    for (let rs = 1; rs < rSpan; rs++) {
+                        if (!occupied[r + rs]) occupied[r + rs] = [];
+                        for (let cs = 0; cs < cSpan; cs++) {
+                            occupied[r + rs][colCursor + cs] = true;
+                        }
+                    }
+                }
+                colCursor += cSpan;
+            }
+
+            // Merge split '(' and ')' or '%' gutter cells onto the adjacent numeric cell
+            for (let c = 0; c < rowCells.length; c++) {
+                const cur = rowCells[c] || '';
+                if (cur === '(' && c + 1 < rowCells.length && rowCells[c + 1] && isNumericLike(rowCells[c + 1])) {
+                    rowCells[c + 1] = '(' + rowCells[c + 1];
+                    rowCells[c] = '';
+                } else if ((cur === ')' || cur === '%)' || cur === '%') && c > 0) {
+                    let prevIdx = c - 1;
+                    while (prevIdx > 0 && !rowCells[prevIdx]) prevIdx--;
+                    if (rowCells[prevIdx] && (rowCells[prevIdx].startsWith('(') || isNumericLike(rowCells[prevIdx]))) {
+                        rowCells[prevIdx] = rowCells[prevIdx] + cur;
+                        rowCells[c] = '';
+                    }
+                }
+            }
+
+            if (rowCells.some(v => v && v.length > 0)) {
+                grid.push(rowCells);
+                gridSpans.push(rowSpans);
+                rawRowMeta.push({
+                    left: labelMeta ? labelMeta.left : null,
+                    bold: labelMeta ? labelMeta.bold : false,
+                    top_rule: topRule,
+                    double_bottom: doubleBottom
+                });
+            }
+        }
+
+        if (grid.length < 3) continue;
+
+        // Align colspan headers (e.g. <th colspan="2">2026</th> spanning a '$'/'(' gutter + value col)
+        // onto the populated value sub-column so empty gutter columns collapse cleanly.
+        for (let r = 0; r < grid.length; r++) {
+            const spans = gridSpans[r] || [];
+            for (let c = 0; c < grid[r].length; c++) {
+                const span = spans[c] || 1;
+                if (span > 1 && grid[r][c]) {
+                    const hasUnspannedInC = grid.some(
+                        (otherRow, orIdx) => orIdx !== r && ((gridSpans[orIdx] || [])[c] || 1) === 1 && (otherRow[c] || '') !== ''
+                    );
+                    if (!hasUnspannedInC) {
+                        for (let sub = c + 1; sub < c + span; sub++) {
+                            const hasDataInSub = grid.some(
+                                (otherRow, orIdx) => orIdx !== r && (otherRow[sub] || '') !== ''
+                            );
+                            if (hasDataInSub && !(grid[r][sub] || '')) {
+                                grid[r][sub] = grid[r][c];
+                                grid[r][c] = '';
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Keep only columns that contain data in at least one row (drops pure spacer columns
+        // while preserving genuinely blank cells in real period columns)
+        const maxCols = Math.max(...grid.map(r => r.length));
+        const activeCols = [];
+        for (let c = 0; c < maxCols; c++) {
+            if (grid.some(r => (r[c] || '') !== '')) {
+                activeCols.push(c);
+            }
+        }
+        if (!activeCols.length) continue;
+
+        // Baseline label x-coordinate across non-header rows
+        const dataLefts = rawRowMeta
+            .filter((m, idx) => idx >= 1 && m.left !== null)
+            .map(m => m.left);
+        const minLeft = dataLefts.length ? Math.min(...dataLefts) : 0;
+
+        const rowIndentPxs = rawRowMeta.map((meta, i) =>
+            (meta.left !== null && i >= 1) ? Math.max(0, Math.round(meta.left - minLeft)) : 0
+        );
+        const positiveIndents = rowIndentPxs.filter(px => px >= 6).sort((a, b) => a - b);
+        const tierCenters = [];
+        for (const px of positiveIndents) {
+            if (!tierCenters.length || px - tierCenters[tierCenters.length - 1] > 5) {
+                if (tierCenters.length < 6) tierCenters.push(px);
+            }
+        }
+
+        const finalRows = [];
+        const rowStyles = [];
+        for (let i = 0; i < grid.length; i++) {
+            let projected = activeCols.map(c => grid[i][c] || '');
+            // Trim trailing empty cells on single-cell section header rows
+            const nonEmptyCount = projected.filter(Boolean).length;
+            if (nonEmptyCount === 1) {
+                projected = [projected.find(Boolean)];
+            } else {
+                while (projected.length > 1 && projected[projected.length - 1] === '') {
+                    projected.pop();
+                }
+            }
+            finalRows.push(projected);
+            const meta = rawRowMeta[i];
+            const indentPx = rowIndentPxs[i];
+            let indentLevel = 0;
+            if (indentPx >= 6 && tierCenters.length) {
+                let bestIdx = 0;
+                let bestDist = Math.abs(indentPx - tierCenters[0]);
+                for (let t = 1; t < tierCenters.length; t++) {
+                    const dist = Math.abs(indentPx - tierCenters[t]);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        bestIdx = t;
+                    }
+                }
+                indentLevel = bestIdx + 1;
+            }
+            rowStyles.push({
+                indent_px: indentPx,
+                indent_level: indentLevel,
+                bold: Boolean(meta.bold),
+                top_rule: Boolean(meta.top_rule),
+                double_bottom: Boolean(meta.double_bottom)
+            });
+        }
+
+        tables.push({
+            table_id: tables.length,
+            dom_index: domIdx,
+            title: findTableTitle(tbl),
+            row_count: finalRows.length,
+            rows: finalRows,
+            row_styles: rowStyles
+        });
+    }
+
+    const rawBodyText = document.body ? (document.body.innerText || '') : '';
+    const lines = rawBodyText.split('\\n').map(cleanText).filter(Boolean);
+
+    return { cells, tables, lines };
+}"""
+
+
+def _render_dom_snapshot(
+    html: str,
+    *,
+    script_urls: set[str],
+    image_urls: set[str],
+    document_url: str,
+) -> dict[str, Any]:
     scripted = bool(script_urls)
+    cache_key: str | None = None
+    if not scripted:
+        cache_key = hashlib.sha256(html.encode("utf-8", errors="ignore")).hexdigest()
+        with _SNAPSHOT_CACHE_LOCK:
+            cached = _SNAPSHOT_CACHE.get(cache_key)
+            if cached is not None:
+                _SNAPSHOT_CACHE.move_to_end(cache_key)
+                return cached
+
     failures: list[str] = []
     asset_cache: dict[str, tuple[bytes, str]] = {}
     asset_attempts = 0
@@ -132,20 +622,18 @@ def _rendered_cells(
             route.abort()
 
     try:
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True, chromium_sandbox=scripted)
+        if scripted:
+            playwright = get_thread_playwright()
+            browser = playwright.chromium.launch(headless=True, chromium_sandbox=True)
             try:
-                context = browser.new_context(java_script_enabled=scripted, service_workers="block")
-                if scripted:
+                context = browser.new_context(java_script_enabled=True, service_workers="block")
+                try:
                     context.route("**/*", handle_request)
                     def block_websocket(ws: Any) -> None:
                         failures.append("blocked rendering WebSocket")
                         ws.close()
                     context.route_web_socket("**/*", block_websocket)
-                else:
-                    context.route("**/*", lambda route: route.abort())
-                page = context.new_page()
-                if scripted:
+                    page = context.new_page()
                     page.expose_binding(
                         "__sec_rendering_violation",
                         lambda _source, directive: failures.append(
@@ -161,72 +649,66 @@ def _rendered_cells(
                     page.goto(document_url, wait_until="networkidle", timeout=60_000)
                     if failures:
                         raise SignVerificationError("; ".join(failures[:5]))
-                else:
-                    page.set_content(html, wait_until="domcontentloaded", timeout=60_000)
-                return page.evaluate("""() => {
-                    const counts = new Map();
-                    for (const element of document.querySelectorAll('[id]')) {
-                        counts.set(element.id, (counts.get(element.id) || 0) + 1);
-                    }
-                    const result = {};
-                    for (const fact of document.querySelectorAll('[id]')) {
-                        if (fact.tagName.toLowerCase() !== 'ix:nonfraction') continue;
-                        const cell = fact.closest('td, th');
-                        if (!cell || counts.get(fact.id) !== 1) continue;
-                        const visible = element => {
-                            if (typeof element.checkVisibility !== 'function' ||
-                                !element.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return false;
-                            for (let node = element; node; node = node.parentElement) {
-                                const style = getComputedStyle(node);
-                                if (style.filter !== 'none' || style.clipPath !== 'none' ||
-                                    style.backgroundImage !== 'none') return false;
-                            }
-                            const style = getComputedStyle(element);
-                            for (const pseudo of ['::before', '::after']) {
-                                const content = getComputedStyle(element, pseudo).content;
-                                if (content !== 'none' && content !== 'normal') return false;
-                            }
-                            if (style.color === 'rgba(0, 0, 0, 0)' ||
-                                style.webkitTextFillColor === 'rgba(0, 0, 0, 0)') return false;
-                            let background = 'rgb(255, 255, 255)';
-                            for (let node = element; node; node = node.parentElement) {
-                                const color = getComputedStyle(node).backgroundColor;
-                                if (color !== 'rgba(0, 0, 0, 0)') {
-                                    background = color;
-                                    break;
-                                }
-                            }
-                            if (style.color === background || style.webkitTextFillColor === background) return false;
-                            const rect = element.getBoundingClientRect();
-                            return rect.width > 0 && rect.height > 0;
-                        };
-                        const textNodesVisible = [cell, ...cell.querySelectorAll('*')].every(
-                            element => !element.textContent.trim() || visible(element)
-                        );
-                        const siblingsVisible = [cell.previousElementSibling, cell.nextElementSibling]
-                            .filter(element => element && ['(', ')', '-', '−'].includes(element.textContent.trim()))
-                            .every(visible);
-                        const siblingGeneratedContent = [cell.previousElementSibling, cell.nextElementSibling]
-                            .filter(Boolean)
-                            .some(element => ['::before', '::after'].some(pseudo => {
-                                const content = getComputedStyle(element, pseudo).content;
-                                return content !== 'none' && content !== 'normal';
-                            }));
-                        result[fact.id] = {
-                            visible: visible(fact) && textNodesVisible && siblingsVisible && !siblingGeneratedContent,
-                            text: cell.innerText,
-                            context: fact.getAttribute('contextRef'),
-                            concept: fact.getAttribute('name'),
-                            previous: cell.previousElementSibling?.textContent.trim() || '',
-                            following: cell.nextElementSibling?.textContent.trim() || ''
-                        };
-                    }
-                    return result;
-                }""")
+                    snap = page.evaluate(_DOM_EVALUATE_JS)
+                finally:
+                    context.close()
             finally:
                 browser.close()
+        else:
+            for attempt in range(2):
+                try:
+                    browser = _get_warm_unscripted_browser()
+                    context = browser.new_context(java_script_enabled=False, service_workers="block")
+                    try:
+                        context.route("**/*", lambda route: route.abort())
+                        page = context.new_page()
+                        page.set_content(html, wait_until="domcontentloaded", timeout=60_000)
+                        snap = page.evaluate(_DOM_EVALUATE_JS)
+                        break
+                    finally:
+                        context.close()
+                except (PlaywrightError, RuntimeError):
+                    entry = getattr(_BROWSER_TLS, "entry", None)
+                    if entry is not None:
+                        _close_browser_entry(entry)
+                    if attempt == 1:
+                        raise
     except (PlaywrightError, RuntimeError) as exc:
         raise SignVerificationError(f"SEC HTML rendering failed: {exc}") from exc
+
+    if cache_key is not None:
+        with _SNAPSHOT_CACHE_LOCK:
+            _SNAPSHOT_CACHE[cache_key] = snap
+            _SNAPSHOT_CACHE.move_to_end(cache_key)
+            while len(_SNAPSHOT_CACHE) > _SNAPSHOT_CACHE_MAX:
+                _SNAPSHOT_CACHE.popitem(last=False)
+    return snap
+
+
+def _rendered_cells(
+    html: str, *, script_urls: set[str], image_urls: set[str], document_url: str,
+) -> dict[str, dict[str, Any]]:
+    return _render_dom_snapshot(
+        html, script_urls=script_urls, image_urls=image_urls, document_url=document_url
+    )["cells"]
+
+
+def render_filing_dom_snapshot(html: str) -> dict[str, Any]:
+    """Render static SEC filing HTML in headless Chromium and return 2D tables + visible lines.
+
+    Shares the exact LRU snapshot cache and warm browser pool with ``SecHtmlSignVerifier``,
+    so calling this in ``html_table_tools`` / ``hierarchy_agent`` / ``revenue_cost_breakdowns``
+    incurs zero extra Chromium renders at ``persist`` time.
+    """
+    cleaned = strip_sec_cdn_telemetry(html or "")
+    if not cleaned.strip():
+        return {"cells": {}, "tables": [], "lines": []}
+    return _render_dom_snapshot(
+        cleaned,
+        script_urls=set(),
+        image_urls=set(),
+        document_url="https://www.sec.gov/filing.html",
+    )
 
 
 def reject_unverified_value(description: str) -> None:
@@ -294,9 +776,18 @@ class SecHtmlSignVerifier:
             fact_id = fact.get("id")
             if fact_id:
                 self._facts.setdefault(str(fact_id), []).append(fact)
-        self._rendered = _rendered_cells(
-            html, script_urls=script_urls, image_urls=image_urls, document_url=document_url,
-        ) if self._facts else {}
+        self._dom_tables = soup.find_all("table")
+        if self._facts or self._dom_tables:
+            snap = _render_dom_snapshot(
+                html, script_urls=script_urls, image_urls=image_urls, document_url=document_url,
+            )
+            self._rendered = snap["cells"]
+            self._tables: list[dict[str, Any]] = snap["tables"]
+            self._visible_lines: list[str] = snap["lines"]
+        else:
+            self._rendered = {}
+            self._tables = []
+            self._visible_lines = []
 
     def verify(
         self, *, fact_id: str, context_id: str, concept: str, value: float,
@@ -492,6 +983,172 @@ class SecHtmlSignVerifier:
             raise SignVerificationError("no unique SEC HTML cell matches the value and context")
         return matches[0]
 
+    def verify_rendered_table_cell(
+        self,
+        *,
+        label: str,
+        value: float,
+        concept: str = "",
+        unit: str = "USD",
+        reporting_period: dict[str, Any] | None = None,
+        table_id: int | None = None,
+    ) -> VerifiedSign:
+        """Verify an untagged HTML-recovered fact against a visible rendered Chromium table cell."""
+        if not label or not str(label).strip():
+            raise SignVerificationError("missing label for HTML table cell verification")
+        try:
+            supplied = Decimal(str(value))
+        except (InvalidOperation, ValueError, TypeError) as exc:
+            raise SignVerificationError("invalid numeric value for HTML table cell") from exc
+        if not supplied.is_finite():
+            raise SignVerificationError("non-finite numeric value for HTML table cell")
+
+        def _norm_lbl(text: str) -> tuple[str, set[str]]:
+            cleaned = re.sub(r"\(\d+\)|\[[a-z0-9]+\]", " ", text.lower())
+            tokens = [t for t in re.split(r"[^a-z0-9]+", cleaned) if t]
+            sig = {t for t in tokens if len(t) >= 2 and not t.isdigit()}
+            return " ".join(tokens), sig
+
+        target_norm, target_tokens = _norm_lbl(str(label))
+        if not target_norm:
+            raise SignVerificationError("empty normalized label for HTML table cell")
+
+        target_years: set[str] = set()
+        if isinstance(reporting_period, dict):
+            for k in ("period_date", "end_date"):
+                raw_d = str(reporting_period.get(k) or "")[:4]
+                if len(raw_d) == 4 and raw_d.isdigit():
+                    target_years.add(raw_d)
+            fy = reporting_period.get("fiscal_year")
+            if fy is not None and str(fy).isdigit():
+                target_years.add(str(fy))
+
+        doc_blob = " ".join(self._visible_lines[:160]).lower()
+        is_per_share = str(unit or "").lower() in {"usd/shares", "per_share", "shares_per"}
+        local_concept = str(concept or "").split(":")[-1]
+        is_cost_concept = local_concept in _COST_EXPENSE_CONCEPTS
+
+        candidates = (
+            [t for t in self._tables if t.get("table_id") == table_id]
+            if table_id is not None
+            else self._tables
+        )
+
+        for tbl in candidates:
+            dom_idx = tbl.get("dom_index")
+            if isinstance(dom_idx, int) and 0 <= dom_idx < len(self._dom_tables):
+                dom_tbl = self._dom_tables[dom_idx]
+                if any(
+                    getattr(n, "name", None) and (
+                        n.has_attr("hidden")
+                        or id(n) in self._hidden_nodes
+                        or _HIDDEN_STYLE.search(str(n.get("style") or ""))
+                    )
+                    for n in [dom_tbl, *dom_tbl.parents]
+                ):
+                    continue
+
+            rows = tbl.get("rows") or []
+            if not rows:
+                continue
+
+            hdr_text = (str(tbl.get("title") or "") + " " + " ".join(" ".join(r) for r in rows[:3])).lower()
+            if is_per_share:
+                scales = (Decimal("1"),)
+            elif "in billions" in hdr_text:
+                scales = (Decimal("1000000000"), Decimal("1"))
+            elif "in millions" in hdr_text:
+                scales = (Decimal("1000000"), Decimal("1"))
+            elif "in thousands" in hdr_text:
+                scales = (Decimal("1000"), Decimal("1"))
+            elif "in millions" in doc_blob and "in thousands" not in doc_blob:
+                scales = (Decimal("1000000"), Decimal("1"))
+            elif "in thousands" in doc_blob and "in millions" not in doc_blob:
+                scales = (Decimal("1000"), Decimal("1"))
+            else:
+                scales = (Decimal("1"), Decimal("1000"), Decimal("1000000"))
+
+            header_rows = rows[: min(3, len(rows))]
+
+            for r_idx, row in enumerate(rows):
+                if len(row) < 2:
+                    continue
+                row_lbl = str(row[0] or "").strip()
+                if not row_lbl:
+                    continue
+                row_norm, row_tokens = _norm_lbl(row_lbl)
+                if not row_norm:
+                    continue
+                label_matches = (
+                    row_norm == target_norm
+                    or (
+                        bool(target_tokens)
+                        and target_tokens <= row_tokens
+                        and len(row_tokens) <= len(target_tokens) + 2
+                    )
+                )
+                if not label_matches:
+                    continue
+
+                for c_idx in range(1, len(row)):
+                    raw_cell = str(row[c_idx] or "").strip()
+                    if not raw_cell:
+                        continue
+                    # Column-year guard: reject columns explicitly labeled for a different year
+                    if target_years:
+                        col_hdr = " ".join(
+                            str(hr[c_idx]) for hr in header_rows if c_idx < len(hr) and hr[c_idx]
+                        )
+                        col_years = set(re.findall(r"\b(20\d{2})\b", col_hdr))
+                        if col_years and not (col_years & target_years):
+                            continue
+
+                    compact = re.sub(r"[\s$€£¥]", "", raw_cell)
+                    parenthesized = compact.startswith("(") and compact.endswith(")")
+                    if "(" in compact or ")" in compact:
+                        if not parenthesized or compact.count("(") != 1 or compact.count(")") != 1:
+                            continue
+                        compact = compact[1:-1]
+                    negative = parenthesized
+                    if compact.startswith(("-", "−")):
+                        if negative:
+                            continue
+                        negative = True
+                        compact = compact[1:]
+                    elif compact.startswith("+"):
+                        compact = compact[1:]
+                    if not re.fullmatch(r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?", compact):
+                        continue
+                    num_str = compact.removesuffix("%").replace(",", "")
+                    try:
+                        base_dec = Decimal(num_str)
+                    except InvalidOperation:
+                        continue
+
+                    for sc in scales:
+                        displayed = base_dec * sc
+                        # Exact match (or within 0.01% when rounded decimals exist)
+                        exact = abs(supplied) == displayed
+                        if not exact and "." in num_str and abs(supplied) > 0:
+                            exact = abs(abs(supplied) - displayed) <= Decimal("0.005") * sc
+                        if exact:
+                            if negative:
+                                signed = -abs(float(value))
+                            elif is_cost_concept and float(value) < 0:
+                                signed = -abs(float(value))
+                            else:
+                                signed = abs(float(value))
+                            cell_id = f"html-cell:{tbl.get('table_id', 0)}:{r_idx}:{c_idx}"
+                            return VerifiedSign(
+                                signed,
+                                cell_id,
+                                f"table:{tbl.get('table_id', 0)}",
+                                str(concept or label),
+                                raw_cell,
+                            )
+
+        raise SignVerificationError("HTML-recovered value has no matching visible rendered table cell")
+
 
 def verify_statement_bundle(bundle: Any, verifier: SecHtmlSignVerifier) -> dict[str, Any]:
     """Withhold unverified values and apply the source-cell sign to verified facts."""
@@ -506,26 +1163,49 @@ def verify_statement_bundle(bundle: Any, verifier: SecHtmlSignVerifier) -> dict[
         try:
             if item.get("calculated") or isinstance(value, bool):
                 raise SignVerificationError("calculated or non-numeric value has no source cell")
-            dimensions = item.get("dimensions") if isinstance(item.get("dimensions"), dict) else {}
-            details = item.get("dimension_details")
-            if dimensions and isinstance(details, dict) and details:
-                if set(dimensions) != set(details):
-                    raise SignVerificationError("dimension details do not match target dimensions")
-                dimensions = {
-                    info.get("axis_qname") or axis:
-                    info.get("member_qname") or info.get("typed_value") or dimensions.get(axis)
-                    for axis, info in details.items() if isinstance(info, dict)
-                }
-            match = verifier.verify(
-                fact_id=item.get("fact_id") or "",
-                context_id=item.get("context_id") or "",
-                concept=item.get("source_concept") or item.get("concept_name") or concept,
-                value=value,
-                reporting_period=period,
-                form_type=form_type,
-                statement_type=getattr(bundle, "statement_type", None),
-                dimensions=dimensions,
-            )
+            if not item.get("fact_id") and str(item.get("source") or "") in _HTML_RECOVERED_SOURCES:
+                lbl = (
+                    item.get("label")
+                    or item.get("fact_label")
+                    or next(
+                        (
+                            d.get("member_label")
+                            for d in (item.get("dimension_details") or {}).values()
+                            if isinstance(d, dict) and d.get("member_label")
+                        ),
+                        "",
+                    )
+                )
+                raw_tid = item.get("table_id")
+                match = verifier.verify_rendered_table_cell(
+                    label=str(lbl or ""),
+                    value=value,
+                    concept=item.get("source_concept") or item.get("concept_name") or concept,
+                    unit=str(item.get("unit") or item.get("unit_id") or "USD"),
+                    reporting_period=period,
+                    table_id=int(raw_tid) if isinstance(raw_tid, int) else None,
+                )
+            else:
+                dimensions = item.get("dimensions") if isinstance(item.get("dimensions"), dict) else {}
+                details = item.get("dimension_details")
+                if dimensions and isinstance(details, dict) and details:
+                    if set(dimensions) != set(details):
+                        raise SignVerificationError("dimension details do not match target dimensions")
+                    dimensions = {
+                        info.get("axis_qname") or axis:
+                        info.get("member_qname") or info.get("typed_value") or dimensions.get(axis)
+                        for axis, info in details.items() if isinstance(info, dict)
+                    }
+                match = verifier.verify(
+                    fact_id=item.get("fact_id") or "",
+                    context_id=item.get("context_id") or "",
+                    concept=item.get("source_concept") or item.get("concept_name") or concept,
+                    value=value,
+                    reporting_period=period,
+                    form_type=form_type,
+                    statement_type=getattr(bundle, "statement_type", None),
+                    dimensions=dimensions,
+                )
         except SignVerificationError as exc:
             withheld.append({"concept": concept, "reason": str(exc)})
             return False

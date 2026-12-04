@@ -394,3 +394,55 @@ def test_cdn_strip_remains_fail_closed_for_edgar_or_mid_body_or_non_empty_script
         SecHtmlSignVerifier(edgar_script)
     session.get.assert_called_once()
 
+
+def test_html_recovered_breakdown_verified_against_rendered_table_and_fails_closed():
+    untagged_html = """
+    <html><body>
+      <xbrli:context id="c26"><xbrli:period><xbrli:startDate>2026-03-29</xbrli:startDate><xbrli:endDate>2026-06-27</xbrli:endDate></xbrli:period></xbrli:context>
+      <h2>Disaggregated Revenue (in millions)</h2>
+      <table>
+        <tr><th>Category</th><th>Three Months Ended June 27, 2026</th><th>Three Months Ended June 28, 2025</th></tr>
+        <tr><td>Total Revenue</td>
+            <td><ix:nonFraction id="rev1" name="us-gaap:Revenues" contextRef="c26" scale="6">100</ix:nonFraction></td>
+            <td>90</td></tr>
+        <tr><td>iPhone</td><td>60</td><td>52</td></tr>
+        <tr><td>Services</td><td>40</td><td>38</td></tr>
+        <tr style="display:none"><td>Hidden Ghost Segment</td><td>25</td><td>20</td></tr>
+      </table>
+    </body></html>
+    """
+    bundle = SimpleNamespace(
+        statement_type="income",
+        form_type="10-Q",
+        reporting_period={"end_date": "2026-06-27", "fiscal_year": 2026, "quarter": 3},
+        concepts=[{
+            "concept": "us-gaap:Revenues",
+            "fact_id": "rev1",
+            "context_id": "c26",
+            "value": 100_000_000.0,
+            "dimensional_facts": [
+                # 1. Valid untagged HTML-recovered breakdown for 2026 -> VERIFIED
+                {"label": "iPhone", "value": 60_000_000.0, "source": "html_breakdown_agent"},
+                # 2. Prior-year 2025 column value (52M) claimed for 2026 -> WITHHELD
+                {"label": "iPhone", "value": 52_000_000.0, "source": "html_breakdown_agent"},
+                # 3. CSS display:none row -> WITHHELD
+                {"label": "Hidden Ghost Segment", "value": 25_000_000.0, "source": "html_breakdown_agent"},
+                # 4. Hallucinated value -> WITHHELD
+                {"label": "Services", "value": 99_000_000.0, "source": "html_breakdown_agent"},
+            ],
+        }],
+        comparative_periods=[],
+        values=[],
+    )
+    verifier = SecHtmlSignVerifier(untagged_html)
+    res = verify_statement_bundle(bundle, verifier)
+
+    assert res["verified"] == 2  # rev1 + iPhone (60M)
+    assert len(res["withheld"]) == 3  # 52M wrong-year, 25M hidden, 99M hallucinated
+    kept_dims = bundle.concepts[0]["dimensional_facts"]
+    assert len(kept_dims) == 1
+    assert kept_dims[0]["label"] == "iPhone"
+    assert kept_dims[0]["value"] == 60_000_000.0
+    assert kept_dims[0]["sec_html_sign"]["fact_id"].startswith("html-cell:")
+
+

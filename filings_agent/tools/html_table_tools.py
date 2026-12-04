@@ -89,19 +89,49 @@ def _table_context_title(table_tag: Any) -> str:
     return " | ".join(dict.fromkeys(parts))
 
 
+def _format_table_row(tbl: dict[str, Any], r_idx: int) -> str:
+    """Format a table row with optional Chromium-computed CSS hierarchy cues."""
+    rows = tbl.get("rows") or []
+    row = rows[r_idx] if 0 <= r_idx < len(rows) else []
+    styles = tbl.get("row_styles") or []
+    st = styles[r_idx] if 0 <= r_idx < len(styles) and isinstance(styles[r_idx], dict) else {}
+    tags: list[str] = []
+    indent_lvl = int(st.get("indent_level") or 0)
+    if indent_lvl > 0:
+        tags.append(f"indent={indent_lvl}")
+    if st.get("bold") and r_idx > 0:
+        tags.append("bold")
+    if st.get("double_bottom"):
+        tags.append("total-double-line")
+    elif st.get("top_rule") and r_idx > 0:
+        tags.append("subtotal-line")
+    prefix = f" {{{','.join(tags)}}}" if tags else ""
+    return f"[{r_idx}]{prefix} " + " | ".join(row)
+
+
 def _index_html_tables(html_text: str) -> tuple[list[dict[str, Any]], list[str]]:
-    """Parse ``<table>`` elements and clean text lines from HTML once."""
+    """Render ``<table>`` elements in headless Chromium (2D grid + CSS cues), falling back to BeautifulSoup."""
+    try:
+        from shared.sec_html_sign import render_filing_dom_snapshot
+
+        snap = render_filing_dom_snapshot(html_text)
+        if snap and (snap.get("tables") or snap.get("lines")):
+            return list(snap.get("tables") or []), list(snap.get("lines") or [])
+    except Exception:
+        pass
+
     import warnings
     from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
 
     warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
     soup = BeautifulSoup(html_text, "lxml")
+    for hidden_tag in soup.find_all(lambda t: t.name and (t.name.lower() == "ix:hidden" or t.has_attr("hidden"))):
+        hidden_tag.decompose()
     tables: list[dict[str, Any]] = []
     for idx, tbl in enumerate(soup.find_all("table")):
         rows: list[list[str]] = []
         for tr in tbl.find_all("tr"):
             cells = [_clean_cell(td.get_text(" ", strip=True)) for td in tr.find_all(["th", "td"])]
-            # Collapse empty spacer columns (common in SEC HTML tables where '$' sits in its own <td>)
             non_empty = [c for c in cells if c and c != "$"]
             if non_empty:
                 rows.append(non_empty)
@@ -114,6 +144,7 @@ def _index_html_tables(html_text: str) -> tuple[list[dict[str, Any]], list[str]]
             "title": title,
             "row_count": len(rows),
             "rows": rows,
+            "row_styles": [],
         })
 
     full_text = soup.get_text("\n")
@@ -228,7 +259,7 @@ def build_html_table_tools(
             f"table_id={table_id} | title={tbl['title'] or '(none)'} | rows {s}..{e - 1} of {len(rows)}"
         ]
         for r_idx in range(s, e):
-            lines.append(f"[{r_idx}] " + " | ".join(rows[r_idx]))
+            lines.append(_format_table_row(tbl, r_idx))
         return "\n".join(lines)
 
     def search_html_text(query: str, context_lines: int = 3) -> str:
@@ -359,14 +390,14 @@ def build_html_table_tools(
             header_end = min(3, len(rows))
             for h_idx in range(header_end):
                 marker = ">>> " if h_idx == r_idx else "    "
-                out.append(f"{marker}[{h_idx}] " + " | ".join(rows[h_idx]))
+                out.append(f"{marker}{_format_table_row(tbl, h_idx)}")
             ctx_lo = max(header_end, r_idx - 5)
             ctx_hi = min(len(rows), r_idx + 6)
             if ctx_lo > header_end:
                 out.append("    ...")
             for j in range(ctx_lo, ctx_hi):
                 marker = ">>> " if j == r_idx else "    "
-                out.append(f"{marker}[{j}] " + " | ".join(rows[j]))
+                out.append(f"{marker}{_format_table_row(tbl, j)}")
         return "\n".join(out)
 
     tools = [

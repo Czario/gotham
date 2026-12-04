@@ -1069,6 +1069,7 @@ def test_persist_node_respects_no_new_concept_skips_promotions_and_passes_flag()
             enforce_allowed_types: bool = True,
             replace_existing: bool = False,
             allow_new_concepts: bool = True,
+            **kwargs,
         ) -> bool:
             self.calls.append({
                 "statement_type": bundle.statement_type,
@@ -1078,11 +1079,35 @@ def test_persist_node_respects_no_new_concept_skips_promotions_and_passes_flag()
 
     ns = _RecordingNormService()
     persist_node = make_persist_node(ns, enforce_allowed_types=True)
-    bundle = _bundle([{"concept": "us-gaap:Revenues", "label": "Revenues", "value": 100.0}])
+    bundle = _bundle([
+        {
+            "concept": "us-gaap:Revenues",
+            "label": "Revenues",
+            "value": 100.0,
+            "fact_id": "f1",
+            "context_id": "c1",
+        }
+    ])
+    bundle.reporting_period = {
+        "fiscal_year": 2026,
+        "quarter": 3,
+        "start_date": "2026-03-29",
+        "end_date": "2026-06-27",
+    }
     out = persist_node({
         "cik": "0000320193",
         "no_new_concept": True,
         "bundles": [bundle],
+        "html_text": (
+            '<html><body>'
+            '<xbrli:context id="c1"><xbrli:period>'
+            '<xbrli:startDate>2026-03-29</xbrli:startDate>'
+            '<xbrli:endDate>2026-06-27</xbrli:endDate>'
+            '</xbrli:period></xbrli:context>'
+            '<table><tr><td>Revenues</td>'
+            '<td><ix:nonFraction id="f1" contextRef="c1" name="us-gaap:Revenues">'
+            '100</ix:nonFraction></td></tr></table></body></html>'
+        ),
         "concept_promotions": [{
             "statement_type": "income",
             "form_type": "10-Q",

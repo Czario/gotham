@@ -259,7 +259,13 @@ def _bundle():
         created_at=datetime.now(tz=timezone.utc),
         statement_id=ObjectId(),
         filing_id=ObjectId(),
-        concepts=[{"concept": "us-gaap:Revenues", "value": 1.0, "unit": "USD"}],
+        concepts=[{
+            "concept": "us-gaap:Revenues",
+            "value": 1.0,
+            "unit": "USD",
+            "fact_id": "f1",
+            "context_id": "c1",
+        }],
     )
 
 
@@ -421,7 +427,7 @@ class _FakeNormService:
 def _graph_state():
     from filings_agent.state import new_state
 
-    return new_state(
+    st = new_state(
         cik="0000320193",
         ticker="AAPL",
         company_name="Apple Inc.",
@@ -431,6 +437,14 @@ def _graph_state():
         filing_doc={"form_type": "10-K"},
         company_doc={"cik": "0000320193"},
     )
+    st["html_text"] = (
+        '<xbrli:context id="c1"><xbrli:period>'
+        "<xbrli:startDate>2024-01-01</xbrli:startDate>"
+        "<xbrli:endDate>2024-12-31</xbrli:endDate>"
+        "</xbrli:period></xbrli:context>"
+        '<table><tr><td><ix:nonFraction id="f1" name="us-gaap:Revenues" contextRef="c1">1</ix:nonFraction></td></tr></table>'
+    )
+    return st
 
 
 def test_graph_runs_guidance_after_successful_save(monkeypatch):

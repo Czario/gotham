@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import logging
+import os
 import subprocess
 
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
 
@@ -21,26 +23,55 @@ _BINARY_HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
 }
 
+_BLOCKED_RESOURCE_TYPES = frozenset({"media", "font", "websocket", "eventsource"})
+
+
+def _launch_sandboxed_chromium(playwright, *, extra_args: list[str] | None = None):
+    """Launch headless Chromium with OS sandboxing enabled whenever supported."""
+    args = list(extra_args or [])
+    can_sandbox = not hasattr(os, "geteuid") or os.geteuid() != 0
+    if can_sandbox:
+        try:
+            return playwright.chromium.launch(headless=True, chromium_sandbox=True, args=args)
+        except PlaywrightError as exc:
+            logger.warning("Chromium sandbox unavailable (%s); falling back to default launch", exc)
+    else:
+        logger.warning("Running as root (uid=0); Chromium OS sandbox cannot be enabled")
+    return playwright.chromium.launch(headless=True, args=args)
+
 
 def fetch_page_js(url: str) -> str:
-    """Fetch a JavaScript-rendered page using Playwright headless Chromium.
+    """Fetch a JavaScript-rendered page using sandboxed Playwright headless Chromium.
 
     Returns the fully rendered HTML, or an empty string on failure.
     """
     try:
+        from shared.sec_html_sign import close_thread_playwright
+        close_thread_playwright()
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(headless=True)
-            # Keep Chromium's native User-Agent.  Overriding it with an old
-            # Chrome version can make the UA and TLS/browser fingerprint
-            # inconsistent to a CDN/WAF.
-            context = browser.new_context(extra_http_headers=_BROWSER_HEADERS)
-            page = context.new_page()
-            page.set_extra_http_headers(_BROWSER_HEADERS)
-            page.goto(url, timeout=HTTP_TIMEOUT * 1_000)
-            page.wait_for_load_state("networkidle", timeout=HTTP_TIMEOUT * 1_000)
-            html = page.content()
-            browser.close()
-            return html
+            browser = _launch_sandboxed_chromium(playwright)
+            try:
+                # Keep Chromium's native User-Agent so UA and TLS fingerprint stay consistent.
+                context = browser.new_context(
+                    extra_http_headers=_BROWSER_HEADERS,
+                    service_workers="block",
+                )
+                context.route(
+                    "**/*",
+                    lambda route: (
+                        route.abort()
+                        if route.request.resource_type in _BLOCKED_RESOURCE_TYPES
+                        else route.continue_()
+                    ),
+                )
+                context.route_web_socket("**/*", lambda ws: ws.close())
+                page = context.new_page()
+                page.set_extra_http_headers(_BROWSER_HEADERS)
+                page.goto(url, timeout=HTTP_TIMEOUT * 1_000)
+                page.wait_for_load_state("networkidle", timeout=HTTP_TIMEOUT * 1_000)
+                return page.content()
+            finally:
+                browser.close()
     except PlaywrightTimeout:
         logger.warning("Playwright timeout for %s", url)
         return ""
@@ -50,24 +81,26 @@ def fetch_page_js(url: str) -> str:
 
 
 def fetch_binary(url: str, *, referer: str | None = None) -> bytes:
-    """Download a binary document through a headless browser context.
+    """Download a binary document through a sandboxed headless browser context.
 
     Some investor-relations CDNs reject or stall ordinary requests but serve
     the same file to a browser.  Returning bytes keeps this useful for PDFs
     without trying to interpret the document in the browser.
     """
     try:
+        from shared.sec_html_sign import close_thread_playwright
+        close_thread_playwright()
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(
-                headless=True,
-                args=[],
-            )
-            # Do not spoof a fixed browser version here.  Chromium's native
-            # UA matches its actual network fingerprint, which is more useful
-            # to CDNs than a hand-written Chrome/124 string.
-            context = browser.new_context(extra_http_headers=_BINARY_HEADERS)
-            page = context.new_page()
+            browser = _launch_sandboxed_chromium(playwright, extra_args=[])
             try:
+                # Do not spoof a fixed browser version here.  Chromium's native
+                # UA matches its actual network fingerprint.
+                context = browser.new_context(
+                    extra_http_headers=_BINARY_HEADERS,
+                    service_workers="block",
+                )
+                context.route_web_socket("**/*", lambda ws: ws.close())
+                page = context.new_page()
                 goto_options = {
                     "wait_until": "commit",
                     "timeout": HTTP_TIMEOUT * 1_000,

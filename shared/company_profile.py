@@ -399,6 +399,12 @@ def extract_company_social_media_from_website(website: Optional[str]) -> dict[st
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
             soup = BeautifulSoup(resp.text[:500_000], "lxml")
+            if len(soup.get_text(strip=True)) < 200 and not soup.find_all("a", href=True):
+                from earnings_agents.integrations.playwright import fetch_page_js
+
+                rendered_html = fetch_page_js(url)
+                if rendered_html:
+                    soup = BeautifulSoup(rendered_html[:500_000], "lxml")
 
         candidate_urls: list[str] = []
         # 1. JSON-LD sameAs (highest signal)

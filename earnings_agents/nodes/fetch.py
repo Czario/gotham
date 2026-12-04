@@ -65,9 +65,16 @@ def _html_to_plain_text(html: str) -> str:
     Mechanical format conversion, not intelligent extraction.
     """
     html = strip_sgml_wrapper(html)
+    _hidden_rx = re.compile(r"(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse))", re.I)
 
     soup = BeautifulSoup(html, "lxml")
-    for tag in soup(["script", "style"]):
+    for tag in soup.find_all(
+        lambda t: t.name and (
+            t.name.lower() in {"script", "style", "noscript", "ix:hidden"}
+            or t.has_attr("hidden")
+            or _hidden_rx.search(str(t.get("style") or ""))
+        )
+    ):
         tag.decompose()
 
     text = soup.get_text(separator="\n")

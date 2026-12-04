@@ -61,11 +61,18 @@ def _compile(patterns: tuple[str, ...]) -> re.Pattern:
 
 
 def html_to_text(html: str) -> str:
-    """Convert filing HTML to line-oriented plain text."""
+    """Convert filing HTML to line-oriented plain text (excluding hidden iXBRL/CSS blocks)."""
     from bs4 import BeautifulSoup
 
+    _hidden_rx = re.compile(r"(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse))", re.I)
     soup = BeautifulSoup(html, "html.parser")
-    for tag in soup(["script", "style", "noscript"]):
+    for tag in soup.find_all(
+        lambda t: t.name and (
+            t.name.lower() in {"script", "style", "noscript", "ix:hidden"}
+            or t.has_attr("hidden")
+            or _hidden_rx.search(str(t.get("style") or ""))
+        )
+    ):
         tag.decompose()
     raw = soup.get_text("\n")
     lines = []
