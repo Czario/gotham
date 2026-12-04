@@ -97,6 +97,26 @@ def backfill_restated_values_for_company(
         app.current_company_doc["fiscal_year_convention"] = conv
         company_data["fiscal_year_convention"] = conv
 
+    # Register full unfiltered SEC metadata (dates, primary docs, 8-K Item 4.02)
+    # BEFORE fiscal-period filtering so prior-year accessions and 8-Ks are visible.
+    all_filings_for_company = list(filings_list)
+    if hasattr(app._norm_service, "register_filing_dates"):
+        app._norm_service.register_filing_dates({
+            str(f["accessionNumber"]): str(f["filingDate"])[:10]
+            for f in all_filings_for_company
+            if f.get("accessionNumber") and f.get("filingDate")
+        })
+    if hasattr(app._norm_service, "register_primary_documents"):
+        app._norm_service.register_primary_documents({
+            str(f["accessionNumber"]): str(f["primaryDocument"])
+            for f in all_filings_for_company
+            if f.get("accessionNumber") and f.get("primaryDocument")
+        })
+    if hasattr(app._norm_service, "register_item_402_filings"):
+        # Pass raw SEC submissions (company_data) so 8-K Item 4.02 filings are
+        # ALWAYS registered even when --form 10k-10q filters financial filings.
+        app._norm_service.register_item_402_filings(cik, company_data or all_filings_for_company)
+
     if app.target_fiscal_year or app.target_fiscal_quarter:
         filings_list = app._filter_filings_by_fiscal_period(filings_list, company_data)
 

@@ -664,6 +664,7 @@ class FinancialNormalizationService:
         active_verifier = verifier or SecHtmlSignVerifier(
             source_html, cik=bundle.company_cik, accession_number=bundle.accession_number,
         )
+        self._active_verifier = active_verifier
         result = verify_statement_bundle(bundle, active_verifier)
         if result["withheld"]:
             logger.warning("persist: withholding unverified SEC values: %s", result["withheld"][:10])
@@ -932,6 +933,7 @@ class FinancialNormalizationService:
                 canonical_accession_number=filing.accession_number,
             )
 
+        self._active_verifier = None
         return True
 
     def _persist_comparative_period_slices(
@@ -1928,6 +1930,191 @@ class FinancialNormalizationService:
         logger.debug(f"Successfully created new concept: {item['concept']} with hierarchy path: {item.get('path', 'N/A')}")
         return concept_id
 
+    def register_filing_dates(self, mapping: Dict[str, str]) -> None:
+        """Cache SEC accession_number -> filing_date (YYYY-MM-DD) for hydrating legacy docs."""
+        cache = getattr(self, '_accession_filing_dates', None)
+        if cache is None:
+            cache = {}
+            self._accession_filing_dates = cache
+        for acc, fd in (mapping or {}).items():
+            if acc and fd:
+                cache[str(acc).strip()] = str(fd).strip()[:10]
+
+    def register_primary_documents(self, mapping: Dict[str, str]) -> None:
+        """Cache SEC accession_number -> primary_document filename for 8-K & legacy HTML verification."""
+        cache = getattr(self, '_accession_primary_docs', None)
+        if cache is None:
+            cache = {}
+            self._accession_primary_docs = cache
+        for acc, doc in (mapping or {}).items():
+            if acc and doc:
+                cache[str(acc).strip()] = str(doc).strip()
+
+    def register_item_402_filings(self, cik: str, submissions_filings: Any) -> None:
+        """Cache Form 8-K Item 4.02 (Non-Reliance) filings for a company CIK."""
+        from .restatement_evidence_engine import extract_item_402_filings
+        cache = getattr(self, '_item_402_by_cik', None)
+        if cache is None:
+            cache = {}
+            self._item_402_by_cik = cache
+        cache[str(cik).zfill(10)] = extract_item_402_filings(submissions_filings or [])
+
+    def _is_legacy_stale_extraction(
+        self,
+        company_cik: str,
+        existing_value: Dict[str, Any],
+        incoming_value: float,
+        incoming_accession: Optional[str],
+        item: Dict[str, Any],
+    ) -> Optional[Dict[str, Any]]:
+        """When an incoming verified value differs from a legacy unverified DB row
+        (missing ``sec_html_sign``), re-check the original filing's HTML.
+
+        Returns metadata dict if the original filing actually reported ``incoming_value``
+        (proving the stored DB value was a stale pre-fix extraction bug, not a revision).
+        """
+        if not isinstance(existing_value, dict):
+            return None
+        if existing_value.get('sec_html_sign'):
+            return None
+        if not item.get('sec_html_sign'):
+            return None
+        existing_val = existing_value.get('value')
+        if existing_val is None:
+            return None
+        try:
+            if abs(float(existing_val) - float(incoming_value)) <= max(abs(float(incoming_value)) * 1e-6, 1.0):
+                return None
+        except (TypeError, ValueError):
+            return None
+
+        as_rep = existing_value.get('as_reported') if isinstance(existing_value.get('as_reported'), dict) else {}
+        orig_acc = (
+            as_rep.get('accession_number')
+            or existing_value.get('accession_number')
+            or (existing_value.get('reporting_period') or {}).get('accession_number')
+        )
+        if not orig_acc or orig_acc == incoming_accession:
+            return None
+
+        from .restatement_evidence_engine import (
+            XBRL_MAPPING_DIFFERENCE,
+            check_original_html_stale_extraction,
+            fetch_sec_filing_html,
+        )
+
+        pdoc_cache = getattr(self, '_accession_primary_docs', None) or {}
+        orig_pdoc = pdoc_cache.get(str(orig_acc).strip())
+        fetcher = getattr(self, '_sec_html_fetcher', None)
+        orig_html = fetch_sec_filing_html(
+            company_cik,
+            orig_acc,
+            orig_pdoc,
+            fetcher=fetcher,
+        )
+        if not orig_html:
+            return None
+
+        is_stale = check_original_html_stale_extraction(
+            orig_html,
+            stored_original_value=float(existing_val),
+            incoming_value=float(incoming_value),
+            concept=item.get('concept'),
+            label=item.get('label') or item.get('original_label'),
+        )
+        if not is_stale:
+            return None
+
+        return {
+            'previous_stale_value': existing_val,
+            'healed_value': incoming_value,
+            'reason': XBRL_MAPPING_DIFFERENCE,
+            'verified_against_accession': orig_acc,
+            'verified_by_accession': incoming_accession,
+            'healed_at': datetime.utcnow(),
+        }
+
+    def _enrich_restated_info_with_evidence(
+        self,
+        company_cik: str,
+        merged: Dict[str, Any],
+        filing: Any,
+        *,
+        concept: Optional[str] = None,
+        label: Optional[str] = None,
+        reporting_period: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Attach evidence-based revision_type, verification_status, and disclosure quote."""
+        restated_info = merged.get('restated_info')
+        if not merged.get('is_restated') or not isinstance(restated_info, dict):
+            return restated_info
+        from .restatement_evidence_engine import classify_revision
+        verifier = getattr(self, '_active_verifier', None)
+        visible_lines = getattr(verifier, '_visible_lines', ()) if verifier is not None else ()
+        rendered_tables = getattr(verifier, '_tables', ()) if verifier is not None else ()
+        item_402 = (getattr(self, '_item_402_by_cik', None) or {}).get(str(company_cik).zfill(10), ())
+        as_rep = merged.get('as_reported') or {}
+        rp = reporting_period or {}
+        period_end = rp.get('period_date') or rp.get('end_date')
+        fiscal_year = rp.get('fiscal_year')
+        evidence = classify_revision(
+            original_value=as_rep.get('value', restated_info.get('previous_value')),
+            latest_value=merged.get('value'),
+            original_filing_date=as_rep.get('filing_date'),
+            revising_form_type=restated_info.get('restated_by_form') or getattr(filing, 'form_type', None),
+            revising_accession=restated_info.get('restated_by_accession') or getattr(filing, 'accession_number', None),
+            revising_filing_date=restated_info.get('restated_filing_date') or getattr(filing, 'filing_date', None),
+            item_402_filings=item_402,
+            visible_lines=visible_lines,
+            rendered_tables=rendered_tables,
+            company_cik=company_cik,
+            concept=concept,
+            label=label,
+            period_end=str(period_end) if period_end else None,
+            fiscal_year=int(fiscal_year) if fiscal_year is not None else None,
+            fetch_8k_body=True,
+            sec_html_fetcher=getattr(self, '_sec_html_fetcher', None),
+            enable_llm=True,
+            llm_client=getattr(self, '_restatement_llm_client', None),
+        )
+        return {**restated_info, **evidence.to_dict()}
+
+    def _hydrate_existing_filing_dates(self, existing_doc: Dict[str, Any]) -> Dict[str, Any]:
+        """Fill missing or mismatched filing_date on a stored doc from authoritative SEC accession dates."""
+        cache = getattr(self, '_accession_filing_dates', None)
+        if not cache or not isinstance(existing_doc, dict):
+            return existing_doc
+        doc = dict(existing_doc)
+        acc = doc.get('accession_number') or (doc.get('reporting_period') or {}).get('accession_number')
+        if acc:
+            known = cache.get(str(acc).strip())
+            if known and doc.get('filing_date') != known:
+                doc['filing_date'] = known
+        as_rep = doc.get('as_reported')
+        if isinstance(as_rep, dict) and as_rep.get('accession_number'):
+            known = cache.get(str(as_rep['accession_number']).strip())
+            if known and as_rep.get('filing_date') != known:
+                doc['as_reported'] = {**as_rep, 'filing_date': known}
+        ri = doc.get('restated_info')
+        if isinstance(ri, dict) and ri.get('restated_by_accession'):
+            known = cache.get(str(ri['restated_by_accession']).strip())
+            if known and ri.get('restated_filing_date') != known:
+                doc['restated_info'] = {**ri, 'restated_filing_date': known}
+        revs = doc.get('revisions')
+        if isinstance(revs, list) and revs:
+            new_revs = []
+            for r in revs:
+                if isinstance(r, dict) and r.get('accession_number'):
+                    known = cache.get(str(r['accession_number']).strip())
+                    if known and r.get('filing_date') != known:
+                        new_revs.append({**r, 'filing_date': known})
+                    else:
+                        new_revs.append(r)
+                else:
+                    new_revs.append(r)
+            doc['revisions'] = new_revs
+        return doc
+
     def _create_value_record(
         self,
         concept_id: ObjectId,
@@ -1985,7 +2172,57 @@ class FinancialNormalizationService:
         )
         
         if existing_value:
+            existing_value = self._hydrate_existing_filing_dates(existing_value)
             existing_val = existing_value.get('value')
+
+            # Upgrade 2: If an incoming verified value differs from a legacy unverified
+            # DB row (missing sec_html_sign), check the original filing's HTML. If the
+            # original filing actually reported the incoming value, heal the stale row
+            # as XBRL_MAPPING_DIFFERENCE instead of recording a fake restatement.
+            stale_heal = self._is_legacy_stale_extraction(
+                statement.company_cik,
+                existing_value,
+                value,
+                filing.accession_number,
+                item,
+            )
+            if stale_heal is not None:
+                orig_as_rep = (
+                    dict(existing_value['as_reported'])
+                    if isinstance(existing_value.get('as_reported'), dict)
+                    else {
+                        'value': value,
+                        'accession_number': existing_value.get('accession_number'),
+                        'form_type': existing_value.get('form_type'),
+                        'filing_date': existing_value.get('filing_date'),
+                    }
+                )
+                orig_as_rep['value'] = value
+                healed_fields: Dict[str, Any] = {
+                    'value': value,
+                    'as_reported': orig_as_rep,
+                    'is_restated': False,
+                    'revisions': [orig_as_rep],
+                    'legacy_correction': stale_heal,
+                    'sec_html_sign': item['sec_html_sign'],
+                    'corrected_from': existing_val,
+                    'corrected_at': datetime.utcnow(),
+                }
+                if existing_value.get('filing_date'):
+                    healed_fields['filing_date'] = existing_value['filing_date']
+                value_repo.collection.update_one(
+                    {'_id': existing_value['_id']},
+                    {'$set': healed_fields, '$unset': {'restated_info': ''}},
+                )
+                logger.info(
+                    "Healed stale legacy DB value for %s: %s -> %s (verified against original %s; XBRL_MAPPING_DIFFERENCE)",
+                    item.get('concept') or concept_id,
+                    existing_val,
+                    value,
+                    stale_heal.get('verified_against_accession'),
+                )
+                return existing_value.get('_id')
+
             merged = merge_value_observation(
                 existing_value,
                 value=value,
@@ -2026,11 +2263,24 @@ class FinancialNormalizationService:
             if merged.get('as_reported') is not None:
                 update_fields['as_reported'] = merged['as_reported']
             if merged.get('restated_info') is not None:
-                update_fields['restated_info'] = merged['restated_info']
+                update_fields['restated_info'] = self._enrich_restated_info_with_evidence(
+                    statement.company_cik,
+                    merged,
+                    filing,
+                    concept=item.get('concept'),
+                    label=item.get('label') or item.get('original_label'),
+                    reporting_period=eff_rp,
+                )
 
-            eff_acc = win.get('accession_number') if win.get('accession_number') is not None else filing.accession_number
-            eff_ft = win.get('form_type') if win.get('form_type') is not None else filing.form_type
-            eff_fd = win.get('filing_date') if win.get('filing_date') is not None else getattr(filing, 'filing_date', None)
+            eff_acc = win.get('accession_number') if win.get('accession_number') is not None else (
+                filing.accession_number if win_is_incoming else existing_value.get('accession_number')
+            )
+            eff_ft = win.get('form_type') if win.get('form_type') is not None else (
+                filing.form_type if win_is_incoming else existing_value.get('form_type')
+            )
+            eff_fd = win.get('filing_date') if win.get('filing_date') is not None else (
+                getattr(filing, 'filing_date', None) if win_is_incoming else existing_value.get('filing_date')
+            )
             if eff_acc:
                 update_fields['accession_number'] = eff_acc
             if eff_ft and not (is_comparative and target_form_override and target_form_override != eff_ft):
@@ -3805,7 +4055,59 @@ class FinancialNormalizationService:
             return
         
         if existing_value:
+            existing_value = self._hydrate_existing_filing_dates(existing_value)
             existing_val = existing_value.get('value')
+
+            dim_item = {
+                'concept': (dim_doc or {}).get('concept'),
+                'label': (dim_doc or {}).get('label') or dimension_data.get('label'),
+                'sec_html_sign': dimension_data.get('sec_html_sign'),
+            }
+            stale_heal = self._is_legacy_stale_extraction(
+                statement.company_cik,
+                existing_value,
+                float(new_val),
+                filing.accession_number,
+                dim_item,
+            )
+            if stale_heal is not None:
+                healed_val = float(new_val)
+                orig_as_rep = (
+                    dict(existing_value['as_reported'])
+                    if isinstance(existing_value.get('as_reported'), dict)
+                    else {
+                        'value': healed_val,
+                        'accession_number': existing_value.get('accession_number'),
+                        'form_type': existing_value.get('form_type'),
+                        'filing_date': existing_value.get('filing_date'),
+                    }
+                )
+                orig_as_rep['value'] = healed_val
+                healed_fields: Dict[str, Any] = {
+                    'value': healed_val,
+                    'as_reported': orig_as_rep,
+                    'is_restated': False,
+                    'revisions': [orig_as_rep],
+                    'legacy_correction': stale_heal,
+                    'sec_html_sign': dimension_data['sec_html_sign'],
+                    'corrected_from': existing_val,
+                    'corrected_at': datetime.utcnow(),
+                }
+                if existing_value.get('filing_date'):
+                    healed_fields['filing_date'] = existing_value['filing_date']
+                value_repo.collection.update_one(
+                    {'_id': existing_value['_id']},
+                    {'$set': healed_fields, '$unset': {'restated_info': ''}},
+                )
+                logger.info(
+                    "Healed stale legacy dimensional DB value for %s: %s -> %s (verified against original %s; XBRL_MAPPING_DIFFERENCE)",
+                    dim_item.get('concept') or dimensional_concept_id,
+                    existing_val,
+                    healed_val,
+                    stale_heal.get('verified_against_accession'),
+                )
+                return
+
             merged = merge_value_observation(
                 existing_value,
                 value=float(new_val),
@@ -3849,11 +4151,24 @@ class FinancialNormalizationService:
             if merged.get('as_reported') is not None:
                 replacement['as_reported'] = merged['as_reported']
             if merged.get('restated_info') is not None:
-                replacement['restated_info'] = merged['restated_info']
+                replacement['restated_info'] = self._enrich_restated_info_with_evidence(
+                    statement.company_cik,
+                    merged,
+                    filing,
+                    concept=(dim_doc or {}).get('concept'),
+                    label=(dim_doc or {}).get('label') or dimension_data.get('label'),
+                    reporting_period=eff_rp,
+                )
 
-            eff_acc = win.get('accession_number') if win.get('accession_number') is not None else filing.accession_number
-            eff_ft = win.get('form_type') if win.get('form_type') is not None else filing.form_type
-            eff_fd = win.get('filing_date') if win.get('filing_date') is not None else getattr(filing, 'filing_date', None)
+            eff_acc = win.get('accession_number') if win.get('accession_number') is not None else (
+                filing.accession_number if win_is_incoming else existing_value.get('accession_number')
+            )
+            eff_ft = win.get('form_type') if win.get('form_type') is not None else (
+                filing.form_type if win_is_incoming else existing_value.get('form_type')
+            )
+            eff_fd = win.get('filing_date') if win.get('filing_date') is not None else (
+                getattr(filing, 'filing_date', None) if win_is_incoming else existing_value.get('filing_date')
+            )
             if eff_ft and not (is_comparative and target_form_override and target_form_override != eff_ft):
                 replacement['form_type'] = eff_ft
             if statement.statement_type:

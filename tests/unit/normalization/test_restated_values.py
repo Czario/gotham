@@ -475,3 +475,92 @@ def test_q4_calculator_propagates_restated_and_preserves_as_reported():
     with pytest.raises(SignVerificationError, match="Derived Q4 value"):
         auto_calculate_q4_for_fiscal_year(db, "0000320193", 2025)
     assert len(inserted_docs) == 0
+
+
+def test_legacy_doc_hydrates_original_filing_date_never_borrows_comparative_date():
+    from data_normalization_service.services.normalization_service import FinancialNormalizationService
+
+    svc = FinancialNormalizationService.__new__(FinancialNormalizationService)
+    svc.register_filing_dates({
+        "0001652044-26-000018": "2026-02-05",
+        "0001652044-26-000048": "2026-04-30",
+    })
+    legacy_doc = {
+        "_id": ObjectId(),
+        "value": 100.0,
+        "form_type": "10-K",
+        "accession_number": "0001652044-26-000018",
+        # filing_date intentionally absent (legacy record)
+    }
+    hydrated = svc._hydrate_existing_filing_dates(legacy_doc)
+    assert hydrated["filing_date"] == "2026-02-05"
+
+    merged = merge_value_observation(
+        hydrated,
+        value=120.0,
+        form_type="10-Q",
+        accession_number="0001652044-26-000048",
+        filing_date="2026-04-30",
+        is_comparative=True,
+        only_if_restated=True,
+    )
+    assert merged["action"] == "update"
+    assert merged["is_restated"] is True
+    assert merged["as_reported"]["accession_number"] == "0001652044-26-000018"
+    assert merged["as_reported"]["filing_date"] == "2026-02-05"
+    assert merged["restated_info"]["restated_by_accession"] == "0001652044-26-000048"
+    assert merged["restated_info"]["restated_filing_date"] == "2026-04-30"
+    assert merged["revisions"][0]["filing_date"] == "2026-02-05"
+    assert merged["revisions"][1]["filing_date"] == "2026-04-30"
+
+
+def test_q4_balancesheet_preserves_filing_dates_and_revisions():
+    a_cid = ObjectId()
+    q_cid = ObjectId()
+    inserted_docs = []
+
+    qv_col = MagicMock()
+    qv_col.find_one = MagicMock(return_value=None)
+    qv_col.insert_one = MagicMock(side_effect=lambda doc: inserted_docs.append(doc))
+
+    revs = [
+        {"value": 133_312_000.0, "accession_number": "0001321655-23-000011", "form_type": "10-K", "filing_date": "2023-02-20", "role": "original_primary"},
+        {"value": 149_556_000.0, "accession_number": "0001321655-23-000090", "form_type": "10-Q", "filing_date": "2023-08-07", "role": "comparative_restatement"},
+    ]
+    db = {
+        "normalized_concepts_annual": MagicMock(find=MagicMock(return_value=[
+            {"_id": a_cid, "concept": "us-gaap:PrepaidExpenseAndOtherAssetsCurrent", "abstract": False}
+        ])),
+        "concept_values_annual": MagicMock(find=MagicMock(side_effect=lambda q=None: [{
+            "_id": ObjectId(),
+            "concept_id": a_cid,
+            "cik": "0001321655",
+            "statement_type": "balancesheet",
+            "form_type": "10-K",
+            "accession_number": "0001321655-23-000090",
+            "filing_date": "2023-08-07",
+            "reporting_period": {"fiscal_year": 2022, "period_date": "2022-12-31"},
+            "value": 149_556_000.0,
+            "is_restated": True,
+            "as_reported": {"value": 133_312_000.0, "accession_number": "0001321655-23-000011", "form_type": "10-K", "filing_date": "2023-02-20"},
+            "restated_info": {"previous_value": 133_312_000.0, "delta": 16_244_000.0, "delta_pct": 0.121849, "restated_by_accession": "0001321655-23-000090", "restated_by_form": "10-Q", "restated_filing_date": "2023-08-07", "restatement_type": "comparative_period"},
+            "revisions": revs,
+            "sec_html_sign": {"fact_id": "f-10", "context_id": "c-1", "concept": "us-gaap:PrepaidExpenseAndOtherAssetsCurrent", "displayed_text": "149,556"},
+        }] if (q or {}).get("statement_type") == "balancesheet" else [])),
+        "normalized_concepts_quarterly": MagicMock(find=MagicMock(return_value=[
+            {"_id": q_cid, "concept": "us-gaap:PrepaidExpenseAndOtherAssetsCurrent", "dimension_concept": False}
+        ])),
+        "concept_values_quarterly": qv_col,
+    }
+
+    written = auto_calculate_q4_for_fiscal_year(db, "0001321655", 2022, statement_types=["balancesheet"])
+    assert written == {"balancesheet": 1}
+    assert len(inserted_docs) == 1
+    doc = inserted_docs[0]
+    assert doc["filing_date"] == "2023-08-07"
+    assert doc["as_reported"]["filing_date"] == "2023-02-20"
+    assert doc["restated_info"]["restated_filing_date"] == "2023-08-07"
+    assert doc["restated_info"]["restatement_type"] == "comparative_period"
+    assert len(doc["revisions"]) == 2
+    assert doc["revisions"][0]["filing_date"] == "2023-02-20"
+    assert doc["revisions"][1]["filing_date"] == "2023-08-07"

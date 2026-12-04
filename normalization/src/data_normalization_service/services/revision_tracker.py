@@ -292,7 +292,12 @@ def merge_value_observation(
     if matched_idx is not None:
         if only_if_restated:
             prev_r = revisions[matched_idx]
-            if (
+            needs_evidence_backfill = (
+                bool(existing_doc.get("is_restated"))
+                and not (existing_doc.get("restated_info") or {}).get("revision_type")
+                and role != "original_primary"
+            )
+            if not needs_evidence_backfill and (
                 role == "original_primary"
                 or is_within_rounding_tolerance(
                     prev_r.get("value"), obs["value"], prev_r.get("decimals"), obs.get("decimals")
@@ -473,7 +478,8 @@ def merge_value_observation(
                 "winning_revision": winning,
                 "value_changed": False,
             }
-        if prev_was_restated and not val_changed and existing_doc.get("as_reported") == as_reported:
+        has_evidence = bool((existing_doc.get("restated_info") or {}).get("revision_type"))
+        if prev_was_restated and not val_changed and existing_doc.get("as_reported") == as_reported and has_evidence:
             return {
                 "action": "skip",
                 "value": canonical_value,

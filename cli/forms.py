@@ -99,18 +99,22 @@ def canonicalize_statement_type(stmt: Optional[str]) -> Optional[str]:
     return canonical
 
 
-DEFAULT_XBRL_FORMS = ['10-K', '10-Q', '20-F', '20-F/A']
+DEFAULT_XBRL_FORMS = ['10-K', '10-K/A', '10-Q', '10-Q/A', '20-F', '20-F/A']
 ALL_EARNINGS_FORMS = ['8-K', '6-K']
 
 
 def parse_form_selection(raw_form: Optional[str]) -> Dict[str, Any]:
     """Parse ``--form`` into XBRL forms and earnings (8-K/6-K) forms.
 
+    Amendments (``10-K/A``, ``10-Q/A``, ``20-F/A``) are automatically included
+    whenever their base form is selected so every extraction captures formal
+    restatements and revisions in chronological order.
+
     Supported examples (case-insensitive):
-      - None            → default XBRL forms (10-K, 10-Q, 20-F, 20-F/A)
-      - ``10-K`` / ``10k`` → 10-K only
-      - ``10-Q`` / ``10q`` → 10-Q only
-      - ``10k-10q`` / ``10-K,10-Q`` → 10-K and 10-Q
+      - None            → default XBRL forms (10-K, 10-K/A, 10-Q, 10-Q/A, 20-F, 20-F/A)
+      - ``10-K`` / ``10k`` → 10-K and 10-K/A
+      - ``10-Q`` / ``10q`` → 10-Q and 10-Q/A
+      - ``10k-10q`` / ``10-K,10-Q`` → 10-K, 10-K/A, 10-Q, and 10-Q/A
       - ``20-F`` / ``20f`` → 20-F and 20-F/A
       - ``8-K`` / ``8k``   → 8-K only
       - ``6-K`` / ``6k``   → 6-K only
@@ -124,7 +128,7 @@ def parse_form_selection(raw_form: Optional[str]) -> Dict[str, Any]:
         }
 
     text = str(raw_form).strip().lower()
-    tokens = re.findall(r'20-?f/a|20-?f|10-?k|10-?q|8-?k|6-?k', text)
+    tokens = re.findall(r'20-?f/a|20-?f|10-?k/a|10-?k|10-?q/a|10-?q|8-?k|6-?k', text)
     if not tokens:
         raise ValueError(
             f"Unsupported --form value: {raw_form!r}. "
@@ -136,9 +140,13 @@ def parse_form_selection(raw_form: Optional[str]) -> Dict[str, Any]:
     for tok in tokens:
         clean = tok.replace('-', '')
         if clean == '10k':
-            xbrl_forms.append('10-K')
+            xbrl_forms.extend(['10-K', '10-K/A'])
+        elif clean == '10k/a':
+            xbrl_forms.append('10-K/A')
         elif clean == '10q':
-            xbrl_forms.append('10-Q')
+            xbrl_forms.extend(['10-Q', '10-Q/A'])
+        elif clean == '10q/a':
+            xbrl_forms.append('10-Q/A')
         elif clean == '20f':
             xbrl_forms.extend(['20-F', '20-F/A'])
         elif clean == '20f/a':

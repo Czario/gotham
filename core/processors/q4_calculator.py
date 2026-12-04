@@ -163,23 +163,67 @@ def auto_calculate_q4_for_fiscal_year(
 
             q4_is_restated = any_input_restated and abs(q4_val - q4_orig_val) > max(abs(q4_val) * 1e-6, 1.0)
             orig_acc = (av_as_rep.get("accession_number") if isinstance(av_as_rep, dict) else None) or av.get("accession_number")
-            q4_as_reported = {
+            orig_fd = (av_as_rep.get("filing_date") if isinstance(av_as_rep, dict) else None) or av.get("filing_date")
+            orig_form = (av_as_rep.get("form_type") if isinstance(av_as_rep, dict) else None) or av.get("form_type") or "10-K"
+            q4_as_reported: dict[str, Any] = {
                 "value": q4_orig_val,
                 "accession_number": orig_acc,
-                "form_type": (av_as_rep.get("form_type") if isinstance(av_as_rep, dict) else None) or av.get("form_type") or "10-K",
+                "form_type": orig_form,
                 "source": "auto_q4_from_annual",
             }
+            if orig_fd:
+                q4_as_reported["filing_date"] = orig_fd
+
+            av_restated = av.get("restated_info") if isinstance(av.get("restated_info"), dict) else None
             q4_restated_info = None
             if q4_is_restated:
-                delta = round(q4_val - q4_orig_val, 6)
-                q4_restated_info = {
-                    "previous_value": q4_orig_val,
-                    "delta": delta,
-                    "delta_pct": round(delta / abs(q4_orig_val), 6) if q4_orig_val != 0 else None,
-                    "restated_by_accession": av.get("accession_number"),
-                    "restated_by_form": av.get("form_type") or "10-K",
-                    "restatement_type": "derived_from_restated",
+                if stmt_type == "balancesheet" and av_restated:
+                    q4_restated_info = dict(av_restated)
+                    if not q4_restated_info.get("restated_filing_date") and av.get("filing_date"):
+                        q4_restated_info["restated_filing_date"] = av.get("filing_date")
+                else:
+                    delta = round(q4_val - q4_orig_val, 6)
+                    q4_restated_info = {
+                        "previous_value": q4_orig_val,
+                        "delta": delta,
+                        "delta_pct": round(delta / abs(q4_orig_val), 6) if q4_orig_val != 0 else None,
+                        "restated_by_accession": (av_restated or {}).get("restated_by_accession") or av.get("accession_number"),
+                        "restated_by_form": (av_restated or {}).get("restated_by_form") or av.get("form_type") or "10-K",
+                        "restatement_type": "derived_from_restated",
+                    }
+                    restated_fd = (av_restated or {}).get("restated_filing_date") or av.get("filing_date")
+                    if restated_fd:
+                        q4_restated_info["restated_filing_date"] = restated_fd
+
+            q4_revisions: list[dict[str, Any]] | None = None
+            if stmt_type == "balancesheet" and isinstance(av.get("revisions"), list) and av["revisions"]:
+                q4_revisions = [dict(r) for r in av["revisions"] if isinstance(r, dict)]
+            else:
+                base_rev: dict[str, Any] = {
+                    "value": q4_orig_val,
+                    "accession_number": orig_acc,
+                    "form_type": orig_form,
+                    "role": "original_primary",
+                    "source": "auto_q4_from_annual",
                 }
+                if orig_fd:
+                    base_rev["filing_date"] = orig_fd
+                q4_revisions = [base_rev]
+                if q4_is_restated:
+                    rev2: dict[str, Any] = {
+                        "value": q4_val,
+                        "accession_number": (q4_restated_info or {}).get("restated_by_accession") or av.get("accession_number"),
+                        "form_type": (q4_restated_info or {}).get("restated_by_form") or av.get("form_type") or "10-K",
+                        "role": (
+                            "amendment"
+                            if (q4_restated_info or {}).get("restatement_type") == "amendment"
+                            else "comparative_restatement"
+                        ),
+                        "source": "auto_q4_from_annual",
+                    }
+                    if (q4_restated_info or {}).get("restated_filing_date"):
+                        rev2["filing_date"] = q4_restated_info["restated_filing_date"]
+                    q4_revisions.append(rev2)
 
             a_rp = av.get("reporting_period") or {}
             q4_rp = {
@@ -201,6 +245,9 @@ def auto_calculate_q4_for_fiscal_year(
                 saw_unverified = True
                 continue
             if existing:
+                existing_as_rep = existing.get("as_reported")
+                if isinstance(existing_as_rep, dict) and orig_fd and not existing_as_rep.get("filing_date"):
+                    existing_as_rep = {**existing_as_rep, "filing_date": orig_fd}
                 set_doc: dict[str, Any] = {
                     "value": q4_val,
                     "reporting_period": q4_rp,
@@ -208,10 +255,13 @@ def auto_calculate_q4_for_fiscal_year(
                     "source": "auto_q4_from_annual",
                     "form_type": av.get("form_type") or "10-K",
                     "accession_number": av.get("accession_number"),
-                    "as_reported": existing.get("as_reported") or q4_as_reported,
+                    "as_reported": existing_as_rep or q4_as_reported,
                     "is_restated": q4_is_restated,
+                    "revisions": q4_revisions,
                     "sec_html_sign": av_sign,
                 }
+                if av.get("filing_date"):
+                    set_doc["filing_date"] = av.get("filing_date")
                 if q4_restated_info:
                     set_doc["restated_info"] = q4_restated_info
                 qv_col.update_one({"_id": existing["_id"]}, {"$set": set_doc})
@@ -230,8 +280,11 @@ def auto_calculate_q4_for_fiscal_year(
                     "accession_number": av.get("accession_number"),
                     "as_reported": q4_as_reported,
                     "is_restated": q4_is_restated,
+                    "revisions": q4_revisions,
                     "sec_html_sign": av_sign,
                 }
+                if av.get("filing_date"):
+                    ins_doc["filing_date"] = av.get("filing_date")
                 if q4_restated_info:
                     ins_doc["restated_info"] = q4_restated_info
                 qv_col.insert_one(ins_doc)

@@ -19,7 +19,7 @@ from utilities.sec_rate_limiter import _global_rate_limiter
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_FINANCIAL_FORMS = ("10-K", "10-Q", "20-F", "20-F/A")
+DEFAULT_FINANCIAL_FORMS = ("10-K", "10-K/A", "10-Q", "10-Q/A", "20-F", "20-F/A")
 FOREIGN_ANNUAL_FORMS = frozenset({"20-F", "20-F/A"})
 
 
