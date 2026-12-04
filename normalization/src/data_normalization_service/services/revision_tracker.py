@@ -57,6 +57,40 @@ def _parse_decimals_step(dec: Any) -> Optional[float]:
     return 0.55 * (10 ** (-d))
 
 
+_SPLIT_RATIOS = frozenset({2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50, 100})
+
+
+def _is_sign_or_split_artifact(
+    ref_val: Optional[float],
+    new_val: Optional[float],
+    *,
+    is_comparative: bool = False,
+    only_if_restated: bool = False,
+) -> bool:
+    """Return True when a comparative/backfill difference is a sign flip or pre-split EPS artifact."""
+    if not (is_comparative or only_if_restated):
+        return False
+    if ref_val is None or new_val is None:
+        return False
+    try:
+        a = float(ref_val)
+        b = float(new_val)
+    except (TypeError, ValueError):
+        return False
+    if a == 0.0 or b == 0.0:
+        return False
+    # 1. Pure sign-convention flip with identical magnitude (e.g. -5,477M vs +5,477M CapEx)
+    if a * b < 0 and is_within_rounding_tolerance(abs(a), abs(b)):
+        return True
+    # 2. Pre-split vs post-split per-share artifact (e.g. 0.9135 post-20:1-split vs 18.27 pre-split)
+    if min(abs(a), abs(b)) < 1000.0 and a * b > 0:
+        ratio = max(abs(a), abs(b)) / min(abs(a), abs(b))
+        nearest = round(ratio)
+        if nearest in _SPLIT_RATIOS and abs(ratio - nearest) / nearest <= 0.003:
+            return True
+    return False
+
+
 def is_within_rounding_tolerance(
     val_a: Optional[float],
     val_b: Optional[float],
@@ -258,8 +292,16 @@ def merge_value_observation(
     if matched_idx is not None:
         if only_if_restated:
             prev_r = revisions[matched_idx]
-            if is_within_rounding_tolerance(
-                prev_r.get("value"), obs["value"], prev_r.get("decimals"), obs.get("decimals")
+            if (
+                role == "original_primary"
+                or is_within_rounding_tolerance(
+                    prev_r.get("value"), obs["value"], prev_r.get("decimals"), obs.get("decimals")
+                )
+                or _is_sign_or_split_artifact(
+                    prev_r.get("value"), obs["value"],
+                    is_comparative=is_comparative,
+                    only_if_restated=only_if_restated,
+                )
             ):
                 return {"action": "skip", "is_restated": bool(existing_doc.get("is_restated")), "value_changed": False}
         # Preserve original role if a primary filing is re-run on itself
@@ -272,8 +314,15 @@ def merge_value_observation(
         ref_rev = revisions[-1] if revisions else None
         within_tol = (
             ref_rev is not None
-            and is_within_rounding_tolerance(
-                ref_rev.get("value"), obs["value"], ref_rev.get("decimals"), obs.get("decimals")
+            and (
+                is_within_rounding_tolerance(
+                    ref_rev.get("value"), obs["value"], ref_rev.get("decimals"), obs.get("decimals")
+                )
+                or _is_sign_or_split_artifact(
+                    ref_rev.get("value"), obs["value"],
+                    is_comparative=is_comparative,
+                    only_if_restated=only_if_restated,
+                )
             )
         )
         if within_tol:

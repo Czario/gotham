@@ -330,9 +330,10 @@ class ConceptRepository:
         if result:
             return result
 
-        # Legacy fallback with dimension_signature missing. Reuse the same
-        # parent-header scope for old rows with absent/null header metadata.
-        if dimension_signature is not None:
+        # Legacy fallback with dimension_signature missing: ONLY valid when the
+        # incoming slice is a single-axis signature (never map a multi-axis sub-slice
+        # onto a legacy 1-axis total row).
+        if dimension_signature is not None and "|" not in dimension_signature:
             lq = {
                 "cik": company_cik,
                 "statement_type": statement_type,

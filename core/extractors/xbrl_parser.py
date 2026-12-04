@@ -1441,14 +1441,32 @@ class FlexibleXBRLExtractor:
                 cf_period_type = None
                 cf_start = None
                 cf_end = None
+                # Read inclusive XML <instant>/<startDate>/<endDate> text when available;
+                # Arelle's endDatetime/instantDatetime add +1 day (exclusive midnight),
+                # which shifts comparative end dates (e.g. 2024-12-31 -> 2025-01-01).
+                xml_instant = None
+                xml_start = None
+                xml_end = None
+                p_elem = getattr(cf.context, 'period', None)
+                if p_elem is not None and hasattr(p_elem, '__iter__'):
+                    for child in p_elem:
+                        ctag = str(getattr(child, 'tag', '')).split('}')[-1].lower()
+                        ctxt = (getattr(child, 'text', None) or '').strip()[:10]
+                        if len(ctxt) == 10 and ctxt[4] == '-' and ctxt[7] == '-':
+                            if ctag == 'instant':
+                                xml_instant = ctxt
+                            elif ctag == 'startdate':
+                                xml_start = ctxt
+                            elif ctag == 'enddate':
+                                xml_end = ctxt
                 if getattr(cf.context, 'isInstantPeriod', False):
                     cf_period = str(cf.context.instantDatetime)
-                    cf_end = cf.context.instantDatetime
+                    cf_end = xml_instant or cf.context.instantDatetime
                     cf_period_type = 'instant'
                 elif getattr(cf.context, 'isStartEndPeriod', False):
                     cf_period = f"{cf.context.startDatetime} to {cf.context.endDatetime}"
-                    cf_start = cf.context.startDatetime
-                    cf_end = cf.context.endDatetime
+                    cf_start = xml_start or cf.context.startDatetime
+                    cf_end = xml_end or cf.context.endDatetime
                     cf_period_type = 'duration'
                 if not cf_period or cf_period == period:
                     continue

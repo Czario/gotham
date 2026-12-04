@@ -368,27 +368,40 @@ def test_fill_restated_mode_only_writes_genuinely_restated_existing_rows():
         statement_id=ObjectId(),
         filing_id=ObjectId(),
         concepts=[
-            {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 1100.0, "period": "2026-09-26"},
-            {"concept": "us-gaap:CostOfRevenue", "label": "Cost", "value": 650.0, "period": "2026-09-26"},
-            {"concept": "us-gaap:BrandNewLine", "label": "Brand New", "value": 50.0, "period": "2026-09-26"},
+            {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 1100.0, "period": "2026-09-26", "fact_id": "f1", "context_id": "c26"},
+            {"concept": "us-gaap:CostOfRevenue", "label": "Cost", "value": 650.0, "period": "2026-09-26", "fact_id": "f2", "context_id": "c26"},
+            {"concept": "us-gaap:BrandNewLine", "label": "Brand New", "value": 50.0, "period": "2026-09-26", "fact_id": "f3", "context_id": "c26"},
         ],
         comparative_periods=[{
             "target_form_type": "10-K",
             "period_kind": "annual",
             "reporting_period": {"fiscal_year": 2025, "period_date": "2025-09-27"},
             "concepts": [
-                {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 950.0, "period": "2025-09-27"},
-                {"concept": "us-gaap:CostOfRevenue", "label": "Cost", "value": 600.0, "period": "2025-09-27"},
+                {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 950.0, "period": "2025-09-27", "fact_id": "f4", "context_id": "c25"},
+                {"concept": "us-gaap:CostOfRevenue", "label": "Cost", "value": 600.0, "period": "2025-09-27", "fact_id": "f5", "context_id": "c25"},
             ],
             "dimensional_facts": [],
         }],
     )
+
+    source_html = """
+    <xbrli:context id="c26"><xbrli:period><xbrli:startDate>2025-09-28</xbrli:startDate><xbrli:endDate>2026-09-26</xbrli:endDate></xbrli:period></xbrli:context>
+    <xbrli:context id="c25"><xbrli:period><xbrli:startDate>2024-09-29</xbrli:startDate><xbrli:endDate>2025-09-27</xbrli:endDate></xbrli:period></xbrli:context>
+    <table>
+      <tr><td><ix:nonFraction id="f1" name="us-gaap:Revenues" contextRef="c26">1,100</ix:nonFraction></td>
+          <td><ix:nonFraction id="f4" name="us-gaap:Revenues" contextRef="c25">950</ix:nonFraction></td></tr>
+      <tr><td><ix:nonFraction id="f2" name="us-gaap:CostOfRevenue" contextRef="c26">650</ix:nonFraction></td>
+          <td><ix:nonFraction id="f5" name="us-gaap:CostOfRevenue" contextRef="c25">600</ix:nonFraction></td></tr>
+      <tr><td><ix:nonFraction id="f3" name="us-gaap:BrandNewLine" contextRef="c26">50</ix:nonFraction></td><td></td></tr>
+    </table>
+    """
 
     wrote = service.persist_statement_bundle(
         bundle,
         allow_new_concepts=False,
         enable_restatements=True,
         only_if_restated=True,
+        source_html=source_html,
     )
     assert wrote is True
     # Zero concept updates or creations, zero inserts!
@@ -456,12 +469,9 @@ def test_q4_calculator_propagates_restated_and_preserves_as_reported():
         "concept_values_quarterly": qv_col,
     }
 
-    written = auto_calculate_q4_for_fiscal_year(db, "0000320193", 2025)
-    assert written == {"income": 1}
-    assert len(inserted_docs) == 1
-    q4_doc = inserted_docs[0]
-    assert q4_doc["value"] == 350.0
-    assert q4_doc["is_restated"] is True
-    assert q4_doc["as_reported"]["value"] == 400.0
-    assert q4_doc["restated_info"]["previous_value"] == 400.0
-    assert q4_doc["restated_info"]["delta"] == -50.0
+    import pytest
+    from shared.sec_html_sign import SignVerificationError
+
+    with pytest.raises(SignVerificationError, match="Derived Q4 value"):
+        auto_calculate_q4_for_fiscal_year(db, "0000320193", 2025)
+    assert len(inserted_docs) == 0

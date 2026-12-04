@@ -628,6 +628,7 @@ class FinancialNormalizationService:
         enable_restatements: bool = True,
         only_if_restated: bool = False,
         source_html: Optional[str] = None,
+        verifier: Any = None,
     ) -> bool:
         """WRITES: persist an approved bundle to the target database.
 
@@ -660,9 +661,10 @@ class FinancialNormalizationService:
 
         from shared.sec_html_sign import SecHtmlSignVerifier, verify_statement_bundle
 
-        result = verify_statement_bundle(bundle, SecHtmlSignVerifier(
+        active_verifier = verifier or SecHtmlSignVerifier(
             source_html, cik=bundle.company_cik, accession_number=bundle.accession_number,
-        ))
+        )
+        result = verify_statement_bundle(bundle, active_verifier)
         if result["withheld"]:
             logger.warning("persist: withholding unverified SEC values: %s", result["withheld"][:10])
         if not result["verified"]:
@@ -2953,29 +2955,27 @@ class FinancialNormalizationService:
         """
         # Determine segment type and identifier
         segment_type, concept = self._determine_segment_info(dimension_data)
-        
-        # Create cache key for dimensional concepts with form type and parent concept ID.
-        # Include parent_header so the same member under different grouping headers
-        # (e.g. ProductMember via custom:ProductSegmentation vs. bare) gets separate slots.
-        dimensional_key = ConceptKey(company_cik, statement_type, f"dim_{concept}_{concept_id}_{parent_header or ''}")
+        _signature = _dim_sig(
+            dimension_data.get('dimensions'), dimension_data.get('dimension_details')
+        )
+
+        # Create cache key for dimensional concepts with form type, parent concept ID,
+        # parent_header, AND dimension_signature so multi-axis slices (e.g.
+        # GoogleServicesMember + GoogleSearchAndOtherMember) never collide in cache
+        # with single-axis slices (GoogleServicesMember alone).
+        dimensional_key = ConceptKey(
+            company_cik, statement_type, f"dim_{concept}_{concept_id}_{parent_header or ''}_{_signature}"
+        )
         cache_key = (dimensional_key, form_type)
-        
+
         # Get the appropriate concept repository based on form type
         concept_repo = self._get_concept_repo_by_form_type(form_type)
-        
+
         # Check cache first
         if cache_key in self.concept_cache:
             logger.debug(f"Found dimensional concept in cache: {concept}")
             return self.concept_cache[cache_key]
-        
-        # Always check database first for existing dimensional concept.
-        # Identity is (parent concept, member, dimensional slice) — NOT the
-        # filing-specific context_id, which previously created a NEW row for the
-        # same member under the same parent on every filing (duplicate rows that
-        # then shared a path).
-        _signature = _dim_sig(
-            dimension_data.get('dimensions'), dimension_data.get('dimension_details')
-        )
+
         incoming_label = dimension_data.get('label')
         existing = None
         if alias_target:
@@ -2994,6 +2994,14 @@ class FinancialNormalizationService:
                 alias_q.pop('parent_header', None)
                 existing = concept_repo.collection.find_one(alias_q)
 
+        parent_doc = concept_repo.collection.find_one({"_id": concept_id}, {"path": 1}) if concept_id else None
+        parent_path = str((parent_doc or {}).get("path") or "").strip()
+        valid_parent_prefix = (
+            f"{parent_path}."
+            if parent_path and not is_polluted_path(parent_path)
+            else None
+        )
+
         if not existing:
             existing = concept_repo.find_dimensional_existing(
                 company_cik, statement_type, segment_type, concept, concept_id,
@@ -3001,6 +3009,11 @@ class FinancialNormalizationService:
                 parent_header=parent_header,
                 label=incoming_label,
             )
+        if existing and valid_parent_prefix and existing.get("path") and not str(existing.get("path")).startswith(valid_parent_prefix):
+            # Legacy safety guard: never allow a parent (e.g. 017.005 CostsAndExpenses)
+            # to write into a dimensional row placed under a different branch (e.g. 001.001 Revenues).
+            existing = None
+
         parent_concept_name = dimension_data.get('concept_name')
         semantic_candidates = []
         candidate_finder = getattr(
@@ -3016,6 +3029,11 @@ class FinancialNormalizationService:
                 parent_header=parent_header,
                 label=incoming_label,
             ) or [])
+            if semantic_candidates and valid_parent_prefix:
+                semantic_candidates = [
+                    row for row in semantic_candidates
+                    if not row.get("path") or str(row.get("path")).startswith(valid_parent_prefix)
+                ]
 
         if semantic_candidates:
             candidate_ids = {row.get('_id') for row in semantic_candidates}

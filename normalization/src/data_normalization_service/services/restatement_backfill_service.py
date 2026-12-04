@@ -120,10 +120,53 @@ def backfill_restated_values_for_company(
     all_restatements: List[Dict[str, Any]] = []
     filings_scanned = 0
 
+    from pathlib import Path
+    import os
+    from filings_agent.mda import find_local_html, read_html_file
+    from shared.sec_html_sign import SecHtmlSignVerifier, SignVerificationError
+
+    html_base = (
+        getattr(app, "html_download_path", None)
+        or os.getenv("SEC_HTML_DOWNLOAD_PATH")
+        or str(Path.home() / "sec_html_filings")
+    )
+
     for filing_info in target_filings:
         accession_number = filing_info.get("accessionNumber", "")
         form_type = filing_info.get("form", "UNKNOWN")
         filing_date = filing_info.get("filingDate") or filing_info.get("reportDate")
+
+        # Locate or download the SEC HTML filing first so pre-iXBRL legacy
+        # filings (without <ix:nonFraction> cells) are skipped cleanly and
+        # SecHtmlSignVerifier is constructed only once per filing.
+        html_file = find_local_html(accession_number, ticker=display, html_dir=html_base)
+        if html_file is None and getattr(app, "sec_client", None) is not None and html_base:
+            try:
+                app.sec_client.download_html_filing(
+                    cik, accession_number, filing_date or "2010-01-01", html_base, display, reload=False
+                )
+                html_file = find_local_html(accession_number, ticker=display, html_dir=html_base)
+            except Exception as dl_exc:
+                logger.debug("fill-restated: HTML download failed for %s: %s", accession_number, dl_exc)
+
+        html_text = read_html_file(html_file, max_bytes=None) if html_file else None
+        if not html_text or "nonfraction" not in html_text.lower():
+            logger.info(
+                "fill-restated: skipping %s (%s %s) — no inline-XBRL HTML cells available",
+                accession_number, form_type, filing_date,
+            )
+            continue
+
+        try:
+            filing_verifier = SecHtmlSignVerifier(
+                html_text, cik=cik, accession_number=accession_number
+            )
+        except SignVerificationError as ver_exc:
+            logger.warning(
+                "fill-restated: skipping %s (%s) — SEC HTML sign verifier rejected filing: %s",
+                accession_number, form_type, ver_exc,
+            )
+            continue
 
         enriched = dict(company_data)
         if fye_code and filing_info.get("reportDate"):
@@ -171,13 +214,19 @@ def backfill_restated_values_for_company(
             if bundle is None:
                 continue
             filter_valid_comparative_slices([bundle])
-            app._norm_service.persist_statement_bundle(
-                bundle,
-                enforce_allowed_types=True,
-                allow_new_concepts=False,
-                enable_restatements=True,
-                only_if_restated=True,
-            )
+            try:
+                app._norm_service.persist_statement_bundle(
+                    bundle,
+                    enforce_allowed_types=True,
+                    allow_new_concepts=False,
+                    enable_restatements=True,
+                    only_if_restated=True,
+                    source_html=html_text,
+                    verifier=filing_verifier,
+                )
+            except ValueError as persist_exc:
+                logger.debug("fill-restated: skipped unverified statement %s in %s: %s", st_type, accession_number, persist_exc)
+                continue
             for r_item in getattr(app._norm_service, "last_restatements", None) or []:
                 all_restatements.append(r_item)
 
