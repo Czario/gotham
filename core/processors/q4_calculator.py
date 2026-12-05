@@ -374,7 +374,9 @@ def auto_calculate_q4_for_fiscal_year(
             written[stmt_type] = count
 
     if not written and saw_unverified:
-        from shared.sec_html_sign import reject_unverified_value
+        from gotham.infrastructure.verification.sec_html_gate import (
+            reject_unverified_value,
+        )
 
         reject_unverified_value("Derived Q4 value")
 

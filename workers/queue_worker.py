@@ -501,7 +501,9 @@ def main(argv: list[str] | None = None) -> None:
         for _noisy in ("sec_scraper_cli", "data_normalization_service"):
             logging.getLogger(_noisy).setLevel(logging.INFO)
 
-    from shared.sec_html_sign import log_chromium_sandbox_status
+    from gotham.infrastructure.verification.sec_html_gate import (
+        log_chromium_sandbox_status,
+    )
 
     log_chromium_sandbox_status("worker-10kq", keep_warm=True)
 

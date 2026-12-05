@@ -159,7 +159,10 @@ def backfill_restated_values_for_company(
     from pathlib import Path
     import os
     from gotham.infrastructure.documents.mda import find_local_html, read_html_file
-    from shared.sec_html_sign import SecHtmlSignVerifier, SignVerificationError
+    from gotham.infrastructure.verification.sec_html_gate import (
+        SecHtmlSignVerifier,
+        SignVerificationError,
+    )
 
     html_base = (
         getattr(app, "html_download_path", None)

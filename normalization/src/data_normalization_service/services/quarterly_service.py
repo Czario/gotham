@@ -1324,7 +1324,9 @@ class PeriodBasedFinancialCalculationService:
         self, period_data: PeriodData, is_calculated: bool = False
     ) -> None:
         """Save period data to the normalized database with retries."""
-        from shared.sec_html_sign import reject_unverified_value
+        from gotham.infrastructure.verification.sec_html_gate import (
+            reject_unverified_value,
+        )
 
         reject_unverified_value("Quarterly recalculation")
         try:

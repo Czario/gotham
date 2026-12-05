@@ -4,6 +4,20 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor S3.8: SEC HTML verification gate into infrastructure
+
+**Done** (decisions D-30): `shared/sec_html_sign.py` moved byte-identical (zero
+edits) with `make move` to `src/gotham/infrastructure/verification/sec_html_gate.py`
+(11 production importer files rewritten; alias stub preserves old path). Zero
+layer-rule exceptions needed.
+
+**`make check`:** OK. 482 files formatted; ruff clean; import contracts 3 kept;
+33 architecture tests; basedpyright 0 errors; `make test` 1491 passed,
+3 skipped, 23 xfailed; coverage 57.2% (floor 57.2%); integration passed;
+e2e 18 passed; pip-audit no new advisories; semgrep clean; gitleaks passed.
+
+**Next:** S3.9 (LLM providers, observability, tracing hooks), then STOP 3.
+
 ## 2026-12-05: Refactor S3.7: XBRL parsers into infrastructure
 
 **Done** (decisions D-29):

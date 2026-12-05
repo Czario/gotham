@@ -635,7 +635,9 @@ def main(argv: list[str] | None = None) -> None:
     graph = build_graph()
     logging.getLogger("shared.sec_html_sign").setLevel(logging.INFO)
     logging.getLogger("earnings_agents.integrations.playwright").setLevel(logging.INFO)
-    from shared.sec_html_sign import log_chromium_sandbox_status
+    from gotham.infrastructure.verification.sec_html_gate import (
+        log_chromium_sandbox_status,
+    )
 
     log_chromium_sandbox_status("worker-8k", keep_warm=False)
     logger.info(

@@ -24,7 +24,7 @@ FOREIGN_ANNUAL_FORMS = frozenset({"20-F", "20-F/A"})
 
 
 def _write_html_file(path: Path, content: str) -> None:
-    from shared.sec_html_sign import strip_sec_cdn_telemetry
+    from gotham.infrastructure.verification.sec_html_gate import strip_sec_cdn_telemetry
 
     content = strip_sec_cdn_telemetry(content)
     temporary_path: Optional[Path] = None
