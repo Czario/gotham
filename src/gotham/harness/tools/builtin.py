@@ -11,7 +11,7 @@ import json
 import logging
 from typing import Any, Optional
 
-from langchain_core.tools import tool as _lc_tool
+from gotham.harness.tools.schema import tool as _as_tool
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +105,7 @@ class InMemoryMemoryService:
 def build_adk_exit_loop_tool(actions_sink: Optional[dict[str, Any]] = None) -> Any:
     """Build ADK's built-in ``exit_loop`` tool (sets ``actions.escalate = True``)."""
 
-    @_lc_tool
+    @_as_tool
     def exit_loop(reason: str = "verification passed") -> str:
         """ADK built-in tool: Call this to exit the current LoopAgent once verification passes with 0 errors."""
         if isinstance(actions_sink, dict):
@@ -124,7 +124,7 @@ def build_adk_load_artifacts_tool(
 ) -> Any:
     """Build ADK's built-in ``load_artifacts`` tool to inspect SEC filing artifacts."""
 
-    @_lc_tool
+    @_as_tool
     def load_artifacts(artifact_names: str = "") -> str:
         """ADK built-in tool: Load SEC filing artifacts by name (comma-separated, or empty to list all available artifacts such as 'sec_presentation', 'comparative_periods', 'mda_text', 'stored_hierarchy')."""
         available = artifact_service.list_artifact_keys(session_id=session_id)
@@ -157,7 +157,7 @@ def build_adk_load_memory_tool(
 ) -> Any:
     """Build ADK's built-in ``load_memory`` tool to query cross-filing company memory."""
 
-    @_lc_tool
+    @_as_tool
     def load_memory(query: str) -> str:
         """ADK built-in tool: Search cross-filing company memory for concept aliases, historical segment structures, and prior validation decisions."""
         matches = memory_service.search_memory(query, cik=cik)
@@ -186,7 +186,7 @@ def wrap_custom_function_tool(
             func.description = description
         return func
 
-    wrapped = _lc_tool(func)
+    wrapped = _as_tool(func)
     if name:
         wrapped.name = name
     if description:

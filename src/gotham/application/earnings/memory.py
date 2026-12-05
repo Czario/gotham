@@ -249,9 +249,9 @@ def _remember_layout(cik: str, note: str) -> str:
 
 def build_remember_alias_tool(cik: str):
     """Return the ``remember_alias`` tool the extraction agent calls."""
-    from langchain_core.tools import tool as _lc_tool
+    from gotham.harness.tools.schema import tool as _as_tool
 
-    @_lc_tool
+    @_as_tool
     def remember_alias(filing_label: str, canonical: str) -> str:
         """Record that this company's filing labels a known concept differently.
 
@@ -276,9 +276,9 @@ def build_remember_alias_tool(cik: str):
 
 def build_remember_layout_tool(cik: str):
     """Return the ``remember_layout`` tool the extraction agent calls."""
-    from langchain_core.tools import tool as _lc_tool
+    from gotham.harness.tools.schema import tool as _as_tool
 
-    @_lc_tool
+    @_as_tool
     def remember_layout(note: str) -> str:
         """Record where the income statement / financial tables live in this company's filings.
 
@@ -349,9 +349,9 @@ def _remember_period(cik: str, period_type: Any, period_label: Any) -> str:
 
 def build_remember_currency_tool(cik: str):
     """Return the ``remember_currency`` tool the extraction agent calls."""
-    from langchain_core.tools import tool as _lc_tool
+    from gotham.harness.tools.schema import tool as _as_tool
 
-    @_lc_tool
+    @_as_tool
     def remember_currency(currency: str, other_codes: str = "") -> str:
         """Record the reporting currency situation for future runs.
 
@@ -375,9 +375,9 @@ def build_remember_currency_tool(cik: str):
 
 def build_remember_period_tool(cik: str):
     """Return the ``remember_period`` tool the period agent calls."""
-    from langchain_core.tools import tool as _lc_tool
+    from gotham.harness.tools.schema import tool as _as_tool
 
-    @_lc_tool
+    @_as_tool
     def remember_period(period_type: str, period_label: str) -> str:
         """Record this company's filing cadence + period-label format.
 

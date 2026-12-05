@@ -6,6 +6,29 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK; LangChain out)
 
+**D-58. C8e: gotham's own tool type; LangChain tools out of `src`.**
+`harness/tools/schema.py` adds `Tool` (`@tool`, `Tool.from_function`) and
+`openai_schema()`, the function schema providers receive. It follows
+LangChain's rules where the model can see them: description = given text or
+the dedented docstring, stripped; an argument model named after the tool
+(its name heads the validation errors the model reads as `Tool error: ...`);
+only provided keys are passed, validated and coerced; a tool without
+arguments skips validation; a string input goes to the first argument; an
+emptied description falls back to the cleaned docstring in the schema.
+Every `@tool` / `StructuredTool` in `src` now builds a `Tool`; `metadata`
+keeps the C6 permission marks. Until C8f removes them, the LangChain chat
+models take gotham tools through `_binds_gotham_tools` in the factory, which
+passes `openai_schema()` dicts to their `bind_tools`.
+Proof: (1) `tests/harness/test_tool_schema.py` goldens recorded from
+LangChain over a range of signatures and inputs (schema, description,
+validation error, call arguments), reproduced by `Tool`; (2) every tool the
+hermetic suite builds (56 names, 70 variants) was recorded with LangChain
+and again with `Tool`, by a temporary hook on tool construction: identical
+descriptions, wire schemas and missing-argument errors; (3) the provider
+request goldens (D-57) pass unchanged. Also fixed: two earnings tests left
+`earnings_values._get_client` patched, which failed a later test when the
+suite ran serially (hidden by the parallel gate).
+
 **D-57. C8d: provider requests recorded before LangChain is replaced.**
 `tests/unit/infrastructure/test_provider_requests.py` points every model the
 factory builds at a local fake provider (the network guard stays on; the new

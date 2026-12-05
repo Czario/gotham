@@ -463,9 +463,9 @@ def run_agent_loop(
 
 
 def _build_finalize_tool(name: str, description: str):
-    from langchain_core.tools import tool as _lc_tool
+    from gotham.harness.tools.schema import tool as _as_tool
 
-    @_lc_tool
+    @_as_tool
     def finalize_tool(result_json: str) -> str:
         """Call this when done. Pass a JSON string with all results."""
         return result_json

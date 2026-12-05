@@ -13,6 +13,8 @@ Owner OK for C8 ("continue with C8").
 - C8b: old runner and fake built-in tools deleted; shared tools in
   `harness/tools/builtin.py`; stock audit calls the loop directly (D-56).
 - C8d: provider HTTP requests recorded per provider and client (D-57); KB-29 found.
+- C8e: own `Tool` type in `harness/tools/schema.py`; no LangChain tools left in `src` (D-58).
+- C8c (ledger as an ADK SessionService): held for the owner, see the C8 STOP notes.
 
 ## 2026-12-05: Refactor Stage 4 C7 (agent loop on ADK), done; STOP
 

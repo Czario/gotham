@@ -13,7 +13,7 @@ import json
 import logging
 from typing import Any, Optional
 
-from langchain_core.tools import StructuredTool
+from gotham.harness.tools.schema import Tool
 
 from gotham.application.filings.agents.hierarchy.prompts import (
     AGENTIC_HIERARCHY_SYSTEM_PROMPT,
@@ -105,12 +105,12 @@ def fix_company_statement_hierarchy(
         html_dir=html_dir,
     )
     tools = [
-        StructuredTool.from_function(
+        Tool.from_function(
             func=propose_hierarchy,
             name="propose_hierarchy",
             description="Submit the full corrected hierarchy (rows_json, dims_json) with parent and position for every stored concept.",
         ),
-        StructuredTool.from_function(
+        Tool.from_function(
             func=decide_mapping,
             name="decide_mapping",
             description='Optionally merge a duplicate stored concept into another stored concept: {"concept": "...", "same_as": "..."}.',

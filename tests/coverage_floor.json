@@ -113,6 +113,7 @@
     "src/gotham/harness/tools/permissions.py": 100.0,
     "src/gotham/harness/tools/registry.py": 100.0,
     "src/gotham/harness/tools/sandbox.py": 100.0,
+    "src/gotham/harness/tools/schema.py": 97.3,
     "src/gotham/harness/tracing/hooks.py": 93.1,
     "src/gotham/infrastructure/config/earnings.py": 100.0,
     "src/gotham/infrastructure/config/filings.py": 96.4,
@@ -124,7 +125,7 @@
     "src/gotham/infrastructure/documents/http_fetch.py": 56.2,
     "src/gotham/infrastructure/documents/mda.py": 80.0,
     "src/gotham/infrastructure/llm/cache.py": 100.0,
-    "src/gotham/infrastructure/llm/factory.py": 95.0,
+    "src/gotham/infrastructure/llm/factory.py": 96.8,
     "src/gotham/infrastructure/llm/gemini.py": 95.1,
     "src/gotham/infrastructure/llm/litellm_models.py": 89.5,
     "src/gotham/infrastructure/llm/rate_limit.py": 79.4,
@@ -178,5 +179,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 48.5,
     "worker_10kq.py": 77.8
   },
-  "total": 62.2
+  "total": 62.3
 }

@@ -15,7 +15,7 @@ import threading
 from collections import OrderedDict
 from typing import Any, Optional
 
-from langchain_core.tools import StructuredTool
+from gotham.harness.tools.schema import Tool
 
 _HTML_INDEX_LOCK = threading.Lock()
 _HTML_INDEX_CACHE: OrderedDict[str, tuple[list[dict[str, Any]], list[str]]] = (
@@ -190,7 +190,7 @@ def build_html_table_tools(
     ticker: Optional[str] = None,
     html_dir: Optional[str] = None,
     include_text_search: bool = True,
-) -> list[StructuredTool]:
+) -> list[Tool]:
     """Build SEC HTML inspection tools (table-by-value, list, read, optional text search)."""
     cache: dict[str, Any] = {"loaded": False, "tables": [], "lines": []}
 
@@ -471,17 +471,17 @@ def build_html_table_tools(
         return "\n".join(out)
 
     tools = [
-        StructuredTool.from_function(
+        Tool.from_function(
             func=find_html_table_by_value,
             name="find_html_table_by_value",
             description="Find SEC .htm tables containing an exact numeric fact value (automatically checks units in ones/thousands/millions) and show column headers + surrounding rows.",
         ),
-        StructuredTool.from_function(
+        Tool.from_function(
             func=list_html_tables,
             name="list_html_tables",
             description="List candidate financial statement tables in the SEC .htm filing with table_id, title, and header preview.",
         ),
-        StructuredTool.from_function(
+        Tool.from_function(
             func=read_html_table,
             name="read_html_table",
             description="Read rows from a specific SEC .htm table_id (shows exact labels, numbers, and parentheses for negatives).",
@@ -489,7 +489,7 @@ def build_html_table_tools(
     ]
     if include_text_search:
         tools.append(
-            StructuredTool.from_function(
+            Tool.from_function(
                 func=search_html_text,
                 name="search_html_text",
                 description="Search the SEC .htm filing text for unit notes ('in thousands'/'in millions'), statement headings, or line items.",

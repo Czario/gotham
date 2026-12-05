@@ -72,6 +72,7 @@ class TestPhase1MultiStatement(unittest.TestCase):
             db.__getitem__.return_value = col
             client = MagicMock()
             client.__getitem__.return_value = db
+            self.addCleanup(setattr, _norm, "_get_client", _norm._get_client)
             _norm._get_client = lambda: client  # noqa: SLF001
 
             # 1. Target income only
@@ -133,6 +134,7 @@ class TestPhase1MultiStatement(unittest.TestCase):
             db.__getitem__.return_value = col
             client = MagicMock()
             client.__getitem__.return_value = db
+            self.addCleanup(setattr, _norm, "_get_client", _norm._get_client)
             _norm._get_client = lambda: client  # noqa: SLF001
 
             cid_bs = "5072e8e0c9d3f4a1b2c3d4e6"
