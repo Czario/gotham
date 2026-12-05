@@ -192,7 +192,7 @@ def _semantically_verify_same_company(
         from gotham.harness.tracing.hooks import report_call
 
         report_call("  [llm]  semantic company identity check → calling llm")
-        from gotham.infrastructure.llm.earnings_llm import build_llm
+        from gotham.infrastructure.llm.factory import build_earnings_llm as build_llm
 
         response = build_llm(format_json=True, max_retries=0).invoke(prompt)
         if not isinstance(response, str):

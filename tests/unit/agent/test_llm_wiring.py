@@ -13,7 +13,9 @@ from types import SimpleNamespace
 import pytest
 
 from gotham.infrastructure.config import filings as config
-from gotham.infrastructure.llm.filings_llm import build_chat_llm
+from gotham.infrastructure.llm.factory import (
+    build_filings_chat_llm as build_chat_llm,
+)
 
 
 def _openai_kwargs(monkeypatch, **overrides) -> dict:
@@ -32,9 +34,7 @@ def _openai_kwargs(monkeypatch, **overrides) -> dict:
         sys.modules, "langchain_openai", SimpleNamespace(ChatOpenAI=FakeChatOpenAI)
     )
     monkeypatch.setattr(config, "DEEPSEEK_API_KEY", "test-key")
-    monkeypatch.setattr(
-        "gotham.infrastructure.llm.filings_llm.LLM_CACHE_ENABLED", False
-    )
+    monkeypatch.setattr(config, "LLM_CACHE_ENABLED", False)
     build_chat_llm(provider="deepseek")
     return captured
 
@@ -96,9 +96,7 @@ def test_explicit_max_retries_argument_wins(monkeypatch):
     )
     monkeypatch.setattr(config, "DEEPSEEK_API_KEY", "test-key")
     monkeypatch.setattr(config, "MODEL_NAME", "test-deepseek-model")
-    monkeypatch.setattr(
-        "gotham.infrastructure.llm.filings_llm.LLM_CACHE_ENABLED", False
-    )
+    monkeypatch.setattr(config, "LLM_CACHE_ENABLED", False)
     build_chat_llm(provider="deepseek", max_retries=0)
     assert captured["max_retries"] == 0
 

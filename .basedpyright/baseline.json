@@ -704,16 +704,6 @@
                 }
             }
         ],
-        "./src/gotham/infrastructure/llm/earnings_llm.py": [
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 20,
-                    "endColumn": 27,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./src/gotham/application/normalization/service.py": [
             {
                 "code": "reportOptionalMemberAccess",

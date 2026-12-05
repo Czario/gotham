@@ -99,6 +99,8 @@
     "src/gotham/domain/statements/statement_type.py": 100.0,
     "src/gotham/harness/loop/earnings_loop.py": 91.0,
     "src/gotham/harness/loop/filings_loop.py": 85.8,
+    "src/gotham/harness/models/__init__.py": 100.0,
+    "src/gotham/harness/models/registry.py": 98.4,
     "src/gotham/harness/orchestration/legacy_builtin_tools.py": 68.3,
     "src/gotham/harness/orchestration/legacy_runner.py": 63.2,
     "src/gotham/harness/orchestration/recovery.py": 92.8,
@@ -113,8 +115,11 @@
     "src/gotham/infrastructure/documents/html.py": 46.7,
     "src/gotham/infrastructure/documents/http_fetch.py": 56.2,
     "src/gotham/infrastructure/documents/mda.py": 80.0,
-    "src/gotham/infrastructure/llm/earnings_llm.py": 45.1,
-    "src/gotham/infrastructure/llm/filings_llm.py": 29.3,
+    "src/gotham/infrastructure/llm/cache.py": 100.0,
+    "src/gotham/infrastructure/llm/factory.py": 95.0,
+    "src/gotham/infrastructure/llm/gemini.py": 95.1,
+    "src/gotham/infrastructure/llm/litellm_models.py": 89.5,
+    "src/gotham/infrastructure/llm/rate_limit.py": 79.4,
     "src/gotham/infrastructure/observability/audit_log.py": 76.2,
     "src/gotham/infrastructure/observability/error_handling.py": 29.9,
     "src/gotham/infrastructure/observability/logging.py": 64.5,
@@ -165,5 +170,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 48.5,
     "worker_10kq.py": 77.8
   },
-  "total": 59.1
+  "total": 60.0
 }

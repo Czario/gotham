@@ -174,12 +174,14 @@ class ScriptedTextLLM:
 # time.  Patching only ``*.llm`` would miss these references.
 CHAT_LLM_SITES = {
     "filings": [
-        "gotham.infrastructure.llm.filings_llm",
-        "gotham.harness.loop.filings_loop",
+        ("gotham.infrastructure.llm.factory", "build_filings_chat_llm"),
+        ("gotham.infrastructure.llm.factory", "build_chat_llm"),
+        ("gotham.harness.loop.filings_loop", "build_chat_llm"),
     ],
     "earnings": [
-        "gotham.infrastructure.llm.earnings_llm",
-        "gotham.harness.loop.earnings_loop",
+        ("gotham.infrastructure.llm.factory", "build_earnings_chat_llm"),
+        ("gotham.infrastructure.llm.factory", "build_chat_llm"),
+        ("gotham.harness.loop.earnings_loop", "build_chat_llm"),
     ],
 }
 
@@ -191,7 +193,7 @@ def install_chat_llm(monkeypatch, model: Any, pipeline: str = "both") -> Any:
     pipelines = ["filings", "earnings"] if pipeline == "both" else [pipeline]
     factory: Callable[..., Any] = lambda *a, **k: model  # noqa: E731
     for p in pipelines:
-        for mod_name in CHAT_LLM_SITES[p]:
+        for mod_name, attr_name in CHAT_LLM_SITES[p]:
             mod = importlib.import_module(mod_name)
-            monkeypatch.setattr(mod, "build_chat_llm", factory, raising=False)
+            monkeypatch.setattr(mod, attr_name, factory, raising=False)
     return model

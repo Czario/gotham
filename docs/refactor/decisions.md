@@ -6,6 +6,21 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4
 
+**D-44. C5 unified LLM provider layer on Google ADK `BaseLlm` + `harness/models/registry.py`.**
+Replaced the duplicate `filings_llm.py` and `earnings_llm.py` (1,082 lines total)
+with:
+- `src/gotham/harness/models/registry.py` (`ModelSpec`, `ModelCapabilities`,
+  `ModelRegistry`) — pure harness layer with zero provider SDK imports.
+- `src/gotham/infrastructure/llm/{litellm_models,gemini,rate_limit,cache,factory}.py`
+  — ADK `BaseLlm` adapters (`GothamLiteLlm` for DeepSeek/Groq/Ollama/OpenAI/Anthropic
+  and `Gemini` for Google Gemini), shared `GroqRateLimiter` (`admit_oversize` option
+  keeping KB-9 pinned until Stage 5), shared `CachedLLM`/`BasicCachedLLM` (keeping
+  KB-10 pinned until Stage 5), and unified `build_adk_llm`/`build_llm`/`build_chat_llm`.
+Deleted `filings_llm.py`, `earnings_llm.py`, and their legacy API goldens; pruned
+`earnings_llm.py` from `.basedpyright/baseline.json` (-1 file). Verified with
+`tests/unit/infrastructure/test_llm_providers.py`, `test_llm_wiring.py`,
+`test_agent_loop_contract.py`, `make check`, and `make eval`.
+
 **D-43. C4 centralized MongoDB and Redis client factories.**
 Added `src/gotham/infrastructure/storage/mongo/client.py` (`get_mongo_client`,
 `create_mongo_client`, `get_database`, `close_all_clients`) with a thread-safe

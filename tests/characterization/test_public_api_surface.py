@@ -31,9 +31,9 @@ MODULES = [
     "gotham.infrastructure.storage.mongo.normalization_repos",
     "gotham.infrastructure.storage.mongo.earnings_values",
     "gotham.infrastructure.verification.sec_html_gate",
-    "gotham.infrastructure.llm.filings_llm",
-    "gotham.infrastructure.llm.earnings_llm",
+    "gotham.infrastructure.llm.factory",
     # harness
+    "gotham.harness.models.registry",
     "gotham.harness.tracing.hooks",
     "gotham.harness.loop.filings_loop",
     "gotham.harness.loop.earnings_loop",

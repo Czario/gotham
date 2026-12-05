@@ -728,7 +728,7 @@ def verify_revision_with_llm(
         if not _llm_verify_enabled():
             return None
         try:
-            from gotham.infrastructure.llm.filings_llm import build_llm
+            from gotham.infrastructure.llm.factory import build_filings_llm as build_llm
 
             llm_client = build_llm(format_json=True)
         except Exception as exc:

@@ -122,27 +122,24 @@ def test_connection_errors_are_retried_with_backoff(fake_http, monkeypatch):
 # ── LLM provider credentials ─────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("pipeline", ["filings_llm", "earnings_llm"])
-def test_missing_deepseek_key_fails_at_build_time(pipeline, monkeypatch):
-    import importlib
+@pytest.mark.parametrize("profile", ["filings", "earnings"])
+def test_missing_deepseek_key_fails_at_build_time(profile, monkeypatch):
+    from gotham.infrastructure.config import earnings as earnings_cfg
+    from gotham.infrastructure.config import filings as filings_cfg
+    from gotham.infrastructure.llm.factory import build_chat_llm
 
-    llm = importlib.import_module(f"gotham.infrastructure.llm.{pipeline}")
-    monkeypatch.setattr(llm, "DEEPSEEK_API_KEY", "")
+    cfg = filings_cfg if profile == "filings" else earnings_cfg
+    monkeypatch.setattr(cfg, "DEEPSEEK_API_KEY", "")
     with pytest.raises(ValueError, match="DEEPSEEK_API_KEY"):
-        llm.build_chat_llm()
+        build_chat_llm(profile=profile)
 
 
-@pytest.mark.parametrize("pipeline", ["filings_llm", "earnings_llm"])
-def test_gemini_provider_cannot_build_an_agent_model(pipeline, monkeypatch):
-    import importlib
+@pytest.mark.parametrize("profile", ["filings", "earnings"])
+def test_gemini_provider_cannot_build_an_agent_model(profile, monkeypatch):
+    from gotham.infrastructure.llm.factory import build_chat_llm
 
-    llm = importlib.import_module(f"gotham.infrastructure.llm.{pipeline}")
     with pytest.raises(ValueError):
-        llm.build_chat_llm(
-            provider="gemini"
-        ) if "provider" in llm.build_chat_llm.__code__.co_varnames else (
-            monkeypatch.setattr(llm, "LLM_PROVIDER", "gemini") or llm.build_chat_llm()
-        )
+        build_chat_llm(profile=profile, provider="gemini")
 
 
 def test_filings_agent_requires_model_name(monkeypatch):

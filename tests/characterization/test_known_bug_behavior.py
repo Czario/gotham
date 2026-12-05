@@ -148,17 +148,12 @@ def test_kb8_temporary_filing_cleanup_can_delete_outside_temp_dir(
 
 def test_kb9_groq_limiter_blocks_forever_when_request_exceeds_tpm(monkeypatch):
     """KB-9: one request estimated above the TPM budget never gets admitted."""
-    from gotham.infrastructure.llm import earnings_llm as llm
+    from gotham.infrastructure.llm import rate_limit
 
-    limiter_cls = next(
-        v
-        for v in vars(llm).values()
-        if isinstance(v, type) and hasattr(v, "acquire") and hasattr(v, "update_actual")
-    )
-    limiter = limiter_cls(rpm=30, tpm=100)
-    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    limiter = rate_limit.GroqRateLimiter(rpm=30, tpm=100, admit_oversize=False)
+    monkeypatch.setattr(rate_limit.time, "sleep", lambda s: None)
     calls = {"n": 0}
-    real_monotonic = llm.time.monotonic
+    real_monotonic = rate_limit.time.monotonic
 
     def counting_monotonic():
         calls["n"] += 1
@@ -166,18 +161,19 @@ def test_kb9_groq_limiter_blocks_forever_when_request_exceeds_tpm(monkeypatch):
             raise TimeoutError("still waiting")
         return real_monotonic()
 
-    monkeypatch.setattr(llm.time, "monotonic", counting_monotonic)
+    monkeypatch.setattr(rate_limit.time, "monotonic", counting_monotonic)
     with pytest.raises(TimeoutError):
         limiter.acquire(estimated_tokens=101)
 
 
 def test_kb10_llm_cache_wrapper_has_no_bind_tools(monkeypatch):
-    """KB-10: with LLM_CACHE=1 build_chat_llm returns a wrapper without
+    """KB-10: with LLM_CACHE=1 build_earnings_chat_llm returns a wrapper without
     bind_tools, so every agent loop crashes with AttributeError."""
-    from gotham.infrastructure.llm import earnings_llm as llm
+    from gotham.infrastructure.config import earnings as earnings_cfg
+    from gotham.infrastructure.llm.factory import build_earnings_chat_llm
 
-    monkeypatch.setattr(llm, "LLM_CACHE_ENABLED", True)
-    chat = llm.build_chat_llm()
+    monkeypatch.setattr(earnings_cfg, "LLM_CACHE_ENABLED", True)
+    chat = build_earnings_chat_llm()
     assert not hasattr(chat, "bind_tools")
 
 
