@@ -33,7 +33,6 @@ this pipeline's schema and invariants:
 
 from __future__ import annotations
 
-import atexit
 import logging
 import re
 from datetime import datetime, timedelta, timezone
@@ -48,10 +47,10 @@ from gotham.application.earnings.deaccumulate import (
     is_ending_cash_concept,
 )
 from gotham.domain.earnings.period import DetectedPeriod
-from gotham.infrastructure.config.earnings import MONGODB_URI
 from gotham.infrastructure.storage.mongo.earnings_values import (
     _NORMALIZE_DB,
     _clean_label,
+    _get_client as _get_shared_client,
 )
 
 logger = logging.getLogger(__name__)
@@ -60,12 +59,10 @@ _client: Optional[MongoClient] = None  # type: ignore[type-arg]
 
 
 def _get_client() -> MongoClient:  # type: ignore[type-arg]
-    """Shared MongoClient (same pattern as integrations/normalize.py)."""
-    global _client
-    if _client is None:
-        _client = MongoClient(MONGODB_URI)
-        atexit.register(lambda: _client.close() if _client else None)  # type: ignore[union-attr]
-    return _client
+    """Shared MongoClient delegated to the centralized storage factory."""
+    if _client is not None:
+        return _client
+    return _get_shared_client()
 
 
 # Point-in-time concept patterns — ported verbatim from the calculations

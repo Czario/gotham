@@ -44,11 +44,10 @@ logger = logging.getLogger(__name__)
 
 def _get_db() -> Any:
     """Return the target database handle (patchable in tests)."""
-    from pymongo import MongoClient
-
     from gotham.infrastructure.config.filings import DATABASE_NAME, MONGODB_URI
+    from gotham.infrastructure.storage.mongo.client import get_database
 
-    return MongoClient(MONGODB_URI)[DATABASE_NAME]
+    return get_database(DATABASE_NAME, uri=MONGODB_URI)
 
 
 def _guidance_col(db: Any) -> Any:

@@ -4,6 +4,29 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor Stage 4 C4: centralized MongoDB and Redis client factories
+
+**Done** (decisions D-43):
+- Added `src/gotham/infrastructure/storage/mongo/client.py` (`get_mongo_client`,
+  `create_mongo_client`, `get_database`, `close_all_clients`) with a thread-safe
+  process-wide cache, `Settings` defaults, and `pymongo.MongoClient`-monkeypatch
+  bypass for test isolation.
+- Unified Redis client creation in `src/gotham/infrastructure/storage/redis/client.py`
+  and delegated `redis/queue.py::get_redis_client` to it.
+- Migrated `earnings_docs`, `earnings_values`, `filings_guidance`, `guidance_store`,
+  `validation_reports`, `ticker_resolver`, `config/mongodb.py`, and
+  `application/earnings/q4.py` (dropping `q4 -> config.earnings` from `.importlinter`).
+  Kept KB-6 pinned in `sec_scraper.py` until Stage 5.
+- Added 6 unit tests in `tests/unit/infrastructure/test_storage_clients.py`.
+
+**`make check`:** OK. 406 files formatted; ruff clean; import contracts 5 kept;
+25 architecture tests; basedpyright 0 errors; `make test` 1529 passed,
+3 skipped, 23 xfailed; coverage 59.1% (floor 59.0% → raised to 59.1%);
+integration passed; e2e 18 passed; pip-audit no new advisories; semgrep clean;
+gitleaks passed.
+
+**Next:** C5 (LLM providers → ADK `BaseLlm` adapters + model registry), then Stage 4 STOP 2 (provider).
+
 ## 2026-12-05: Refactor Stage 4 C3: unified SecHttpClient & shared SEC rate limiter (Stage 4 STOP 1)
 
 **Done** (decisions D-42):
