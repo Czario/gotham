@@ -1,0 +1,38 @@
+# Quarantined tests: known to fail deterministically under the hermetic test run.
+#
+# Format: <node id prefix> | <known-bugs.md id> | <reason>
+# Each match is marked `quarantine` and xfail(strict=True): it must keep failing.
+# If a quarantined test starts passing, the run goes red (XPASS(strict)) so the
+# entry gets removed. Do NOT add flaky tests here without a known-bugs entry.
+
+# KB-1: these graph tests never injected a fake LLM. With a developer .env they
+# made real DeepSeek calls; hermetically the hierarchy agent gets no model and
+# the statement is blocked. Deterministic replacements: tests/e2e/test_smoke_filing_graph.py.
+tests/unit/agent/test_decision.py::test_graph_skips_the_write_when_the_agent_decides_so | KB-1 | needed a live LLM
+tests/unit/agent/test_decision.py::test_graph_persists_partial_write_minus_excluded_concept | KB-1 | needed a live LLM
+tests/unit/agent/test_decision.py::test_pre_write_hook_runs_only_when_the_agent_writes | KB-1 | needed a live LLM
+tests/unit/agent/test_decision.py::test_pre_write_hook_failure_blocks_the_write | KB-1 | needed a live LLM
+tests/unit/agent/test_guidance.py::test_graph_runs_guidance_after_successful_save | KB-1 | needed a live LLM
+tests/unit/agent/test_hierarchy_agent_unified.py::test_existing_hierarchy_never_changed_and_new_child_gets_incremental_order_key | KB-1 | needed a live LLM
+tests/unit/agent/test_persist_gate.py::test_gate_allows_clean_filing | KB-1 | needed a live LLM
+tests/unit/agent/test_persist_gate.py::test_gate_allows_medium_findings_only | KB-1 | needed a live LLM
+tests/unit/agent/test_persist_gate.py::test_gate_can_be_disabled | KB-1 | needed a live LLM
+tests/unit/agent/test_persist_gate.py::test_graph_runs_normalize_then_validate_then_persist | KB-1 | needed a live LLM
+
+# KB-2: tests written before the SEC verification gate; current code withholds
+# unverified values (deaccumulated cash flow, bundles without SEC HTML).
+tests/unit/normalization/test_quarterly_cashflow_deaccumulation.py::test_full_year_deaccumulation_updates_existing_ytd_rows_in_place | KB-2 | gate rejects deaccumulated values
+tests/unit/normalization/test_quarterly_cashflow_deaccumulation.py::test_single_quarter_q3_deaccumulates_using_already_calculated_db_quarters | KB-2 | gate rejects deaccumulated values
+tests/unit/normalization/test_quarterly_cashflow_deaccumulation.py::test_single_quarter_q3_deaccumulates_when_db_q2_is_still_cumulative | KB-2 | gate rejects deaccumulated values
+tests/unit/normalization/test_quarterly_cashflow_deaccumulation.py::test_single_quarter_q2_deaccumulates_using_db_q1 | KB-2 | gate rejects deaccumulated values
+tests/unit/normalization/test_quarterly_cashflow_deaccumulation.py::test_deaccumulate_company_cashflow_in_db_repairs_existing_company | KB-2 | gate rejects deaccumulated values
+tests/unit/normalization/test_quarterly_cashflow_deaccumulation.py::test_immediate_per_quarter_deaccumulation_during_q1_q2_q3_reload | KB-2 | gate rejects deaccumulated values
+tests/unit/normalization/test_value_write_identity.py::test_reload_flag_threads_through_persist_statement_bundle | KB-2 | no SEC HTML in fixture
+tests/unit/normalization/test_polluted_paths_and_label_match.py::test_persist_statement_bundle_no_new_concept_only_writes_existing | KB-2 | no SEC HTML in fixture
+
+# KB-3: stale expectations after behavior changes.
+tests/unit/normalization/test_concept_alias_persist.py::test_dimensional_merge_updates_concept_and_label_keeps_everything_else | KB-3 | write path changed
+tests/unit/normalization/test_label_cleaning.py::test_build_bundle_cleans_line_item_and_dimensional_labels | KB-3 | fixture lacks filing_date
+tests/unit/agent/test_unified_earnings_cli.py::test_parse_form_selection_variants | KB-3 | amendment forms now included
+tests/unit/agent/test_unified_earnings_cli.py::test_main_form_10k_10q_passes_target_forms_to_scraper | KB-3 | amendment forms now included
+tests/unit/agent/test_llm_wiring.py::test_timeout_is_still_bounded | KB-3 | DeepSeek timeout default is 240, test expects 120

@@ -1,0 +1,166 @@
+"""Integration: SEC HTTP client (faked transport) and credential handling.
+
+The repo has no user authentication of its own; its "auth" surface is
+(1) LLM provider API keys and (2) the SEC User-Agent identity required by
+SEC fair-access rules.  Both are pinned here.  HTTP is served by FakeHttp, so
+nothing leaves the machine.
+"""
+
+from __future__ import annotations
+
+import pytest
+import requests
+
+from tests.support.fakes import FakeResponse
+
+SUBMISSIONS = {
+    "cik": "320193",
+    "name": "Apple Inc.",
+    "tickers": ["AAPL"],
+    "fiscalYearEnd": "0930",
+    "sic": "3571",
+    "sicDescription": "Electronic Computers",
+    "filings": {
+        "recent": {
+            "accessionNumber": [
+                "0000320193-24-000123",
+                "0000320193-24-000081",
+                "0000320193-24-000050",
+            ],
+            "filingDate": ["2024-11-01", "2024-08-02", "2024-05-03"],
+            "reportDate": ["2024-09-28", "2024-06-29", "2024-03-30"],
+            "form": ["10-K", "10-Q", "8-K"],
+            "primaryDocument": ["aapl-20240928.htm", "aapl-20240629.htm", "ex99.htm"],
+            "isXBRL": [1, 1, 0],
+            "isInlineXBRL": [1, 1, 0],
+        },
+        "files": [],
+    },
+}
+
+
+@pytest.fixture
+def sec(fake_http, monkeypatch):
+    from utilities.helpers import ticker_resolver
+    from utilities.sec_rate_limiter import _global_rate_limiter
+
+    fake_http.json(
+        "https://www.sec.gov/files/company_tickers.json",
+        {"0": {"cik_str": 320193, "ticker": "AAPL", "title": "Apple Inc."}},
+    )
+    fake_http.json("https://data.sec.gov/submissions/CIK0000320193.json", SUBMISSIONS)
+    monkeypatch.setattr(_global_rate_limiter, "acquire", lambda *a, **k: None)
+    for name in list(vars(ticker_resolver)):
+        if name.startswith("_cik_to_ticker") or name in ("_loaded",):
+            monkeypatch.setattr(
+                ticker_resolver,
+                name,
+                type(getattr(ticker_resolver, name))()
+                if not isinstance(getattr(ticker_resolver, name), bool)
+                else False,
+            )
+    from api.sec_client import SECAPIClient
+
+    return SECAPIClient(), fake_http
+
+
+def test_submissions_are_parsed_and_filtered(sec):
+    client, http = sec
+    info, filings = client.get_company_submissions("320193", start_year=2024)
+    assert info is not None
+    summary = {
+        "info_keys": sorted(info),
+        "forms": [f.get("form") or f.get("form_type") for f in filings],
+        "first": {k: filings[0].get(k) for k in sorted(filings[0])[:12]}
+        if filings
+        else None,
+    }
+    from tests.support.golden import assert_golden_json
+
+    assert_golden_json("integration/sec_submissions_parsed.json", summary)
+
+
+def test_requests_carry_the_hardcoded_user_agent(sec):
+    """SEC_USER_AGENT is set in the test env, but SECAPIClient ignores it."""
+    client, http = sec
+    client.get_company_submissions("320193")
+    assert any("submissions" in r["url"] for r in http.requests)
+    assert client.session.headers["User-Agent"] == "statements@colab.net"
+
+
+def test_http_429_is_not_retried_and_returns_none(fake_http, monkeypatch):
+    from api.sec_client import SECAPIClient
+    from utilities.sec_rate_limiter import _global_rate_limiter
+
+    monkeypatch.setattr(_global_rate_limiter, "acquire", lambda *a, **k: None)
+    fake_http.json("https://www.sec.gov/files/company_tickers.json", {})
+    fake_http.add(
+        "GET", "https://data.sec.gov/submissions/", FakeResponse(429, b"slow down")
+    )
+    client = SECAPIClient()
+    assert client.get_company_submissions("1") == (None, [])
+    assert sum("submissions" in r["url"] for r in fake_http.requests) == 1
+
+
+def test_connection_errors_are_retried_with_backoff(fake_http, monkeypatch):
+    from api import sec_client
+    from utilities.sec_rate_limiter import _global_rate_limiter
+
+    monkeypatch.setattr(_global_rate_limiter, "acquire", lambda *a, **k: None)
+    sleeps = []
+    monkeypatch.setattr(sec_client.time, "sleep", sleeps.append)
+    fake_http.json("https://www.sec.gov/files/company_tickers.json", {})
+
+    def boom(url, kw):
+        raise requests.exceptions.ConnectionError("reset")
+
+    fake_http.add("GET", "https://data.sec.gov/submissions/", boom)
+    assert sec_client.SECAPIClient().get_company_submissions("1") == (None, [])
+    assert sleeps == [1.0, 2.0]
+
+
+# ── LLM provider credentials ─────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("pipeline", ["filings_agent", "earnings_agents"])
+def test_missing_deepseek_key_fails_at_build_time(pipeline, monkeypatch):
+    import importlib
+
+    llm = importlib.import_module(f"{pipeline}.llm")
+    monkeypatch.setattr(llm, "DEEPSEEK_API_KEY", "")
+    with pytest.raises(ValueError, match="DEEPSEEK_API_KEY"):
+        llm.build_chat_llm()
+
+
+@pytest.mark.parametrize("pipeline", ["filings_agent", "earnings_agents"])
+def test_gemini_provider_cannot_build_an_agent_model(pipeline, monkeypatch):
+    import importlib
+
+    llm = importlib.import_module(f"{pipeline}.llm")
+    with pytest.raises(ValueError):
+        llm.build_chat_llm(
+            provider="gemini"
+        ) if "provider" in llm.build_chat_llm.__code__.co_varnames else (
+            monkeypatch.setattr(llm, "LLM_PROVIDER", "gemini") or llm.build_chat_llm()
+        )
+
+
+def test_filings_agent_requires_model_name(monkeypatch):
+    from filings_agent import config
+
+    monkeypatch.setattr(config, "MODEL_NAME", "")
+    with pytest.raises(ValueError, match="MODEL_NAME"):
+        config.get_model_name("deepseek")
+
+
+def test_earnings_model_ids_have_hardcoded_defaults():
+    """EA falls back to built-in model ids; FA requires MODEL_NAME (audit DUP-3)."""
+    from earnings_agents import config
+
+    assert_values = {
+        k: getattr(config, k)
+        for k in ("DEEPSEEK_MODEL", "GROQ_MODEL", "OLLAMA_MODEL", "GEMINI_MODEL")
+    }
+    from tests.support.golden import assert_golden_json
+
+    assert_golden_json("integration/earnings_model_defaults.json", assert_values)

@@ -1,0 +1,179 @@
+"""E2E smoke: a 10-K/10-Q queue message routed through the XBRL worker.
+
+Message → CIK resolution → per-job app settings (forms, mode, period, statement)
+→ single-filing or latest-filing processing → app settings restored.
+The SEC scraper app is a recorder; Redis is fakeredis.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+
+class RecorderApp:
+    def __init__(self, result=True):
+        self.result = result
+        self.progress = "original-progress"
+        self.reload = self.replace = self.latest = self.no_new_concept = False
+        self.target_forms = None
+        self.target_fiscal_year = self.target_fiscal_quarter = self.target_statement = (
+            None
+        )
+        self.seen = []
+
+    def _snapshot(self, how, *args):
+        self.seen.append(
+            {
+                "how": how,
+                "args": args,
+                "forms": self.target_forms,
+                "replace": self.replace,
+                "reload": self.reload,
+                "latest": self.latest,
+                "fy": self.target_fiscal_year,
+                "fq": self.target_fiscal_quarter,
+                "statement": self.target_statement,
+                "no_new_concept": self.no_new_concept,
+            }
+        )
+
+    def process_single_filing_from_url(self, cik, accession):
+        self._snapshot("single", cik, accession)
+        if isinstance(self.result, BaseException):
+            raise self.result
+        return self.result
+
+    def process_multiple_companies(self, ciks, resume=True):
+        self._snapshot("latest", tuple(ciks))
+        return {ciks[0]: {"success": bool(self.result), "failed": 0}}
+
+
+@pytest.fixture
+def qw(monkeypatch, fake_redis):
+    import worker_progress
+    from workers import queue_worker
+
+    monkeypatch.setattr(
+        worker_progress.Redis,
+        "from_url",
+        staticmethod(lambda *a, **k: fake_redis),
+        raising=False,
+    )
+    monkeypatch.setattr(
+        queue_worker, "_update_load_request_status", lambda *a, **k: None
+    )
+    monkeypatch.setattr(
+        queue_worker,
+        "_resolve_cik_for_ticker",
+        lambda t: "0000320193" if t == "AAPL" else None,
+    )
+    return queue_worker
+
+
+def test_accession_job_runs_single_filing_with_job_settings(qw):
+    app = RecorderApp()
+    ok = qw._process_payload(
+        app,
+        {
+            "load_request_id": "65f000000000000000000001",
+            "ticker": "aapl",
+            "filing_type": "10-Q",
+            "accession_number": "0000320193-24-000081",
+            "mode": "replace",
+            "statement": "balance_sheet",
+            "fiscal_year": "2024",
+            "quarter": "3",
+        },
+    )
+    assert ok is True
+    seen = app.seen[0]
+    assert seen["how"] == "single" and seen["args"][0] == "0000320193"
+    assert seen["forms"] == ["10-Q", "10-Q/A"]
+    assert seen["replace"] is True and seen["reload"] is True
+    assert (seen["fy"], seen["fq"]) == (2024, "Q3")
+    from tests.support.golden import assert_golden_json
+
+    assert_golden_json(
+        "e2e/xbrl_worker_job_settings.json",
+        {k: v for k, v in seen.items() if k != "args"},
+    )
+    # settings restored after the job
+    assert (app.replace, app.reload, app.target_forms, app.progress) == (
+        False,
+        False,
+        None,
+        "original-progress",
+    )
+
+
+def test_job_without_accession_processes_latest_filing(qw):
+    app = RecorderApp()
+    assert (
+        qw._process_payload(
+            app, {"load_request_id": "65f000000000000000000001", "ticker": "AAPL"}
+        )
+        is True
+    )
+    seen = app.seen[0]
+    assert seen["how"] == "latest" and seen["latest"] is True
+    assert seen["forms"] == ["10-K", "10-Q"]
+
+
+def test_unresolvable_company_fails_without_processing(qw):
+    app = RecorderApp()
+    assert (
+        qw._process_payload(
+            app, {"load_request_id": "65f000000000000000000001", "ticker": "ZZZZ"}
+        )
+        is False
+    )
+    assert app.seen == []
+
+
+def test_processing_exception_restores_app_and_propagates(qw):
+    app = RecorderApp(result=RuntimeError("xbrl parse failed"))
+    with pytest.raises(RuntimeError):
+        qw._process_payload(
+            app,
+            {
+                "load_request_id": "65f000000000000000000001",
+                "ticker": "AAPL",
+                "accession_number": "0000320193-24-000081",
+                "mode": "replace",
+            },
+        )
+    assert app.replace is False and app.progress == "original-progress"
+
+
+def test_kb19_invalid_statement_raises_and_leaks_job_settings(qw):
+    """KB-19: canonicalize_statement_type raises AFTER the app was mutated and
+    BEFORE the try/restore block, so the long-lived app keeps this job's
+    progress manager / replace flag for the next job."""
+    app = RecorderApp()
+    with pytest.raises(ValueError, match="Invalid statement type"):
+        qw._process_payload(
+            app,
+            {
+                "load_request_id": "65f000000000000000000001",
+                "ticker": "AAPL",
+                "mode": "replace",
+                "statement": "balance sheet",
+            },
+        )
+    assert app.seen == []
+    assert app.replace is True
+    assert app.progress != "original-progress"
+
+
+@pytest.mark.parametrize(
+    "form,expected",
+    [
+        ("10-K/10-Q", ["10-K", "10-Q"]),
+        ("20-F", ["20-F", "20-F/A"]),
+        ("10-K/A", ["10-K", "10-K/A"]),
+        ("8-K", ["10-K", "10-Q", "20-F", "20-F/A"]),
+        ("", ["10-K", "10-Q", "20-F", "20-F/A"]),
+    ],
+)
+def test_form_routing(qw, form, expected):
+    assert qw._target_forms_for_payload(form) == expected

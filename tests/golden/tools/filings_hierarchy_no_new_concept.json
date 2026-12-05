@@ -1,0 +1,23 @@
+{
+  "decide_mapping": {
+    "args": {
+      "concept_json": {
+        "type": "string"
+      }
+    },
+    "description_first_line": "Record an equivalence decision; choose the winner by latest period.",
+    "required": [
+      "concept_json"
+    ]
+  },
+  "exit_loop": {
+    "args": {
+      "reason": {
+        "default": "verification passed",
+        "type": "string"
+      }
+    },
+    "description_first_line": "ADK built-in tool: Call this to exit the current LoopAgent once verification passes with 0 errors.",
+    "required": []
+  }
+}

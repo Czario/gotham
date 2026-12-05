@@ -1,0 +1,35 @@
+{
+  "first": {
+    "acceptanceDateTime": null,
+    "accessionNumber": "0000320193-24-000123",
+    "filingDate": "2024-11-01",
+    "fiscalYearEnd": null,
+    "form": "10-K",
+    "isXBRL": 1,
+    "primaryDocDescription": null,
+    "primaryDocument": "aapl-20240928.htm",
+    "reportDate": "2024-09-28"
+  },
+  "forms": [
+    "10-K",
+    "10-Q"
+  ],
+  "info_keys": [
+    "addresses",
+    "category",
+    "cik",
+    "entityType",
+    "exchanges",
+    "filings",
+    "fiscalYearEnd",
+    "flags",
+    "formerNames",
+    "name",
+    "phone",
+    "sic",
+    "sicDescription",
+    "stateOfIncorporation",
+    "stateOfIncorporationDescription",
+    "tickers"
+  ]
+}

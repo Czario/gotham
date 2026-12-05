@@ -1,0 +1,14 @@
+{
+  "build_unified_hierarchy_tools": {
+    "kind": "function",
+    "signature": "(stored_rows: 'list[dict]', filing_rows: 'list[dict]', proposal: 'dict', *, statement_type: 'str' = '', form_type: 'str' = '', company_cik: 'str' = '', stored_paths: 'dict | None' = None, occupied_paths: 'set | None' = None, identity_paths: 'dict | None' = None, identity_order_keys: 'dict | None' = None, materialize: 'Any' = None, sec_presentation: 'dict | None' = None, no_new_concept: 'bool' = False) -> 'list[Any]'"
+  },
+  "fmt_row": {
+    "kind": "function",
+    "signature": "(row: 'dict') -> 'str'"
+  },
+  "looks_primary": {
+    "kind": "function",
+    "signature": "(concept: 'str') -> 'bool'"
+  }
+}

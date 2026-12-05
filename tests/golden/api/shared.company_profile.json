@@ -1,0 +1,46 @@
+{
+  "build_profile_document_tools": {
+    "kind": "function",
+    "signature": "(document_text: 'str', form_type: 'str' = '10-K') -> 'list[Any]'"
+  },
+  "extract_8k_profile_delta": {
+    "kind": "function",
+    "signature": "(html: 'str', *, items: 'str', ticker: 'str', accession: 'str', chat_llm: 'Any' = None) -> 'dict[str, Any]'"
+  },
+  "extract_company_social_media_from_website": {
+    "kind": "function",
+    "signature": "(website: 'Optional[str]') -> 'dict[str, str]'"
+  },
+  "extract_deterministic_profile": {
+    "kind": "function",
+    "signature": "(cik: 'str', submissions: 'dict[str, Any]', dei_facts: 'Optional[dict[str, Any]]' = None) -> 'dict[str, Any]'"
+  },
+  "extract_latest_dei_from_companyfacts": {
+    "kind": "function",
+    "signature": "(cik: 'str') -> 'dict[str, Any]'"
+  },
+  "extract_profile_with_agent": {
+    "kind": "function",
+    "signature": "(document_text: 'str', *, ticker: 'str', company_name: 'str', form_type: 'str', accession: 'str', max_steps: 'int' = 20, chat_llm: 'Any' = None) -> 'dict[str, Any]'"
+  },
+  "extract_profile_with_llm": {
+    "kind": "function",
+    "signature": "(sections: 'dict[str, str]', *, ticker: 'str', company_name: 'str', form_type: 'str', accession: 'str') -> 'dict[str, Any]'"
+  },
+  "extract_proxy_profile_with_agent": {
+    "kind": "function",
+    "signature": "(document_text: 'str', *, ticker: 'str', company_name: 'str', form_type: 'str' = 'DEF 14A', accession: 'str' = '', max_steps: 'int' = 14, chat_llm: 'Any' = None) -> 'dict[str, Any]'"
+  },
+  "extract_sections_from_annual_html": {
+    "kind": "function",
+    "signature": "(html: 'str') -> 'dict[str, str]'"
+  },
+  "refresh_company_profile": {
+    "kind": "function",
+    "signature": "(cik: 'str', *, db: 'Any' = None, mode: 'str' = 'upsert', include_llm: 'bool' = True, html_dir: 'Optional[str]' = None) -> 'dict[str, Any]'"
+  },
+  "upsert_company_profile": {
+    "kind": "function",
+    "signature": "(db: 'Any', cik: 'str', incoming: 'dict[str, Any]', *, actor: 'str' = 'gotham:auto', trigger_form: 'str' = '', accession: 'str' = '', force_replace: 'bool' = False) -> 'dict[str, Any]'"
+  }
+}

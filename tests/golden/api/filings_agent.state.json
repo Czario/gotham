@@ -1,0 +1,80 @@
+{
+  "CompanyAgentState": {
+    "keys": [
+      "cik",
+      "deaccumulation",
+      "enable_reconciliation",
+      "error",
+      "quarterly_statements",
+      "reconciliation",
+      "report_finalization",
+      "run_id",
+      "status",
+      "stock_audit",
+      "ticker"
+    ],
+    "kind": "TypedDict"
+  },
+  "FilingAgentState": {
+    "keys": [
+      "_pending_replace",
+      "accession_number",
+      "bundles",
+      "cik",
+      "company_doc",
+      "company_name",
+      "concept_promotions",
+      "concept_resolution",
+      "decision",
+      "enable_restatements",
+      "error",
+      "existing_concepts",
+      "filing_date",
+      "filing_doc",
+      "findings",
+      "form_type",
+      "guidance_extract",
+      "guidance_records",
+      "guidance_save",
+      "hierarchy_plan",
+      "hierarchy_seeded",
+      "html_dir",
+      "html_text",
+      "mda_text",
+      "no_new_concept",
+      "only_if_restated",
+      "persist_receipt",
+      "post_write_hook",
+      "pre_write_hook",
+      "recovered_breakdowns",
+      "repair_actions",
+      "repair_decisions",
+      "replace_existing",
+      "reporting_period",
+      "sec_client",
+      "sec_presentation",
+      "statement_docs",
+      "status",
+      "ticker",
+      "validation_report",
+      "write_plan"
+    ],
+    "kind": "TypedDict"
+  },
+  "company_state_summary": {
+    "kind": "function",
+    "signature": "(state: 'CompanyAgentState') -> 'dict[str, Any]'"
+  },
+  "new_company_state": {
+    "kind": "function",
+    "signature": "(*, cik: 'str', ticker: 'str' = '', run_id: 'Optional[str]' = None, quarterly_statements: 'Optional[list]' = None, enable_reconciliation: 'Optional[bool]' = None) -> 'CompanyAgentState'"
+  },
+  "new_state": {
+    "kind": "function",
+    "signature": "(*, cik: 'str', ticker: 'str' = '', company_name: 'str' = '', form_type: 'str' = '', accession_number: 'Optional[str]' = None, statement_docs: 'Optional[list]' = None, filing_doc: 'Optional[dict]' = None, company_doc: 'Optional[dict]' = None, filing_date: 'Optional[str]' = None, sec_client: 'Optional[Any]' = None, no_new_concept: 'bool' = False, enable_restatements: 'bool' = True, only_if_restated: 'bool' = False) -> 'FilingAgentState'"
+  },
+  "state_summary": {
+    "kind": "function",
+    "signature": "(state: 'FilingAgentState') -> 'dict[str, Any]'"
+  }
+}

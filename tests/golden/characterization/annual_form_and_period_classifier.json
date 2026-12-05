@@ -1,0 +1,57 @@
+{
+  "classifier": {
+    "2023-01-01_2023-03-31": {
+      "annual": false,
+      "cumulative": false,
+      "description": "Period ending 2023-01-01",
+      "penalty": 50,
+      "quarterly": false
+    },
+    "2023-01-01_2023-06-30": {
+      "annual": false,
+      "cumulative": false,
+      "description": "Period ending 2023-01-01",
+      "penalty": 50,
+      "quarterly": false
+    },
+    "2023-01-01_2023-09-30": {
+      "annual": false,
+      "cumulative": false,
+      "description": "Period ending 2023-01-01",
+      "penalty": 50,
+      "quarterly": false
+    },
+    "2023-01-01_2023-12-31": {
+      "annual": false,
+      "cumulative": false,
+      "description": "Period ending 2023-01-01",
+      "penalty": 50,
+      "quarterly": false
+    },
+    "2023-12-31": {
+      "annual": false,
+      "cumulative": false,
+      "description": "Period ending 2023-12-31",
+      "penalty": 50,
+      "quarterly": false
+    },
+    "garbage": {
+      "annual": false,
+      "cumulative": false,
+      "description": "Unknown period type",
+      "penalty": 50,
+      "quarterly": false
+    }
+  },
+  "is_annual_form": {
+    "''": false,
+    "'10-K'": true,
+    "'10-K/A'": true,
+    "'10-Q'": false,
+    "'20-F'": true,
+    "'20-F/A'": true,
+    "'40-F'": false,
+    "'8-K'": false,
+    "None": false
+  }
+}

@@ -1,0 +1,58 @@
+usage: earnings [-h] [--cik CIK [CIK ...]] [--ticker TICKER [TICKER ...]] [--quarterly-only]
+                --form {8-K,6-K} [--filing-url URL] [--pdf PATH] [--upsert] [--replace]
+                [--accession ACCESSION] [--dry-run] [--max-workers N] [--skip-existing] [-v]
+                [--quiet] [--allow-inconsistent] [-s STATEMENTS] [--guidance-only]
+
+Run the earnings scraping pipeline for one or more companies.
+
+options:
+  -h, --help            show this help message and exit
+  --cik CIK [CIK ...]   One or more CIK numbers (with or without leading zeros)
+  --ticker TICKER [TICKER ...]
+                        One or more ticker symbols (e.g. AAPL MSFT)
+  --quarterly-only      Process reported QUARTERLY periods only: the period agent still identifies
+                        the period, but an annual filing is skipped before extraction/save and Q4
+                        is never derived.
+  --form {8-K,6-K}, --form-type {8-K,6-K}
+                        REQUIRED. Source SEC form to fetch: 8-K (US issuers, Item 2.02) or 6-K
+                        (foreign private issuers such as ASML/TSM). There is no default and no
+                        auto-detection — nothing is fetched without it. The form never decides the
+                        reporting period; the period agent reads it from the document.
+  --filing-url URL, --url URL
+                        Use this exact filing document URL (press-release HTML or PDF) instead of
+                        SEC EDGAR discovery.
+  --pdf PATH, --pdf-path PATH, --local-filing-path PATH
+                        Extract directly from a local PDF file on disk instead of fetching from
+                        SEC EDGAR.
+  --upsert              Non-destructive upsert: reprocess and update/fill missing values in place.
+  --replace             Hard replace: delete existing values for the target period first, then
+                        insert fresh.
+  --accession ACCESSION
+                        Pin the exact SEC accession number (e.g. 0000937966-26-000012) — resolves
+                        its exhibits from the filing index with no 'latest filing' scan. Works for
+                        8-K and 6-K.
+  --dry-run             Preview mode: resolve URLs and check service connectivity without running
+                        LLM extraction or saving to MongoDB. Prints a ready/warning/blocked
+                        verdict per company.
+  --max-workers N       Maximum parallel workers when processing multiple companies (default: 8).
+  --skip-existing       Skip companies that already have a saved document in MongoDB for the
+                        current year.
+  -v, --verbose         Show full DEBUG-level log output from every pipeline node.
+  --quiet               Suppress verbose per-step console output (detailed logs still go to the
+                        run log file).
+  --allow-inconsistent  Save the document to MongoDB even when high-severity findings are
+                        unresolved.
+  -s STATEMENTS, --statements STATEMENTS
+                        Comma-separated list of financial statements to extract (e.g.
+                        'income,balancesheet,cashflow'). Defaults to TARGET_STATEMENTS config.
+  --guidance-only, --guidence-only
+                        Extract and save forward-looking guidance only (no financial statement
+                        writes).
+
+Examples:
+  uv run earnings --cik 0000320193
+  uv run earnings --ticker AAPL MSFT
+  uv run earnings --ticker ASML --form 6-K
+  uv run earnings --ticker ASML --accession 0000937966-26-000012
+  uv run earnings --ticker TSM --filing-url https://.../tsm-6k.htm
+[exit] 0

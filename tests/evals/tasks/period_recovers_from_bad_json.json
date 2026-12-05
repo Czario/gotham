@@ -1,0 +1,15 @@
+{
+  "id": "period_recovers_from_bad_json",
+  "agent": "earnings_period",
+  "replay_only": true,
+  "description": "Model first finalizes with malformed JSON, reads the error, then corrects itself.",
+  "input": {
+    "ticker": "ACME", "company_name": "Acme Corp", "fy_end_code": "1231",
+    "raw_text": "EXHIBIT 99.1\nACME CORP SECOND QUARTER 2024\nThree and Six Months Ended June 30, 2024\nRevenue 1,300 2,534\n"
+  },
+  "transcript": [
+    {"tool_calls": [{"name": "finalize_period", "args": {"result_json": "{period_type: quarterly"}}]},
+    {"tool_calls": [{"name": "finalize_period", "args": {"result_json": "{\"period_type\": \"quarterly\", \"period_end\": \"2024-06-30\", \"quarter\": 2, \"fiscal_year\": 2024}"}}]}
+  ],
+  "expected": {"period_type": "quarterly", "period_end": "2024-06-30", "quarter": 2, "fiscal_year": 2024}
+}

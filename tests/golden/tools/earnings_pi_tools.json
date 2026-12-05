@@ -1,0 +1,320 @@
+{
+  "calculate": {
+    "args": {
+      "expression": {
+        "type": "string"
+      }
+    },
+    "description_first_line": "Evaluate a simple arithmetic expression and return the result.",
+    "required": [
+      "expression"
+    ]
+  },
+  "compute": {
+    "args": {
+      "expression": {
+        "type": "string"
+      }
+    },
+    "description_first_line": "Compute an exact arithmetic result for a derived metric.",
+    "required": [
+      "expression"
+    ]
+  },
+  "deaccumulate_cashflow": {
+    "args": {
+      "concept_key": {
+        "type": "string"
+      },
+      "filing_label": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "value": {
+        "type": "number"
+      },
+      "ytd_months": {
+        "type": "integer"
+      }
+    },
+    "description_first_line": "De-accumulate one year-to-date (YTD) cash-flow value into its quarter.",
+    "required": [
+      "concept_key",
+      "value",
+      "ytd_months"
+    ]
+  },
+  "detect_cashflow_period_basis": {
+    "args": {
+      "end": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "start": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "description_first_line": "Detect the CASH-FLOW statement's period basis (quarterly vs year-to-date).",
+    "required": []
+  },
+  "detect_currency": {
+    "args": {
+      "end": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "start": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "description_first_line": "Detect the currency declared in a line range of the document.",
+    "required": []
+  },
+  "detect_scale": {
+    "args": {
+      "end": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "start": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "description_first_line": "Detect the numeric scale declared in a line range of the document.",
+    "required": []
+  },
+  "find_sections": {
+    "args": {
+      "query": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "description_first_line": "Get the document's section map with line ranges.",
+    "required": []
+  },
+  "get_company_info": {
+    "args": {},
+    "description_first_line": "Get the company's industry profile (SIC code + description).",
+    "required": []
+  },
+  "get_document_info": {
+    "args": {},
+    "description_first_line": "Get an overview of the document bundle's size and structure.",
+    "required": []
+  },
+  "get_prior_value": {
+    "args": {
+      "metric": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "metric_description": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "description_first_line": "Look up the prior reporting period's value for a metric.",
+    "required": []
+  },
+  "map_concept": {
+    "args": {
+      "candidates": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "metric_label": {
+        "type": "string"
+      },
+      "statement_type": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      }
+    },
+    "description_first_line": "Map a filing row label to a concept from the target concept list.",
+    "required": [
+      "metric_label"
+    ]
+  },
+  "read_lines": {
+    "args": {
+      "end": {
+        "type": "integer"
+      },
+      "start": {
+        "type": "integer"
+      }
+    },
+    "description_first_line": "Read a range of lines from the document.",
+    "required": [
+      "end",
+      "start"
+    ]
+  },
+  "search": {
+    "args": {
+      "context_lines": {
+        "default": 3,
+        "type": "integer"
+      },
+      "query": {
+        "type": "string"
+      }
+    },
+    "description_first_line": "Search the document for lines containing a term or phrase.",
+    "required": [
+      "query"
+    ]
+  },
+  "verify_balance_sheet_identity": {
+    "args": {
+      "total_assets": {
+        "type": "number"
+      },
+      "total_equity": {
+        "type": "number"
+      },
+      "total_liabilities": {
+        "type": "number"
+      }
+    },
+    "description_first_line": "Verify that Total Assets = Total Liabilities + Total Equity.",
+    "required": [
+      "total_assets",
+      "total_equity",
+      "total_liabilities"
+    ]
+  },
+  "verify_cash_flow_identity": {
+    "args": {
+      "financing_cf": {
+        "type": "number"
+      },
+      "investing_cf": {
+        "type": "number"
+      },
+      "net_change": {
+        "type": "number"
+      },
+      "operating_cf": {
+        "type": "number"
+      }
+    },
+    "description_first_line": "Verify that Net Change in Cash = Operating CF + Investing CF + Financing CF.",
+    "required": [
+      "financing_cf",
+      "investing_cf",
+      "net_change",
+      "operating_cf"
+    ]
+  },
+  "verify_identity": {
+    "args": {
+      "cost_of_revenue": {
+        "type": "number"
+      },
+      "gross_profit": {
+        "type": "number"
+      },
+      "revenue": {
+        "type": "number"
+      }
+    },
+    "description_first_line": "Verify that Gross Profit = Revenue \u2212 Cost of Revenue.",
+    "required": [
+      "cost_of_revenue",
+      "gross_profit",
+      "revenue"
+    ]
+  }
+}

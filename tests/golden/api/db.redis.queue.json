@@ -1,0 +1,26 @@
+{
+  "ReliableQueue": {
+    "init": "(client: 'Redis', queue_name: 'str', dead_letter_queue: 'str', *, max_attempts: 'int', on_dead_letter: 'Callable[[dict[str, Any]], None] | None' = None) -> 'None'",
+    "kind": "class",
+    "methods": {
+      "ack": "(self, raw: 'str') -> 'None'",
+      "close": "(self) -> 'None'",
+      "move_to": "(self, raw: 'str', destination: 'str', message: 'str') -> 'None'",
+      "pop": "(self, timeout: 'int') -> 'str | None'",
+      "recover": "(self) -> 'None'",
+      "release": "(self, raw: 'str') -> 'None'"
+    }
+  },
+  "decode_message": {
+    "kind": "function",
+    "signature": "(raw_message: 'str') -> 'dict[str, Any]'"
+  },
+  "get_redis_client": {
+    "kind": "function",
+    "signature": "(redis_url: 'str') -> 'Redis'"
+  },
+  "normalize_queue_name": {
+    "kind": "function",
+    "signature": "(queue_name: 'str') -> 'str'"
+  }
+}

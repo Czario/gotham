@@ -1,0 +1,15 @@
+{
+  "AgentProviderError": {
+    "init": "<no signature>",
+    "kind": "class",
+    "methods": {}
+  },
+  "parse_json_object": {
+    "kind": "function",
+    "signature": "(raw: 'str') -> 'dict[str, Any] | None'"
+  },
+  "run_agent_loop": {
+    "kind": "function",
+    "signature": "(system_prompt: 'str', initial_message: 'str', tools: 'list', *, ticker: 'str' = '?', max_steps: 'int | None' = None, max_retries: 'int | None' = None, finalize_name: 'str' = 'finalize_review', finalize_description: 'str' = 'Call this when you are done. Pass a single JSON object string containing your final result (decisions, findings, or records).', parse_final_result: 'Callable[[str], dict[str, Any] | None] | None' = None, recovery_regex: 're.Pattern | None' = None, chat_llm: 'Any' = None, on_event: 'Callable[[dict], None] | None' = None, before_tool_callback: 'Callable[[str, dict[str, Any]], Any] | None' = None, after_tool_callback: 'Callable[[str, dict[str, Any], Any], Any] | None' = None, finalize_validator: 'Callable[[dict[str, Any]], str | None] | None' = None, role: 'str | None' = None) -> 'dict[str, Any] | None'"
+  }
+}

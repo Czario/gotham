@@ -1,0 +1,49 @@
+{
+  "SecHtmlSignVerifier": {
+    "init": "(html: 'str | None', *, cik: 'str | None' = None, accession_number: 'str | None' = None)",
+    "kind": "class",
+    "methods": {
+      "verify": "(self, *, fact_id: 'str', context_id: 'str', concept: 'str', value: 'float', reporting_period: 'dict[str, Any] | None' = None, form_type: 'str | None' = None, statement_type: 'str | None' = None, dimensions: 'dict[str, Any] | None' = None) -> 'VerifiedSign'",
+      "verify_rendered_table_cell": "(self, *, label: 'str', value: 'float', concept: 'str' = '', unit: 'str' = 'USD', reporting_period: 'dict[str, Any] | None' = None, table_id: 'int | None' = None) -> 'VerifiedSign'",
+      "verify_unique": "(self, *, concept: 'str', value: 'float', reporting_period: 'dict[str, Any]', form_type: 'str', statement_type: 'str', dimensions: 'dict[str, Any]') -> 'VerifiedSign'"
+    }
+  },
+  "SignVerificationError": {
+    "init": "<no signature>",
+    "kind": "class",
+    "methods": {}
+  },
+  "VerifiedSign": {
+    "init": "(value: 'float', fact_id: 'str', context_id: 'str', concept: 'str', displayed_text: 'str') -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "close_thread_playwright": {
+    "kind": "function",
+    "signature": "() -> 'None'"
+  },
+  "get_thread_playwright": {
+    "kind": "function",
+    "signature": "() -> 'Any'"
+  },
+  "log_chromium_sandbox_status": {
+    "kind": "function",
+    "signature": "(context: 'str' = 'startup', *, keep_warm: 'bool' = False) -> 'bool'"
+  },
+  "reject_unverified_value": {
+    "kind": "function",
+    "signature": "(description: 'str') -> 'None'"
+  },
+  "render_filing_dom_snapshot": {
+    "kind": "function",
+    "signature": "(html: 'str') -> 'dict[str, Any]'"
+  },
+  "strip_sec_cdn_telemetry": {
+    "kind": "function",
+    "signature": "(html: 'str') -> 'str'"
+  },
+  "verify_statement_bundle": {
+    "kind": "function",
+    "signature": "(bundle: 'Any', verifier: 'SecHtmlSignVerifier') -> 'dict[str, Any]'"
+  }
+}

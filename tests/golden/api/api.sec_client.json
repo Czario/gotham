@@ -1,0 +1,15 @@
+{
+  "SECAPIClient": {
+    "init": "(user_agent='statements@colab.net', rate_limit_delay=0.1, database=None)",
+    "kind": "class",
+    "methods": {
+      "download_html_filing": "(self, cik: str, accession_number: str, filing_date: str, download_path: str, ticker: Optional[str] = None, reload: bool = False) -> bool",
+      "get_company_facts": "(self, cik: str) -> Optional[Dict]",
+      "get_company_submissions": "(self, cik: str, start_year: int = 2010, end_year: Optional[int] = None) -> Tuple[Optional[Dict], List[Dict]]",
+      "get_filing_documents": "(self, cik: str, accession_number: str) -> Optional[Dict]",
+      "get_ticker_from_cik": "(self, cik: str) -> Optional[str]",
+      "search_companies": "(self, query: str) -> List[Dict]",
+      "validate_cik": "(self, cik: str) -> bool"
+    }
+  }
+}

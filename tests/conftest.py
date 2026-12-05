@@ -14,14 +14,8 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 # Test environment
 # ---------------------------------------------------------------------------
-# The agent-owned hierarchy review calls an LLM.  Tests must never do that, so
-# it is OFF for the whole suite; tests that exercise the agent path enable it
-# explicitly (monkeypatch) and inject a stub model.
-os.environ["HIERARCHY_AGENT_ENABLED"] = "0"
-# Guidance is enabled by default in tests regardless of the developer's .env
-# (load_dotenv does not override an already-set env var).
-os.environ["GUIDANCE_ENABLED"] = "1"
-os.environ["GUIDANCE_LLM_ENABLED"] = "1"
+# Environment isolation, network/LLM guards, markers and directory auto-markers
+# live in tests/support/plugin.py (loaded via pytest.ini for every run).
 
 # ---------------------------------------------------------------------------
 # Python path setup
@@ -120,7 +114,11 @@ _sample_error_data = {
 
 _sample_period_data = {
     "annual": {"fiscal_year": 2023, "period_type": "FY", "end_date": "2023-09-30"},
-    "quarterly": {"fiscal_year": 2023, "fiscal_quarter": "Q4", "end_date": "2023-09-30"},
+    "quarterly": {
+        "fiscal_year": 2023,
+        "fiscal_quarter": "Q4",
+        "end_date": "2023-09-30",
+    },
 }
 
 
@@ -143,41 +141,51 @@ class MockDatabase:
 # SEC extraction service fixtures
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def sample_company_data():
     return _sample_company_data.copy()
+
 
 @pytest.fixture
 def sample_company_list():
     return [_sample_company_data.copy()]
 
+
 @pytest.fixture
 def sample_filing_data():
     return _sample_filing_data.copy()
+
 
 @pytest.fixture
 def sample_filing_list():
     return [_sample_filing_data.copy()]
 
+
 @pytest.fixture
 def sample_financial_data():
     return [item.copy() for item in _sample_financial_data]
+
 
 @pytest.fixture
 def sample_financial_dataframe():
     return pd.DataFrame(_sample_financial_data)
 
+
 @pytest.fixture
 def sample_dimensional_data():
     return [item.copy() for item in _sample_dimensional_data]
+
 
 @pytest.fixture
 def sample_dimensional_dataframe():
     return pd.DataFrame(_sample_dimensional_data)
 
+
 @pytest.fixture
 def mock_database():
     return MockDatabase()
+
 
 @pytest.fixture
 def mock_mongodb_client():
@@ -187,6 +195,7 @@ def mock_mongodb_client():
     mock_client.__getitem__.return_value = mock_db
     mock_db.__getitem__.return_value = mock_collection
     return mock_client
+
 
 @pytest.fixture
 def mock_mongodb_collection():
@@ -198,9 +207,11 @@ def mock_mongodb_collection():
     mock_collection.delete_one.return_value.deleted_count = 1
     return mock_collection
 
+
 @pytest.fixture
 def sample_sec_api_response():
     return _sample_sec_api_response.copy()
+
 
 @pytest.fixture
 def mock_sec_api_client():
@@ -210,33 +221,44 @@ def mock_sec_api_client():
     mock_client.download_xbrl.return_value = "/path/to/xbrl.zip"
     return mock_client
 
+
 @pytest.fixture
 def sample_xbrl_contexts():
     return _sample_xbrl_contexts.copy()
 
+
 @pytest.fixture
 def mock_xbrl_extractor():
     mock_extractor = MagicMock()
-    mock_extractor.extract_financial_data.return_value = [i.copy() for i in _sample_financial_data]
-    mock_extractor.extract_dimensional_data.return_value = [i.copy() for i in _sample_dimensional_data]
+    mock_extractor.extract_financial_data.return_value = [
+        i.copy() for i in _sample_financial_data
+    ]
+    mock_extractor.extract_dimensional_data.return_value = [
+        i.copy() for i in _sample_dimensional_data
+    ]
     return mock_extractor
+
 
 @pytest.fixture
 def sample_error_data():
     return _sample_error_data.copy()
 
+
 @pytest.fixture
 def sample_period_data():
     return _sample_period_data.copy()
+
 
 # ---------------------------------------------------------------------------
 # Normalization service fixtures (merged from normalization/tests/conftest.py)
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def normalization_test_config():
     """AppConfig wired to test databases."""
     from data_normalization_service.core.config import AppConfig, DatabaseConfig
+
     return AppConfig(
         database=DatabaseConfig(
             mongodb_uri="mongodb://localhost:27017",
@@ -246,9 +268,11 @@ def normalization_test_config():
         log_level="DEBUG",
     )
 
+
 # ---------------------------------------------------------------------------
 # Shared environment / infrastructure fixtures
 # ---------------------------------------------------------------------------
+
 
 @pytest.fixture(scope="session")
 def test_config():
@@ -266,39 +290,44 @@ def test_config():
         },
     }
 
+
 @pytest.fixture
 def temp_directory(tmp_path):
     """Temporary directory for test files"""
     return tmp_path
 
+
 @pytest.fixture
 def sample_json_file(tmp_path):
     """Create a temporary JSON file with sample data"""
     import json
-    
+
     json_file = tmp_path / "test_data.json"
     json_file.write_text(json.dumps(_sample_company_data, indent=2))
-    
+
     return str(json_file)
+
 
 # Mock external dependencies
 @pytest.fixture
 def mock_arelle():
     """Mock Arelle XBRL processor"""
-    with patch('arelle.ModelManager.ModelManager') as mock_model_manager:
+    with patch("arelle.ModelManager.ModelManager") as mock_model_manager:
         mock_model_manager.return_value.load.return_value = MagicMock()
         yield mock_model_manager
+
 
 @pytest.fixture
 def mock_requests():
     """Mock requests library"""
-    with patch('requests.get') as mock_get:
+    with patch("requests.get") as mock_get:
         mock_response = MagicMock()
         mock_response.status_code = 200
         mock_response.json.return_value = _sample_sec_api_response.copy()
         mock_response.content = b"mock file content"
         mock_get.return_value = mock_response
         yield mock_get
+
 
 # Database setup/teardown fixtures
 @pytest.fixture(scope="function")
@@ -309,12 +338,16 @@ def clean_database():
     # Teardown: Clean up after test
     pass
 
+
 @pytest.fixture(scope="session")
 def mongodb_test_instance():
     """Test MongoDB instance (if available)"""
     try:
         from pymongo import MongoClient
-        client = MongoClient("mongodb://localhost:27017/", serverSelectionTimeoutMS=1000)
+
+        client = MongoClient(
+            "mongodb://localhost:27017/", serverSelectionTimeoutMS=1000
+        )
         # Test connection
         client.server_info()
         yield client
@@ -323,6 +356,7 @@ def mongodb_test_instance():
         # Skip tests requiring MongoDB if not available
         pytest.skip("MongoDB not available for testing")
 
+
 # Performance testing fixtures
 @pytest.fixture
 def benchmark_data():
@@ -330,37 +364,5 @@ def benchmark_data():
     return {
         "companies": [_sample_company_data.copy() for _ in range(100)],
         "filings": [_sample_filing_data.copy() for _ in range(500)],
-        "financial_data": _sample_financial_data * 1000
+        "financial_data": _sample_financial_data * 1000,
     }
-
-# Pytest configuration
-def pytest_configure(config):
-    """Pytest configuration"""
-    config.addinivalue_line(
-        "markers", "integration: mark test as integration test"
-    )
-    config.addinivalue_line(
-        "markers", "e2e: mark test as end-to-end test"
-    )
-    config.addinivalue_line(
-        "markers", "slow: mark test as slow running"
-    )
-    config.addinivalue_line(
-        "markers", "requires_network: mark test as requiring network access"
-    )
-    config.addinivalue_line(
-        "markers", "requires_database: mark test as requiring database connection"
-    )
-
-def pytest_collection_modifyitems(config, items):
-    """Modify test collection to handle markers"""
-    for item in items:
-        # Add 'unit' marker to tests in unit/ directory
-        if "unit" in str(item.fspath):
-            item.add_marker(pytest.mark.unit)
-        # Add 'integration' marker to tests in integration/ directory  
-        elif "integration" in str(item.fspath):
-            item.add_marker(pytest.mark.integration)
-        # Add 'e2e' marker to tests in e2e/ directory
-        elif "e2e" in str(item.fspath):
-            item.add_marker(pytest.mark.e2e)

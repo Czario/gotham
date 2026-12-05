@@ -1,0 +1,18 @@
+{
+  "agent_document_pipeline_node": {
+    "kind": "function",
+    "signature": "(state: 'EarningsAgentState') -> 'EarningsAgentState'"
+  },
+  "check_company_identity": {
+    "kind": "function",
+    "signature": "(expected_name: 'str', reported_name: 'str', *, ticker: 'str' = '', use_llm: 'bool' = False) -> 'bool'"
+  },
+  "check_ticker_identity": {
+    "kind": "function",
+    "signature": "(expected_ticker: 'str', reported_ticker: 'str') -> 'bool'"
+  },
+  "classify_missing_labels": {
+    "kind": "function",
+    "signature": "(missing_ids: 'set[str]', target_concepts: 'list[dict]') -> 'tuple[list[str], list[str]]'"
+  }
+}

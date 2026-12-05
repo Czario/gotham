@@ -1,0 +1,38 @@
+{
+  "get_call_callback": {
+    "kind": "function",
+    "signature": "()"
+  },
+  "get_detail_callback": {
+    "kind": "function",
+    "signature": "()"
+  },
+  "get_node_callback": {
+    "kind": "function",
+    "signature": "()"
+  },
+  "report_call": {
+    "kind": "function",
+    "signature": "(msg: 'str') -> 'None'"
+  },
+  "report_detail": {
+    "kind": "function",
+    "signature": "(detail: 'str') -> 'None'"
+  },
+  "set_call_callback": {
+    "kind": "function",
+    "signature": "(callback) -> 'None'"
+  },
+  "set_detail_callback": {
+    "kind": "function",
+    "signature": "(callback) -> 'None'"
+  },
+  "set_node_callback": {
+    "kind": "function",
+    "signature": "(callback) -> 'None'"
+  },
+  "with_hooks": {
+    "kind": "function",
+    "signature": "(node_fn: 'Callable[[Any], Any]') -> 'Any'"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "WorkerProgressManager": {
+    "init": "(pub: 'WorkerProgressPublisher', ticker: 'str') -> 'None'",
+    "kind": "class",
+    "methods": {
+      "error": "(self, msg: 'str') -> 'None'",
+      "set_status": "(self, msg: 'str') -> 'None'",
+      "status": "(self, msg: 'str') -> 'None'"
+    }
+  },
+  "main": {
+    "kind": "function",
+    "signature": "(argv: 'list[str] | None' = None) -> 'None'"
+  }
+}

@@ -1,0 +1,153 @@
+"""E2E smoke: an earnings queue message through the 8-K worker.
+
+Message → company lookup (Mongo) → initial state → graph → outcome → progress
+events (Redis pub/sub).  Mongo is mongomock, Redis is fakeredis, and the graph
+is a recorder (the graph internals are covered by harness/integration tests).
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import mongomock
+import pytest
+
+CIK = "0000000001"
+
+
+@pytest.fixture
+def worker_env(monkeypatch, fake_redis):
+    from earnings_agents import progress
+    from earnings_agents.cli import worker
+    from earnings_agents.integrations import normalize
+
+    client = mongomock.MongoClient()
+    client["normalize_data"]["companies"].insert_one(
+        {
+            "ticker_symbol": "ACME",
+            "cik": CIK,
+            "name": "Acme Corp",
+            "corporate_info": {"fiscal_year_end": "1231"},
+        }
+    )
+    monkeypatch.setattr(normalize, "_client", client)
+    monkeypatch.setattr(worker, "MongoClient", lambda *a, **k: client)
+    import shared.run_report as run_report
+
+    monkeypatch.setattr(
+        run_report, "get_normalize_db", lambda: client["normalize_data"]
+    )
+    monkeypatch.setattr(
+        progress.Redis, "from_url", staticmethod(lambda *a, **k: fake_redis)
+    )
+    pubsub = fake_redis.pubsub()
+    pubsub.subscribe("sec:worker:events")
+    pubsub.get_message(timeout=0.1)
+
+    def events():
+        out = []
+        while (m := pubsub.get_message(timeout=0.05)) is not None:
+            if m["type"] == "message":
+                out.append(m["data"])
+        return out
+
+    return worker, client, events
+
+
+class RecorderGraph:
+    def __init__(self, final):
+        self.final = final
+        self.states = []
+
+    def invoke(self, state):
+        self.states.append(dict(state))
+        return {**state, **self.final}
+
+
+def _uploaded_pdf(name="ir.pdf") -> str:
+    path = Path(os.environ["IR_TEMP_FILINGS_DIR"]) / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"%PDF-1.4 fake")
+    return name
+
+
+SAVED = {
+    "status": "saved",
+    "concept_metrics": {"c1": 1.0, "c2": 2.0},
+    "detected_period": {
+        "period_type": "quarterly",
+        "period_end": "2024-03-31",
+        "quarter": 1,
+        "period_label": "Three Months Ended March 31, 2024",
+        "fiscal_year": 2024,
+    },
+}
+
+
+def test_uploaded_filing_runs_graph_and_reports_saved(worker_env):
+    worker, client, events = worker_env
+    graph = RecorderGraph(SAVED)
+    payload = {
+        "ticker": "acme",
+        "filing_type": "8-K",
+        "temporary_filing_id": _uploaded_pdf(),
+        "statements": "income, in",
+    }
+    assert worker._process_payload(graph, payload) is True
+    state = graph.states[0]
+    assert (state["ticker"], state["company_name"]) == ("ACME", "Acme Corp")
+    assert "cik" not in state  # current behavior: CIK is resolved but not put in state
+    assert state["local_filing_path"].endswith("/ir.pdf")
+    assert state["target_statements"] == ["income", "income"]
+    assert state["replace"] is False and state["reload"] is False
+    assert payload["_sec_period_label"]
+    published = "\n".join(events())
+    assert "uploaded IR PDF" in published
+    assert "saved" in published
+    assert client["normalize_data"]["gotham_run_reports"].count_documents({}) == 1
+
+
+def test_unknown_ticker_is_skipped_without_running_graph(worker_env):
+    worker, _, events = worker_env
+    graph = RecorderGraph(SAVED)
+    assert (
+        worker._process_payload(graph, {"ticker": "NOPE", "filing_type": "8-K"}) is True
+    )
+    assert graph.states == []
+    assert "not found" in "\n".join(events())
+
+
+def test_failed_pipeline_returns_false_and_records_error(worker_env):
+    worker, _, _ = worker_env
+    graph = RecorderGraph(
+        {"status": "failed", "error": "period agent produced no result"}
+    )
+    payload = {
+        "ticker": "ACME",
+        "filing_type": "8-K",
+        "temporary_filing_id": _uploaded_pdf("b.pdf"),
+        "mode": "replace",
+    }
+    assert worker._process_payload(graph, payload) is False
+    assert payload["last_error"] == "period agent produced no result"
+    assert graph.states[0]["replace"] is True and graph.states[0]["reload"] is True
+
+
+def test_graph_exception_propagates(worker_env):
+    worker, _, events = worker_env
+
+    class Boom:
+        def invoke(self, state):
+            raise RuntimeError("provider down")
+
+    with pytest.raises(RuntimeError):
+        worker._process_payload(
+            Boom(),
+            {
+                "ticker": "ACME",
+                "filing_type": "8-K",
+                "temporary_filing_id": _uploaded_pdf("c.pdf"),
+            },
+        )
+    assert "provider down" in "\n".join(events())

@@ -1,0 +1,9 @@
+{
+  "RateLimiter": {
+    "init": "(rate: float = 8.0) -> None",
+    "kind": "class",
+    "methods": {
+      "acquire": "(self) -> None"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "enrich_statement_with_calculated_concepts": {
+    "kind": "function",
+    "signature": "(flat_data: 'List[Dict[str, Any]]', statement_type: 'str') -> 'List[Dict[str, Any]]'"
+  }
+}

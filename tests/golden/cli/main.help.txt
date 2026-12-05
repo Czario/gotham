@@ -1,0 +1,104 @@
+usage: main [-h] [--companies CIK_OR_TICKER [CIK_OR_TICKER ...]] [--file FILE] [--url URL]
+            [--pdf PATH] [--year YEAR] [--end-year YEAR] [--fiscal-year YEAR]
+            [--fiscal-quarter FISCAL_QUARTER] [--statement STATEMENT] [--upsert] [--replace]
+            [--latest] [--no-dimensions] [--no-reconciliation] [--fix-hierarchy]
+            [--no-new-concept] [--fill-restated] [--no-restated] [--guidance-only]
+            [--profile-only] [--no-download-html-filings] [--only-download-files] [--form FORM]
+            [--earnings] [--accession ACCESSION [ACCESSION ...]] [--quarterly-only] [--dry-run]
+            [--failures] [--verbose] [--debug]
+
+SEC EDGAR Data Scraper — downloads and normalises annual/quarterly 10-K/10-Q/20-F XBRL filings from the SEC API into MongoDB.
+
+Quickstart examples:
+  main --file tickers.txt
+  main --companies 0000320193 0001065280 --year 2015 --end-year 2026
+  main --companies AAPL NFLX --form 10-K --upsert --fiscal-year 2023
+  main --companies AAPL --fiscal-year 2023 --quarter Q2 --statement balance_sheet
+  main --url https://www.sec.gov/Archives/edgar/data/1065280/.../nflx-20230930.htm
+
+options:
+  -h, --help            show this help message and exit
+
+Company / filing selection:
+  --companies CIK_OR_TICKER [CIK_OR_TICKER ...]
+                        One or more company CIKs or ticker symbols to process (e.g. AAPL
+                        0001065280).
+  --file FILE           Path to a plain-text file containing one CIK or ticker per line.
+  --url URL, --filing-url URL
+                        Process a single filing directly from its URL (SEC EDGAR URL for XBRL, or
+                        press-release HTML / external PDF URL for 8-K/6-K).
+  --pdf PATH, --pdf-path PATH
+                        Extract an 8-K/6-K earnings release directly from a local PDF file on
+                        disk.
+
+Year / period filtering:
+  --year YEAR           Earliest filing year to include (default: 2010). Combined with --end-year
+                        this defines a closed range.
+  --end-year YEAR       Latest filing year to include (inclusive). Omit to process all filings
+                        from --year onwards. Example: --year 2015 --end-year 2026.
+  --fiscal-year YEAR    Restrict processing to the annual 10-K filing for a specific fiscal year
+                        (e.g. 2024), unless --fiscal-quarter is also provided. Overrides --year /
+                        --end-year for period matching.
+  --fiscal-quarter FISCAL_QUARTER, --quarter FISCAL_QUARTER, -q FISCAL_QUARTER
+                        Restrict to a specific fiscal quarter within --fiscal-year (e.g. Q1, Q2,
+                        Q3, Q4, or 1, 2, 3, 4). Requires --fiscal-year.
+  --statement STATEMENT, --statement-type STATEMENT, -s STATEMENT
+                        Restrict processing to a specific financial statement (e.g. balance_sheet,
+                        income, cash_flow).
+
+Processing behaviour:
+  --upsert              Non-destructive upsert: reprocess already-stored filings, preserving
+                        correct values, updating differing values in place, and filling missing
+                        gaps. Scope with --year / --end-year or --fiscal-year / --fiscal-quarter.
+  --replace             Hard replace: delete ALL existing values for the target period first, then
+                        insert fresh extracted values. Cannot be combined with --upsert.
+  --latest              Process only the most recent filing from the SEC for each company. With
+                        --upsert, reprocess and upsert only that selected filing.
+  --no-dimensions       Skip dimensional (segment / product / geography) data extraction.
+                        Dimensions are enabled by default.
+  --no-reconciliation   Disable the post-processing gap-fill step that back-fills missing periods
+                        from SEC companyfacts (enabled by default).
+  --fix-hierarchy, --fix-hi
+                        Fix stored hierarchy in place for the selected companies/statement using
+                        the ADK Hierarchy Agent + SEC .htm tables without re-scraping values.
+  --no-new-concept      Keep the stored hierarchy untouched: allow mapping incoming tags to
+                        existing stored concepts, and skip genuinely new concepts so values are
+                        only inserted into existing hierarchy concepts.
+  --fill-restated       Backfill restated values only for already-inserted companies: scans SEC
+                        filings chronologically and updates ONLY existing stored rows that have
+                        genuine restated values (hierarchy and unchanged rows untouched).
+  --no-restated         Disable comparative prior-period restatement tracking (enabled by
+                        default).
+  --guidance-only, --guidence-only
+                        Extract and save forward-looking MD&A guidance only — skips XBRL
+                        extraction, financial statement normalization/persistence, and post-
+                        processing company stages.
+  --profile-only        Create/update company_profiles from SEC submissions, DEI share counts, and
+                        latest 10-K/20-F sections.
+
+HTML filing downloads:
+  --no-download-html-filings
+                        Skip HTML filing downloads entirely. By default, filings are saved to
+                        SEC_HTML_DOWNLOAD_PATH when that env variable is set.
+  --only-download-files
+                        Download HTML filings only — no XBRL extraction or database writes.
+                        Requires SEC_HTML_DOWNLOAD_PATH to be set.
+
+Form / 8-K & 6-K Earnings selection:
+  --form FORM, --from FORM
+                        SEC form(s) to process (required): 10-K, 10-Q, 10k-10q, 20-F, 8-K, 6-K,
+                        8k-10k-10q (US: 8-K first, then 10-K/10-Q), 20f-6k (Foreign: 20-F first,
+                        then 6-K).
+  --earnings            Shortcut to extract 8-K/6-K earnings press releases (or IR PDFs). With
+                        --form 8-K or --form 6-K, --earnings is optional.
+  --accession ACCESSION [ACCESSION ...]
+                        Pin one or more exact accession numbers for 8-K/6-K earnings.
+  --quarterly-only      With 8-K/6-K earnings: skip annual filings and post-save Q4 derivation.
+  --dry-run             With 8-K/6-K earnings: preview matching filings / test connectivity
+                        without LLM calls or database writes.
+  --failures            List degraded/failed 8-K/6-K earnings runs from MongoDB.
+
+Output / logging:
+  --verbose             Print detailed per-filing log output. Disables the progress bars.
+  --debug               Print DEBUG-level logs (implies --verbose). Use for troubleshooting.
+[exit] 0

@@ -1,0 +1,14 @@
+{
+  "forms": [
+    "10-Q",
+    "10-Q/A"
+  ],
+  "fq": "Q3",
+  "fy": 2024,
+  "how": "single",
+  "latest": false,
+  "no_new_concept": false,
+  "reload": true,
+  "replace": true,
+  "statement": "balancesheet"
+}

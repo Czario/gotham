@@ -1,0 +1,6 @@
+{
+  "DEEPSEEK_MODEL": "fake-model",
+  "GEMINI_MODEL": "fake-model",
+  "GROQ_MODEL": "fake-model",
+  "OLLAMA_MODEL": "fake-model"
+}

@@ -1,0 +1,58 @@
+{
+  "remember_alias": {
+    "args": {
+      "canonical": {
+        "type": "string"
+      },
+      "filing_label": {
+        "type": "string"
+      }
+    },
+    "description_first_line": "Record that this company's filing labels a known concept differently.",
+    "required": [
+      "canonical",
+      "filing_label"
+    ]
+  },
+  "remember_currency": {
+    "args": {
+      "currency": {
+        "type": "string"
+      },
+      "other_codes": {
+        "default": "",
+        "type": "string"
+      }
+    },
+    "description_first_line": "Record the reporting currency situation for future runs.",
+    "required": [
+      "currency"
+    ]
+  },
+  "remember_layout": {
+    "args": {
+      "note": {
+        "type": "string"
+      }
+    },
+    "description_first_line": "Record where the income statement / financial tables live in this company's filings.",
+    "required": [
+      "note"
+    ]
+  },
+  "remember_period": {
+    "args": {
+      "period_label": {
+        "type": "string"
+      },
+      "period_type": {
+        "type": "string"
+      }
+    },
+    "description_first_line": "Record this company's filing cadence + period-label format.",
+    "required": [
+      "period_label",
+      "period_type"
+    ]
+  }
+}
