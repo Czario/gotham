@@ -24,7 +24,7 @@ from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 
 from gotham.infrastructure.config.normalization import AppConfig
-from ..core.logging_config import get_status_logger
+from gotham.infrastructure.observability.normalization_logging import get_status_logger
 from ..database import (
     DatabaseConnection,
     ConceptRepository,

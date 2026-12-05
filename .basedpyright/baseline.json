@@ -230,16 +230,6 @@
                 }
             }
         ],
-        "./earnings_agents/llm.py": [
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 20,
-                    "endColumn": 27,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./earnings_agents/nodes/fetch.py": [
             {
                 "code": "reportArgumentType",
@@ -1838,6 +1828,16 @@
                 "range": {
                     "startColumn": 27,
                     "endColumn": 30,
+                    "lineCount": 1
+                }
+            }
+        ],
+        "./src/gotham/infrastructure/llm/earnings_llm.py": [
+            {
+                "code": "reportArgumentType",
+                "range": {
+                    "startColumn": 20,
+                    "endColumn": 27,
                     "lineCount": 1
                 }
             }

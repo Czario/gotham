@@ -20,7 +20,7 @@ if _PROJECT_ROOT not in sys.path:
 load_dotenv()
 
 # Setup logging first
-from utilities.helpers.logger_config import LoggerConfig, get_module_logger
+from gotham.infrastructure.observability.logging import LoggerConfig, get_module_logger
 
 # Initialize loggers - only main logger, no separate error/performance logs
 # Change module-level logger to WARNING/no-console — main() reconfigures per --verbose/--debug
@@ -41,7 +41,7 @@ from gotham.infrastructure.xbrl.data_transformers import (
     FilingDataTransformer,
     FinancialDataTransformer,
 )
-from utilities.helpers.error_handling import (
+from gotham.infrastructure.observability.error_handling import (
     safe_processing_operation,
     validate_required_fields,
     log_operation_result,
@@ -587,7 +587,7 @@ class SECDataScraperApp:
         except Exception as e:  # noqa: BLE001
             logger.debug(f"presenter install failed: {e}")
         try:
-            from filings_agent.audit import install_audit
+            from gotham.infrastructure.observability.audit_log import install_audit
 
             self._audit = install_audit()
             if self._audit is not None:
@@ -595,7 +595,7 @@ class SECDataScraperApp:
         except Exception as e:  # noqa: BLE001
             logger.debug(f"audit install failed: {e}")
         try:
-            from filings_agent.session import build_session
+            from gotham.infrastructure.observability.session_ledger import build_session
 
             self._agent_session = build_session()
         except Exception as e:  # noqa: BLE001
@@ -4404,24 +4404,24 @@ def main(argv: Optional[Sequence[str]] = None):
 
     # Configure logging
     if args.debug:
-        from utilities.helpers.logger_config import LoggerConfig
+        from gotham.infrastructure.observability.logging import LoggerConfig
 
         LoggerConfig.setup_logging(level="DEBUG", detailed=True, console_output=True)
         logger.info("Debug logging enabled")
     elif args.verbose:
-        from utilities.helpers.logger_config import LoggerConfig
+        from gotham.infrastructure.observability.logging import LoggerConfig
 
         LoggerConfig.setup_logging(level="INFO", detailed=True, console_output=True)
         logger.info("Verbose logging enabled")
     else:
         # Clean mode: suppress logger console output; detailed logs go to the run log file
-        from utilities.helpers.logger_config import LoggerConfig
+        from gotham.infrastructure.observability.logging import LoggerConfig
 
         LoggerConfig.setup_logging(level="INFO", console_output=False)
 
     # Always write full detailed logs for every run into:
     #   <repo>/logs/<serialnumber>-<ticker>-<timestamp_utc>.log
-    from shared.run_logger import RunLogSession
+    from gotham.infrastructure.observability.run_logger import RunLogSession
 
     _log_ticker_tokens: list[str] = []
     if args.companies:

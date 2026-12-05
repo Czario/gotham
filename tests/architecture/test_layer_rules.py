@@ -62,6 +62,13 @@ TEMPORARY_EXCEPTIONS: dict[str, dict[str, str]] = {
     "infrastructure/sec/ticker_resolver.py": {
         "env": "S3.6 move; MONGODB_URI/DATABASE_NAME for the CIK cache -> C1/C4"
     },
+    # S3.9 moves: env reads that predate the move; C1/C8 removes them.
+    "infrastructure/observability/audit_log.py": {
+        "env": "S3.9 move; AGENT_AUDIT_LOG/AGENT_STATE_DIR/AGENT_AUDIT_ENABLED -> C1"
+    },
+    "infrastructure/observability/session_ledger.py": {
+        "env": "S3.9 move; AGENT_STATE_DIR/AGENT_SESSION_FILE -> C1/C8"
+    },
 }
 
 

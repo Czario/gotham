@@ -898,7 +898,7 @@ Return strict JSON only:
         from earnings_agents.hooks import report_call
 
         report_call("  [llm]  semantic concept mapping  → calling llm")
-        from earnings_agents.llm import build_llm
+        from gotham.infrastructure.llm.earnings_llm import build_llm
 
         response = build_llm(format_json=True, max_retries=0).invoke(prompt)
         if not isinstance(response, str):
