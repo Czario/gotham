@@ -9,7 +9,7 @@ Arelle parse that yields the misleading "no financial statements" error.
 
 import pytest
 
-from core.extractors.xbrl_parser import FlexibleXBRLExtractor
+from gotham.infrastructure.xbrl.parser import FlexibleXBRLExtractor
 
 
 TXT_URL = "https://www.sec.gov/Archives/edgar/data/1318605/000119312510188792/0001193125-10-188792.txt"

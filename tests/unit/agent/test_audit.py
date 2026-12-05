@@ -2,8 +2,12 @@
 
 import json
 
-from filings_agent.audit import AuditLog, build_audit_log, install_audit
-from filings_agent.hooks import (
+from gotham.infrastructure.observability.audit_log import (
+    AuditLog,
+    build_audit_log,
+    install_audit,
+)
+from gotham.harness.tracing.hooks import (
     get_call_callback,
     get_node_callback,
     report_call,

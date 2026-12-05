@@ -6,9 +6,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from filings_agent import config
-from filings_agent.graph import build_guidance_only_graph
-from filings_agent.state import new_state
+from gotham.infrastructure.config import filings as config
+from gotham.application.filings.pipeline import build_guidance_only_graph
+from gotham.application.filings.state import new_state
 
 
 def test_build_guidance_only_graph_runs_only_guidance_even_when_disabled(monkeypatch):
@@ -39,17 +39,21 @@ def test_build_guidance_only_graph_runs_only_guidance_even_when_disabled(monkeyp
 
     with (
         patch(
-            "filings_agent.agent.loop.run_agent_loop",
+            "gotham.harness.loop.filings_loop.run_agent_loop",
             return_value={"guidance": [fake_record]},
         ),
         patch(
-            "filings_agent.agent.guidance.normalize_guidance_records",
+            "gotham.application.filings.agents.guidance.agent.normalize_guidance_records",
             return_value=([fake_record], []),
         ),
         patch(
-            "filings_agent.integrations.guidance.upsert_guidance_records", upsert_mock
+            "gotham.infrastructure.storage.mongo.filings_guidance.upsert_guidance_records",
+            upsert_mock,
         ),
-        patch("filings_agent.integrations.guidance.score_guidance_for_cik", score_mock),
+        patch(
+            "gotham.infrastructure.storage.mongo.filings_guidance.score_guidance_for_cik",
+            score_mock,
+        ),
     ):
         graph = build_guidance_only_graph(mda_provider=mda_provider)
         state = new_state(
@@ -80,7 +84,7 @@ def test_build_guidance_only_graph_runs_only_guidance_even_when_disabled(monkeyp
 
 def test_sec_scraper_cli_accepts_both_guidance_only_spellings():
     """Both --guidence-only and --guidance-only must parse cleanly and pass guidance_only=True."""
-    import sec_scraper_cli
+    from gotham.interface.cli import sec_scraper as sec_scraper_cli
 
     for flag in ("--guidence-only", "--guidance-only"):
         with patch.object(sec_scraper_cli, "SECDataScraperApp") as app_cls:
@@ -111,7 +115,7 @@ def test_sec_scraper_cli_accepts_both_guidance_only_spellings():
 
 def test_sec_scraper_cli_rejects_conflicting_flags_with_guidance_only():
     """--guidence-only must reject --only-download-files and --fix-hierarchy."""
-    import sec_scraper_cli
+    from gotham.interface.cli import sec_scraper as sec_scraper_cli
 
     with pytest.raises(SystemExit) as exc1:
         sec_scraper_cli.main(
@@ -142,7 +146,7 @@ def test_sec_scraper_cli_rejects_conflicting_flags_with_guidance_only():
 
 def test_process_company_guidance_only_skips_statements_and_company_stage():
     """In guidance_only mode, process_company must not run statement extraction, DB company writes, or company stage."""
-    import sec_scraper_cli
+    from gotham.interface.cli import sec_scraper as sec_scraper_cli
 
     app = sec_scraper_cli.SECDataScraperApp.__new__(sec_scraper_cli.SECDataScraperApp)
     app.guidance_only = True
@@ -303,8 +307,8 @@ class _InMemoryCollection:
 def test_upsert_guidance_never_duplicates_across_reruns_and_variants(monkeypatch):
     """Rerunning a filing multiple times (with CIK/accession/casing/period_type variants) never doubles/triples rows."""
     from datetime import date
-    from filings_agent.integrations import guidance as guidance_int
-    from filings_agent.period import DetectedPeriod
+    from gotham.infrastructure.storage.mongo import filings_guidance as guidance_int
+    from gotham.domain.periods.filing_period import DetectedPeriod
 
     col = _InMemoryCollection()
     fake_db = {

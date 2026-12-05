@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from earnings_agents.agent.currency import (
+from gotham.domain.earnings.currency import (
     choose_statement_currency,
     detect_currency,
     document_currency,

@@ -6,13 +6,13 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import sec_scraper_cli
+from gotham.interface.cli import sec_scraper as sec_scraper_cli
 
 
 @pytest.fixture(autouse=True)
 def _isolate_logs_and_report_db(monkeypatch, tmp_path):
     """Keep CLI unit tests from writing to repo logs/ or live MongoDB run_reports."""
-    from shared import run_logger
+    from gotham.infrastructure.observability import run_logger
 
     monkeypatch.setattr(sec_scraper_cli, "_safe_get_report_db", lambda: None)
     monkeypatch.setattr(run_logger, "_DEFAULT_LOGS_DIR", tmp_path)
@@ -63,7 +63,7 @@ def test_main_form_all_is_rejected():
 
 
 def test_main_form_6k_without_latest_runs_full_backfill_from_2010():
-    with patch("earnings_agents.cli.backfill.main") as mock_backfill:
+    with patch("gotham.interface.cli.earnings_backfill.main") as mock_backfill:
         sec_scraper_cli.main(["--companies", "ASML", "--form", "6-K"])
     mock_backfill.assert_called_once_with(
         [
@@ -78,7 +78,7 @@ def test_main_form_6k_without_latest_runs_full_backfill_from_2010():
 
 
 def test_main_form_6k_with_latest_runs_single_latest():
-    with patch("earnings_agents.cli.earnings.main") as mock_earnings:
+    with patch("gotham.interface.cli.earnings.main") as mock_earnings:
         sec_scraper_cli.main(["--companies", "ASML", "--form", "6-K", "--latest"])
     mock_earnings.assert_called_once_with(
         [
@@ -91,7 +91,7 @@ def test_main_form_6k_with_latest_runs_single_latest():
 
 
 def test_main_form_8k_with_fiscal_quarter_and_reload():
-    with patch("earnings_agents.cli.backfill.main") as mock_backfill:
+    with patch("gotham.interface.cli.earnings_backfill.main") as mock_backfill:
         sec_scraper_cli.main(
             [
                 "--companies",
@@ -164,7 +164,9 @@ def test_main_combined_form_runs_8k_first_then_10q_10k():
     with (
         patch.object(sec_scraper_cli, "SECAPIClient", return_value=fake_client),
         patch.object(sec_scraper_cli, "SECDataScraperApp", side_effect=_make_app),
-        patch("earnings_agents.cli.backfill.main", side_effect=_record_backfill),
+        patch(
+            "gotham.interface.cli.earnings_backfill.main", side_effect=_record_backfill
+        ),
     ):
         sec_scraper_cli.main(
             [
@@ -200,7 +202,9 @@ def test_main_foreign_20f_6k_runs_20f_first_then_6k():
     with (
         patch.object(sec_scraper_cli, "SECAPIClient", return_value=fake_client),
         patch.object(sec_scraper_cli, "SECDataScraperApp", side_effect=_make_app),
-        patch("earnings_agents.cli.backfill.main", side_effect=_record_backfill),
+        patch(
+            "gotham.interface.cli.earnings_backfill.main", side_effect=_record_backfill
+        ),
     ):
         sec_scraper_cli.main(
             [
@@ -220,8 +224,8 @@ def test_main_foreign_20f_6k_runs_20f_first_then_6k():
 def test_8k_only_guidance_is_retained_after_10q_runs(monkeypatch):
     """When 8-K saves guidance for metrics A & B and 10-Q only reports A, B stays current."""
     from datetime import date
-    from shared import guidance_store
-    from filings_agent.period import DetectedPeriod
+    from gotham.infrastructure.storage.mongo import guidance_store
+    from gotham.domain.periods.filing_period import DetectedPeriod
     from tests.unit.agent.test_guidance_only_mode import _InMemoryCollection
 
     col = _InMemoryCollection()
@@ -293,7 +297,7 @@ def test_main_combined_form_with_latest_picks_single_newest_filing():
     with (
         patch.object(sec_scraper_cli, "SECAPIClient", return_value=fake_client),
         patch.object(sec_scraper_cli, "SECDataScraperApp") as app_cls,
-        patch("earnings_agents.cli.earnings.main") as mock_earnings,
+        patch("gotham.interface.cli.earnings.main") as mock_earnings,
     ):
         sec_scraper_cli.main(
             [
@@ -320,8 +324,8 @@ def test_main_without_form_processes_nothing():
     """Calling main without --form must exit with code 1 and process nothing."""
     with (
         patch.object(sec_scraper_cli, "SECDataScraperApp") as app_cls,
-        patch("earnings_agents.cli.earnings.main") as mock_earnings,
-        patch("earnings_agents.cli.backfill.main") as mock_backfill,
+        patch("gotham.interface.cli.earnings.main") as mock_earnings,
+        patch("gotham.interface.cli.earnings_backfill.main") as mock_backfill,
     ):
         with pytest.raises(SystemExit) as exc:
             sec_scraper_cli.main(["--companies", "MSFT"])
@@ -332,7 +336,7 @@ def test_main_without_form_processes_nothing():
 
 
 def test_main_earnings_failures():
-    with patch("earnings_agents.cli.failures.main") as mock_failures:
+    with patch("gotham.interface.cli.earnings_failures.main") as mock_failures:
         sec_scraper_cli.main(["--failures", "--companies", "MSFT"])
     mock_failures.assert_called_once_with(["--ticker", "MSFT"])
 
@@ -344,7 +348,7 @@ def test_main_guidance_only_with_combined_forms():
     with (
         patch.object(sec_scraper_cli, "SECAPIClient", return_value=fake_client),
         patch.object(sec_scraper_cli, "SECDataScraperApp") as app_cls,
-        patch("earnings_agents.cli.backfill.main") as mock_backfill,
+        patch("gotham.interface.cli.earnings_backfill.main") as mock_backfill,
     ):
         app_cls.return_value.setup_database.return_value = True
         sec_scraper_cli.main(
@@ -377,7 +381,7 @@ def test_main_guidance_only_with_combined_forms():
 
 def test_earnings_guidance_only_graph_skips_statements_and_q4():
     """earnings_agents.graph.build_guidance_only_graph runs fetch -> detect -> extract_guidance_only -> save_guidance only."""
-    from earnings_agents import graph as e_graph
+    from gotham.application.earnings import pipeline as e_graph
 
     fake_record = {
         "metric": "revenue",
@@ -424,14 +428,16 @@ def test_earnings_guidance_only_graph_skips_statements_and_q4():
         patch.object(e_graph, "mongodb_save_node", save_statements_mock),
         patch.object(e_graph, "calculate_q4_node", q4_mock),
         patch(
-            "filings_agent.nodes.guidance.make_guidance_extract_node",
+            "gotham.application.filings.steps.guidance.make_guidance_extract_node",
             return_value=extract_mock,
         ),
         patch(
-            "earnings_agents.integrations.guidance.upsert_guidance_records", upsert_mock
+            "gotham.infrastructure.storage.mongo.earnings_guidance.upsert_guidance_records",
+            upsert_mock,
         ),
         patch(
-            "earnings_agents.integrations.guidance.score_guidance_for_cik", score_mock
+            "gotham.infrastructure.storage.mongo.earnings_guidance.score_guidance_for_cik",
+            score_mock,
         ),
     ):
         g = e_graph.build_guidance_only_graph()
@@ -482,7 +488,7 @@ def test_auto_q4_runs_only_for_annual_forms_never_10q():
 
 def test_msft_fiscal_calendar_8k_manifest_period_resolution():
     """MSFT (FYE 0630): 2025-10-29 8-K is FY2026 Q1, 2026-01-28 8-K is FY2026 Q2."""
-    from earnings_agents.integrations.edgar import _resolve_manifest_fiscal_period
+    from gotham.infrastructure.sec.edgar import _resolve_manifest_fiscal_period
 
     q1_filing = {
         "form": "8-K",
@@ -500,7 +506,7 @@ def test_msft_fiscal_calendar_8k_manifest_period_resolution():
 
 def test_check_period_node_protects_official_xbrl_and_checks_target_quarter():
     """8-K must never overwrite official 10-Q/10-K data or process the wrong quarter."""
-    from earnings_agents.nodes.check import check_period_node
+    from gotham.application.earnings.steps.check import check_period_node
 
     base_state = {
         "ticker": "MSFT",
@@ -526,10 +532,11 @@ def test_check_period_node_protects_official_xbrl_and_checks_target_quarter():
         patch("earnings_agents.cli.check.fiscal_period_exists", return_value=True)
         if False
         else patch(
-            "earnings_agents.nodes.check.fiscal_period_exists", return_value=True
+            "gotham.application.earnings.steps.check.fiscal_period_exists",
+            return_value=True,
         ),
         patch(
-            "earnings_agents.nodes.check.official_filing_period_exists",
+            "gotham.application.earnings.steps.check.official_filing_period_exists",
             return_value=True,
         ),
     ):
@@ -578,8 +585,8 @@ def test_replace_deletes_existing_period_before_fresh_insert_in_xbrl_and_8k():
 
     # 2. 8-K upsert_concept_values with hard_replace=True deletes FIRST, then bulk_write
     from datetime import date
-    from earnings_agents.agent.period import DetectedPeriod
-    from earnings_agents.integrations import normalize as e_norm
+    from gotham.application.earnings.agents.period import DetectedPeriod
+    from gotham.infrastructure.storage.mongo import earnings_values as e_norm
 
     events: list[str] = []
     fake_col = MagicMock()
@@ -617,7 +624,7 @@ def test_main_pdf_and_url_flags_dispatch_to_earnings_cli(tmp_path):
     pdf_file = tmp_path / "q3_release.pdf"
     pdf_file.write_bytes(b"%PDF-1.4\n")
 
-    with patch("earnings_agents.cli.earnings.main") as mock_earnings:
+    with patch("gotham.interface.cli.earnings.main") as mock_earnings:
         sec_scraper_cli.main(
             [
                 "--companies",
@@ -641,7 +648,7 @@ def test_main_pdf_and_url_flags_dispatch_to_earnings_cli(tmp_path):
         ]
     )
 
-    with patch("earnings_agents.cli.earnings.main") as mock_earnings:
+    with patch("gotham.interface.cli.earnings.main") as mock_earnings:
         sec_scraper_cli.main(
             [
                 "--companies",

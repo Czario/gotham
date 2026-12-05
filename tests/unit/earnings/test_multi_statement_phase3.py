@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import unittest
 
-from earnings_agents.agent.prompts import PIPELINE_SYSTEM_PROMPT, build_concept_list
-from earnings_agents.agent.tools import build_pi_tools
+from gotham.application.earnings.prompts import (
+    PIPELINE_SYSTEM_PROMPT,
+    build_concept_list,
+)
+from gotham.application.earnings.tools import build_pi_tools
 
 
 def _tool(tools, name):

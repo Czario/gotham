@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from earnings_agents.agent.derive import (
+from gotham.application.earnings.derive import (
     _build_hierarchy,
     build_calc_derivation_block,
     format_value_for_llm,

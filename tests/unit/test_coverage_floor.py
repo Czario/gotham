@@ -21,7 +21,7 @@ from tests.support.coverage_floor import _package_of, check, raised_floor, summa
             "normalization/src/data_normalization_service/services/x.py",
             "normalization/data_normalization_service/services",
         ),
-        ("sec_scraper_cli.py", "(root scripts)"),
+        ("gotham.interface.cli.sec_scraper.py", "(root scripts)"),
         ("shared/guidance.py", "shared"),
     ],
 )

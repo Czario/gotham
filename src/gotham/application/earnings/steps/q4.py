@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 def calculate_q4_node(state: EarningsAgentState) -> EarningsAgentState:
     from gotham.infrastructure.config import earnings as _config
-    from earnings_agents.hooks import report_call
+    from gotham.harness.tracing.hooks import report_call
     from gotham.application.earnings.q4 import calculate_q4_for_period
 
     if state.get("quarterly_only"):

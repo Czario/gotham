@@ -10,8 +10,8 @@ from datetime import datetime, timezone
 from bson import ObjectId
 from langchain_core.messages import AIMessage
 
-from data_normalization_service.core.models import StatementBundle
-from filings_agent.decision import (
+from gotham.domain.statements.models import StatementBundle
+from gotham.domain.filings.decision import (
     ACTION_SKIP,
     ACTION_WRITE,
     ACTION_WRITE_PARTIAL,
@@ -20,9 +20,9 @@ from filings_agent.decision import (
     needs_agent_decision,
     policy_decision,
 )
-from filings_agent.graph import build_filing_graph
-from filings_agent.nodes.decide import make_decide_node
-from filings_agent.state import new_state
+from gotham.application.filings.pipeline import build_filing_graph
+from gotham.application.filings.steps.decide import make_decide_node
+from gotham.application.filings.state import new_state
 
 
 def item(concept, value, **overrides):
@@ -346,7 +346,7 @@ class StubDecisionChat:
 
 
 def test_decide_node_uses_the_agent_judge_when_enabled(monkeypatch):
-    import filings_agent.config as config
+    import gotham.infrastructure.config.filings as config
 
     monkeypatch.setattr(config, "AGENT_DECISION_ENABLED", True)
     monkeypatch.setattr(config, "STRICT_ACCURACY", True)  # strict → judge consulted
@@ -366,7 +366,7 @@ def test_decide_node_uses_the_agent_judge_when_enabled(monkeypatch):
 
 
 def test_decide_node_falls_back_to_policy_when_judge_fails(monkeypatch):
-    import filings_agent.config as config
+    import gotham.infrastructure.config.filings as config
 
     monkeypatch.setattr(config, "AGENT_DECISION_ENABLED", True)
     monkeypatch.setattr(config, "STRICT_ACCURACY", True)  # strict → policy skip
@@ -386,7 +386,7 @@ def test_decide_node_falls_back_to_policy_when_judge_fails(monkeypatch):
 
 
 def test_decide_node_skips_the_judge_when_no_decision_is_needed(monkeypatch):
-    import filings_agent.config as config
+    import gotham.infrastructure.config.filings as config
 
     monkeypatch.setattr(config, "AGENT_DECISION_ENABLED", True)
 
@@ -454,7 +454,7 @@ def _graph_state(bundles):
 
 
 def test_graph_skips_the_write_when_the_agent_decides_so(monkeypatch):
-    import filings_agent.config as config
+    import gotham.infrastructure.config.filings as config
 
     monkeypatch.setattr(config, "STRICT_ACCURACY", True)
     svc = FakeNormService([bundle("income")])
@@ -470,7 +470,7 @@ def test_graph_skips_the_write_when_the_agent_decides_so(monkeypatch):
 
 
 def test_graph_persists_partial_write_minus_excluded_concept(monkeypatch):
-    import filings_agent.config as config
+    import gotham.infrastructure.config.filings as config
 
     monkeypatch.setattr(config, "STRICT_ACCURACY", False)
     income = bundle(
@@ -504,7 +504,7 @@ def test_graph_persists_partial_write_minus_excluded_concept(monkeypatch):
 
 def test_pre_write_hook_runs_only_when_the_agent_writes(monkeypatch):
     """A deferred --reload delete must never run for a skipped filing."""
-    import filings_agent.config as config
+    import gotham.infrastructure.config.filings as config
 
     monkeypatch.setattr(config, "STRICT_ACCURACY", True)
 

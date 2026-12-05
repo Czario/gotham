@@ -64,7 +64,7 @@ def load_company_concepts_node(state: EarningsAgentState) -> EarningsAgentState:
     ticker = state["ticker"]
 
     def _skip(message: str, **extra: object) -> EarningsAgentState:
-        from earnings_agents.hooks import report_call
+        from gotham.harness.tracing.hooks import report_call
 
         report_call(f"  [load concepts]  ✗ skipped — {message[:80]}")
         logger.info("load_company_concepts: %s", message)
@@ -179,7 +179,7 @@ def load_company_concepts_node(state: EarningsAgentState) -> EarningsAgentState:
     n_raw = len(concepts)
     concepts = [c for c in concepts if not _is_garbage_concept(c)]
     if len(concepts) < n_raw:
-        from earnings_agents.hooks import report_call
+        from gotham.harness.tracing.hooks import report_call
 
         report_call(
             f"  [load concepts]  dropped {n_raw - len(concepts)} malformed "
@@ -247,7 +247,7 @@ def load_company_concepts_node(state: EarningsAgentState) -> EarningsAgentState:
             detected_period=state.get("detected_period"),
         )
 
-    from earnings_agents.hooks import report_call
+    from gotham.harness.tracing.hooks import report_call
 
     n_recent = sum(1 for c in target if c["_id"] in recent)
     n_discovery = len(target) - n_recent

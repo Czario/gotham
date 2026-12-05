@@ -14,9 +14,11 @@ import logging
 
 import pytest
 
-from filings_agent.nodes.revenue_cost_breakdowns import _find_primary_concept_item
-from filings_agent.recovery import _ask_recover_agent
-from filings_agent.tools.html_table_tools import build_html_table_tools
+from gotham.application.filings.agents.breakdowns.agent import (
+    _find_primary_concept_item,
+)
+from gotham.harness.orchestration.recovery import _ask_recover_agent
+from gotham.application.filings.tools.html_table import build_html_table_tools
 
 # ── recovery judge (filings_agent/recovery.py) ───────────────────────────────
 
@@ -71,7 +73,9 @@ def test_recovery_judge_without_a_valid_action_returns_none(reply):
 
 
 def test_recovery_judge_failure_is_logged_and_returns_none(caplog):
-    with caplog.at_level(logging.WARNING, logger="filings_agent.recovery"):
+    with caplog.at_level(
+        logging.WARNING, logger="gotham.harness.orchestration.recovery"
+    ):
         assert (
             _ask_recover_agent(SUMMARY, _Judge(RuntimeError("provider down"))) is None
         )

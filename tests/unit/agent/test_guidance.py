@@ -6,22 +6,25 @@ import pytest
 from bson import ObjectId
 from langchain_core.messages import AIMessage
 
-from data_normalization_service.core.models import StatementBundle
-from filings_agent.agent.guidance import normalize_guidance_records
-from filings_agent.agent.prompts import GUIDANCE_SYSTEM_PROMPT
-from filings_agent.mda import (
+from gotham.domain.statements.models import StatementBundle
+from gotham.application.filings.agents.guidance.agent import normalize_guidance_records
+from gotham.application.filings.agents.guidance.prompts import GUIDANCE_SYSTEM_PROMPT
+from gotham.infrastructure.documents.mda import (
     extract_mda_section,
     fetch_mda_text,
     find_local_html,
     html_to_text,
     read_html_file,
 )
-from filings_agent.nodes.guidance import (
+from gotham.application.filings.steps.guidance import (
     filing_currency,
     make_guidance_extract_node,
     make_guidance_save_node,
 )
-from filings_agent.period import build_detected_period, format_period_label
+from gotham.domain.periods.filing_period import (
+    build_detected_period,
+    format_period_label,
+)
 
 
 # ── period contract ─────────────────────────────────────────────────────────
@@ -373,10 +376,12 @@ def test_save_guidance_node_upserts_and_scores(monkeypatch):
         return {"checked": 1, "scored": 1}
 
     monkeypatch.setattr(
-        "filings_agent.integrations.guidance.upsert_guidance_records", fake_upsert
+        "gotham.infrastructure.storage.mongo.filings_guidance.upsert_guidance_records",
+        fake_upsert,
     )
     monkeypatch.setattr(
-        "filings_agent.integrations.guidance.score_guidance_for_cik", fake_score
+        "gotham.infrastructure.storage.mongo.filings_guidance.score_guidance_for_cik",
+        fake_score,
     )
 
     out = make_guidance_save_node()(
@@ -397,7 +402,8 @@ def test_save_guidance_node_never_fails_the_run(monkeypatch):
         raise RuntimeError("mongo down")
 
     monkeypatch.setattr(
-        "filings_agent.integrations.guidance.upsert_guidance_records", boom
+        "gotham.infrastructure.storage.mongo.filings_guidance.upsert_guidance_records",
+        boom,
     )
     out = make_guidance_save_node()(
         _state(guidance_records=[{"metric": "revenue", "value": 1.0}])
@@ -437,7 +443,7 @@ class _FakeNormService:
 
 
 def _graph_state():
-    from filings_agent.state import new_state
+    from gotham.application.filings.state import new_state
 
     st = new_state(
         cik="0000320193",
@@ -460,7 +466,7 @@ def _graph_state():
 
 
 def test_graph_runs_guidance_after_successful_save(monkeypatch):
-    from filings_agent.graph import build_filing_graph
+    from gotham.application.filings.pipeline import build_filing_graph
 
     events = []
 
@@ -469,10 +475,11 @@ def test_graph_runs_guidance_after_successful_save(monkeypatch):
         return {"upserted": len(records), "skipped_manual": 0, "demoted": 0}
 
     monkeypatch.setattr(
-        "filings_agent.integrations.guidance.upsert_guidance_records", fake_upsert
+        "gotham.infrastructure.storage.mongo.filings_guidance.upsert_guidance_records",
+        fake_upsert,
     )
     monkeypatch.setattr(
-        "filings_agent.integrations.guidance.score_guidance_for_cik",
+        "gotham.infrastructure.storage.mongo.filings_guidance.score_guidance_for_cik",
         lambda cik, period: {"checked": 0, "scored": 0},
     )
 
@@ -492,11 +499,11 @@ def test_graph_runs_guidance_after_successful_save(monkeypatch):
 
 
 def test_graph_skips_guidance_when_persist_writes_nothing(monkeypatch):
-    from filings_agent.graph import build_filing_graph
+    from gotham.application.filings.pipeline import build_filing_graph
 
     called = []
     monkeypatch.setattr(
-        "filings_agent.integrations.guidance.upsert_guidance_records",
+        "gotham.infrastructure.storage.mongo.filings_guidance.upsert_guidance_records",
         lambda *a, **k: called.append("upsert") or {},
     )
 
@@ -560,7 +567,7 @@ class _FakeDB:
 
 
 def _resolution_db():
-    from filings_agent.integrations.guidance import _resolve_concept  # noqa: F401
+    from gotham.infrastructure.storage.mongo.filings_guidance import _resolve_concept  # noqa: F401
 
     quarterly_id, annual_id = ObjectId(), ObjectId()
     row = {"cik": "1", "concept": "us-gaap:Revenues", "statement_type": "income"}
@@ -586,7 +593,7 @@ def _resolution_db():
 
 
 def test_resolve_concept_prefers_collection_matching_covered_period():
-    from filings_agent.integrations.guidance import _resolve_concept
+    from gotham.infrastructure.storage.mongo.filings_guidance import _resolve_concept
 
     db, quarterly_id, annual_id = _resolution_db()
 
@@ -608,7 +615,7 @@ def test_resolve_concept_prefers_collection_matching_covered_period():
 
 
 def test_resolve_concept_annual_via_standard_label_fallback():
-    from filings_agent.integrations.guidance import _resolve_concept
+    from gotham.infrastructure.storage.mongo.filings_guidance import _resolve_concept
 
     db, _quarterly_id, annual_id = _resolution_db()
     doc = {
@@ -621,7 +628,7 @@ def test_resolve_concept_annual_via_standard_label_fallback():
 
 
 def test_resolve_concept_unknown_company_returns_none():
-    from filings_agent.integrations.guidance import _resolve_concept
+    from gotham.infrastructure.storage.mongo.filings_guidance import _resolve_concept
 
     db, _q, _a = _resolution_db()
     doc = {

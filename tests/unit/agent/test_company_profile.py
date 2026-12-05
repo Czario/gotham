@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from shared.company_profile import (
+from gotham.application.company_profile.agent import (
     build_profile_document_tools,
     extract_deterministic_profile,
     extract_sections_from_annual_html,

@@ -8,7 +8,7 @@ import pytest
 from langchain_core.messages import AIMessage
 from langchain_core.tools import tool
 
-from filings_agent.agent.loop import (
+from gotham.harness.loop.filings_loop import (
     AgentProviderError,
     parse_json_object,
     run_agent_loop,

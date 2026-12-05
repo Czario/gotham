@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import unittest
 
-from earnings_agents.agent.loop import _parse_llm_response
-from earnings_agents.agent.scale import detect_scale, scale_multiplier
+from gotham.harness.loop.earnings_loop import _parse_llm_response
+from gotham.domain.earnings.scale import detect_scale, scale_multiplier
 
 
 class TestDetectScale(unittest.TestCase):

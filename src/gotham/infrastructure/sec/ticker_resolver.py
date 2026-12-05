@@ -6,8 +6,8 @@ local ``tickers.json`` file can use the helpers below as a drop-in replacement.
 
 Usage::
 
-    from utilities.helpers.ticker_resolver import resolve_ticker, resolve_cik
-    from utilities.helpers.ticker_resolver import get_ticker_to_cik, get_cik_to_ticker
+    from gotham.infrastructure.sec.ticker_resolver import resolve_ticker, resolve_cik
+    from gotham.infrastructure.sec.ticker_resolver import get_ticker_to_cik, get_cik_to_ticker
 
     cik = resolve_ticker("AAPL")        # "0000320193"
     ticker = resolve_cik("0000320193")  # "AAPL"

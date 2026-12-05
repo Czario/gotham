@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from sec_scraper_cli import (
+from gotham.interface.cli.sec_scraper import (
     SECDataScraperApp,
     should_process_filing_for_download_period,
 )

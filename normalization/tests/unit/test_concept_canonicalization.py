@@ -2,7 +2,7 @@
 
 import pytest
 
-from data_normalization_service.core.concept_canonicalization import (
+from gotham.domain.concepts.canonical import (
     canonical_concept,
     is_canonicalized,
 )

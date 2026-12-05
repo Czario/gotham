@@ -10,7 +10,11 @@ import json
 
 import pytest
 
-from db.redis.queue import ReliableQueue, decode_message, normalize_queue_name
+from gotham.infrastructure.storage.redis.queue import (
+    ReliableQueue,
+    decode_message,
+    normalize_queue_name,
+)
 
 
 @pytest.fixture

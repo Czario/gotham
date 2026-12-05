@@ -4,12 +4,12 @@ import math
 import pytest
 from types import SimpleNamespace
 
-from shared.sec_html_sign import (
+from gotham.infrastructure.verification.sec_html_gate import (
     SecHtmlSignVerifier,
     SignVerificationError,
     verify_statement_bundle,
 )
-from filings_agent.nodes.persist import make_persist_node
+from gotham.application.filings.steps.persist import make_persist_node
 
 
 HTML = """
@@ -117,7 +117,10 @@ def sec_script(mocker):
     session = mocker.MagicMock()
     session.__enter__.return_value = session
     session.get.return_value = response
-    mocker.patch("shared.sec_html_sign.requests.Session", return_value=session)
+    mocker.patch(
+        "gotham.infrastructure.verification.sec_html_gate.requests.Session",
+        return_value=session,
+    )
 
     def install(body):
         response.iter_content.return_value = [body]
@@ -151,7 +154,9 @@ def test_script_cannot_make_unapproved_requests(sec_script):
 
 
 def test_non_sec_script_is_not_fetched(mocker):
-    session = mocker.patch("shared.sec_html_sign.requests.Session")
+    session = mocker.patch(
+        "gotham.infrastructure.verification.sec_html_gate.requests.Session"
+    )
     with pytest.raises(SignVerificationError, match="blocked rendering"):
         SecHtmlSignVerifier(
             HTML + '<script src="https://example.com/script.js"></script>'
@@ -245,7 +250,7 @@ def test_zero_is_verified_without_inheriting_other_signs():
 
 
 def test_verifies_rendered_html_loaded_from_a_local_file(tmp_path):
-    from filings_agent.mda import read_html_file
+    from gotham.infrastructure.documents.mda import read_html_file
 
     filing = tmp_path / "filing.htm"
     filing.write_text(HTML, encoding="utf-8")
@@ -519,7 +524,9 @@ def test_persist_does_not_run_replacement_hook_when_verified_values_are_dropped(
     ],
 )
 def test_strips_sec_cdn_akamai_tail_script_without_network(mocker, suffix):
-    session = mocker.patch("shared.sec_html_sign.requests.Session")
+    session = mocker.patch(
+        "gotham.infrastructure.verification.sec_html_gate.requests.Session"
+    )
     cdn_tag = (
         '<script type="text/javascript"  '
         'src="/InwFhQ46E/CkOtRJ2Kw/1i9bJVmfQz0mGwYQ/Qk1QICE/Xk/plNCtHahI"></script>'

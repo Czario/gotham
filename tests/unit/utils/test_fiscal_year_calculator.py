@@ -12,7 +12,7 @@ Covers:
 from datetime import datetime, timedelta
 import pytest
 
-from utilities.helpers.period_utils import FiscalYearCalculator as FYC
+from gotham.domain.periods.fiscal import FiscalYearCalculator as FYC
 
 
 def calc(date_str, code, weekday=None, convention="end"):

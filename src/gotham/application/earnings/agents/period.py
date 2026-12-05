@@ -385,7 +385,7 @@ def run_period_detection(
 
 def detect_period_node(state: EarningsAgentState) -> EarningsAgentState:
     """Agent-only period detection.  Failure → ``status="failed"`` (no fallback)."""
-    from earnings_agents.hooks import report_call
+    from gotham.harness.tracing.hooks import report_call
 
     ticker = state["ticker"]
     raw_text = state.get("raw_text") or ""

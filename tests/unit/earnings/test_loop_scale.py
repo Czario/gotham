@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import unittest
 
-from earnings_agents.agent.derive import build_no_scale_keys
-from earnings_agents.agent.loop import _parse_llm_response
+from gotham.application.earnings.derive import build_no_scale_keys
+from gotham.harness.loop.earnings_loop import _parse_llm_response
 
 
 class TestParseLlmResponse(unittest.TestCase):
@@ -315,7 +315,7 @@ class TestBuildNoScaleKeys(unittest.TestCase):
 class TestSanitizeToolMessages(unittest.TestCase):
     def test_inserts_missing_tool_message(self):
         from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
-        from earnings_agents.agent.loop import _sanitize_tool_messages
+        from gotham.harness.loop.earnings_loop import _sanitize_tool_messages
 
         messages = [
             HumanMessage(content="Search for revenue"),
@@ -335,7 +335,7 @@ class TestSanitizeToolMessages(unittest.TestCase):
 
     def test_inserts_missing_invalid_tool_message(self):
         from langchain_core.messages import AIMessage, ToolMessage
-        from earnings_agents.agent.loop import _sanitize_tool_messages
+        from gotham.harness.loop.earnings_loop import _sanitize_tool_messages
 
         msg = AIMessage(content="")
         msg.invalid_tool_calls = [
@@ -349,7 +349,7 @@ class TestSanitizeToolMessages(unittest.TestCase):
 
     def test_leaves_complete_messages_unchanged(self):
         from langchain_core.messages import AIMessage, ToolMessage
-        from earnings_agents.agent.loop import _sanitize_tool_messages
+        from gotham.harness.loop.earnings_loop import _sanitize_tool_messages
 
         messages = [
             AIMessage(

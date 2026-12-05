@@ -7,7 +7,7 @@ materialised path (path collisions) and bloated the tree.
 
 from bson import ObjectId
 
-from data_normalization_service.database.database import ConceptRepository
+from gotham.infrastructure.storage.mongo.normalization_repos import ConceptRepository
 
 
 class _RecordingCollection:

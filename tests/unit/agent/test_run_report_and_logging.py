@@ -7,9 +7,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from shared.hooks import report_call
-from shared.run_logger import RunLogSession, build_run_log_path
-from shared.run_report import (
+from gotham.harness.tracing.hooks import report_call
+from gotham.infrastructure.observability.run_logger import (
+    RunLogSession,
+    build_run_log_path,
+)
+from gotham.application.reporting.run_report import (
     build_run_report,
     diff_stage,
     format_run_report_text,

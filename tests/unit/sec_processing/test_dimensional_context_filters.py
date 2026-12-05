@@ -9,7 +9,9 @@ dropping valid dimensional facts. Matching is now whole-token / camelCase aware.
 
 import pytest
 
-from core.extractors.dimensional_context_filters import DimensionalContextFilter as F
+from gotham.infrastructure.xbrl.dimensional_context_filters import (
+    DimensionalContextFilter as F,
+)
 
 
 class TestTokenizer:

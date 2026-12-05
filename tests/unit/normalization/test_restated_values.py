@@ -8,27 +8,29 @@ from unittest.mock import MagicMock
 import pytest
 from bson import ObjectId
 
-from core.processors.q4_calculator import auto_calculate_q4_for_fiscal_year
-from data_normalization_service.core.models import (
+from gotham.application.xbrl_ingest.q4 import auto_calculate_q4_for_fiscal_year
+from gotham.domain.statements.models import (
     Filing,
     FinancialStatement,
     StatementBundle,
 )
-from data_normalization_service.services.comparative_extractor import (
+from gotham.application.normalization.comparative import (
     extract_comparative_period_slices,
 )
-from data_normalization_service.services.normalization_service import (
+from gotham.application.normalization.service import (
     FinancialNormalizationService,
 )
-from data_normalization_service.services.restatement_backfill_service import (
+from gotham.application.normalization.restatements.backfill import (
     backfill_restated_values_for_company,
     expand_forms_with_amendments,
 )
-from data_normalization_service.services.revision_tracker import (
+from gotham.application.normalization.restatements.revision_tracker import (
     is_within_rounding_tolerance,
     merge_value_observation,
 )
-from filings_agent.validation.restatements import filter_valid_comparative_slices
+from gotham.domain.filings.validation.restatements import (
+    filter_valid_comparative_slices,
+)
 
 
 def test_chronological_comparative_restatement_preserves_as_reported_and_revisions():
@@ -640,7 +642,7 @@ def test_q4_calculator_propagates_restated_and_preserves_as_reported():
     }
 
     import pytest
-    from shared.sec_html_sign import SignVerificationError
+    from gotham.infrastructure.verification.sec_html_gate import SignVerificationError
 
     with pytest.raises(SignVerificationError, match="Derived Q4 value"):
         auto_calculate_q4_for_fiscal_year(db, "0000320193", 2025)
@@ -648,7 +650,7 @@ def test_q4_calculator_propagates_restated_and_preserves_as_reported():
 
 
 def test_legacy_doc_hydrates_original_filing_date_never_borrows_comparative_date():
-    from data_normalization_service.services.normalization_service import (
+    from gotham.application.normalization.service import (
         FinancialNormalizationService,
     )
 

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import unittest
 
-from earnings_agents.agent.prompts import build_concept_list
-from earnings_agents.integrations.normalize import _is_polluted_path
-from earnings_agents.nodes.concepts import _is_garbage_concept
+from gotham.application.earnings.prompts import build_concept_list
+from gotham.infrastructure.storage.mongo.earnings_values import _is_polluted_path
+from gotham.application.earnings.steps.concepts import _is_garbage_concept
 
 
 def _concept(_id, label, concept, taxonomy_key=None, calculated=False, dimension=False):

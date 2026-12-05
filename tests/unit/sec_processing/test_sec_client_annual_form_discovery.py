@@ -1,6 +1,6 @@
 """SEC submissions discovery tests for foreign annual-report candidates."""
 
-from api.sec_client import SECAPIClient
+from gotham.infrastructure.sec.submissions import SECAPIClient
 
 
 def _client():

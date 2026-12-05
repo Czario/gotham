@@ -355,7 +355,7 @@ class RunPresenter:
     # ── installation ────────────────────────────────────────────────────
     def install(self) -> None:
         """Bind all three hooks callbacks to this presenter (thread-local)."""
-        from earnings_agents.hooks import (
+        from gotham.harness.tracing.hooks import (
             set_call_callback,
             set_detail_callback,
             set_node_callback,
@@ -367,7 +367,7 @@ class RunPresenter:
 
     @staticmethod
     def uninstall() -> None:
-        from earnings_agents.hooks import (
+        from gotham.harness.tracing.hooks import (
             set_call_callback,
             set_detail_callback,
             set_node_callback,

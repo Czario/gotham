@@ -3,8 +3,10 @@
 import json
 from langchain_core.messages import AIMessage
 
-from filings_agent.tools.html_table_tools import build_html_table_tools
-from filings_agent.nodes.html_extract_agent import extract_statements_from_html_agent
+from gotham.application.filings.tools.html_table import build_html_table_tools
+from gotham.application.filings.agents.html_extract.agent import (
+    extract_statements_from_html_agent,
+)
 
 
 SAMPLE_HTML = """

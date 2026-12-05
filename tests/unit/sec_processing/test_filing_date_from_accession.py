@@ -5,7 +5,7 @@ Regression: the old regex matched the CIK/accession boundary
 filings down the legacy path and falsely reporting "no XBRL".
 """
 
-from core.extractors.xbrl_parser import _filing_date_from_accession
+from gotham.infrastructure.xbrl.parser import _filing_date_from_accession
 
 
 def test_modern_accession_year():

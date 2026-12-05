@@ -8,7 +8,7 @@ amendment for the same reporting period.
 
 import pytest
 
-from utilities.sec_url_detector import SECURLDetector
+from gotham.infrastructure.sec.url_detector import SECURLDetector
 
 
 @pytest.fixture

@@ -50,8 +50,8 @@ class RecorderApp:
 
 @pytest.fixture
 def qw(monkeypatch, fake_redis):
-    import worker_progress
-    from workers import queue_worker
+    from gotham.infrastructure.storage.redis import progress as worker_progress
+    from gotham.interface.workers import xbrl_worker as queue_worker
 
     monkeypatch.setattr(
         worker_progress.Redis,

@@ -257,7 +257,7 @@ def sample_period_data():
 @pytest.fixture
 def normalization_test_config():
     """AppConfig wired to test databases."""
-    from data_normalization_service.core.config import AppConfig, DatabaseConfig
+    from gotham.infrastructure.config.normalization import AppConfig, DatabaseConfig
 
     return AppConfig(
         database=DatabaseConfig(

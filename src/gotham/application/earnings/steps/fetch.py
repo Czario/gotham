@@ -236,7 +236,7 @@ def _exhibit_label(index: int, meta: dict | None = None, url: str = "") -> str:
 
 def fetch_filing_node(state: EarningsAgentState) -> EarningsAgentState:
     """Fetch every text exhibit and concatenate into ``raw_text``."""
-    from earnings_agents.hooks import report_call
+    from gotham.harness.tracing.hooks import report_call
 
     url = state.get("discovered_file_url") or ""
     local_filing_path = state.get("local_filing_path") or ""

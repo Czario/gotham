@@ -9,7 +9,7 @@ dictionary iteration order.
 
 from __future__ import annotations
 
-from data_normalization_service.services.normalization_service import (
+from gotham.application.normalization.service import (
     FinancialNormalizationService,
 )
 

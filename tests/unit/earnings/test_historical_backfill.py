@@ -5,9 +5,9 @@ from __future__ import annotations
 import unittest
 from unittest.mock import MagicMock, patch
 
-from earnings_agents.backfill import processed_accessions, run_backfill
-from earnings_agents.hooks import _thread_local
-from earnings_agents.integrations.edgar import (
+from gotham.application.earnings.backfill import processed_accessions, run_backfill
+from gotham.harness.tracing.hooks import _thread_local
+from gotham.infrastructure.sec.edgar import (
     build_earnings_manifest,
     fiscal_year_of,
     get_company_filings,
@@ -48,7 +48,7 @@ class TestHistoricalSubmissions(unittest.TestCase):
                     return _Resp(payload)
             return _Resp(submissions)
 
-        with patch("earnings_agents.integrations.edgar._edgar_get", side_effect=_get):
+        with patch("gotham.infrastructure.sec.edgar._edgar_get", side_effect=_get):
             return get_company_filings("0000000001", **kwargs)
 
     def test_reads_recent_and_historical_pages(self):
@@ -87,7 +87,7 @@ class TestHistoricalSubmissions(unittest.TestCase):
                 return _Resp(pages["old-2.json"])
             return _Resp(submissions)
 
-        with patch("earnings_agents.integrations.edgar._edgar_get", side_effect=_get):
+        with patch("gotham.infrastructure.sec.edgar._edgar_get", side_effect=_get):
             filings = get_company_filings("0000000001", forms=("8-K",), start_year=2025)
         self.assertEqual([f["filing_date"] for f in filings], ["2026-02-01"])
         # The entirely-too-old page was skipped without an HTTP request.
@@ -137,11 +137,11 @@ class TestBuildEarningsManifest(unittest.TestCase):
 
         with (
             patch(
-                "earnings_agents.integrations.edgar.get_company_filings",
+                "gotham.infrastructure.sec.edgar.get_company_filings",
                 return_value=filings,
             ),
             patch(
-                "earnings_agents.integrations.edgar._parse_filing_index",
+                "gotham.infrastructure.sec.edgar._parse_filing_index",
                 side_effect=_index,
             ),
         ):
@@ -338,9 +338,7 @@ class TestBuildEarningsManifest(unittest.TestCase):
         def _mock_get(url, **kw):
             return MagicMock(status_code=200, content=content_map.get(url, b""))
 
-        with patch(
-            "earnings_agents.integrations.edgar._edgar_get", side_effect=_mock_get
-        ):
+        with patch("gotham.infrastructure.sec.edgar._edgar_get", side_effect=_mock_get):
             manifest = self._manifest(filings, exhibits=exhibits, forms=("6-K",))
         self.assertEqual([m["accession"] for m in manifest], ["SE-Q2"])
         self.assertEqual(manifest[0]["confidence"], "high")
@@ -513,7 +511,7 @@ class TestRunBackfill(unittest.TestCase):
     def _run(self, graph, candidates, values=None, **kwargs):
         db = values if values is not None else _value_db()
         with patch(
-            "earnings_agents.integrations.normalize._get_client",
+            "gotham.infrastructure.storage.mongo.earnings_values._get_client",
             return_value={"normalize_data": db},
         ):
             return run_backfill(
@@ -560,7 +558,7 @@ class TestRunBackfill(unittest.TestCase):
         db = _value_db(["A1"])
         db["concept_values_annual"] = _FakeValues(["A9"])
         with patch(
-            "earnings_agents.integrations.normalize._get_client",
+            "gotham.infrastructure.storage.mongo.earnings_values._get_client",
             return_value={"normalize_data": db},
         ):
             found = processed_accessions("0001")
@@ -616,7 +614,7 @@ class TestRunBackfill(unittest.TestCase):
             raise RuntimeError("no documents")
 
         with patch(
-            "earnings_agents.integrations.normalize._get_client",
+            "gotham.infrastructure.storage.mongo.earnings_values._get_client",
             return_value={"normalize_data": _value_db()},
         ):
             summary = run_backfill(
@@ -633,13 +631,13 @@ class TestRunBackfill(unittest.TestCase):
 
     def test_presenter_streams_pipeline_lines_and_node_stage(self):
         """The shared RunPresenter prints the same lines a live run prints."""
-        from earnings_agents.cli.run_ui import RunPresenter
+        from gotham.interface.cli.earnings_ui import RunPresenter
 
         presenter = RunPresenter("T")
 
         class _GraphWithEvents(_Graph):
             def invoke(self, state):
-                from earnings_agents.hooks import report_call
+                from gotham.harness.tracing.hooks import report_call
 
                 # Simulate a node lifecycle plus a pipeline [db] line, exactly
                 # as with_hooks/report_call do during a real run.
@@ -670,8 +668,8 @@ class TestRunBackfill(unittest.TestCase):
         self.assertEqual(presenter.llm_calls, 0)
 
     def test_callbacks_are_cleared_after_each_filing(self):
-        from earnings_agents.cli.run_ui import RunPresenter
-        from earnings_agents.hooks import get_call_callback
+        from gotham.interface.cli.earnings_ui import RunPresenter
+        from gotham.harness.tracing.hooks import get_call_callback
 
         self._run(
             _Graph([{"status": "saved"}, {"status": "saved"}]),
@@ -712,7 +710,7 @@ class TestRunBackfill(unittest.TestCase):
     def test_resume_survives_database_read_failure(self):
         graph = _Graph([{"status": "saved"}])
         with patch(
-            "earnings_agents.backfill._value_collections",
+            "gotham.application.earnings.backfill._value_collections",
             side_effect=RuntimeError("mongo down"),
         ):
             summary = run_backfill(

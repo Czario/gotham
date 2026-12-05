@@ -4,13 +4,15 @@ from datetime import datetime
 
 import pytest
 
-from core.extractors.sec_data_extractors import extract_period_info_from_sec_api
-from utilities.helpers.period_utils import (
+from gotham.infrastructure.xbrl.sec_data_extractors import (
+    extract_period_info_from_sec_api,
+)
+from gotham.domain.periods.fiscal import (
     FiscalYearCalculator,
     PeriodMatcher,
     is_annual_form,
 )
-from utilities.helpers.period_selectors import (
+from gotham.domain.periods.selectors import (
     select_primary_period_for_filing,
     validate_period_selection,
 )

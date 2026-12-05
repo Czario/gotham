@@ -6,8 +6,8 @@ position choices. Alias winners are checked against the latest reported period.
 
 from __future__ import annotations
 
-from filings_agent.graph import build_filing_graph
-from filings_agent.nodes.hierarchy_agent import _materialize, _stored_rows_for
+from gotham.application.filings.pipeline import build_filing_graph
+from gotham.application.filings.steps.hierarchy import _materialize, _stored_rows_for
 
 
 def test_materialize_encodes_parent_position():
@@ -144,8 +144,8 @@ from datetime import datetime, timezone
 from bson import ObjectId
 from langchain_core.messages import AIMessage
 
-from data_normalization_service.core.models import StatementBundle
-from filings_agent.nodes.hierarchy_agent import make_hierarchy_agent_node
+from gotham.domain.statements.models import StatementBundle
+from gotham.application.filings.steps.hierarchy import make_hierarchy_agent_node
 
 
 class _StubChat:
@@ -560,7 +560,7 @@ def test_materialize_never_reuses_a_stored_path_held_by_an_absent_row():
 
 
 def test_query_hierarchy_diff_and_header_consistency_lint():
-    from filings_agent.tools.hierarchy_tools import build_unified_hierarchy_tools
+    from gotham.application.filings.tools.hierarchy import build_unified_hierarchy_tools
 
     stored = [
         {
@@ -623,7 +623,7 @@ def test_query_hierarchy_diff_and_header_consistency_lint():
 
 
 def test_propose_hierarchy_incremental_additions_merge():
-    from filings_agent.tools.hierarchy_tools import build_unified_hierarchy_tools
+    from gotham.application.filings.tools.hierarchy import build_unified_hierarchy_tools
 
     stored = [
         {
@@ -752,7 +752,7 @@ def test_incremental_merge_preserves_stored_order_keys_no_drift():
     This is the corruption the agent-owned hierarchy used to produce — existing
     rows were re-keyed from Mongo's arbitrary find() order on the next filing.
     """
-    from filings_agent.tools.hierarchy_tools import build_unified_hierarchy_tools
+    from gotham.application.filings.tools.hierarchy import build_unified_hierarchy_tools
 
     # Filing 1: seed three siblings under Revenues.
     seed = [
@@ -934,7 +934,7 @@ def test_node_skips_bundle_when_agent_never_proposes():
 def test_agentic_critic_and_move_remove_tools():
     """The agent gets a critic (check_hierarchy) + actions (move_row/remove_row):
     it detects a spurious wrapper root and a missing parent, then fixes both."""
-    from filings_agent.tools.hierarchy_tools import build_unified_hierarchy_tools
+    from gotham.application.filings.tools.hierarchy import build_unified_hierarchy_tools
 
     proposal = {"merges": {}, "rows": [], "dims": []}
     filing = [
@@ -1023,7 +1023,7 @@ def test_reproposal_does_not_resurrect_a_removed_row():
     """Once the agent removes a row, a later propose_hierarchy() that still
     lists it (e.g. copied from the bundle) must NOT add it back — otherwise the
     agent thrashes remove→propose→remove. Re-adding is done via move_row."""
-    from filings_agent.tools.hierarchy_tools import build_unified_hierarchy_tools
+    from gotham.application.filings.tools.hierarchy import build_unified_hierarchy_tools
 
     proposal = {"merges": {}, "rows": [], "dims": []}
     filing = [
@@ -1115,7 +1115,7 @@ def test_reproposal_does_not_resurrect_a_removed_row():
 def test_incremental_new_dims_route_to_agent_with_html_tools(monkeypatch):
     """When new dimensional members appear, hierarchy_agent_node routes them to the
     ADK Hierarchy Agent with HTML table inspection tools available."""
-    from filings_agent.nodes import hierarchy_agent
+    from gotham.application.filings.steps import hierarchy as hierarchy_agent
 
     seen_tools = []
 
@@ -1167,7 +1167,7 @@ def test_programmatic_incremental_fast_path_hands_over_to_llm_on_alias_candidate
 ):
     """When a new line item shares semantic tokens with an absent stored concept,
     programmatic fast-path yields to the LLM agent for alias/mapping resolution."""
-    from filings_agent.nodes import hierarchy_agent
+    from gotham.application.filings.steps import hierarchy as hierarchy_agent
 
     called = []
 
@@ -1749,7 +1749,7 @@ def test_no_new_concept_maps_aliases_and_skips_genuinely_new_concepts():
 
 
 def test_persist_node_respects_no_new_concept_skips_promotions_and_passes_flag():
-    from filings_agent.nodes.persist import make_persist_node
+    from gotham.application.filings.steps.persist import make_persist_node
 
     class _RecordingNormService:
         def __init__(self):
@@ -1829,7 +1829,7 @@ def test_persist_node_respects_no_new_concept_skips_promotions_and_passes_flag()
 
 
 def test_html_extract_submit_drops_unstored_concepts_when_no_new_concept():
-    from filings_agent.nodes.html_extract_agent import (
+    from gotham.application.filings.agents.html_extract.agent import (
         extract_statements_from_html_agent,
     )
 

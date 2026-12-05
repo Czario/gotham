@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import unittest
 
-from earnings_agents.agent.indexer import (
+from gotham.application.earnings.agents.indexer import (
     _parse_index_json,
     build_section_index,
     format_section_index,
 )
-from earnings_agents.agent.tools import build_pi_tools
+from gotham.application.earnings.tools import build_pi_tools
 
 
 class _FakeLLM:
@@ -169,9 +169,17 @@ class TestIndexerProviderRouting(unittest.TestCase):
             return _FakeLLM('{"coverage": "full"}')
 
         with (
-            mock.patch("earnings_agents.llm.build_llm", side_effect=_fake_build_llm),
-            mock.patch("earnings_agents.config.INDEX_LLM_PROVIDER", "gemini"),
-            mock.patch("earnings_agents.config.INDEX_LLM_MODEL", "gemini-2.5-flash"),
+            mock.patch(
+                "gotham.infrastructure.llm.earnings_llm.build_llm",
+                side_effect=_fake_build_llm,
+            ),
+            mock.patch(
+                "gotham.infrastructure.config.earnings.INDEX_LLM_PROVIDER", "gemini"
+            ),
+            mock.patch(
+                "gotham.infrastructure.config.earnings.INDEX_LLM_MODEL",
+                "gemini-2.5-flash",
+            ),
         ):
             index, _ = build_section_index("a\nb")
 

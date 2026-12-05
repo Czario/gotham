@@ -33,7 +33,7 @@ from pymongo import MongoClient
 from redis import Redis
 
 from gotham.infrastructure.config.earnings import REDIS_URL, TARGET_STATEMENTS
-from earnings_agents.hooks import (
+from gotham.harness.tracing.hooks import (
     set_call_callback,
     set_detail_callback,
     set_node_callback,

@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from sec_scraper_cli import SECDataScraperApp
+from gotham.interface.cli.sec_scraper import SECDataScraperApp
 
 
 def _app():
@@ -95,7 +95,7 @@ def test_failed_ledger_write_fails_closed_for_foreign_annual_filing(mocker):
     app = _app()
     app._foreign_filing_collection_ready = False
     mocker.patch(
-        "database.config.mongodb_config.ensure_filing_metadata_collection",
+        "gotham.infrastructure.config.mongodb.ensure_filing_metadata_collection",
         side_effect=RuntimeError("collMod denied"),
     )
 

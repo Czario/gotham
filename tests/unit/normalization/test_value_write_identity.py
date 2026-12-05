@@ -25,21 +25,17 @@ from unittest.mock import Mock
 import pytest
 from bson import ObjectId
 
-from data_normalization_service.core.config import AppConfig
-from data_normalization_service.core.models import Filing, FinancialStatement
-from data_normalization_service.services.normalization_service import (
+from gotham.infrastructure.config.normalization import AppConfig
+from gotham.domain.statements.models import Filing, FinancialStatement
+from gotham.application.normalization.service import (
     FinancialNormalizationService,
 )
 
 
 @pytest.fixture
 def service(mocker):
-    mocker.patch(
-        "data_normalization_service.services.normalization_service.DatabaseConnection"
-    )
-    mocker.patch(
-        "data_normalization_service.services.normalization_service.DatabaseTracker"
-    )
+    mocker.patch("gotham.application.normalization.service.DatabaseConnection")
+    mocker.patch("gotham.application.normalization.service.DatabaseTracker")
     config = Mock(spec=AppConfig)
     config.database = Mock()
     return FinancialNormalizationService(config)
@@ -328,7 +324,7 @@ def test_reload_flag_threads_through_persist_statement_bundle(service, mocker):
         return_value=Mock(find_concept_reference_for_hierarchy=Mock(return_value=None))
     )
 
-    from data_normalization_service.core.models import StatementBundle
+    from gotham.domain.statements.models import StatementBundle
 
     bundle = StatementBundle(
         company_cik="0000320193",
@@ -383,7 +379,7 @@ def test_conflicting_period_row_no_longer_crashes(mocker):
     period_date plus the unique index must NOT raise DuplicateKeyError."""
     from pymongo import ASCENDING
 
-    from data_normalization_service.core.models import StatementBundle
+    from gotham.domain.statements.models import StatementBundle
 
     client, db = _mongo_db_or_skip("filings_agent_dedup_regression")
     try:
@@ -427,7 +423,7 @@ def test_conflicting_period_row_no_longer_crashes(mocker):
 
         # A REAL connection to the throwaway database — mocking the connection
         # here would send the writes to Mock objects and prove nothing.
-        from data_normalization_service.core.config import AppConfig, DatabaseConfig
+        from gotham.infrastructure.config.normalization import AppConfig, DatabaseConfig
 
         import os
 

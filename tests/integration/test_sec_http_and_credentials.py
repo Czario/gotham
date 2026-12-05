@@ -41,8 +41,8 @@ SUBMISSIONS = {
 
 @pytest.fixture
 def sec(fake_http, monkeypatch):
-    from utilities.helpers import ticker_resolver
-    from utilities.sec_rate_limiter import _global_rate_limiter
+    from gotham.infrastructure.sec import ticker_resolver
+    from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
 
     fake_http.json(
         "https://www.sec.gov/files/company_tickers.json",
@@ -59,7 +59,7 @@ def sec(fake_http, monkeypatch):
                 if not isinstance(getattr(ticker_resolver, name), bool)
                 else False,
             )
-    from api.sec_client import SECAPIClient
+    from gotham.infrastructure.sec.submissions import SECAPIClient
 
     return SECAPIClient(), fake_http
 
@@ -89,8 +89,8 @@ def test_requests_carry_the_hardcoded_user_agent(sec):
 
 
 def test_http_429_is_not_retried_and_returns_none(fake_http, monkeypatch):
-    from api.sec_client import SECAPIClient
-    from utilities.sec_rate_limiter import _global_rate_limiter
+    from gotham.infrastructure.sec.submissions import SECAPIClient
+    from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
 
     monkeypatch.setattr(_global_rate_limiter, "acquire", lambda *a, **k: None)
     fake_http.json("https://www.sec.gov/files/company_tickers.json", {})
@@ -103,8 +103,8 @@ def test_http_429_is_not_retried_and_returns_none(fake_http, monkeypatch):
 
 
 def test_connection_errors_are_retried_with_backoff(fake_http, monkeypatch):
-    from api import sec_client
-    from utilities.sec_rate_limiter import _global_rate_limiter
+    from gotham.infrastructure.sec import submissions as sec_client
+    from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
 
     monkeypatch.setattr(_global_rate_limiter, "acquire", lambda *a, **k: None)
     sleeps = []
@@ -122,21 +122,21 @@ def test_connection_errors_are_retried_with_backoff(fake_http, monkeypatch):
 # ── LLM provider credentials ─────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("pipeline", ["filings_agent", "earnings_agents"])
+@pytest.mark.parametrize("pipeline", ["filings_llm", "earnings_llm"])
 def test_missing_deepseek_key_fails_at_build_time(pipeline, monkeypatch):
     import importlib
 
-    llm = importlib.import_module(f"{pipeline}.llm")
+    llm = importlib.import_module(f"gotham.infrastructure.llm.{pipeline}")
     monkeypatch.setattr(llm, "DEEPSEEK_API_KEY", "")
     with pytest.raises(ValueError, match="DEEPSEEK_API_KEY"):
         llm.build_chat_llm()
 
 
-@pytest.mark.parametrize("pipeline", ["filings_agent", "earnings_agents"])
+@pytest.mark.parametrize("pipeline", ["filings_llm", "earnings_llm"])
 def test_gemini_provider_cannot_build_an_agent_model(pipeline, monkeypatch):
     import importlib
 
-    llm = importlib.import_module(f"{pipeline}.llm")
+    llm = importlib.import_module(f"gotham.infrastructure.llm.{pipeline}")
     with pytest.raises(ValueError):
         llm.build_chat_llm(
             provider="gemini"
@@ -146,7 +146,7 @@ def test_gemini_provider_cannot_build_an_agent_model(pipeline, monkeypatch):
 
 
 def test_filings_agent_requires_model_name(monkeypatch):
-    from filings_agent import config
+    from gotham.infrastructure.config import filings as config
 
     monkeypatch.setattr(config, "MODEL_NAME", "")
     with pytest.raises(ValueError, match="MODEL_NAME"):
@@ -155,7 +155,7 @@ def test_filings_agent_requires_model_name(monkeypatch):
 
 def test_earnings_model_ids_have_hardcoded_defaults():
     """EA falls back to built-in model ids; FA requires MODEL_NAME (audit DUP-3)."""
-    from earnings_agents import config
+    from gotham.infrastructure.config import earnings as config
 
     assert_values = {
         k: getattr(config, k)

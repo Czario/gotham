@@ -3,7 +3,7 @@
 import pytest
 import os
 from unittest.mock import patch
-from data_normalization_service.core.config import AppConfig, DatabaseConfig
+from gotham.infrastructure.config.normalization import AppConfig, DatabaseConfig
 
 
 class TestDatabaseConfig:

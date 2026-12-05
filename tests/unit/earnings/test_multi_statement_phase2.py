@@ -6,14 +6,14 @@ import unittest
 from datetime import date
 from unittest.mock import MagicMock, patch
 
-from earnings_agents.agent.derive import (
+from gotham.application.earnings.derive import (
     _build_hierarchy,
     build_calc_derivation_block,
     load_prior_values,
 )
-from earnings_agents.agent.period import DetectedPeriod
-from earnings_agents.nodes.concepts import load_company_concepts_node
-from earnings_agents.state import EarningsAgentState
+from gotham.application.earnings.agents.period import DetectedPeriod
+from gotham.application.earnings.steps.concepts import load_company_concepts_node
+from gotham.application.earnings.state import EarningsAgentState
 
 
 def _make_concept(
@@ -114,10 +114,12 @@ class TestPhase2MultiStatementHierarchy(unittest.TestCase):
 
 
 class TestPhase2ConceptLoading(unittest.TestCase):
-    @patch("earnings_agents.nodes.concepts.get_company_by_ticker")
-    @patch("earnings_agents.nodes.concepts.get_statement_concepts")
-    @patch("earnings_agents.nodes.concepts.get_recently_valued_concept_ids")
-    @patch("earnings_agents.nodes.concepts.bootstrap_quarterly_concepts_from_annual")
+    @patch("gotham.application.earnings.steps.concepts.get_company_by_ticker")
+    @patch("gotham.application.earnings.steps.concepts.get_statement_concepts")
+    @patch("gotham.application.earnings.steps.concepts.get_recently_valued_concept_ids")
+    @patch(
+        "gotham.application.earnings.steps.concepts.bootstrap_quarterly_concepts_from_annual"
+    )
     def test_load_company_concepts_passes_target_statements(
         self, mock_bootstrap, mock_get_recent, mock_get_concepts, mock_get_company
     ):
@@ -156,7 +158,7 @@ class TestPhase2ConceptLoading(unittest.TestCase):
         }
 
         new_state = load_company_concepts_node(state)
-        from earnings_agents.agent.period import require_detected_period
+        from gotham.application.earnings.agents.period import require_detected_period
 
         expected_period = require_detected_period(state)
 

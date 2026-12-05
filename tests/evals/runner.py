@@ -70,8 +70,8 @@ def _score(expected: dict, actual: dict | None) -> tuple[float, dict]:
 
 
 def _run_earnings_period(task: dict, model: Any) -> tuple[dict | None, int]:
-    from earnings_agents.agent import loop as ea_loop
-    from earnings_agents.agent import period
+    from gotham.harness.loop import earnings_loop as ea_loop
+    from gotham.application.earnings.agents import period
 
     calls = {"n": 0}
     original = ea_loop.build_chat_llm
@@ -93,7 +93,7 @@ def _run_earnings_period(task: dict, model: Any) -> tuple[dict | None, int]:
 
 
 def _run_filings_loop(task: dict, model: Any) -> tuple[dict | None, int]:
-    from filings_agent.agent.loop import run_agent_loop
+    from gotham.harness.loop.filings_loop import run_agent_loop
 
     inp = task["input"]
     out = run_agent_loop(
@@ -117,7 +117,7 @@ def run_task(task: dict, *, live: bool | None = None) -> EvalResult:
     mode = "live" if live else "replay"
     model = None if live else ScriptedChatModel([_turn(t) for t in task["transcript"]])
     if live and task["agent"] == "filings_loop":
-        from filings_agent.llm import build_chat_llm
+        from gotham.infrastructure.llm.filings_llm import build_chat_llm
 
         model = build_chat_llm()
     t0 = time.perf_counter()

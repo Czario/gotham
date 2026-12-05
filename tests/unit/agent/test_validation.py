@@ -9,14 +9,19 @@ from datetime import datetime, timezone
 import pytest
 from bson import ObjectId
 
-from data_normalization_service.core.models import StatementBundle
-from filings_agent.nodes.validate import make_validate_node
-from filings_agent.validation import validate_bundles
-from filings_agent.validation.findings import HIGH, LOW, MEDIUM, blocking_findings
-from filings_agent.validation.math import check_math
-from filings_agent.validation.periods import check_periods
-from filings_agent.validation.plausibility import check_plausibility
-from filings_agent.validation.structure import check_structure
+from gotham.domain.statements.models import StatementBundle
+from gotham.application.filings.steps.validate import make_validate_node
+from gotham.domain.filings.validation import validate_bundles
+from gotham.domain.filings.validation.findings import (
+    HIGH,
+    LOW,
+    MEDIUM,
+    blocking_findings,
+)
+from gotham.domain.filings.validation.math import check_math
+from gotham.domain.filings.validation.periods import check_periods
+from gotham.domain.filings.validation.plausibility import check_plausibility
+from gotham.domain.filings.validation.structure import check_structure
 
 
 # ── factories ───────────────────────────────────────────────────────────────

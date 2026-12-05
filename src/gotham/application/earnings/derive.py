@@ -895,7 +895,7 @@ Return strict JSON only:
     )
 
     try:
-        from earnings_agents.hooks import report_call
+        from gotham.harness.tracing.hooks import report_call
 
         report_call("  [llm]  semantic concept mapping  → calling llm")
         from gotham.infrastructure.llm.earnings_llm import build_llm

@@ -177,13 +177,13 @@ class TestNoBookkeepingCollectionsAtRuntime(unittest.TestCase):
         return db
 
     def test_concept_bootstrap_uses_only_concept_collections(self):
-        from earnings_agents.integrations.normalize import (
+        from gotham.infrastructure.storage.mongo.earnings_values import (
             bootstrap_quarterly_concepts_from_annual,
         )
 
         db = self._db()
         with patch(
-            "earnings_agents.integrations.normalize._get_client",
+            "gotham.infrastructure.storage.mongo.earnings_values._get_client",
             return_value=_GuardedClient(db),
         ):
             copied = bootstrap_quarterly_concepts_from_annual("0001")
@@ -192,7 +192,7 @@ class TestNoBookkeepingCollectionsAtRuntime(unittest.TestCase):
         self.assertTrue(db.accessed <= ALLOWED_COLLECTIONS, db.accessed)
 
     def test_backfill_resume_uses_only_value_collections(self):
-        from earnings_agents.backfill import run_backfill
+        from gotham.application.earnings.backfill import run_backfill
 
         db = self._db()
         db["concept_values_quarterly"].docs.append(
@@ -208,7 +208,7 @@ class TestNoBookkeepingCollectionsAtRuntime(unittest.TestCase):
             {"form": "8-K", "accession": "NEW-ONE", "filing_date": "2026-01-02"},
         ]
         with patch(
-            "earnings_agents.integrations.normalize._get_client",
+            "gotham.infrastructure.storage.mongo.earnings_values._get_client",
             return_value=_GuardedClient(db),
         ):
             summary = run_backfill(
@@ -229,8 +229,10 @@ class TestNoBookkeepingCollectionsAtRuntime(unittest.TestCase):
         self.assertTrue(db.accessed <= ALLOWED_COLLECTIONS, db.accessed)
 
     def test_value_writer_uses_only_its_value_collection(self):
-        from earnings_agents.agent.period import DetectedPeriod
-        from earnings_agents.integrations.normalize import upsert_concept_values
+        from gotham.application.earnings.agents.period import DetectedPeriod
+        from gotham.infrastructure.storage.mongo.earnings_values import (
+            upsert_concept_values,
+        )
 
         db = self._db()
         period = DetectedPeriod(
@@ -242,7 +244,7 @@ class TestNoBookkeepingCollectionsAtRuntime(unittest.TestCase):
         )
         cid = "5072e8e0c9d3f4a1b2c3d4e5"
         with patch(
-            "earnings_agents.integrations.normalize._get_client",
+            "gotham.infrastructure.storage.mongo.earnings_values._get_client",
             return_value=_GuardedClient(db),
         ):
             n = upsert_concept_values(

@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from earnings_agents.agent import memory as mem
+from gotham.application.earnings import memory as mem
 
 
 class _MemoryCol:

@@ -57,7 +57,7 @@ from gotham.infrastructure.sec.edgar import (  # noqa: E402
     get_latest_earnings_url,
     get_latest_filing_url,
 )
-from earnings_agents.hooks import set_detail_callback, set_node_callback  # noqa: E402
+from gotham.harness.tracing.hooks import set_detail_callback, set_node_callback  # noqa: E402
 
 SEP = "=" * 64
 

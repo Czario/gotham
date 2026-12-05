@@ -6,8 +6,8 @@ import unittest
 from datetime import date
 from unittest.mock import MagicMock, patch
 
-from earnings_agents.agent.period import DetectedPeriod
-from earnings_agents.state import EarningsAgentState
+from gotham.application.earnings.agents.period import DetectedPeriod
+from gotham.application.earnings.state import EarningsAgentState
 
 
 class _FakeCollection:
@@ -32,7 +32,7 @@ class _FakeCollection:
 
 class TestPhase1MultiStatement(unittest.TestCase):
     def test_config_target_statements_defaults(self):
-        from earnings_agents import config
+        from gotham.infrastructure.config import earnings as config
 
         self.assertEqual(
             config.TARGET_STATEMENTS, ["income", "balancesheet", "cashflow"]
@@ -63,10 +63,10 @@ class TestPhase1MultiStatement(unittest.TestCase):
         )
         col = _FakeCollection()
         with patch(
-            "earnings_agents.integrations.normalize._values_collection",
+            "gotham.infrastructure.storage.mongo.earnings_values._values_collection",
             return_value="concept_values_quarterly",
         ):
-            import earnings_agents.integrations.normalize as _norm
+            import gotham.infrastructure.storage.mongo.earnings_values as _norm
 
             db = MagicMock()
             db.__getitem__.return_value = col
@@ -124,10 +124,10 @@ class TestPhase1MultiStatement(unittest.TestCase):
         )
         col = _FakeCollection()
         with patch(
-            "earnings_agents.integrations.normalize._values_collection",
+            "gotham.infrastructure.storage.mongo.earnings_values._values_collection",
             return_value="concept_values_quarterly",
         ):
-            import earnings_agents.integrations.normalize as _norm
+            import gotham.infrastructure.storage.mongo.earnings_values as _norm
 
             db = MagicMock()
             db.__getitem__.return_value = col

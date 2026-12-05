@@ -173,8 +173,14 @@ class ScriptedTextLLM:
 # Every module that binds ``build_chat_llm`` / ``build_llm`` by name at import
 # time.  Patching only ``*.llm`` would miss these references.
 CHAT_LLM_SITES = {
-    "filings": ["filings_agent.llm", "filings_agent.agent.loop"],
-    "earnings": ["earnings_agents.llm", "earnings_agents.agent.loop"],
+    "filings": [
+        "gotham.infrastructure.llm.filings_llm",
+        "gotham.harness.loop.filings_loop",
+    ],
+    "earnings": [
+        "gotham.infrastructure.llm.earnings_llm",
+        "gotham.harness.loop.earnings_loop",
+    ],
 }
 
 

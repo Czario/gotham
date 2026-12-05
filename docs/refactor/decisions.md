@@ -6,6 +6,24 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 3
 
+**D-39. S3.17 alias removal, test import rewrite, API golden re-key, and `no-legacy-imports` contract (Stage 3 complete).**
+- Deleted all 147 alias stubs, 6 retired shims (`filings_agent/hooks.py`,
+  `earnings_agents/hooks.py`, `earnings_agents/agent/guidance.py`, and
+  `utilities/{filters,logging,validation}/*`), 30 empty legacy package
+  `__init__.py`s, `src/gotham/_compat.py`, and `tests/support/moves.py`.
+- Rewrote 151 files across `src/gotham/`, `tests/`, and `normalization/tests/`
+  to import and patch `gotham.*` directly.
+- Replaced `tests/architecture/test_compat_alias.py` with a guard asserting
+  `gotham._compat` is gone and zero `alias_module(` stubs remain.
+- Re-keyed all 37 public API goldens in `tests/golden/api/` to `gotham.*` paths.
+- Enabled the 5th import-linter contract `no-legacy-imports` (`gotham` never
+  imports legacy packages), with `ignore_imports` only for the 3 top-level edges
+  covering the 5 Stage-4-held-back modules (`tracker.py`, `taxonomy.py`,
+  `detect.py`, `registry.py`, `progress.py`).
+- Test directory regrouping (`tests/unit/{domain,harness,...}`) and `DUP-19`
+  normalization test dedup stay clean follow-ups before or during Stage 4 so
+  `tests/quarantine.txt` paths remain stable across Stage 3 completion.
+
 **D-38. S3.16 dead-code deletion (grep-verified); reachable candidates kept.**
 Deleted 13 zero-importer dead modules (and 1 test-only test file
 `test_sec_filing_classifier.py`): `cli/main.py` (DEAD-5),

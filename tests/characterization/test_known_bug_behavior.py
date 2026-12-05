@@ -25,7 +25,7 @@ from tests.support.fake_llm import ScriptedChatModel, finalize, text, tool_call
 def test_kb4_replace_flags_are_not_part_of_the_earnings_state_schema():
     """KB-4: the CLI/worker set state['replace'] / state['reload'], but the graph
     state only declares force_replace, which the nodes read."""
-    from earnings_agents.state import EarningsAgentState
+    from gotham.application.earnings.state import EarningsAgentState
 
     keys = set(EarningsAgentState.__annotations__)
     assert "force_replace" in keys
@@ -35,8 +35,8 @@ def test_kb4_replace_flags_are_not_part_of_the_earnings_state_schema():
 
 def test_kb4_save_node_ignores_state_replace(monkeypatch):
     """KB-4: a state carrying replace=True still saves with hard_replace=False."""
-    from earnings_agents.integrations import normalize
-    from earnings_agents.nodes import save
+    from gotham.infrastructure.storage.mongo import earnings_values as normalize
+    from gotham.application.earnings.steps import save
 
     captured = {}
 
@@ -81,7 +81,7 @@ def test_kb6_scraper_dedup_and_replace_collections_ignore_database_name(
 ):
     """KB-6: dedup and --replace collections are bound to 'normalize_data'
     regardless of DATABASE_NAME; guidance uses DATABASE_NAME."""
-    import sec_scraper_cli
+    from gotham.interface.cli import sec_scraper as sec_scraper_cli
 
     monkeypatch.setenv("DATABASE_NAME", "staging_db")
     client = mongomock.MongoClient()
@@ -108,10 +108,10 @@ def test_kb6_scraper_dedup_and_replace_collections_ignore_database_name(
 def test_kb7_quarterly_save_period_data_always_rejects():
     """KB-7: _save_period_data raises before doing anything (gate policy), so
     its body is unreachable; callers still report success."""
-    from data_normalization_service.services.quarterly_service import (
+    from gotham.application.normalization.quarterly import (
         PeriodBasedFinancialCalculationService,
     )
-    from shared.sec_html_sign import SignVerificationError
+    from gotham.infrastructure.verification.sec_html_gate import SignVerificationError
 
     svc = PeriodBasedFinancialCalculationService.__new__(
         PeriodBasedFinancialCalculationService
@@ -131,7 +131,7 @@ def test_kb8_temporary_filing_cleanup_can_delete_outside_temp_dir(
 ):
     """KB-8: temporary_filing_id is joined unchecked, so '../x' or an absolute
     path deletes a file outside IR_TEMP_FILINGS_DIR."""
-    from earnings_agents.cli import worker
+    from gotham.interface.workers import earnings_worker as worker
 
     temp_dir = tmp_path / "ir-filings"
     temp_dir.mkdir()
@@ -148,7 +148,7 @@ def test_kb8_temporary_filing_cleanup_can_delete_outside_temp_dir(
 
 def test_kb9_groq_limiter_blocks_forever_when_request_exceeds_tpm(monkeypatch):
     """KB-9: one request estimated above the TPM budget never gets admitted."""
-    from earnings_agents import llm
+    from gotham.infrastructure.llm import earnings_llm as llm
 
     limiter_cls = next(
         v
@@ -174,7 +174,7 @@ def test_kb9_groq_limiter_blocks_forever_when_request_exceeds_tpm(monkeypatch):
 def test_kb10_llm_cache_wrapper_has_no_bind_tools(monkeypatch):
     """KB-10: with LLM_CACHE=1 build_chat_llm returns a wrapper without
     bind_tools, so every agent loop crashes with AttributeError."""
-    from earnings_agents import llm
+    from gotham.infrastructure.llm import earnings_llm as llm
 
     monkeypatch.setattr(llm, "LLM_CACHE_ENABLED", True)
     chat = llm.build_chat_llm()
@@ -187,7 +187,7 @@ def test_kb10_llm_cache_wrapper_has_no_bind_tools(monkeypatch):
 def test_kb12_filings_loop_accepts_text_json_without_running_validator():
     """KB-12: a plain-text reply containing JSON ends the loop and is returned
     even though finalize_validator would reject it."""
-    from filings_agent.agent.loop import run_agent_loop
+    from gotham.harness.loop.filings_loop import run_agent_loop
 
     llm = ScriptedChatModel([text('{"decision": "write"}')])
     validator_calls = []
@@ -205,8 +205,8 @@ def test_kb12_filings_loop_accepts_text_json_without_running_validator():
 
 def test_kb13_earnings_loop_max_steps_zero_means_default(monkeypatch):
     """KB-13: max_steps=0 silently becomes config.AGENT_MAX_STEPS."""
-    from earnings_agents import config
-    from earnings_agents.agent import loop
+    from gotham.infrastructure.config import earnings as config
+    from gotham.harness.loop import earnings_loop as loop
 
     llm = ScriptedChatModel([tool_call("nope")], repeat_last=True)
     monkeypatch.setattr(loop, "build_chat_llm", lambda: llm)
@@ -218,7 +218,7 @@ def test_kb13_earnings_loop_max_steps_zero_means_default(monkeypatch):
 def test_kb14_memory_keeps_oldest_learnings_and_still_says_remembered(monkeypatch):
     """KB-14: once 30 learnings exist, new ones are dropped but the tool still
     reports 'Remembered'."""
-    from earnings_agents.agent import memory
+    from gotham.application.earnings import memory
 
     db = mongomock.MongoClient()["mem"]
     monkeypatch.setattr(memory, "_get_db", lambda: db)
@@ -260,7 +260,7 @@ def test_kb15_derive_fence_regex_does_not_strip_fences():
 )
 def test_kb16_recovery_classification_is_substring_based(error, expected):
     """KB-16: retry/escalate is decided by substring match on the message."""
-    from filings_agent.recovery import _classify_error_deterministically
+    from gotham.harness.orchestration.recovery import _classify_error_deterministically
 
     result = _classify_error_deterministically(error)
     assert (result or {}).get("action") == expected, result
@@ -269,7 +269,7 @@ def test_kb16_recovery_classification_is_substring_based(error, expected):
 def test_kb17_calculator_raises_attribute_error_for_unsupported_nodes():
     """KB-17: ast.ParenExpr does not exist, so any unsupported expression yields
     an AttributeError message instead of 'Unsupported expression'."""
-    from earnings_agents.agent.tools import build_pi_tools
+    from gotham.application.earnings.tools import build_pi_tools
 
     calc = next(t for t in build_pi_tools("doc") if t.name == "calculate")
     out = calc.invoke({"expression": "revenue"})
@@ -279,7 +279,7 @@ def test_kb17_calculator_raises_attribute_error_for_unsupported_nodes():
 def test_kb18_context_overflow_errors_are_retryable_in_earnings_worker():
     """KB-18: a context-length provider error is not in the non-retryable list,
     so the worker re-queues a job that can never succeed."""
-    from earnings_agents.cli.worker import _NON_RETRYABLE_MARKERS
+    from gotham.interface.workers.earnings_worker import _NON_RETRYABLE_MARKERS
 
     err = (
         "llm provider failed: badrequesterror: maximum context length is 131072 tokens"
@@ -307,7 +307,7 @@ def test_kb20_hierarchy_agent_enabled_flag_is_not_read_anywhere():
 
 def test_kb21_graph_runner_keeps_every_session(monkeypatch):
     """KB-21: ADKGraphRunner.invoke creates a session per call and never drops it."""
-    from filings_agent.adk import harness
+    from gotham.harness.orchestration import legacy_runner as harness
 
     agent = (
         harness.ADKStepAgent(name="noop", fn=lambda state: {**state, "status": "done"})

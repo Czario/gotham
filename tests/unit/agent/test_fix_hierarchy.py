@@ -4,7 +4,9 @@ import json
 from bson import ObjectId
 from langchain_core.messages import AIMessage
 
-from filings_agent.nodes.fix_hierarchy import fix_company_statement_hierarchy
+from gotham.application.filings.agents.fix_hierarchy.agent import (
+    fix_company_statement_hierarchy,
+)
 
 
 class _FakeColl:

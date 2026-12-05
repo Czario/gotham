@@ -4,8 +4,8 @@ from unittest.mock import Mock, patch
 
 from bson import ObjectId
 
-from data_normalization_service.core.config import AppConfig
-from data_normalization_service.services.normalization_service import (
+from gotham.infrastructure.config.normalization import AppConfig
+from gotham.application.normalization.service import (
     FinancialNormalizationService,
 )
 
@@ -14,9 +14,7 @@ OLD_TAG = "us-gaap:Revenues"
 
 
 def _service(mocker):
-    mocker.patch(
-        "data_normalization_service.services.normalization_service.DatabaseConnection"
-    )
+    mocker.patch("gotham.application.normalization.service.DatabaseConnection")
     config = Mock(spec=AppConfig)
     config.database = Mock()
     service = FinancialNormalizationService(config)
@@ -102,7 +100,7 @@ def test_no_annotation_creates_normally(mocker):
 
 
 def test_quarterly_concept_fallback_missing_resolves_none(mocker):
-    from data_normalization_service.services.quarterly_service import (
+    from gotham.application.normalization.quarterly import (
         PeriodBasedFinancialCalculationService,
     )
 
@@ -168,7 +166,9 @@ def test_in_place_concept_update_reuses_id_and_records_aliases(mocker):
 
 def test_concept_repository_find_existing_with_canonical_and_aliases(mocker):
     """ConceptRepository.find_existing matches by exact name, aliases array, or canonical equivalence."""
-    from data_normalization_service.database.database import ConceptRepository
+    from gotham.infrastructure.storage.mongo.normalization_repos import (
+        ConceptRepository,
+    )
 
     mock_db_conn = Mock()
     mock_coll = Mock()

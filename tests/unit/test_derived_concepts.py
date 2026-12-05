@@ -1,6 +1,6 @@
 """Tests for derived accounting-identity concepts and child hierarchy enrichment."""
 
-from core.processors.derived_concepts import enrich_statement_with_calculated_concepts
+from gotham.domain.concepts.derived import enrich_statement_with_calculated_concepts
 
 
 def test_income_statement_derives_gross_profit_without_single_child_opex_header():

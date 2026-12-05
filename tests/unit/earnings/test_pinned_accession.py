@@ -12,14 +12,14 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from earnings_agents.cli.earnings import _build_8k_state
-from earnings_agents.integrations.edgar import get_exhibits_for_accession
+from gotham.interface.cli.earnings import _build_8k_state
+from gotham.infrastructure.sec.edgar import get_exhibits_for_accession
 
 _NOPRINT = lambda _: None  # noqa: E731
 
 
 class TestGetExhibitsForAccession(unittest.TestCase):
-    @patch("earnings_agents.integrations.edgar._parse_filing_index")
+    @patch("gotham.infrastructure.sec.edgar._parse_filing_index")
     def test_returns_ex99_exhibits_when_present(self, mock_parse):
         exhibits = [
             {"exhibit": "EX-99.1", "description": "The Press Release", "url": "u1"},
@@ -34,14 +34,14 @@ class TestGetExhibitsForAccession(unittest.TestCase):
             "46619", "0000046619-26-000018", "000004661926000018"
         )
 
-    @patch("earnings_agents.integrations.edgar._parse_filing_index")
+    @patch("gotham.infrastructure.sec.edgar._parse_filing_index")
     def test_falls_back_to_primary_document_when_no_ex99(self, mock_parse):
         primary = {"exhibit": "8-K", "description": "8-K", "url": "u-primary"}
         mock_parse.return_value = ([], primary)
         result = get_exhibits_for_accession("46619", "0000046619-26-000018")
         self.assertEqual(result, [primary])
 
-    @patch("earnings_agents.integrations.edgar._parse_filing_index")
+    @patch("gotham.infrastructure.sec.edgar._parse_filing_index")
     def test_returns_empty_when_no_documents(self, mock_parse):
         mock_parse.return_value = ([], None)
         self.assertEqual(
@@ -64,8 +64,8 @@ class TestBuild8kStatePinnedAccession(unittest.TestCase):
             },
         ]
 
-    @patch("earnings_agents.cli.earnings.get_latest_earnings_url")
-    @patch("earnings_agents.cli.earnings.get_exhibits_for_accession")
+    @patch("gotham.interface.cli.earnings.get_latest_earnings_url")
+    @patch("gotham.interface.cli.earnings.get_exhibits_for_accession")
     def test_pinned_accession_uses_index_not_submissions_scan(
         self, mock_exhibits, mock_latest
     ):
@@ -96,8 +96,8 @@ class TestBuild8kStatePinnedAccession(unittest.TestCase):
         self.assertEqual(state["accession_number"], "0000046619-26-000018")
         self.assertEqual(len(state["exhibit_meta"]), 2)
 
-    @patch("earnings_agents.cli.earnings.get_latest_earnings_url")
-    @patch("earnings_agents.cli.earnings.get_exhibits_for_accession")
+    @patch("gotham.interface.cli.earnings.get_latest_earnings_url")
+    @patch("gotham.interface.cli.earnings.get_exhibits_for_accession")
     def test_unresolvable_pinned_accession_falls_back_to_latest(
         self, mock_exhibits, mock_latest
     ):
@@ -133,8 +133,8 @@ class TestBuild8kStatePinnedAccession(unittest.TestCase):
         self.assertEqual(state["status"], "discovered")
         self.assertEqual(state["accession_number"], "0000046619-26-000018")
 
-    @patch("earnings_agents.cli.earnings.get_latest_earnings_url")
-    @patch("earnings_agents.cli.earnings.get_exhibits_for_accession")
+    @patch("gotham.interface.cli.earnings.get_latest_earnings_url")
+    @patch("gotham.interface.cli.earnings.get_exhibits_for_accession")
     def test_no_accession_keeps_latest_scan(self, mock_exhibits, mock_latest):
         """Explicit 8-K with no accession → unchanged latest-8-K scan."""
         mock_latest.return_value = ("url", [], "ACC-1", [])

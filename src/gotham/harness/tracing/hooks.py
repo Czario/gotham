@@ -6,7 +6,7 @@ and exit, measures wall-clock duration, and converts unhandled exceptions into a
 
 Usage in ``workflow.py``::
 
-    from filings_agent.hooks import with_hooks
+    from gotham.harness.tracing.hooks import with_hooks
 
     graph.add_node("discover_earnings_release",
                    with_hooks(discover_earnings_release_node))

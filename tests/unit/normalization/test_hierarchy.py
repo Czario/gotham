@@ -1,7 +1,7 @@
 """Unit tests for hierarchy manager."""
 
 import pytest
-from data_normalization_service.utils.hierarchy import HierarchyManager
+from gotham.domain.concepts.hierarchy import HierarchyManager
 
 
 class TestHierarchyManager:

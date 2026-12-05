@@ -19,8 +19,8 @@ CIK = "0000000001"
 @pytest.fixture
 def worker_env(monkeypatch, fake_redis):
     from earnings_agents import progress
-    from earnings_agents.cli import worker
-    from earnings_agents.integrations import normalize
+    from gotham.interface.workers import earnings_worker as worker
+    from gotham.infrastructure.storage.mongo import earnings_values as normalize
 
     client = mongomock.MongoClient()
     client["normalize_data"]["companies"].insert_one(
@@ -33,7 +33,7 @@ def worker_env(monkeypatch, fake_redis):
     )
     monkeypatch.setattr(normalize, "_client", client)
     monkeypatch.setattr(worker, "MongoClient", lambda *a, **k: client)
-    import shared.run_report as run_report
+    import gotham.application.reporting.run_report as run_report
 
     monkeypatch.setattr(
         run_report, "get_normalize_db", lambda: client["normalize_data"]

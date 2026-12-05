@@ -12,8 +12,8 @@ from unittest.mock import patch
 
 import pytest
 
-from earnings_agents import config as _config
-from earnings_agents.nodes.save import mongodb_save_node
+from gotham.infrastructure.config import earnings as _config
+from gotham.application.earnings.steps.save import mongodb_save_node
 
 PERIOD = {
     "period_type": "quarterly",
@@ -59,9 +59,13 @@ def test_missing_cik_or_metrics_skips_the_write_but_reports_saved(
 ):
     calls: list[str] = []
     with (
-        patch("earnings_agents.integrations.normalize.upsert_concept_values") as upsert,
-        patch("earnings_agents.hooks.report_call", side_effect=calls.append),
-        caplog.at_level(logging.WARNING, logger="earnings_agents.nodes.save"),
+        patch(
+            "gotham.infrastructure.storage.mongo.earnings_values.upsert_concept_values"
+        ) as upsert,
+        patch("gotham.harness.tracing.hooks.report_call", side_effect=calls.append),
+        caplog.at_level(
+            logging.WARNING, logger="gotham.application.earnings.steps.save"
+        ),
     ):
         out = mongodb_save_node(_state(**overrides))
     upsert.assert_not_called()
@@ -81,7 +85,7 @@ def test_invalid_period_fails_the_save():
 
 def test_upsert_error_fails_the_save_with_the_message():
     with patch(
-        "earnings_agents.integrations.normalize.upsert_concept_values",
+        "gotham.infrastructure.storage.mongo.earnings_values.upsert_concept_values",
         side_effect=RuntimeError("mongo down"),
     ):
         out = mongodb_save_node(_state())
@@ -92,7 +96,8 @@ def test_upsert_error_fails_the_save_with_the_message():
 def test_pending_replace_does_not_change_the_upsert_call():
     """KB-4 context: `_pending_replace` only changes the progress message."""
     with patch(
-        "earnings_agents.integrations.normalize.upsert_concept_values", return_value=1
+        "gotham.infrastructure.storage.mongo.earnings_values.upsert_concept_values",
+        return_value=1,
     ) as upsert:
         out = mongodb_save_node(_state(_pending_replace={"cik": "000123"}))
     assert out["status"] == "saved"

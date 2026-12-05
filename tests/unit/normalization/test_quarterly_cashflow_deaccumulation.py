@@ -7,8 +7,8 @@ import pytest
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 
-from data_normalization_service.core.config import AppConfig
-from data_normalization_service.services.quarterly_service import (
+from gotham.infrastructure.config.normalization import AppConfig
+from gotham.application.normalization.quarterly import (
     PeriodBasedFinancialCalculationService,
 )
 
@@ -105,9 +105,7 @@ class InMemoryCollection:
 
 @pytest.fixture
 def qcom_setup(mocker):
-    mocker.patch(
-        "data_normalization_service.services.quarterly_service.DatabaseConnection"
-    )
+    mocker.patch("gotham.application.normalization.quarterly.DatabaseConnection")
     config = Mock(spec=AppConfig)
     config.database = Mock()
     service = PeriodBasedFinancialCalculationService(config, None)
@@ -407,7 +405,7 @@ def test_deaccumulate_company_cashflow_in_db_repairs_existing_company(qcom_setup
 def test_ensure_prior_quarters_for_cashflow_prepends_when_db_missing():
     """When --quarter Q3 --statement cash_flow is requested and Q1/Q2 are missing from DB,
     _ensure_prior_quarters_for_cashflow prepends Q1 and Q2 10-Q filings."""
-    from sec_scraper_cli import SECDataScraperApp
+    from gotham.interface.cli.sec_scraper import SECDataScraperApp
 
     app = SECDataScraperApp.__new__(SECDataScraperApp)
     app.target_fiscal_year = 2026
@@ -449,7 +447,7 @@ def test_sort_filings_by_fy_desc_quarter_asc_orders_q1_q2_q3_then_annual():
     """EDGAR returns filings by filingDate descending (FY26 Q3, Q2, Q1, FY25 10-K, FY25 Q3, Q2, Q1).
     _sort_filings_by_fy_desc_quarter_asc must reorder them to:
     FY26 Q1 -> FY26 Q2 -> FY26 Q3 -> FY25 Q1 -> FY25 Q2 -> FY25 Q3 -> FY25 Annual."""
-    from sec_scraper_cli import SECDataScraperApp
+    from gotham.interface.cli.sec_scraper import SECDataScraperApp
 
     app = SECDataScraperApp.__new__(SECDataScraperApp)
     app.db = MagicMock()
@@ -522,7 +520,7 @@ def test_sort_filings_by_fy_desc_quarter_asc_orders_q1_q2_q3_then_annual():
 def test_immediate_per_quarter_deaccumulation_during_q1_q2_q3_reload(qcom_setup):
     """When filings are processed in Q1 -> Q2 -> Q3 order, each quarter's cashflow must be
     deaccumulated immediately upon persistence (without waiting for all filings to finish)."""
-    from sec_scraper_cli import SECDataScraperApp
+    from gotham.interface.cli.sec_scraper import SECDataScraperApp
 
     service, values_col, op_cf_id, capex_id = qcom_setup
     cik = "0000804328"

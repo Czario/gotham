@@ -52,12 +52,12 @@ earnings-failures = "gotham.interface.cli.earnings_failures:main"
 package = true
 
 [tool.setuptools]
-py-modules = ["sec_scraper_cli", "worker_10kq", "redis_queue", "main_filing_agent"]
+py-modules = ["worker_10kq", "redis_queue", "redis_worker"]
 
 [tool.setuptools.packages.find]
-# "." = legacy top-level packages (moving out in Stage 3); "src" = gotham.
+# "src" = gotham; "." = remaining Stage-4-held-back legacy modules (earnings_agents).
 where = [".", "src"]
-include = ["gotham*", "shared*", "cli*", "filings_agent*", "earnings_agents*", "workers*", "db*", "utilities*", "core*", "services*", "data_access*"]
+include = ["gotham*", "earnings_agents*"]
 
 [tool.uv.sources]
 data-normalization-service = { path = "./normalization", editable = true }
@@ -85,11 +85,9 @@ branch = true
 concurrency = ["thread", "greenlet"]
 source = [
     "src/gotham",
-    "api", "cli", "core", "data_access", "database", "db", "earnings_agents",
-    "filings_agent", "shared", "utilities", "workers",
+    "earnings_agents",
     "normalization/src/data_normalization_service",
-    "main_filing_agent", "redis_queue", "redis_worker", "sec_scraper_cli",
-    "worker_10kq", "worker_progress",
+    "redis_queue", "redis_worker", "worker_10kq",
 ]
 omit = ["*/tests/*", "*/__pycache__/*"]
 data_file = ".coverage"

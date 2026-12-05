@@ -104,7 +104,7 @@ def _earnings_state(text: str) -> dict:
 
 @pytest.fixture
 def capture_ea_extraction(monkeypatch):
-    from earnings_agents.agent import pipeline
+    from gotham.application.earnings.agents import extraction as pipeline
 
     captured: dict = {}
 
@@ -159,7 +159,7 @@ def test_earnings_extraction_prompt_does_not_depend_on_document_length(
 
 
 def test_earnings_period_prompt_golden(monkeypatch):
-    from earnings_agents.agent import period
+    from gotham.application.earnings.agents import period
 
     captured: dict = {}
 
@@ -190,7 +190,7 @@ def test_earnings_period_prompt_golden(monkeypatch):
 
 
 def test_earnings_indexer_truncates_head_first():
-    from earnings_agents.agent.indexer import build_section_index
+    from gotham.application.earnings.agents.indexer import build_section_index
 
     llm = ScriptedTextLLM(['{"coverage": "partial", "summary": "", "sections": []}'])
     doc = "\n".join(f"row {i} " + "z" * 100 for i in range(5_000))
@@ -204,7 +204,7 @@ def test_earnings_indexer_truncates_head_first():
 
 
 def test_filings_guidance_prompt_golden():
-    from filings_agent.nodes.guidance import make_guidance_extract_node
+    from gotham.application.filings.steps.guidance import make_guidance_extract_node
 
     llm = ScriptedChatModel([finalize({"guidance": []}, "finalize_guidance")])
     node = make_guidance_extract_node(chat_llm=llm, force_enabled=True)
@@ -232,8 +232,8 @@ def test_filings_guidance_prompt_golden():
 
 
 def test_filings_decide_prompt_golden():
-    from filings_agent.decision import WriteDecision
-    from filings_agent.nodes.decide import _ask_decision_agent
+    from gotham.domain.filings.decision import WriteDecision
+    from gotham.application.filings.steps.decide import _ask_decision_agent
 
     llm = ScriptedChatModel([finalize({"action": "write"}, "finalize_decision")])
     policy = WriteDecision(
@@ -294,7 +294,7 @@ class _Service:
 
 
 def _hierarchy_bundle():
-    from data_normalization_service.core.models import StatementBundle
+    from gotham.domain.statements.models import StatementBundle
 
     return StatementBundle(
         company_cik="0000000001",
@@ -322,7 +322,7 @@ def _hierarchy_bundle():
 
 
 def test_filings_hierarchy_prompt_golden():
-    from filings_agent.nodes.hierarchy_agent import make_hierarchy_agent_node
+    from gotham.application.filings.steps.hierarchy import make_hierarchy_agent_node
 
     stored = [
         {
@@ -360,7 +360,7 @@ def test_history_grows_without_compaction():
     """Every turn re-sends the full history; nothing is summarized or dropped."""
     from langchain_core.tools import tool
 
-    from filings_agent.agent.loop import run_agent_loop
+    from gotham.harness.loop.filings_loop import run_agent_loop
 
     @tool
     def page(n: int) -> str:
@@ -383,8 +383,8 @@ def test_no_token_counting_hooks_exist():
     """Neither harness module references a tokenizer or usage metadata."""
     import inspect
 
-    import earnings_agents.agent.loop as ea
-    import filings_agent.agent.loop as fa
+    import gotham.harness.loop.earnings_loop as ea
+    import gotham.harness.loop.filings_loop as fa
 
     for mod in (fa, ea):
         src = inspect.getsource(mod)
@@ -400,12 +400,12 @@ def test_context_overflow_surfaces_as_provider_error(pipeline, monkeypatch):
     )
     llm = ScriptedChatModel([overflow])
     if pipeline == "filings":
-        from filings_agent.agent.loop import AgentProviderError, run_agent_loop
+        from gotham.harness.loop.filings_loop import AgentProviderError, run_agent_loop
 
         with pytest.raises(AgentProviderError, match="maximum context length"):
             run_agent_loop("S", "M", [], chat_llm=llm)
     else:
-        from earnings_agents.agent import loop as ea
+        from gotham.harness.loop import earnings_loop as ea
 
         monkeypatch.setattr(ea, "build_chat_llm", lambda: llm)
         with pytest.raises(ea.AgentProviderError, match="maximum context length"):
@@ -414,7 +414,7 @@ def test_context_overflow_surfaces_as_provider_error(pipeline, monkeypatch):
 
 def test_filings_hierarchy_node_swallows_overflow_and_blocks_statement():
     """FA hierarchy catches the provider error: no exception, statement blocked."""
-    from filings_agent.nodes.hierarchy_agent import make_hierarchy_agent_node
+    from gotham.application.filings.steps.hierarchy import make_hierarchy_agent_node
 
     llm = ScriptedChatModel([RuntimeError("maximum context length exceeded")])
     node = make_hierarchy_agent_node(_Service([]), chat_llm=llm)

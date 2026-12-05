@@ -19,7 +19,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("module", ["filings_agent.config", "earnings_agents.config"])
+@pytest.mark.parametrize(
+    "module",
+    ["gotham.infrastructure.config.filings", "gotham.infrastructure.config.earnings"],
+)
 def test_dotenv_walk_reaches_the_repo_root_first(module):
     import importlib
 
@@ -30,7 +33,7 @@ def test_dotenv_walk_reaches_the_repo_root_first(module):
 
 
 def test_normalization_config_env_file_is_absent(monkeypatch):
-    from data_normalization_service.core import config
+    from gotham.infrastructure.config import normalization as config
 
     seen = []
     monkeypatch.setattr(config, "load_dotenv", lambda path: seen.append(path))

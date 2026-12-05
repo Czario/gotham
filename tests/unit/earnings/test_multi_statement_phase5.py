@@ -10,15 +10,15 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from earnings_agents.cli.earnings import (
+from gotham.interface.cli.earnings import (
     _build_8k_state,
     _build_initial_state,
 )
-from earnings_agents.cli.worker import (
+from gotham.interface.workers.earnings_worker import (
     _parse_args as parse_worker_args,
     _process_payload,
 )
-from earnings_agents.config import TARGET_STATEMENTS
+from gotham.infrastructure.config.earnings import TARGET_STATEMENTS
 
 
 class FakePub:
@@ -54,14 +54,20 @@ class _Recorder:
 
 def _patch_worker_stack(fn):
     patches = [
-        patch("earnings_agents.cli.worker._cleanup_temporary_filing"),
-        patch("earnings_agents.cli.worker.make_call_callback"),
-        patch("earnings_agents.cli.worker.make_node_callback"),
-        patch("earnings_agents.cli.worker.WorkerHeartbeat", FakeHeartbeat),
-        patch("earnings_agents.cli.worker.WorkerProgressPublisher", FakePub),
-        patch("earnings_agents.cli.earnings.get_latest_earnings_url"),
-        patch("earnings_agents.cli.earnings.get_exhibits_for_accession"),
-        patch("earnings_agents.integrations.normalize.get_company_by_ticker"),
+        patch("gotham.interface.workers.earnings_worker._cleanup_temporary_filing"),
+        patch("gotham.interface.workers.earnings_worker.make_call_callback"),
+        patch("gotham.interface.workers.earnings_worker.make_node_callback"),
+        patch(
+            "gotham.interface.workers.earnings_worker.WorkerHeartbeat", FakeHeartbeat
+        ),
+        patch(
+            "gotham.interface.workers.earnings_worker.WorkerProgressPublisher", FakePub
+        ),
+        patch("gotham.interface.cli.earnings.get_latest_earnings_url"),
+        patch("gotham.interface.cli.earnings.get_exhibits_for_accession"),
+        patch(
+            "gotham.infrastructure.storage.mongo.earnings_values.get_company_by_ticker"
+        ),
     ]
     for p in reversed(patches):
         fn = p(fn)
@@ -71,7 +77,7 @@ def _patch_worker_stack(fn):
 class TestEarningsCLIParsing(unittest.TestCase):
     def test_cli_args_custom_statements(self):
         import argparse
-        from earnings_agents.cli.earnings import main
+        from gotham.interface.cli.earnings import main
 
         # Create parser identical to CLI
         parser = argparse.ArgumentParser()
@@ -135,7 +141,7 @@ class TestEarningsCLIParsing(unittest.TestCase):
 
 
 class TestBuild8KStateTargetStatements(unittest.TestCase):
-    @patch("earnings_agents.cli.earnings.get_latest_earnings_url")
+    @patch("gotham.interface.cli.earnings.get_latest_earnings_url")
     def test_build_8k_state_explicit(self, mock_latest):
         mock_latest.return_value = (
             "https://example.com/ex99.htm",
@@ -151,7 +157,7 @@ class TestBuild8KStateTargetStatements(unittest.TestCase):
         )
         self.assertEqual(state["target_statements"], ["income"])
 
-    @patch("earnings_agents.cli.earnings.get_latest_earnings_url")
+    @patch("gotham.interface.cli.earnings.get_latest_earnings_url")
     def test_build_8k_state_default(self, mock_latest):
         mock_latest.return_value = (
             "https://example.com/ex99.htm",
@@ -166,7 +172,7 @@ class TestBuild8KStateTargetStatements(unittest.TestCase):
         )
         self.assertEqual(state["target_statements"], TARGET_STATEMENTS)
 
-    @patch("earnings_agents.cli.earnings.get_latest_earnings_url")
+    @patch("gotham.interface.cli.earnings.get_latest_earnings_url")
     def test_build_initial_state_forwards_target_statements(self, mock_latest):
         mock_latest.return_value = (
             "https://example.com/ex99.htm",
@@ -297,7 +303,7 @@ class TestWorkerStatementsHandling(unittest.TestCase):
 
 class TestExtractFinancialStatementsSection(unittest.TestCase):
     def test_extract_fs_section_includes_all_three_statements(self):
-        from earnings_agents.agent.derive import (
+        from gotham.application.earnings.derive import (
             extract_financial_statements_section,
             extract_is_section,
         )
@@ -342,7 +348,7 @@ Note 1. Basis of Presentation...
         self.assertNotIn("Note 1. Basis of Presentation", fs_full)
 
     def test_skips_toc_index_and_prospectus_summary_for_full_f_pages(self):
-        from earnings_agents.agent.derive import (
+        from gotham.application.earnings.derive import (
             extract_financial_statements_section,
             extract_is_section,
         )
@@ -402,7 +408,7 @@ class TestLargePdfFetchAndHybridExtraction(unittest.TestCase):
     def test_large_pdf_over_400k_chars_not_truncated(self):
         from tempfile import NamedTemporaryFile
         from unittest.mock import patch
-        from earnings_agents.nodes.fetch import fetch_filing_node
+        from gotham.application.earnings.steps.fetch import fetch_filing_node
 
         # Simulate a 318-page PDF yielding ~1.2M characters of plain text
         large_pdf_text = "───── PDF page 1 of 318 ─────\nRevenue $1,000\n" * 30_000
@@ -417,7 +423,7 @@ class TestLargePdfFetchAndHybridExtraction(unittest.TestCase):
                 "local_filing_path": tmp.name,
             }
             with patch(
-                "earnings_agents.nodes.fetch._pdf_to_plain_text",
+                "gotham.application.earnings.steps.fetch._pdf_to_plain_text",
                 return_value=large_pdf_text,
             ):
                 out = fetch_filing_node(state)
@@ -429,7 +435,9 @@ class TestLargePdfFetchAndHybridExtraction(unittest.TestCase):
         self.assertFalse(doc_map[0]["truncated"])
 
     def test_page_needs_layout_extraction_heuristics(self):
-        from earnings_agents.nodes.fetch import _page_needs_layout_extraction
+        from gotham.application.earnings.steps.fetch import (
+            _page_needs_layout_extraction,
+        )
 
         # First 5 pages always use layout extraction
         self.assertTrue(_page_needs_layout_extraction("Pure prose cover page", 1))

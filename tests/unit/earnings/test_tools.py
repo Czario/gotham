@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from earnings_agents.agent.tools import build_pi_tools
+from gotham.application.earnings.tools import build_pi_tools
 
 
 def _concept(_id, label, concept, dimension=False):

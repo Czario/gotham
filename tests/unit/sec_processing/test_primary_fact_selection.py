@@ -11,8 +11,8 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from core.extractors.xbrl_parser import FlexibleXBRLExtractor
-from utilities.helpers.period_utils import PeriodMatcher
+from gotham.infrastructure.xbrl.parser import FlexibleXBRLExtractor
+from gotham.domain.periods.fiscal import PeriodMatcher
 
 
 class _Ctx:

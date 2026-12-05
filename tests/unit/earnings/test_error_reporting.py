@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from earnings_agents.agent.loop import AgentProviderError
+from gotham.harness.loop.earnings_loop import AgentProviderError
 
 
 class TestErrorReporting(unittest.TestCase):

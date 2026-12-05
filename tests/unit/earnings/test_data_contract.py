@@ -11,9 +11,9 @@ import unittest
 from datetime import date, datetime, timezone
 from unittest.mock import patch
 
-from earnings_agents.agent.period import DetectedPeriod
+from gotham.application.earnings.agents.period import DetectedPeriod
 from bson import ObjectId  # noqa: F401
-from earnings_agents.integrations.normalize import upsert_concept_values
+from gotham.infrastructure.storage.mongo.earnings_values import upsert_concept_values
 
 
 class _Collection:
@@ -53,7 +53,7 @@ class TestNormalizeDataValueContract(unittest.TestCase):
         db = _Database()
         concept_id = "5072e8e0c9d3f4a1b2c3d4e5"
         with patch(
-            "earnings_agents.integrations.normalize._get_client",
+            "gotham.infrastructure.storage.mongo.earnings_values._get_client",
             return_value=_Client(db),
         ):
             count = upsert_concept_values(
@@ -142,7 +142,7 @@ class TestFormTypeProvenance(unittest.TestCase):
         db = _Database()
         cid = "5072e8e0c9d3f4a1b2c3d4e5"
         with patch(
-            "earnings_agents.integrations.normalize._get_client",
+            "gotham.infrastructure.storage.mongo.earnings_values._get_client",
             return_value=_Client(db),
         ):
             upsert_concept_values(
@@ -179,7 +179,9 @@ class TestFormTypeProvenance(unittest.TestCase):
         self.assertEqual(self._write(None, period_type="annual")["form_type"], "10-K")
 
     def test_normalize_form_type_rejects_sentinels(self):
-        from earnings_agents.integrations.normalize import normalize_form_type
+        from gotham.infrastructure.storage.mongo.earnings_values import (
+            normalize_form_type,
+        )
 
         self.assertIsNone(normalize_form_type("unknown"))
         self.assertIsNone(normalize_form_type("mixed"))
@@ -190,7 +192,7 @@ class TestFormTypeProvenance(unittest.TestCase):
 
 class TestAccessionFromUrl(unittest.TestCase):
     def test_edgar_archive_url(self):
-        from earnings_agents.integrations.edgar import accession_from_url
+        from gotham.infrastructure.sec.edgar import accession_from_url
 
         self.assertEqual(
             accession_from_url(
@@ -201,7 +203,7 @@ class TestAccessionFromUrl(unittest.TestCase):
         )
 
     def test_dashed_accession_in_filename(self):
-        from earnings_agents.integrations.edgar import accession_from_url
+        from gotham.infrastructure.sec.edgar import accession_from_url
 
         self.assertEqual(
             accession_from_url("https://x/uploads/0000937966-26-000012.pdf"),
@@ -209,7 +211,7 @@ class TestAccessionFromUrl(unittest.TestCase):
         )
 
     def test_unrelated_url(self):
-        from earnings_agents.integrations.edgar import accession_from_url
+        from gotham.infrastructure.sec.edgar import accession_from_url
 
         self.assertIsNone(accession_from_url("https://ir.co.com/q3-2026.pdf"))
         self.assertIsNone(accession_from_url(None))

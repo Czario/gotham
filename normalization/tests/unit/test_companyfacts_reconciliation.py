@@ -10,7 +10,7 @@ from datetime import datetime
 import pytest
 from bson import ObjectId
 
-from data_normalization_service.services.companyfacts_reconciliation import (
+from gotham.application.normalization.companyfacts import (
     CompanyFactsReconciliationService,
 )
 

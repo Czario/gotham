@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections import defaultdict
 from types import SimpleNamespace
 
-from core.extractors.sec_presentation_extractor import _serialize_line_item_tree
+from gotham.infrastructure.xbrl.presentation import _serialize_line_item_tree
 
 
 def _item(concept, **kw):

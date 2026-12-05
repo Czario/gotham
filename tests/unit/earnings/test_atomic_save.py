@@ -8,7 +8,7 @@ from unittest.mock import MagicMock, patch
 
 from bson import ObjectId
 
-from earnings_agents.agent.period import DetectedPeriod
+from gotham.application.earnings.agents.period import DetectedPeriod
 
 
 class _FakeCollection:
@@ -43,10 +43,10 @@ class TestAtomicUpsert(unittest.TestCase):
         )
         col = _FakeCollection()
         with patch(
-            "earnings_agents.integrations.normalize._values_collection",
+            "gotham.infrastructure.storage.mongo.earnings_values._values_collection",
             return_value="concept_values_quarterly",
         ):
-            import earnings_agents.integrations.normalize as _norm
+            import gotham.infrastructure.storage.mongo.earnings_values as _norm
 
             upsert_concept_values = _norm.upsert_concept_values
 
@@ -88,10 +88,10 @@ class TestAtomicUpsert(unittest.TestCase):
         )
         col = _FakeCollection()
         with patch(
-            "earnings_agents.integrations.normalize._values_collection",
+            "gotham.infrastructure.storage.mongo.earnings_values._values_collection",
             return_value="concept_values_quarterly",
         ):
-            import earnings_agents.integrations.normalize as _norm
+            import gotham.infrastructure.storage.mongo.earnings_values as _norm
 
             upsert_concept_values = _norm.upsert_concept_values
 
@@ -142,10 +142,10 @@ class TestAtomicUpsert(unittest.TestCase):
         )
         col = _FakeCollection()
         with patch(
-            "earnings_agents.integrations.normalize._values_collection",
+            "gotham.infrastructure.storage.mongo.earnings_values._values_collection",
             return_value="concept_values_quarterly",
         ):
-            import earnings_agents.integrations.normalize as _norm
+            import gotham.infrastructure.storage.mongo.earnings_values as _norm
 
             db = MagicMock()
             db.__getitem__.return_value = col
@@ -166,7 +166,9 @@ class TestAtomicUpsert(unittest.TestCase):
         self.assertEqual(col.events, [])
 
     def test_earnings_values_save_without_sec_html_and_keep_extracted_sign(self):
-        from earnings_agents.integrations.normalize import upsert_concept_values
+        from gotham.infrastructure.storage.mongo.earnings_values import (
+            upsert_concept_values,
+        )
 
         period = DetectedPeriod(
             period_type="quarterly",
@@ -183,7 +185,7 @@ class TestAtomicUpsert(unittest.TestCase):
                 client = MagicMock()
                 client.__getitem__.return_value = db
                 with patch(
-                    "earnings_agents.integrations.normalize._get_client",
+                    "gotham.infrastructure.storage.mongo.earnings_values._get_client",
                     return_value=client,
                 ):
                     written = upsert_concept_values(
@@ -202,7 +204,9 @@ class TestAtomicUpsert(unittest.TestCase):
                 self.assertTrue(col.ops[0]._doc["$set"]["calculated"])
 
     def test_prefetch_failure_prevents_writes(self):
-        from earnings_agents.integrations.normalize import upsert_concept_values
+        from gotham.infrastructure.storage.mongo.earnings_values import (
+            upsert_concept_values,
+        )
 
         period = DetectedPeriod(
             period_type="quarterly",
@@ -219,7 +223,7 @@ class TestAtomicUpsert(unittest.TestCase):
         with (
             patch.object(col, "find", side_effect=RuntimeError("read failed")),
             patch(
-                "earnings_agents.integrations.normalize._get_client",
+                "gotham.infrastructure.storage.mongo.earnings_values._get_client",
                 return_value=client,
             ),
         ):
@@ -239,7 +243,9 @@ class TestAtomicUpsert(unittest.TestCase):
         self.assertEqual(col.events, [])
 
     def test_formal_winner_keeps_its_own_cell_provenance(self):
-        from earnings_agents.integrations.normalize import upsert_concept_values
+        from gotham.infrastructure.storage.mongo.earnings_values import (
+            upsert_concept_values,
+        )
 
         period = DetectedPeriod(
             period_type="quarterly",
@@ -267,7 +273,7 @@ class TestAtomicUpsert(unittest.TestCase):
         with (
             patch.object(col, "find", return_value=[existing]),
             patch(
-                "earnings_agents.integrations.normalize._get_client",
+                "gotham.infrastructure.storage.mongo.earnings_values._get_client",
                 return_value=client,
             ),
         ):
@@ -283,7 +289,9 @@ class TestAtomicUpsert(unittest.TestCase):
         self.assertNotIn("sec_html_sign", col.ops[0]._doc["$unset"])
 
     def test_new_earnings_winner_clears_old_cell_provenance(self):
-        from earnings_agents.integrations.normalize import upsert_concept_values
+        from gotham.infrastructure.storage.mongo.earnings_values import (
+            upsert_concept_values,
+        )
 
         period = DetectedPeriod(
             period_type="quarterly",
@@ -310,7 +318,7 @@ class TestAtomicUpsert(unittest.TestCase):
         with (
             patch.object(col, "find", return_value=[existing]),
             patch(
-                "earnings_agents.integrations.normalize._get_client",
+                "gotham.infrastructure.storage.mongo.earnings_values._get_client",
                 return_value=client,
             ),
         ):

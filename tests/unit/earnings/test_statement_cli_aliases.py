@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from cli.forms import parse_statement_list
+from gotham.domain.forms import parse_statement_list
 
 
 @pytest.mark.parametrize(

@@ -14,8 +14,8 @@ from typing import Any
 
 import pytest
 
-from core.extractors.sec_presentation_extractor import build_sec_presentation_snapshot
-from core.extractors.xbrl_parser import FlexibleXBRLExtractor
+from gotham.infrastructure.xbrl.presentation import build_sec_presentation_snapshot
+from gotham.infrastructure.xbrl.parser import FlexibleXBRLExtractor
 from tests.support.golden import assert_golden_json
 
 FIXTURE_DIR = Path(__file__).resolve().parent.parent / "fixtures" / "xbrl" / "tiny"

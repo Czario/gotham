@@ -3,8 +3,8 @@
 from bson import ObjectId
 import pytest
 
-from core.processors.q4_calculator import auto_calculate_q4_for_fiscal_year
-from shared.sec_html_sign import SignVerificationError
+from gotham.application.xbrl_ingest.q4 import auto_calculate_q4_for_fiscal_year
+from gotham.infrastructure.verification.sec_html_gate import SignVerificationError
 
 
 class _FakeColl:

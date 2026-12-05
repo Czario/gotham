@@ -25,7 +25,7 @@ import logging
 from collections import defaultdict
 from typing import Any, Callable, Optional
 
-from filings_agent.adk import (
+from gotham.harness.orchestration.legacy_runner import (
     ADKLlmAgent,
     InMemoryArtifactService,
     InMemoryMemoryService,
@@ -34,7 +34,7 @@ from filings_agent.adk import (
     build_adk_load_memory_tool,
     wrap_custom_function_tool,
 )
-from filings_agent.hooks import report_call
+from gotham.harness.tracing.hooks import report_call
 
 logger = logging.getLogger(__name__)
 

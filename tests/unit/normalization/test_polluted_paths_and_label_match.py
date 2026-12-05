@@ -4,15 +4,15 @@ import pytest
 from bson import ObjectId
 from unittest.mock import MagicMock
 
-from data_normalization_service.database.database import (
+from gotham.infrastructure.storage.mongo.normalization_repos import (
     is_polluted_path,
     _POLLUTED_PATH_RX,
     ConceptRepository,
 )
-from data_normalization_service.services.normalization_service import (
+from gotham.application.normalization.service import (
     FinancialNormalizationService,
 )
-from data_normalization_service.core.models import Filing, FinancialStatement
+from gotham.domain.statements.models import Filing, FinancialStatement
 
 
 def test_is_polluted_path():
@@ -81,7 +81,7 @@ def test_dimensional_existing_finds_by_clean_label_and_preserves_path():
 
 def test_persist_statement_bundle_no_new_concept_only_writes_existing():
     from datetime import datetime, timezone
-    from data_normalization_service.core.models import StatementBundle
+    from gotham.domain.statements.models import StatementBundle
 
     stored_rev_id = ObjectId()
     stored_rev = {

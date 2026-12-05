@@ -5,13 +5,13 @@ from datetime import datetime, timezone
 import pytest
 from bson import ObjectId
 
-from filings_agent.presenter import (
+from gotham.interface.cli.filings_presenter import (
     NODE_LABELS,
     StepPresenter,
     format_step_line,
     install_presenter,
 )
-from filings_agent.hooks import (
+from gotham.harness.tracing.hooks import (
     get_call_callback,
     get_node_callback,
     set_call_callback,
@@ -34,7 +34,7 @@ class Recorder:
 
 
 def _bundle(statement_type="income"):
-    from data_normalization_service.core.models import StatementBundle
+    from gotham.domain.statements.models import StatementBundle
 
     return StatementBundle(
         company_cik="0000320193",

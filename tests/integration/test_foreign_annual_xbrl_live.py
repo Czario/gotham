@@ -11,9 +11,11 @@ import os
 
 import pytest
 
-from core.extractors.xbrl_parser import FlexibleXBRLExtractor
-from core.extractors.sec_data_extractors import extract_period_info_from_sec_api
-from utilities.helpers.period_utils import is_annual_form
+from gotham.infrastructure.xbrl.parser import FlexibleXBRLExtractor
+from gotham.infrastructure.xbrl.sec_data_extractors import (
+    extract_period_info_from_sec_api,
+)
+from gotham.domain.periods.fiscal import is_annual_form
 
 
 pytestmark = pytest.mark.skipif(

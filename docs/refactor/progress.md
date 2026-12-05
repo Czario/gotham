@@ -4,6 +4,31 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor S3.17: remove alias stubs, switch tests to gotham.*, enable no-legacy-imports (Stage 3 complete)
+
+**Done** (decisions D-39):
+- Deleted all 147 alias stubs, 6 retired shims, 32 empty legacy `__init__.py`s,
+  `src/gotham/_compat.py`, and `tests/support/moves.py` (187 files removed).
+- Rewrote 151 files across `src/gotham/`, `tests/`, and `normalization/tests/`
+  to import and patch `gotham.*` directly.
+- Replaced `tests/architecture/test_compat_alias.py` with a guard asserting
+  `gotham._compat` is gone and zero `alias_module(` stubs remain.
+- Re-keyed all 37 public API goldens in `tests/golden/api/` to `gotham.*`.
+- Enabled the 5th import-linter contract `no-legacy-imports` (`gotham` never
+  imports legacy packages; 3 ignored top-level edges for the 5 Stage-4-held-back
+  modules).
+- Added unit tests for `gotham.infrastructure.xbrl.transformers` and
+  `gotham.interface.workers.run_all` (`tests/unit/infrastructure/test_xbrl_transformers.py`).
+
+**`make check` + `make eval`:** OK. 400 files formatted; ruff clean; import
+contracts **5 kept**; 25 architecture tests; basedpyright 0 errors; `make test`
+1494 passed, 3 skipped, 23 xfailed; coverage 58.6% (floor 58.6%); integration
+passed; e2e 18 passed; pip-audit no new advisories; semgrep clean; gitleaks
+passed; `make eval` 5 passed (replay).
+
+**Next:** Stage 3 is complete! Ready for **Stage 4** (C1: Config → `Settings`,
+C2: Logging bootstrap once in `interface/`, C3: `SecHttpClient`, then STOP).
+
 ## 2026-12-05: Refactor S3.16: delete verified dead code
 
 **Done** (decisions D-38): Deleted 13 grep-verified dead modules (plus 1

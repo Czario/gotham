@@ -19,7 +19,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from gotham.infrastructure.config import earnings as config
 from gotham.application.earnings.prompts import FINALIZE_DESCRIPTION
 from gotham.infrastructure.config.earnings import LLM_PROVIDER
-from earnings_agents.hooks import report_call
+from gotham.harness.tracing.hooks import report_call
 from gotham.infrastructure.llm.earnings_llm import build_chat_llm
 
 logger = logging.getLogger(__name__)
