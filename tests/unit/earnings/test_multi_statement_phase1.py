@@ -15,6 +15,9 @@ class _FakeCollection:
         self.ops: list = []
         self._last_delete_filter: dict | None = None
 
+    def find(self, *args, **kwargs):
+        return []  # no prior rows for the period
+
     def bulk_write(self, ops, ordered=False):  # noqa: ARG002
         self.events.append("bulk_write")
         self.ops = list(ops)

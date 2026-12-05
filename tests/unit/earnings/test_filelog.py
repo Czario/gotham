@@ -20,10 +20,8 @@ class TestRunLogFile(unittest.TestCase):
             try:
                 self.assertIsNotNone(log.path)
                 name = Path(log.path).name
-                # Named TICKER_date_time: PYPL_YYYY-MM-DD_HH-MM-SS.log
-                self.assertRegex(
-                    name, r"^PYPL_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.log$"
-                )
+                # Named serial-TICKER-UTC stamp: 0001-PYPL-YYYYMMDDTHHMMSSZ.log
+                self.assertRegex(name, r"^\d{4}-PYPL-\d{8}T\d{6}Z\.log$")
                 log.write("[EDGAR] resolving pinned accession ACC-1...")
                 log.write("✓ PYPL_2026_latest saved  (14 LLM calls)", kind="summary")
             finally:
@@ -40,24 +38,24 @@ class TestRunLogFile(unittest.TestCase):
             for line in lines:
                 self.assertRegex(line, r"^\d{2}:\d{2}:\d{2}  ")
 
-    def test_same_second_collision_gets_unique_suffix(self):
+    def test_same_second_collision_gets_unique_name(self):
         with tempfile.TemporaryDirectory() as tmp:
             a = RunLogFile("PYPL", None, log_dir=tmp)
-            b = RunLogFile("PYPL", None, log_dir=tmp)  # same ticker+second → suffix
+            b = RunLogFile("PYPL", None, log_dir=tmp)  # same ticker+second → next serial
             try:
                 self.assertNotEqual(a.path, b.path)
-                self.assertRegex(Path(b.path).name, r"_2\.log$")
+                self.assertRegex(Path(b.path).name, r"^0002-PYPL-\d{8}T\d{6}Z\.log$")
             finally:
                 a.close()
                 b.close()
 
-    def test_no_ticker_falls_back_to_date_only_name(self):
+    def test_no_ticker_falls_back_to_run_tag(self):
         with tempfile.TemporaryDirectory() as tmp:
             log = RunLogFile("", None, log_dir=tmp)
             try:
                 name = Path(log.path).name
-                # No ticker → plain date-time name
-                self.assertRegex(name, r"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.log$")
+                # No ticker → "RUN" tag
+                self.assertRegex(name, r"^\d{4}-RUN-\d{8}T\d{6}Z\.log$")
             finally:
                 log.close()
 

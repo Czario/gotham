@@ -221,6 +221,25 @@ class TestWorkerStatementsHandling(unittest.TestCase):
         self.assertEqual(seen["state"]["target_statements"], ["balancesheet"])
 
     @_patch_worker_stack
+    def test_worker_payload_statement_aliases_are_canonicalized(
+        self, mock_company, mock_exhibits, mock_latest, *_rest
+    ):
+        mock_company.return_value = {"cik": "0000789019", "name": "Microsoft"}
+        mock_latest.return_value = ("url", [], "ACC-123", [])
+
+        payload = {
+            "filing_type": "8-K",
+            "ticker": "MSFT",
+            "statements": ["in", "balance_sheet", "cash_flow", "BS", "cf"],
+        }
+        seen = {}
+        self.assertTrue(_process_payload(_Recorder(seen), payload))
+        self.assertEqual(
+            seen["state"]["target_statements"],
+            ["income", "balancesheet", "cashflow", "balancesheet", "cashflow"],
+        )
+
+    @_patch_worker_stack
     def test_worker_payload_default_statements_fallback(
         self, mock_company, mock_exhibits, mock_latest, *_rest
     ):

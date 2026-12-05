@@ -492,6 +492,9 @@ class _Collection:
     def __init__(self):
         self.ops = []
 
+    def find(self, *args, **kwargs):
+        return []  # no prior rows for the period
+
     def bulk_write(self, ops, ordered=False):  # noqa: ARG002
         self.ops = list(ops)
 

@@ -33,6 +33,7 @@ from redis import Redis
 
 from earnings_agents.config import REDIS_URL, TARGET_STATEMENTS
 from earnings_agents.hooks import set_call_callback, set_detail_callback, set_node_callback
+from cli.forms import canonicalize_statement_type
 from db.redis.queue import ReliableQueue
 from earnings_agents.integrations.redis import get_redis_client, serialize_message
 from earnings_agents.progress import WorkerProgressPublisher, make_call_callback, make_node_callback, WorkerHeartbeat
@@ -165,17 +166,6 @@ def _process_payload(
         local_filing_path = str(Path(temp_dir) / str(temporary_filing_id))
 
     # Parse target statements from payload or default fallback
-    _STMT_ALIASES = {
-        "in": "income",
-        "is": "income",
-        "income": "income",
-        "bs": "balance_sheet",
-        "balance_sheet": "balance_sheet",
-        "balancesheet": "balance_sheet",
-        "cf": "cash_flow",
-        "cash_flow": "cash_flow",
-        "cashflow": "cash_flow",
-    }
     raw_statements = (
         payload.get("statement")
         or payload.get("statements")
@@ -189,11 +179,16 @@ def _process_payload(
             raw_list = [str(s).strip().lower() for s in raw_statements if str(s).strip()]
         else:
             raw_list = []
-        mapped = [_STMT_ALIASES.get(s, s) for s in raw_list]
-        if mapped:
-            target_statements = mapped
+        if raw_list:
+            target_statements = raw_list
     if target_statements is None:
         target_statements = default_statements or TARGET_STATEMENTS
+    # Same canonical names as the CLI and XBRL worker (income / balancesheet /
+    # cashflow); "in" is an extra alias this queue has always accepted.
+    target_statements = [
+        canonicalize_statement_type("income" if s == "in" else s)
+        for s in target_statements
+    ]
 
     # A manual trigger may carry a direct filing_url (press-release HTML or
     # shareholder-letter PDF from the admin panel). When present, the EDGAR
