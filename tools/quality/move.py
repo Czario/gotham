@@ -16,8 +16,10 @@ For each pair (paths relative to the repo root):
 4. Production code that imports OLD (absolute or relative ``from ... import``)
    is rewritten to import NEW: the same module object, so no behavior change,
    but static tools (basedpyright) need the real path (decisions D-23). Tests
-   keep the old paths until S3.17. Forms that would change a binding
-   (``import old.mod``, ``from old import mod``) stop the tool: fix them by hand.
+   keep the old paths until S3.17. ``from pkg import mod [as x]`` and
+   ``import pkg.mod as x`` become ``from newpkg import newmod as <same name>``.
+   Forms with no exact rewrite (bare ``import pkg.mod``, which binds ``pkg``;
+   ``mod`` among other names) stop the tool BEFORE anything changes.
 
 Relative imports INSIDE the moved file are not rewritten: fix those by hand in
 the same commit (only import lines may change in a move step).
@@ -84,20 +86,62 @@ _FROM = re.compile(
 _IMPORT = re.compile(r"^[ \t]*import[ \t]+(?P<mods>[\w., \t]+?)(?:[ \t]*#.*)?$", re.M)
 
 
+_FROM_MODULE = re.compile(
+    r"^(?P<indent>[ \t]*)from[ \t]+(?P<dots>\.*)(?P<mod>[\w.]*)[ \t]+import[ \t]+"
+    r"(?P<name>\w+)(?:[ \t]+as[ \t]+(?P<alias>\w+))?(?P<tail>[ \t]*(?:#.*)?)$",
+    re.M,
+)
+_IMPORT_AS = re.compile(
+    r"^(?P<indent>[ \t]*)import[ \t]+(?P<mod>[\w.]+)[ \t]+as[ \t]+(?P<alias>\w+)"
+    r"(?P<tail>[ \t]*(?:#.*)?)$",
+    re.M,
+)
+
+
 def rewrite_source(path: str, source: str, old: str, new: str) -> str:
-    """Rewrite ``from OLD import`` (absolute or relative) to ``from NEW import``."""
+    """Rewrite imports of module OLD in one file to module NEW.
+
+    - ``from OLD import names`` (absolute or relative) -> ``from NEW import names``
+    - ``from PARENT import LEAF [as x]`` and ``import OLD as x`` bind the module
+      itself: rewritten to ``from NEWPARENT import NEWLEAF as <same name>``, so
+      the same name is bound to the same module object.
+    - anything else that binds the module (``import OLD``, which binds the top
+      package; ``LEAF`` among other names; a parenthesized list) is refused.
+    """
     parent, _, leaf = old.rpartition(".")
+    new_parent, _, new_leaf = new.rpartition(".")
+
+    def binding(indent: str, name: str, tail: str) -> str:
+        bound = "" if name == new_leaf else f" as {name}"
+        return f"{indent}from {new_parent} import {new_leaf}{bound}{tail}"
+
+    def target_of(m: re.Match) -> str | None:
+        level, mod = len(m["dots"]), m["mod"] or None
+        return _resolve(path, level, mod) if level else mod
+
+    def module_binding(m: re.Match) -> str:
+        if target_of(m) == parent and m["name"] == leaf:
+            return binding(m["indent"], m["alias"] or leaf, m["tail"])
+        return m.group(0)
+
+    def import_as(m: re.Match) -> str:
+        if m["mod"] == old:
+            return binding(m["indent"], m["alias"], m["tail"])
+        return m.group(0)
+
+    source = _FROM_MODULE.sub(module_binding, source)
+    source = _IMPORT_AS.sub(import_as, source)
 
     def repl(m: re.Match) -> str:
-        level, mod = len(m["dots"]), m["mod"] or None
-        target = _resolve(path, level, mod) if level else mod
+        target = target_of(m)
         if target == old:
             return f"{m['indent']}from {new} import"
         if target == parent and re.match(
-            rf"[ \t(]*{re.escape(leaf)}\b", source[m.end() :]
+            rf"[\s(]*(?:\w+\s*,\s*)*{re.escape(leaf)}\b", source[m.end() :]
         ):
             raise SystemExit(
-                f"{path}: `from {parent} import {leaf}` binds the module: rewrite by hand"
+                f"{path}: `from {parent} import {leaf}` with other names binds the"
+                " module: rewrite by hand"
             )
         return m.group(0)
 
@@ -111,9 +155,18 @@ def rewrite_source(path: str, source: str, old: str, new: str) -> str:
 
 
 def rewrite_importers(
-    old: str, new: str, root: Path = ROOT, skip: tuple[str, ...] = ()
+    old: str,
+    new: str,
+    root: Path = ROOT,
+    skip: tuple[str, ...] = (),
+    *,
+    write: bool = True,
 ) -> list[str]:
-    """Rewrite imports of module ``old`` in production code; return changed files."""
+    """Rewrite imports of module ``old`` in production code; return changed files.
+
+    With ``write=False`` nothing is written: used first, so a refused import
+    stops the move before any file is touched.
+    """
     files = subprocess.run(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.py"],
         cwd=root,
@@ -130,7 +183,8 @@ def rewrite_importers(
             continue
         new_text = rewrite_source(rel, text, old, new)
         if new_text != text:
-            (root / rel).write_text(new_text, encoding="utf-8")
+            if write:
+                (root / rel).write_text(new_text, encoding="utf-8")
             changed.append(rel)
     return changed
 
@@ -193,8 +247,13 @@ def move(
         folder = folder.parent
     actions += [f"create {p}" for p in reversed(inits)]
     actions.append(f"stub {old} -> {module_name(new)}")
+    skip = (old.as_posix(), new.as_posix())
+    # check every importer BEFORE changing anything: a refusal leaves no trace
+    planned = rewrite_importers(
+        module_name(old), module_name(new), root, skip=skip, write=False
+    )
     if dry_run:
-        return actions
+        return actions + [f"rewrite imports in {rel}" for rel in planned]
 
     (root / new.parent).mkdir(parents=True, exist_ok=True)
     for init in reversed(inits):
@@ -219,9 +278,7 @@ def move(
             json.loads(cov.read_text()), old.as_posix(), new.as_posix()
         )
         cov.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
-    changed = rewrite_importers(
-        module_name(old), module_name(new), root, skip=(old.as_posix(), new.as_posix())
-    )
+    changed = rewrite_importers(module_name(old), module_name(new), root, skip=skip)
     actions += [f"rewrite imports in {rel}" for rel in changed]
     if changed:
         # a longer module path can push an import past the line length:
