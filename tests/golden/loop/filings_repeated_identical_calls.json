@@ -1,0 +1,206 @@
+{
+  "calls": [
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      }
+    ],
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "query": "none"
+            },
+            "id": "id0",
+            "name": "search",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "No lines found",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id0",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      }
+    ],
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "query": "none"
+            },
+            "id": "id0",
+            "name": "search",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "No lines found",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id0",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "query": "none"
+            },
+            "id": "id1",
+            "name": "search",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "No lines found",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id1",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      }
+    ]
+  ],
+  "events": [
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 1
+    },
+    {
+      "args": {
+        "query": "none"
+      },
+      "event": "tool_call",
+      "step": 1,
+      "tool": "search"
+    },
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 2
+    },
+    {
+      "args": {
+        "query": "none"
+      },
+      "event": "tool_call",
+      "step": 2,
+      "tool": "search"
+    },
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 3
+    },
+    {
+      "args": {
+        "query": "none"
+      },
+      "event": "tool_call",
+      "step": 3,
+      "tool": "search"
+    },
+    {
+      "event": "no_result",
+      "ticker": "?"
+    }
+  ],
+  "report_call": [
+    "  [agent]  \u26a0 exceeded max retries (3) without resolving \u2014 exiting"
+  ],
+  "report_detail": [
+    "calling deepseek...",
+    "tool: search",
+    "calling deepseek...",
+    "tool: search",
+    "calling deepseek...",
+    "tool: search"
+  ],
+  "result": null,
+  "side_effects": [
+    "search:none",
+    "search:none",
+    "search:none"
+  ],
+  "tool_names": [
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ],
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ],
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ]
+  ]
+}

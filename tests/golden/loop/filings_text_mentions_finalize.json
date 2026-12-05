@@ -1,0 +1,46 @@
+{
+  "calls": [
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      }
+    ]
+  ],
+  "events": [
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 1
+    },
+    {
+      "event": "no_result",
+      "ticker": "?"
+    }
+  ],
+  "report_call": [],
+  "report_detail": [
+    "calling deepseek..."
+  ],
+  "result": null,
+  "side_effects": [],
+  "tool_names": [
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ]
+  ]
+}

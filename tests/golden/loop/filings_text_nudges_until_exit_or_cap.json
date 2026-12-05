@@ -1,0 +1,148 @@
+{
+  "calls": [
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      }
+    ],
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "hmm",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [],
+        "type": "AIMessage"
+      },
+      {
+        "content": "Use your tools to investigate, then call finalize_review when done.",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      }
+    ],
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "hmm",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [],
+        "type": "AIMessage"
+      },
+      {
+        "content": "Use your tools to investigate, then call finalize_review when done.",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "still thinking",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [],
+        "type": "AIMessage"
+      },
+      {
+        "content": "Use your tools to investigate, then call finalize_review when done.",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      }
+    ]
+  ],
+  "events": [
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 1
+    },
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 2
+    },
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 3
+    },
+    {
+      "event": "no_result",
+      "ticker": "?"
+    }
+  ],
+  "report_call": [
+    "  [agent]  \u26a0 exceeded max retries (3) without resolving \u2014 exiting"
+  ],
+  "report_detail": [
+    "calling deepseek...",
+    "calling deepseek...",
+    "calling deepseek..."
+  ],
+  "result": null,
+  "side_effects": [],
+  "tool_names": [
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ],
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ],
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ]
+  ]
+}

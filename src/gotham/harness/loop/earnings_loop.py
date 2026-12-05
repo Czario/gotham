@@ -1,7 +1,9 @@
-"""Agent tool-calling loop (ReAct-style).
+"""The earnings agent loop: entry point and policy (runs on ADK since C7).
 
-Runs the agent loop: system prompt → LLM with bound tools → parse tool calls →
-execute tools → feed results back → repeat until finalize or max steps.
+``run_agent_loop`` builds the chat model and runs the agent on the ADK engine
+(``harness/loop/agent.py``) with ``EarningsLoopPolicy``: system prompt → LLM
+with bound tools → execute tool calls → feed results back → repeat until
+finalize or max steps; then recover a result from the last reply if needed.
 
 Shared by both the pipeline node and the lightweight extractor.
 """
@@ -19,7 +21,6 @@ from langchain_core.messages import AIMessage, ToolMessage
 from gotham.infrastructure.config import earnings as config
 from gotham.application.earnings.prompts import FINALIZE_DESCRIPTION
 from gotham.infrastructure.config.earnings import LLM_PROVIDER
-from gotham.harness.context.assembly import initial_messages, user_message
 from gotham.harness.tools.caps import cap_tool_result
 from gotham.harness.tools.registry import ToolRegistry
 from gotham.harness.loop.agent import run_loop
@@ -435,18 +436,6 @@ def run_agent_loop(
     if recovery_regex is None:
         recovery_regex = re.compile(r'\{[^{}]*"__scale__"[^{}]*\}', re.DOTALL)
 
-    # Add finalize tool
-    from langchain_core.tools import tool as _lc_tool
-
-    @_lc_tool
-    def finalize_tool(result_json: str) -> str:
-        """Call this when done. Pass a JSON string with all results."""
-        return result_json
-
-    finalize_tool.name = finalize_name
-    finalize_tool.description = finalize_description
-    all_tools = list(tools) + [finalize_tool]
-
     # Build chat model
     try:
         chat_llm = build_chat_llm()
@@ -454,209 +443,23 @@ def run_agent_loop(
         logger.warning("Agent loop unavailable for %s: %s", ticker, exc)
         return None
 
-    if _ENGINE == "adk":
-        return run_loop(
-            EarningsLoopPolicy(
-                ticker=ticker,
-                finalize_name=finalize_name,
-                finalize_description=finalize_description,
-                parse_final_result=parse_final_result,
-                recovery_regex=recovery_regex,
-            ),
-            system_prompt=system_prompt,
-            initial_message=initial_message,
-            tools=tools,
-            chat_llm=chat_llm,
-            max_steps=max(1, max_steps or config.AGENT_MAX_STEPS),
-        )
-
-    llm_with_tools = chat_llm.bind_tools(all_tools)
-    registry = ToolRegistry(all_tools)
-    messages: list = initial_messages(system_prompt, initial_message)
-
-    final_result: dict[str, Any] | None = None
-
-    step_cap = max(1, max_steps or config.AGENT_MAX_STEPS)
-    for step in range(1, step_cap + 1):
-        logger.debug("Agent step %d for %s", step, ticker)
-        # Matches the "→ calling llm" convention consumed by the CLI printer
-        # and worker progress publisher (LLM-call counting + highlighting).
-        report_call(
-            f"  [llm]  agent step {step}  → calling llm  ({LLM_PROVIDER or 'llm'})"
-        )
-
-        messages = _sanitize_tool_messages(messages)
-        try:
-            _step_t0 = time.perf_counter()
-            response = llm_with_tools.invoke(messages)
-            _step_elapsed = time.perf_counter() - _step_t0
-        except Exception as exc:
-            # Preserve the provider's exact status/body (e.g. DeepSeek 402
-            # Insufficient Balance) so operators and the worker can act on the
-            # real cause instead of seeing only "no result produced".
-            detail = f"{type(exc).__name__}: {exc}"
-            logger.error(
-                "Agent LLM call failed at step %d for %s — %s",
-                step,
-                ticker,
-                detail,
-                exc_info=True,
-            )
-            report_call(f"  [llm]  ✗ provider error at step {step}: {detail[:800]}")
-            raise AgentProviderError(
-                f"LLM provider failed at extraction step {step}: {detail}"
-            ) from exc
-
-        report_call(
-            f"  [timing]  llm step {step} took {_step_elapsed:.1f}s  "
-            f"({LLM_PROVIDER or 'llm'})"
-        )
-
-        messages.append(response)
-
-        tool_calls = getattr(response, "tool_calls", None) or []
-        invalid_tool_calls = getattr(response, "invalid_tool_calls", None) or []
-        if not tool_calls and not invalid_tool_calls:
-            content = getattr(response, "content", "") or ""
-            if "finalize" in content.lower() or "{" in content:
-                break
-            messages.append(
-                user_message(
-                    "Use your tools to explore the document (search, read_lines, "
-                    f"get_document_info). When done, call {finalize_name}."
-                )
-            )
-            continue
-
-        tool_messages: list[ToolMessage] = []
-        for tc in tool_calls:
-            tool_name = tc.get("name", "")
-            tool_args = tc.get("args", {})
-            tool_call_id = tc.get("id", "")
-
-            logger.info(
-                "Agent step %d for %s → tool: %s(%s)",
-                step,
-                ticker,
-                tool_name,
-                str(tool_args)[:120],
-            )
-            # Surface tool calls on the CLI progress display and worker
-            # event stream (both consume report_call).  Finalize args carry
-            # the full metrics JSON — too large for a progress line, and
-            # already logged at INFO above.
-            if tool_name == finalize_name:
-                report_call(f"  [tool]  step {step} → {finalize_name}()")
-            else:
-                args_brief = ", ".join(f"{k}={v!r}" for k, v in tool_args.items())
-                if len(args_brief) > 110:
-                    args_brief = args_brief[:110] + "…"
-                report_call(f"  [tool]  step {step} → {tool_name}({args_brief})")
-
-            if tool_name == finalize_name:
-                try:
-                    raw_result = tool_args.get("result_json", "")
-                    result_str = (
-                        raw_result
-                        if isinstance(raw_result, str)
-                        else json.dumps(raw_result)
-                    )
-                except Exception:
-                    result_str = str(tool_args)
-
-                # Log the raw JSON for debugging
-                logger.info("Agent finalize JSON for %s: %s", ticker, result_str[:1000])
-
-                parsed = parse_final_result(result_str)
-                if parsed is None:
-                    report_call(
-                        f"  [tool]  ✗ {finalize_name} — could not parse result JSON"
-                    )
-                if parsed is not None:
-                    final_result = parsed
-                    logger.info(
-                        "Agent finalize for %s: %d keys extracted",
-                        ticker,
-                        len([k for k in final_result if not k.startswith("__")]),
-                    )
-                tool_messages.append(
-                    ToolMessage(
-                        content=(
-                            "Finalize received. Extraction complete."
-                            if parsed is not None
-                            else "Failed to parse result JSON. Ensure it's valid JSON "
-                            "and dates use YYYY-MM-DD format."
-                        ),
-                        tool_call_id=tool_call_id,
-                    )
-                )
-            else:
-                result, _ = registry.invoke(tool_name, tool_args)
-
-                if isinstance(result, str) and result.startswith(
-                    ("Tool error", "Unknown tool")
-                ):
-                    report_call(f"  [tool]  ✗ {result[:120]}")
-
-                result = cap_tool_result(tool_name, result, _TOOL_RESULT_CAPS)
-                tool_messages.append(
-                    ToolMessage(content=str(result), tool_call_id=tool_call_id)
-                )
-
-        for itc in invalid_tool_calls:
-            tool_call_id = itc.get("id") or ""
-            err = itc.get("error") or "Invalid tool call arguments"
-            tool_name = itc.get("name") or "unknown"
-            logger.warning(
-                "Agent step %d for %s → invalid tool call: %s: %s",
-                step,
-                ticker,
-                tool_name,
-                err,
-            )
-            report_call(f"  [tool]  ✗ invalid call to {tool_name}: {str(err)[:100]}")
-            tool_messages.append(
-                ToolMessage(
-                    content=f"Error: Invalid arguments for tool {tool_name}: {err}",
-                    tool_call_id=tool_call_id,
-                )
-            )
-
-        messages.extend(tool_messages)
-        if final_result is not None:
-            break
-    else:
-        logger.warning("Agent for %s hit the %d-step cap", ticker, step_cap)
-        report_call(f"  [llm]  ✗ step cap ({step_cap}) reached without {finalize_name}")
-
-    # Fallback: try to recover JSON from last message
-    if final_result is None:
-        for msg in reversed(messages):
-            if isinstance(msg, AIMessage):
-                content = getattr(msg, "content", "") or ""
-                json_match = recovery_regex.search(content)
-                if json_match:
-                    parsed = parse_final_result(json_match.group())
-                    if parsed is not None:
-                        final_result = parsed
-                        logger.info(
-                            "Agent loop: recovered %d keys from final message",
-                            len([k for k in final_result if not k.startswith("__")]),
-                        )
-                        break
-
-    if final_result is None:
-        logger.error("Agent for %s: no result produced", ticker)
-        return None
-
-    return final_result
+    return run_loop(
+        EarningsLoopPolicy(
+            ticker=ticker,
+            finalize_name=finalize_name,
+            finalize_description=finalize_description,
+            parse_final_result=parse_final_result,
+            recovery_regex=recovery_regex,
+        ),
+        system_prompt=system_prompt,
+        initial_message=initial_message,
+        tools=tools,
+        chat_llm=chat_llm,
+        max_steps=max(1, max_steps or config.AGENT_MAX_STEPS),
+    )
 
 
-# ── ADK engine policy (Stage 4, C7) ──────────────────────────────────────────
-
-#: "legacy" runs the loop above; "adk" runs ``harness/loop/agent.py`` with
-#: ``EarningsLoopPolicy``. Removed with the legacy loop in C7c.
-_ENGINE = "legacy"
+# ── the loop's policy on the ADK engine (Stage 4, C7) ───────────────────────
 
 
 def _build_finalize_tool(name: str, description: str):

@@ -1,4 +1,4 @@
-"""Agent-loop contract tests for BOTH harnesses, on BOTH engines (legacy, ADK).
+"""Agent-loop contract tests for BOTH harnesses (both on the ADK engine since C7).
 
 ``filings_agent.agent.loop.run_agent_loop`` (FA) and
 ``earnings_agents.agent.loop.run_agent_loop`` (EA) are separate forks.  Shared
@@ -73,17 +73,6 @@ class Loop:
     name: str
     finalize_name: str
     run: Callable[..., Any]
-
-
-@pytest.fixture(autouse=True, params=["legacy", "adk"])
-def engine(request, monkeypatch):
-    """Every contract test runs on the legacy loops and on the ADK engine (C7)."""
-    from gotham.harness.loop import earnings_loop, filings_loop
-
-    monkeypatch.setattr(filings_loop, "_ENGINE", request.param)
-    if hasattr(earnings_loop, "_ENGINE"):
-        monkeypatch.setattr(earnings_loop, "_ENGINE", request.param)
-    return request.param
 
 
 @pytest.fixture(params=["filings", "earnings"])

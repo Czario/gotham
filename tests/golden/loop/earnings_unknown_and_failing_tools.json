@@ -1,0 +1,107 @@
+{
+  "calls": [
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      }
+    ],
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "x": 1
+            },
+            "id": "id0",
+            "name": "nope",
+            "type": "tool_call"
+          },
+          {
+            "args": {
+              "reason": "r"
+            },
+            "id": "id1",
+            "name": "explode",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "Unknown tool: nope",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id0",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      },
+      {
+        "content": "Tool error: exploded: r",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id1",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      }
+    ]
+  ],
+  "events": [],
+  "report_call": [
+    "  [llm]  agent step 1  \u2192 calling llm  (deepseek)",
+    "  [timing]  llm step 1 took <t>s  (deepseek)",
+    "  [tool]  step 1 \u2192 nope(x=1)",
+    "  [tool]  \u2717 Unknown tool: nope",
+    "  [tool]  step 1 \u2192 explode(reason='r')",
+    "  [tool]  \u2717 Tool error: exploded: r",
+    "  [llm]  agent step 2  \u2192 calling llm  (deepseek)",
+    "  [timing]  llm step 2 took <t>s  (deepseek)",
+    "  [tool]  step 2 \u2192 finalize_extraction()"
+  ],
+  "report_detail": [],
+  "result": {
+    "a": 1
+  },
+  "side_effects": [],
+  "tool_names": [
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_extraction"
+    ],
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_extraction"
+    ]
+  ]
+}

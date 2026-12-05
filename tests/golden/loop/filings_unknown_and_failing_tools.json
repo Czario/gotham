@@ -1,0 +1,146 @@
+{
+  "calls": [
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      }
+    ],
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "x": 1
+            },
+            "id": "id0",
+            "name": "nope",
+            "type": "tool_call"
+          },
+          {
+            "args": {
+              "reason": "r"
+            },
+            "id": "id1",
+            "name": "explode",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "Unknown tool: nope",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id0",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      },
+      {
+        "content": "Tool error: exploded: r",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id1",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      }
+    ]
+  ],
+  "events": [
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 1
+    },
+    {
+      "args": {
+        "x": 1
+      },
+      "event": "tool_call",
+      "step": 1,
+      "tool": "nope"
+    },
+    {
+      "args": {
+        "reason": "r"
+      },
+      "event": "tool_call",
+      "step": 1,
+      "tool": "explode"
+    },
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 2
+    },
+    {
+      "args": {
+        "result_json": "{\"a\": 1}"
+      },
+      "event": "tool_call",
+      "step": 2,
+      "tool": "finalize_review"
+    },
+    {
+      "event": "finalize",
+      "keys": [
+        "a"
+      ],
+      "step": 2,
+      "tool": "finalize_review"
+    }
+  ],
+  "report_call": [],
+  "report_detail": [
+    "calling deepseek...",
+    "tool: nope",
+    "tool: explode",
+    "calling deepseek...",
+    "finalizing..."
+  ],
+  "result": {
+    "a": 1
+  },
+  "side_effects": [],
+  "tool_names": [
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ],
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ]
+  ]
+}

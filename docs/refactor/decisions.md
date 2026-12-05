@@ -50,6 +50,22 @@ engines (90 tests). With `_ENGINE = "adk"` in both loops the full suite
 (1738 passed) and `make eval` (5 passed) were green before restoring the
 default.
 
+**D-54. C7c: ADK is the only engine; the legacy loop bodies are deleted.**
+Before deleting them, the legacy loops' outcome for every parity scenario
+(16 per loop) was recorded in `tests/golden/loop/` while both engines still
+ran side by side and agreed; the ADK engine is now checked against those
+goldens. `run_agent_loop` keeps its signature and setup (limits, chat model,
+parsers), then runs `run_loop` with the loop's policy. The contract suite
+runs once per loop again. `harness/tools/schema.py` (deferred from C6) moves
+to C8: tool schemas still come from LangChain and are bound through the
+transcript model until C8 replaces it with native ADK declarations.
+Proof: loop goldens byte-identical, CTX prompt goldens unchanged, `make eval`
+5 passed, full suite green. Deleting ~500 well-covered legacy lines lowered
+the loop modules and TOTAL below their floors; new characterization tests
+(`test_loop_policy_edges.py`: setup failures, callbacks, network diagnostics,
+earnings parser golden, interrupt path; `test_hierarchy_manager.py`:
+`HierarchyManager` outputs golden, 26% → 73%) restored them; no floor lowered.
+
 ## 2026-12-05: Refactor Stage 4 C6 (tools)
 
 **D-51. C6d: tool permissions declared, not enforced; `schema.py` deferred to C7.**

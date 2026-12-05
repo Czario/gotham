@@ -1,0 +1,379 @@
+{
+  "calls": [
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      }
+    ],
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "query": "none"
+            },
+            "id": "id0",
+            "name": "search",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "No lines found",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id0",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      }
+    ],
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "query": "none"
+            },
+            "id": "id0",
+            "name": "search",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "No lines found",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id0",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "query": "none"
+            },
+            "id": "id1",
+            "name": "search",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "No lines found",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id1",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      }
+    ],
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "query": "none"
+            },
+            "id": "id0",
+            "name": "search",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "No lines found",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id0",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "query": "none"
+            },
+            "id": "id1",
+            "name": "search",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "No lines found",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id1",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "query": "none"
+            },
+            "id": "id2",
+            "name": "search",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "No lines found",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id2",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      }
+    ],
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "query": "none"
+            },
+            "id": "id0",
+            "name": "search",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "No lines found",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id0",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "query": "none"
+            },
+            "id": "id1",
+            "name": "search",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "No lines found",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id1",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "query": "none"
+            },
+            "id": "id2",
+            "name": "search",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "No lines found",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id2",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "query": "none"
+            },
+            "id": "id3",
+            "name": "search",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "No lines found",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id3",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      }
+    ]
+  ],
+  "events": [],
+  "report_call": [
+    "  [llm]  agent step 1  \u2192 calling llm  (deepseek)",
+    "  [timing]  llm step 1 took <t>s  (deepseek)",
+    "  [tool]  step 1 \u2192 search(query='none')",
+    "  [llm]  agent step 2  \u2192 calling llm  (deepseek)",
+    "  [timing]  llm step 2 took <t>s  (deepseek)",
+    "  [tool]  step 2 \u2192 search(query='none')",
+    "  [llm]  agent step 3  \u2192 calling llm  (deepseek)",
+    "  [timing]  llm step 3 took <t>s  (deepseek)",
+    "  [tool]  step 3 \u2192 search(query='none')",
+    "  [llm]  agent step 4  \u2192 calling llm  (deepseek)",
+    "  [timing]  llm step 4 took <t>s  (deepseek)",
+    "  [tool]  step 4 \u2192 search(query='none')",
+    "  [llm]  agent step 5  \u2192 calling llm  (deepseek)",
+    "  [timing]  llm step 5 took <t>s  (deepseek)",
+    "  [tool]  step 5 \u2192 finalize_extraction()"
+  ],
+  "report_detail": [],
+  "result": {
+    "a": 1
+  },
+  "side_effects": [
+    "search:none",
+    "search:none",
+    "search:none",
+    "search:none"
+  ],
+  "tool_names": [
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_extraction"
+    ],
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_extraction"
+    ],
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_extraction"
+    ],
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_extraction"
+    ],
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_extraction"
+    ]
+  ]
+}

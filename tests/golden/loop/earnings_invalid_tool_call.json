@@ -1,0 +1,88 @@
+{
+  "calls": [
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      }
+    ],
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [
+          {
+            "args": "{not json",
+            "error": "bad args",
+            "id": "id0",
+            "name": "search",
+            "type": "invalid_tool_call"
+          }
+        ],
+        "tool_call_id": null,
+        "tool_calls": [],
+        "type": "AIMessage"
+      },
+      {
+        "content": "Error: Invalid arguments for tool search: bad args",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id0",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      }
+    ]
+  ],
+  "events": [],
+  "report_call": [
+    "  [llm]  agent step 1  \u2192 calling llm  (deepseek)",
+    "  [timing]  llm step 1 took <t>s  (deepseek)",
+    "  [tool]  \u2717 invalid call to search: bad args",
+    "  [llm]  agent step 2  \u2192 calling llm  (deepseek)",
+    "  [timing]  llm step 2 took <t>s  (deepseek)",
+    "  [tool]  step 2 \u2192 finalize_extraction()"
+  ],
+  "report_detail": [],
+  "result": {
+    "a": 1
+  },
+  "side_effects": [],
+  "tool_names": [
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_extraction"
+    ],
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_extraction"
+    ]
+  ]
+}

@@ -67,7 +67,7 @@
     "src/gotham/application/xbrl_ingest/q4.py": 80.0,
     "src/gotham/domain/concepts/canonical.py": 90.5,
     "src/gotham/domain/concepts/derived.py": 89.5,
-    "src/gotham/domain/concepts/hierarchy.py": 28.9,
+    "src/gotham/domain/concepts/hierarchy.py": 77.7,
     "src/gotham/domain/concepts/hierarchy_identity.py": 100.0,
     "src/gotham/domain/concepts/labels.py": 97.7,
     "src/gotham/domain/concepts/row_identity.py": 95.2,
@@ -98,10 +98,10 @@
     "src/gotham/domain/statements/models.py": 89.8,
     "src/gotham/domain/statements/statement_type.py": 100.0,
     "src/gotham/harness/context/assembly.py": 100.0,
-    "src/gotham/harness/loop/agent.py": 96.8,
-    "src/gotham/harness/loop/earnings_loop.py": 93.6,
-    "src/gotham/harness/loop/filings_loop.py": 95.6,
-    "src/gotham/harness/loop/policies.py": 79.4,
+    "src/gotham/harness/loop/agent.py": 99.5,
+    "src/gotham/harness/loop/earnings_loop.py": 98.7,
+    "src/gotham/harness/loop/filings_loop.py": 100.0,
+    "src/gotham/harness/loop/policies.py": 100.0,
     "src/gotham/harness/models/__init__.py": 100.0,
     "src/gotham/harness/models/registry.py": 98.4,
     "src/gotham/harness/orchestration/legacy_builtin_tools.py": 68.3,
@@ -177,5 +177,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 48.5,
     "worker_10kq.py": 77.8
   },
-  "total": 61.5
+  "total": 62.0
 }

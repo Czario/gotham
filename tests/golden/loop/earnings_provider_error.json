@@ -1,0 +1,37 @@
+{
+  "calls": [
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      }
+    ]
+  ],
+  "error": "AgentProviderError: LLM provider failed at extraction step 1: RuntimeError: HTTP 402 balance",
+  "events": [],
+  "report_call": [
+    "  [llm]  agent step 1  \u2192 calling llm  (deepseek)",
+    "  [llm]  \u2717 provider error at step 1: RuntimeError: HTTP 402 balance"
+  ],
+  "report_detail": [],
+  "side_effects": [],
+  "tool_names": [
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_extraction"
+    ]
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "calls": [
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      }
+    ]
+  ],
+  "events": [],
+  "report_call": [
+    "  [llm]  agent step 1  \u2192 calling llm  (deepseek)",
+    "  [timing]  llm step 1 took <t>s  (deepseek)",
+    "  [tool]  step 1 \u2192 finalize_extraction()",
+    "  [tool]  step 1 \u2192 search(query='a')",
+    "  [tool]  step 1 \u2192 read_lines(start=1, end=4)"
+  ],
+  "report_detail": [],
+  "result": {
+    "x": 2
+  },
+  "side_effects": [
+    "search:a",
+    "read:1-4"
+  ],
+  "tool_names": [
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_extraction"
+    ]
+  ]
+}

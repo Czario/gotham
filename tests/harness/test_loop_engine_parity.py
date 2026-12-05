@@ -1,9 +1,11 @@
-"""Both agent loops behave the same on the legacy and the ADK engine (C7).
+"""Both agent loops behave on ADK exactly as the legacy loops did (C7).
 
-Each scenario runs once per engine with the scripted model. Compared: every
-message sent to the model on every call, the bound tool names, the progress
-lines (``report_call``/``report_detail``), the audit events (filings
-``on_event``), tool side effects, the result, and any exception.
+Each scenario runs with the scripted model and is compared with the outcome
+the legacy loops produced, recorded in ``tests/golden/loop/`` (C7b, while
+both engines ran side by side) before they were deleted: every message sent
+to the model on every call, the bound tool names, the progress lines
+(``report_call``/``report_detail``), the audit events (filings ``on_event``),
+tool side effects, the result, and any exception.
 """
 
 from __future__ import annotations
@@ -17,6 +19,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.tools import tool
 
 from gotham.harness.tracing import hooks
+from tests.support.golden import assert_golden_json
 from tests.support.fake_llm import (
     ScriptedChatModel,
     finalize,
@@ -188,11 +191,9 @@ def _normalize_ids(calls: list) -> list:
     return norm(calls)
 
 
-def _run(loop_name: str, engine: str, scenario: dict, monkeypatch) -> dict:
+def _run(loop_name: str, scenario: dict, monkeypatch) -> dict:
     from gotham.harness.loop import earnings_loop, filings_loop
 
-    monkeypatch.setattr(filings_loop, "_ENGINE", engine)
-    monkeypatch.setattr(earnings_loop, "_ENGINE", engine)
     SIDE_EFFECTS.clear()
     calls_seen: list[str] = []
     details: list[str] = []
@@ -241,18 +242,16 @@ def _run(loop_name: str, engine: str, scenario: dict, monkeypatch) -> dict:
 
 @pytest.mark.parametrize("loop_name", ["filings", "earnings"])
 @pytest.mark.parametrize("name", sorted(SCENARIOS))
-def test_engines_behave_identically(loop_name, name, monkeypatch):
-    scenario = SCENARIOS[name]
-    legacy = _run(loop_name, "legacy", scenario, monkeypatch)
-    adk = _run(loop_name, "adk", scenario, monkeypatch)
-    assert adk == legacy
+def test_adk_engine_matches_the_legacy_loops(loop_name, name, monkeypatch):
+    outcome = _run(loop_name, SCENARIOS[name], monkeypatch)
+    assert_golden_json(f"loop/{loop_name}_{name}.json", outcome)
 
 
 def test_adk_engine_adds_no_log_noise(monkeypatch, caplog):
     import logging
 
     caplog.set_level(logging.DEBUG)
-    _run("earnings", "adk", SCENARIOS["tool_then_finalize"], monkeypatch)
+    _run("earnings", SCENARIOS["tool_then_finalize"], monkeypatch)
     assert not [
         r
         for r in caplog.records
@@ -301,7 +300,6 @@ def test_adk_engine_runs_gotham_code_on_the_caller_thread(monkeypatch):
             seen.append(threading.get_ident())
             return super().invoke(messages, *a, **k)
 
-    monkeypatch.setattr(filings_loop, "_ENGINE", "adk")
     marker = asyncio.new_event_loop()
     asyncio._set_running_loop(marker)  # what Playwright's greenlet leaves behind
     try:

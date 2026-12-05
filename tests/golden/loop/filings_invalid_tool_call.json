@@ -1,0 +1,112 @@
+{
+  "calls": [
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      }
+    ],
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [
+          {
+            "args": "{not json",
+            "error": "bad args",
+            "id": "id0",
+            "name": "search",
+            "type": "invalid_tool_call"
+          }
+        ],
+        "tool_call_id": null,
+        "tool_calls": [],
+        "type": "AIMessage"
+      },
+      {
+        "content": "Use your tools to investigate, then call finalize_review when done.",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      }
+    ]
+  ],
+  "events": [
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 1
+    },
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 2
+    },
+    {
+      "args": {
+        "result_json": "{\"a\": 1}"
+      },
+      "event": "tool_call",
+      "step": 2,
+      "tool": "finalize_review"
+    },
+    {
+      "event": "finalize",
+      "keys": [
+        "a"
+      ],
+      "step": 2,
+      "tool": "finalize_review"
+    }
+  ],
+  "report_call": [],
+  "report_detail": [
+    "calling deepseek...",
+    "calling deepseek...",
+    "finalizing..."
+  ],
+  "result": {
+    "a": 1
+  },
+  "side_effects": [],
+  "tool_names": [
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ],
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ]
+  ]
+}
