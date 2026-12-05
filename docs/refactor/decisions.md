@@ -6,6 +6,22 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Audit of S3.7–C5 (second agent's commits)
 
+**D-47. C2 completed: entry points bootstrap logging through `observability.logging`.**
+C2 added `configure()` but every entry point still called
+`logging.basicConfig` itself. `configure()` always clears root handlers, while
+`basicConfig` does nothing once handlers exist (unless `force=True`), and the
+earnings worker relies on that (the CLI module configures WARNING on import,
+the worker then forces INFO). Added `configure_basic(**kwargs)` with exact
+`basicConfig` semantics and switched `cli/earnings.py` (2 calls),
+`cli/earnings_backfill.py`, `cli/filings_cli.py` and
+`workers/earnings_worker.py` to it. Pinned first: root-handler snapshots of
+the two import-time setups, run in a fresh interpreter
+(`tests/unit/interface/test_logging_entry_points.py`). Left alone:
+`application/normalization/duplicate_prevention.py` has a `main()` with
+`basicConfig`; it is CLI code in the application layer and moves with the
+interface work. Imports were added in place, never reordered: import order
+decides which `basicConfig` call wins.
+
 **D-46. C3: EDGAR keeps its own rate limiter (merge reverted; KB-27).**
 C3 replaced the earnings EDGAR client's token bucket
 (`rate=EDGAR_RATE_LIMIT`, default 8/s) with the filings SEC client's shared

@@ -28,6 +28,12 @@ semantics; S3.16 deletions had no live importers. Problems found:
   (earnings `admit_oversize=False`, filings `True`, rpm/tpm from config).
 - F1: API golden for `gotham.domain.earnings.period` (38 modules); every
   signature equals the pre-move `earnings_agents.agent.period` golden.
+- F5/F8 (logging): entry points now use `configure_basic` (D-47), pinned by
+  handler snapshots. F8 (SEC): `SecHttpClient` still has no caller; callers
+  migrate in Stage 5 with KB-23 (their retry policies differ today).
+- F2 deferred to C12: removing the application env reads needs a settings
+  port wired in `interface/composition.py`; adding import-linter ignores is
+  not allowed.
 
 ## 2026-12-05: Refactor Stage 4 C5: ADK BaseLlm providers + harness model registry (Stage 4 STOP 2)
 

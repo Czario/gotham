@@ -25,7 +25,9 @@ from rich.progress import (
     TimeElapsedColumn,
 )
 
-logging.basicConfig(
+from gotham.infrastructure.observability.logging import configure_basic  # noqa: E402
+
+configure_basic(
     level=logging.WARNING,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
@@ -925,7 +927,7 @@ def main(argv: list[str] | None = None) -> None:
     ]
     log_level = logging.DEBUG if args.verbose else logging.WARNING
     if not existing_file_handlers:
-        logging.basicConfig(
+        configure_basic(
             level=log_level,
             format="%(message)s",
             datefmt="[%X]",

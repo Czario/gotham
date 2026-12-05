@@ -344,7 +344,9 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     # Narrative-first: the presenter narrates every step, so the logger only
     # reports warnings+.  -v restores the (very chatty) INFO/DEBUG logs.
-    logging.basicConfig(
+    from gotham.infrastructure.observability.logging import configure_basic
+
+    configure_basic(
         level=logging.DEBUG if args.verbose else logging.WARNING,
         format="%(levelname)s %(name)s: %(message)s",
     )

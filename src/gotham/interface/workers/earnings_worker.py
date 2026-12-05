@@ -51,8 +51,9 @@ from earnings_agents.progress import (
     WorkerHeartbeat,
 )
 from gotham.application.earnings.pipeline import build_graph
+from gotham.infrastructure.observability.logging import configure_basic
 
-logging.basicConfig(
+configure_basic(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     force=True,  # override earnings.py which calls basicConfig(WARNING) on import
