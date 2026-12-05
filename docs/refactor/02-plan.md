@@ -432,7 +432,7 @@ Order is bottom-up so moved code only depends on already-moved code. **STOP** af
 | **STOP 3** (provider layer) | | | | |
 | [x] S3.10 | `H/loop/{filings_loop,earnings_loop}.py` moved byte-identical (4 pre-existing `infrastructure.{config,llm}` edges in `.importlinter` `ignore_imports` until C1/C5/C7; 2 `SystemMessage` calls in `TEMPORARY_EXCEPTIONS` until C7) | LOOP, CTX, KB-12/13 | patch targets in tests (aliases keep them) | — |
 | **STOP 4** (agent loop) | | | | |
-| [ ] S3.11 | `A/normalization/*` (+ remove `data-normalization-service` package, `normalization/tests` merged) | UNIT normalization, INT, KB-7 | double-import removal changes class identity → that is the fix ARCH-3; verify no `isinstance` across copies | — |
+| [x] S3.11 | `A/normalization/{service,quarterly,comparative,companyfacts,duplicate_prevention,restatements/{backfill,evidence,revision_tracker}}` + `I/observability/normalization_progress.py` (alias stubs stay in `data-normalization-service` until S3.17 removes stubs and folds `normalization/tests`; pre-existing infra/I/O edges & 2 env reads recorded in Stage 3 ratchets) | UNIT normalization, INT, KB-7 | double-import removal changes class identity → that is the fix ARCH-3; verify no `isinstance` across copies | — |
 | [ ] S3.12 | `A/filings/*` (steps, agents, tools, state, pipeline); fake ADK runner → `H/orchestration/legacy_runner.py` | E2E filing graph, CTX FA goldens, TOOLS, UNIT agent | hierarchy circular import | ∥ S3.13 (different files; rebase at merge) |
 | [ ] S3.13 | `A/earnings/*` (steps, agents, tools, memory, q4, pipeline on LangGraph unchanged) | E2E earnings worker, CTX EA goldens, TOOLS, UNIT earnings, EVAL | EA function-level import cycle | ∥ S3.12 |
 | **STOP 5** | | | | |

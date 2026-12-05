@@ -10,7 +10,10 @@ from datetime import datetime
 from bson import ObjectId
 
 from gotham.domain.statements.models import Company, FinancialStatement
-from ..utils.progress import progress_wrapper, create_progress_bar
+from gotham.infrastructure.observability.normalization_progress import (
+    progress_wrapper,
+    create_progress_bar,
+)
 from gotham.infrastructure.storage.mongo.normalization_repos import (
     DatabaseConnection,
     FinancialStatementRepository,

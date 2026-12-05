@@ -169,3 +169,15 @@ def test_partial_move_old_module_reexports_every_name_as_the_same_object(new, ol
         n for n in defined if getattr(old_mod, n, None) is not getattr(new_mod, n)
     ]
     assert not missing, f"{old} does not re-export {missing} from {new}"
+
+
+def test_data_normalization_service_lazy_export():
+    import data_normalization_service
+    from gotham.application.normalization.service import FinancialNormalizationService
+
+    assert (
+        data_normalization_service.FinancialNormalizationService
+        is FinancialNormalizationService
+    )
+    with pytest.raises(AttributeError):
+        _ = data_normalization_service.__getattr__("does_not_exist")

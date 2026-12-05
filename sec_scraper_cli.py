@@ -80,10 +80,10 @@ from gotham.infrastructure.config.normalization import (
     AppConfig as _NormAppConfig,
     DatabaseConfig as _NormDBConfig,
 )
-from data_normalization_service.services.normalization_service import (
+from gotham.application.normalization.service import (
     FinancialNormalizationService as _NormService,
 )
-from data_normalization_service.services.quarterly_service import (
+from gotham.application.normalization.quarterly import (
     PeriodBasedFinancialCalculationService as _QuarterlyService,
 )
 
@@ -609,7 +609,7 @@ class SECDataScraperApp:
         """Lazily build the SEC companyfacts reconciliation service."""
         if self._reconciliation_service is None:
             from pymongo import MongoClient as _MongoClient
-            from data_normalization_service.services.companyfacts_reconciliation import (
+            from gotham.application.normalization.companyfacts import (
                 CompanyFactsReconciliationService as _ReconService,
             )
 
@@ -958,7 +958,7 @@ class SECDataScraperApp:
             filings_processed = 0
             filings_skipped = 0
             filings_failed = 0
-            from data_normalization_service.services.restatement_backfill_service import (
+            from gotham.application.normalization.restatements.backfill import (
                 expand_forms_with_amendments,
             )
 
@@ -4995,7 +4995,7 @@ def main(argv: Optional[Sequence[str]] = None):
             sys.exit(1)
 
         if getattr(args, "fill_restated", False):
-            from data_normalization_service.services.restatement_backfill_service import (
+            from gotham.application.normalization.restatements.backfill import (
                 backfill_restated_values_for_company,
             )
 

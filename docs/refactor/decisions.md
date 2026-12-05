@@ -6,6 +6,24 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 3
 
+**D-33. S3.11 normalization services moved into `application/normalization/`.**
+Nine modules moved byte-identical (except rewritten import lines):
+`normalization_service` → `application/normalization/service.py`,
+`quarterly_service` → `quarterly.py`, `comparative_extractor` → `comparative.py`,
+`companyfacts_reconciliation` → `companyfacts.py`,
+`duplicate_prevention` → `duplicate_prevention.py`,
+`restatement_backfill_service` → `restatements/backfill.py`,
+`restatement_evidence_engine` → `restatements/evidence.py`,
+`revision_tracker` → `restatements/revision_tracker.py`, and
+`utils/progress.py` → `infrastructure/observability/normalization_progress.py`.
+Pre-existing direct infrastructure/pymongo/requests imports are recorded in
+`.importlinter` `ignore_imports` (removed in Stage 4 ports), and 2 pre-existing
+env-reading files (`restatements/backfill.py`, `restatements/evidence.py`) are
+recorded in `TEMPORARY_EXCEPTIONS` (removed in C1/C3). The `data-normalization-service`
+stub package and `normalization/tests/` remain in place until S3.16/S3.17 so
+existing tests keep passing via identity aliases without modifying test imports
+mid-Stage 3.
+
 **D-32. S3.10 agent loops moved byte-identical; temporary import/prompt ratchets.**
 `filings_agent/agent/loop.py` → `src/gotham/harness/loop/filings_loop.py` and
 `earnings_agents/agent/loop.py` → `src/gotham/harness/loop/earnings_loop.py`

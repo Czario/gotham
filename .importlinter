@@ -31,6 +31,23 @@ ignore_imports =
     gotham.harness.loop.earnings_loop -> gotham.infrastructure.llm.earnings_llm
     gotham.harness.loop.filings_loop -> gotham.infrastructure.config.filings
     gotham.harness.loop.filings_loop -> gotham.infrastructure.llm.filings_llm
+    # S3.11 moves: normalization services call infrastructure directly -> Stage 4 ports (C1/C2/C3/C4/C5)
+    gotham.application.normalization.duplicate_prevention -> gotham.infrastructure.config.normalization
+    gotham.application.normalization.duplicate_prevention -> gotham.infrastructure.storage.mongo.normalization_repos
+    gotham.application.normalization.quarterly -> gotham.infrastructure.config.normalization
+    gotham.application.normalization.quarterly -> gotham.infrastructure.observability.normalization_logging
+    gotham.application.normalization.quarterly -> gotham.infrastructure.observability.normalization_progress
+    gotham.application.normalization.quarterly -> gotham.infrastructure.storage.mongo.normalization_repos
+    gotham.application.normalization.quarterly -> gotham.infrastructure.verification.sec_html_gate
+    gotham.application.normalization.restatements.backfill -> gotham.infrastructure.documents.mda
+    gotham.application.normalization.restatements.backfill -> gotham.infrastructure.verification.sec_html_gate
+    gotham.application.normalization.restatements.evidence -> gotham.infrastructure.llm.filings_llm
+    gotham.application.normalization.restatements.evidence -> gotham.infrastructure.sec.rate_limiter
+    gotham.application.normalization.service -> gotham.infrastructure.config.normalization
+    gotham.application.normalization.service -> gotham.infrastructure.observability.normalization_logging
+    gotham.application.normalization.service -> gotham.infrastructure.observability.normalization_progress
+    gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.normalization_repos
+    gotham.application.normalization.service -> gotham.infrastructure.verification.sec_html_gate
 
 [importlinter:contract:domain-is-pure]
 name = Domain does no I/O and uses no agent or LLM framework
@@ -106,3 +123,18 @@ ignore_imports =
     gotham.harness.loop.earnings_loop -> gotham.infrastructure.llm.earnings_llm
     gotham.harness.loop.filings_loop -> gotham.infrastructure.config.filings
     gotham.harness.loop.filings_loop -> gotham.infrastructure.llm.filings_llm
+    # S3.11 moves: normalization services reach pymongo/requests/infra I/O -> Stage 4 ports (C1/C3/C4/C5)
+    gotham.application.normalization.duplicate_prevention -> gotham.infrastructure.config.normalization
+    gotham.application.normalization.duplicate_prevention -> gotham.infrastructure.storage.mongo.normalization_repos
+    gotham.application.normalization.quarterly -> gotham.infrastructure.config.normalization
+    gotham.application.normalization.quarterly -> gotham.infrastructure.storage.mongo.normalization_repos
+    gotham.application.normalization.quarterly -> gotham.infrastructure.verification.sec_html_gate
+    gotham.application.normalization.quarterly -> pymongo
+    gotham.application.normalization.restatements.backfill -> gotham.infrastructure.documents.mda
+    gotham.application.normalization.restatements.backfill -> gotham.infrastructure.verification.sec_html_gate
+    gotham.application.normalization.restatements.evidence -> gotham.infrastructure.llm.filings_llm
+    gotham.application.normalization.restatements.evidence -> requests
+    gotham.application.normalization.service -> gotham.infrastructure.config.normalization
+    gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.normalization_repos
+    gotham.application.normalization.service -> gotham.infrastructure.verification.sec_html_gate
+    gotham.application.normalization.service -> pymongo
