@@ -6,6 +6,21 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4 C6 (tools)
 
+**D-50. C6c: shared document-navigation helpers (`harness/tools/documents.py`, DUP-5).**
+The MD&A tools (guidance), the earnings pi tools and the company-profile tools
+each re-implemented line reading and search. Shared now: `build_word_index`,
+`group_blocks`, `read_line_range` (MD&A width 400, earnings 500; each with its
+own out-of-range message) and `search_lines` (MD&A width 220 with
+`context_lines` clamped to >= 0; earnings width 200, context unclamped, block
+tagged with its exhibit). Company-profile `grep` (regex, char budget, match
+cap) and its clamping `read_lines` are different tools and keep their bodies;
+`grep` uses `group_blocks`. Tool names, docstrings and argument schemas are
+untouched. Proof: a golden of 57 replies across all three tool sets (incl.
+out-of-range reads, empty and missing queries, bad regex, negative context:
+earnings prints a reversed range "lines 51-49", kept) recorded before the
+change, unchanged; tool schema goldens unchanged. Model-supplied regex in
+`grep` stays until Stage 5 (SEC-4).
+
 **D-49. C6b: one safe arithmetic evaluator (`harness/tools/sandbox.py`).**
 The earnings `calculate`/`compute` tools and the filings review `verify_math`
 tool each had their own AST evaluator. Both now call

@@ -28,6 +28,11 @@ from typing import Any, Callable
 
 from langchain_core.tools import tool as _lc_tool
 
+from gotham.harness.tools.documents import (
+    build_word_index,
+    read_line_range,
+    search_lines,
+)
 from gotham.harness.tools.sandbox import ArithmeticRules, evaluate_arithmetic
 from gotham.application.earnings.agents.indexer import (
     build_section_index,
@@ -138,10 +143,7 @@ def build_pi_tools(
         prior_values = {}
 
     # ── Search index: word → line numbers ──────────────────────────────
-    _line_index: dict[str, list[int]] = {}
-    for i, line in enumerate(lines):
-        for word in re.findall(r"[a-zA-Z]{4,}", line.lower()):
-            _line_index.setdefault(word, []).append(i)
+    _line_index = build_word_index(lines)
 
     # Cash-flow concepts the agent has de-accumulated THIS run (normalized
     # concept keys).  verify_cash_flow_identity refuses to verify a YTD
@@ -318,19 +320,16 @@ def build_pi_tools(
         Returns the specified lines with line numbers for reference.
         Use this to read a section you've located via search().
         """
-        if start < 1 or end > total_lines or start > end:
-            return (
-                f"Invalid range. Document has {total_lines:,} lines. "
-                f"Request read_lines(1, min(500, {total_lines})) for the start."
-            )
-
-        result_lines: list[str] = []
-        for i in range(start - 1, min(end, total_lines)):
-            line_text = lines[i][:500]
-            result_lines.append(f"{i + 1:5d}: {line_text}")
-
-        header = f"Lines {start}-{min(end, total_lines)} of {total_lines:,}:"
-        return header + "\n" + "\n".join(result_lines)
+        return read_line_range(
+            lines,
+            start,
+            end,
+            width=500,
+            invalid=lambda total: (
+                f"Invalid range. Document has {total:,} lines. "
+                f"Request read_lines(1, min(500, {total})) for the start."
+            ),
+        )
 
     # ── 3. Search ──────────────────────────────────────────────────────
     @_lc_tool
@@ -347,59 +346,14 @@ def build_pi_tools(
         TIP: Search for metric names, dollar amounts, or date headers
         to locate the income statement quickly.
         """
-        if not query.strip():
-            return "Empty query — provide a search term."
-
-        query_lower = query.lower()
-        words = re.findall(r"[a-zA-Z]{4,}", query_lower)
-
-        candidates: set[int] = set()
-        if words:
-            candidates = set(_line_index.get(words[0], []))
-            for w in words[1:]:
-                candidates &= set(_line_index.get(w, []))
-            if not candidates:
-                for w in words:
-                    candidates |= set(_line_index.get(w, []))
-
-        # Also direct substring match
-        direct_matches: set[int] = set()
-        for i, line in enumerate(lines):
-            if query_lower in line.lower():
-                direct_matches.add(i)
-
-        all_matches = candidates | direct_matches
-        if not all_matches:
-            return f"No lines found matching '{query}'."
-
-        # Group into blocks with context
-        ctx = context_lines
-        sorted_matches = sorted(all_matches)
-        blocks: list[list[int]] = []
-        current_block = [sorted_matches[0]]
-        for m in sorted_matches[1:]:
-            if m - current_block[-1] <= ctx * 2:
-                current_block.append(m)
-            else:
-                blocks.append(current_block)
-                current_block = [m]
-        blocks.append(current_block)
-
-        out_lines: list[str] = []
-        for block in blocks[:15]:
-            block_start = max(0, block[0] - ctx)
-            block_end = min(total_lines, block[-1] + ctx + 1)
-            exhibit = _exhibit_for_line(block[0])
-            tag = f" ({exhibit})" if exhibit else ""
-            out_lines.append(f"── lines {block_start + 1}-{block_end}{tag} ──")
-            for i in range(block_start, block_end):
-                marker = ">>>" if i in all_matches else "   "
-                line_text = lines[i][:200]
-                out_lines.append(f"{marker} {i + 1:5d}: {line_text}")
-
-        if len(blocks) > 15:
-            out_lines.append(f"... ({len(blocks) - 15} more blocks)")
-        return "\n".join(out_lines)
+        return search_lines(
+            lines,
+            _line_index,
+            query,
+            context_lines,
+            width=200,
+            block_tag=_exhibit_for_line,
+        )
 
     # ── 4. Prior value lookup ──────────────────────────────────────────
     @_lc_tool

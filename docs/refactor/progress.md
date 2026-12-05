@@ -9,6 +9,9 @@ Update at the end of every session: date, branch, what changed, what's next.
 Go-ahead for C6 given by the owner ("complete implementation as planned").
 - C6a: shared `ToolRegistry` + `cap_tool_result` used by both loops (D-48).
 - C6b: one safe arithmetic evaluator for the three calculator tools (D-49, KB-28).
+- C6c: shared document-navigation helpers for MD&A, earnings and company-profile tools (D-50).
+  Also pinned `ticker_resolver`'s load-once cache: its coverage depended on
+  test order (another test filling the cache first) and fell below its floor.
 
 ## 2026-12-05: Audit of the second agent's S3.7–C5 commits, and fixes
 
