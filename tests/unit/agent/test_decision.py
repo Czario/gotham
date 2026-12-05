@@ -8,7 +8,7 @@ literally; nothing reaches the database without a decision.
 from datetime import datetime, timezone
 
 from bson import ObjectId
-from langchain_core.messages import AIMessage
+from gotham.harness.models.messages import AIMessage
 
 from gotham.domain.statements.models import StatementBundle
 from gotham.domain.filings.decision import (

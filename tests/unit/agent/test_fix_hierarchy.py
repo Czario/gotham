@@ -2,7 +2,7 @@
 
 import json
 from bson import ObjectId
-from langchain_core.messages import AIMessage
+from gotham.harness.models.messages import AIMessage
 
 from gotham.application.filings.agents.fix_hierarchy.agent import (
     fix_company_statement_hierarchy,

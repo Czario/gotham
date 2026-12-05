@@ -314,7 +314,7 @@ class TestBuildNoScaleKeys(unittest.TestCase):
 
 class TestSanitizeToolMessages(unittest.TestCase):
     def test_inserts_missing_tool_message(self):
-        from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+        from gotham.harness.models.messages import AIMessage, HumanMessage, ToolMessage
         from gotham.harness.loop.earnings_loop import _sanitize_tool_messages
 
         messages = [
@@ -334,7 +334,7 @@ class TestSanitizeToolMessages(unittest.TestCase):
         self.assertEqual(sanitized[3].tool_call_id, "call_2")
 
     def test_inserts_missing_invalid_tool_message(self):
-        from langchain_core.messages import AIMessage, ToolMessage
+        from gotham.harness.models.messages import AIMessage, ToolMessage
         from gotham.harness.loop.earnings_loop import _sanitize_tool_messages
 
         msg = AIMessage(content="")
@@ -348,7 +348,7 @@ class TestSanitizeToolMessages(unittest.TestCase):
         self.assertEqual(sanitized[1].tool_call_id, "call_inv_1")
 
     def test_leaves_complete_messages_unchanged(self):
-        from langchain_core.messages import AIMessage, ToolMessage
+        from gotham.harness.models.messages import AIMessage, ToolMessage
         from gotham.harness.loop.earnings_loop import _sanitize_tool_messages
 
         messages = [

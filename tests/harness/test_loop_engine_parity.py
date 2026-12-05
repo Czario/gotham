@@ -15,7 +15,7 @@ import re
 from typing import Any
 
 import pytest
-from langchain_core.messages import AIMessage
+from gotham.harness.models.messages import AIMessage
 from langchain_core.tools import tool
 
 from gotham.harness.tracing import hooks
@@ -260,7 +260,7 @@ def test_adk_engine_adds_no_log_noise(monkeypatch, caplog):
 
 
 def test_adk_engine_reports_provider_token_usage():
-    from langchain_core.messages import AIMessage
+    from gotham.harness.models.messages import AIMessage
 
     from gotham.harness.loop.agent import _usage
 

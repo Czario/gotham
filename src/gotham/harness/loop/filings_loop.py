@@ -20,7 +20,7 @@ import re
 import time
 from typing import Any, Callable
 
-from langchain_core.messages import AIMessage
+from gotham.harness.models.messages import AIMessage
 
 from gotham.application.filings.agents.guidance.prompts import FINALIZE_DESCRIPTION
 from gotham.infrastructure.config.filings import LLM_PROVIDER

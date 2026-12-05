@@ -6,6 +6,21 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK; LangChain out)
 
+**D-59. C8f1: gotham's own message types.**
+`harness/models/messages.py` holds `SystemMessage`, `HumanMessage`,
+`AIMessage` and `ToolMessage` with LangChain's names and the fields the loops
+use; tool calls and invalid tool calls are normalized the way LangChain did
+(`type` keys added), `ToolMessage` content is coerced to text, and
+`AIMessage(content=None)` is still an error. The loops, context assembly,
+`fake_llm` and the tests use them. Until the LangChain models go (C8f2),
+`_speaks_gotham` in the factory converts messages at the model boundary
+(same text, LangChain's class; it authors no prompt, so the prompt layer rule
+is not bypassed in spirit) and converts the reply back. Proof: the whole
+hermetic suite, the provider request goldens (D-57) and `make eval`
+unchanged. One visible change, for the owner: with `LLM_CACHE` on, cache keys
+are `str(messages)`, so a cache filled before this change misses once and is
+refilled (keys and stored replies are now gotham's types).
+
 **D-58. C8e: gotham's own tool type; LangChain tools out of `src`.**
 `harness/tools/schema.py` adds `Tool` (`@tool`, `Tool.from_function`) and
 `openai_schema()`, the function schema providers receive. It follows

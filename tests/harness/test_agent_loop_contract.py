@@ -17,7 +17,12 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from gotham.harness.models.messages import (
+    AIMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+)
 from langchain_core.tools import tool
 
 from tests.support.fake_llm import (

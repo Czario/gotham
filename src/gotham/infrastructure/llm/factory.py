@@ -28,6 +28,7 @@ from gotham.harness.models.registry import (
     ModelSpec,
     normalize_provider,
 )
+from gotham.harness.models import messages as gm
 from gotham.harness.tools.schema import to_openai_tools
 from gotham.infrastructure.config import earnings as earnings_cfg
 from gotham.infrastructure.config import filings as filings_cfg
@@ -354,17 +355,65 @@ def build_llm(
     return _wrap_cache(llm, tag=f"ollama:{spec.model_id}", profile=profile)
 
 
-@functools.cache
-def _binds_gotham_tools(chat_class: type) -> type:
-    """*chat_class* whose ``bind_tools`` also takes gotham ``Tool`` objects.
+def _to_langchain(messages: Any) -> Any:
+    from langchain_core import messages as lc
 
-    They are sent as the schema ``Tool.openai_schema()`` builds (identical to
-    what LangChain built from its own tools; D-58). Goes with LangChain (C8f).
+    if not isinstance(messages, list):
+        return messages  # a plain prompt string
+    # same text, LangChain's class (no prompt is authored here)
+    same_class = {gm.SystemMessage: lc.SystemMessage, gm.HumanMessage: lc.HumanMessage}
+    out: list[Any] = []
+    for m in messages:
+        if type(m) in same_class:
+            out.append(same_class[type(m)](content=m.content))
+        elif isinstance(m, gm.ToolMessage):
+            out.append(lc.ToolMessage(content=m.content, tool_call_id=m.tool_call_id))
+        else:  # gm.AIMessage
+            out.append(
+                lc.AIMessage(
+                    content=m.content,
+                    tool_calls=[
+                        {"name": c["name"], "args": c["args"], "id": c["id"]}
+                        for c in m.tool_calls
+                    ],
+                    invalid_tool_calls=[
+                        {k: c[k] for k in ("name", "args", "id", "error")}
+                        for c in m.invalid_tool_calls
+                    ],
+                    usage_metadata=m.usage_metadata,  # type: ignore[arg-type]
+                    response_metadata=m.response_metadata,
+                    id=m.id,
+                )
+            )
+    return out
+
+
+def _from_langchain(reply: Any) -> gm.AIMessage:
+    return gm.AIMessage(
+        content=reply.content,
+        tool_calls=list(reply.tool_calls),
+        invalid_tool_calls=list(reply.invalid_tool_calls),
+        usage_metadata=dict(reply.usage_metadata) if reply.usage_metadata else None,
+        response_metadata=dict(reply.response_metadata),
+        id=reply.id,
+    )
+
+
+@functools.cache
+def _speaks_gotham(chat_class: type) -> type:
+    """*chat_class* taking gotham ``Tool`` objects and messages (D-58, D-59).
+
+    Tools are sent as ``Tool.openai_schema()``; messages are converted to
+    LangChain's on the way in and the reply back. Goes with LangChain (C8f2).
     """
 
     class _Chat(chat_class):  # type: ignore[valid-type,misc]
         def bind_tools(self, tools: Any, **kwargs: Any) -> Any:
             return super().bind_tools(to_openai_tools(list(tools)), **kwargs)
+
+        def invoke(self, input: Any, config: Any = None, **kwargs: Any) -> Any:
+            reply = super().invoke(_to_langchain(input), config, **kwargs)
+            return _from_langchain(reply)
 
     _Chat.__name__ = _Chat.__qualname__ = chat_class.__name__
     return _Chat
@@ -416,7 +465,7 @@ def build_chat_llm(
             chat_kwargs["max_retries"] = spec.max_retries
         if spec.provider == "deepseek":
             chat_kwargs.update(_deepseek_thinking_kwargs(spec))
-        chat: Any = _binds_gotham_tools(ChatOpenAI)(**chat_kwargs)
+        chat: Any = _speaks_gotham(ChatOpenAI)(**chat_kwargs)
         return _wrap_cache(
             chat, tag=f"{spec.provider}:{spec.model_id}", profile=profile
         )
@@ -436,7 +485,7 @@ def build_chat_llm(
             max_retries=max_retries,
         )
     )
-    chat = _binds_gotham_tools(ChatOllama)(
+    chat = _speaks_gotham(ChatOllama)(
         base_url=ollama.base_url,
         model=spec.model_id,
         temperature=spec.temperature,

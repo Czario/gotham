@@ -142,7 +142,7 @@ import json
 from datetime import datetime, timezone
 
 from bson import ObjectId
-from langchain_core.messages import AIMessage
+from gotham.harness.models.messages import AIMessage
 
 from gotham.domain.statements.models import StatementBundle
 from gotham.application.filings.steps.hierarchy import make_hierarchy_agent_node

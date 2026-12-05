@@ -5,7 +5,7 @@ provider SDK required): tool execution, terminal finalize, error propagation.
 """
 
 import pytest
-from langchain_core.messages import AIMessage
+from gotham.harness.models.messages import AIMessage
 from langchain_core.tools import tool
 
 from gotham.harness.loop.filings_loop import (

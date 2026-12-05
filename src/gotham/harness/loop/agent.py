@@ -31,7 +31,7 @@ from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.adk.tools.base_tool import BaseTool
 from google.genai import types
-from langchain_core.messages import ToolMessage
+from gotham.harness.models.messages import ToolMessage
 
 from gotham.harness.context.assembly import (
     adk_instruction,

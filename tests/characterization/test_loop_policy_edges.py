@@ -7,7 +7,7 @@ import logging
 import re
 
 import pytest
-from langchain_core.messages import AIMessage
+from gotham.harness.models.messages import AIMessage
 from langchain_core.tools import tool
 
 from gotham.harness.tracing import hooks
@@ -317,7 +317,7 @@ def test_interrupt_on_the_caller_thread_unwinds_the_adk_thread(monkeypatch):
 
 
 def test_earnings_invalid_call_in_the_finalizing_turn_still_gets_its_reply(monkeypatch):
-    from langchain_core.messages import AIMessage
+    from gotham.harness.models.messages import AIMessage
 
     from gotham.harness.loop import earnings_loop
 
