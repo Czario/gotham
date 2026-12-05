@@ -1,15 +1,5 @@
 {
     "files": {
-        "./db/mongo/repositories.py": [
-            {
-                "code": "reportAttributeAccessIssue",
-                "range": {
-                    "startColumn": 4,
-                    "endColumn": 27,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./normalization/src/data_normalization_service/database/tracker.py": [
             {
                 "code": "reportUndefinedVariable",

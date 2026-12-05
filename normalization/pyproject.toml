@@ -12,9 +12,6 @@ dependencies = [
     "tqdm>=4.64.0",
 ]
 
-[project.scripts]
-normalize-data = "data_normalization_service.cli:main"
-
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
