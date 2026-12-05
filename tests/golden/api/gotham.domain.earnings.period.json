@@ -1,0 +1,32 @@
+{
+  "DetectedPeriod": {
+    "init": "(period_type: 'str', period_end: 'date', quarter: 'int | None', period_label: 'str | None', fiscal_year: 'int') -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "PeriodDetectionError": {
+    "init": "<no signature>",
+    "kind": "class",
+    "methods": {}
+  },
+  "format_period_label": {
+    "kind": "function",
+    "signature": "(period: 'DetectedPeriod') -> 'str'"
+  },
+  "parse_detected_period_end": {
+    "kind": "function",
+    "signature": "(state: 'Any') -> 'date | None'"
+  },
+  "parse_iso_period_end": {
+    "kind": "function",
+    "signature": "(raw: 'Any') -> 'date | None'"
+  },
+  "parse_period_end_date": {
+    "kind": "function",
+    "signature": "(period_str: 'str') -> 'date | None'"
+  },
+  "require_detected_period": {
+    "kind": "function",
+    "signature": "(state: 'Any') -> 'DetectedPeriod'"
+  }
+}

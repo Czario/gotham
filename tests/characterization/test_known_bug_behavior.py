@@ -147,8 +147,22 @@ def test_kb8_temporary_filing_cleanup_can_delete_outside_temp_dir(
 
 
 def test_kb9_groq_limiter_blocks_forever_when_request_exceeds_tpm(monkeypatch):
-    """KB-9: one request estimated above the TPM budget never gets admitted."""
-    from gotham.infrastructure.llm import rate_limit
+    """KB-9: one request estimated above the TPM budget never gets admitted.
+
+    Only the earnings limiter has the bug; the filings one admits oversize
+    requests (two separate classes before C5, one class with a flag since)."""
+    from gotham.infrastructure.config import earnings as earnings_cfg
+    from gotham.infrastructure.config import filings as filings_cfg
+    from gotham.infrastructure.llm import factory, rate_limit
+
+    production = factory._earnings_groq_limiter
+    assert production._admit_oversize is False
+    assert (production._rpm, production._tpm) == (
+        earnings_cfg.GROQ_RPM,
+        earnings_cfg.GROQ_TPM,
+    )
+    assert factory._filings_groq_limiter._admit_oversize is True
+    assert factory._filings_groq_limiter._tpm == filings_cfg.GROQ_TPM
 
     limiter = rate_limit.GroqRateLimiter(rpm=30, tpm=100, admit_oversize=False)
     monkeypatch.setattr(rate_limit.time, "sleep", lambda s: None)

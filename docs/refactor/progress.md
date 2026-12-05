@@ -24,6 +24,10 @@ semantics; S3.16 deletions had no live importers. Problems found:
   de-flaked a retry test that recorded another thread's `time.sleep` calls.
 - F7 fixed with a failing test first (D-45).
 - F9 fixed: EDGAR keeps its own `EDGAR_RATE_LIMIT` bucket (D-46, KB-27).
+- F6: the KB-9 test now also checks the production limiters in `factory`
+  (earnings `admit_oversize=False`, filings `True`, rpm/tpm from config).
+- F1: API golden for `gotham.domain.earnings.period` (38 modules); every
+  signature equals the pre-move `earnings_agents.agent.period` golden.
 
 ## 2026-12-05: Refactor Stage 4 C5: ADK BaseLlm providers + harness model registry (Stage 4 STOP 2)
 
