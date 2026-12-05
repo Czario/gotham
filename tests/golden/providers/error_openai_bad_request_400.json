@@ -1,0 +1,12 @@
+{
+  "attempts": 1,
+  "error": {
+    "bases": [
+      "BadRequestError",
+      "APIStatusError",
+      "APIError"
+    ],
+    "text": "Error code: 400 - {'error': {'message': 'bad field'}}",
+    "type": "OpenAIInvalidRequestError"
+  }
+}

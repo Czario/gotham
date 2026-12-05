@@ -1,0 +1,12 @@
+{
+  "attempts": 2,
+  "error": {
+    "bases": [
+      "InternalServerError",
+      "APIStatusError",
+      "APIError"
+    ],
+    "text": "Error code: 500 - {'error': {'message': 'boom'}}",
+    "type": "OpenAIAPIError"
+  }
+}

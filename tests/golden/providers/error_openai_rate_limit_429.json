@@ -1,0 +1,12 @@
+{
+  "attempts": 2,
+  "error": {
+    "bases": [
+      "RateLimitError",
+      "APIStatusError",
+      "APIError"
+    ],
+    "text": "Error code: 429 - {'error': {'message': 'slow down'}}",
+    "type": "OpenAIRateLimitError"
+  }
+}

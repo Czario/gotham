@@ -1,0 +1,12 @@
+{
+  "attempts": 1,
+  "error": {
+    "bases": [
+      "NotFoundError",
+      "APIStatusError",
+      "APIError"
+    ],
+    "text": "Error code: 404 - {'error': {'message': 'no such model'}}",
+    "type": "OpenAIModelNotFoundError"
+  }
+}

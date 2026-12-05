@@ -1,0 +1,45 @@
+{
+  "content": "part one, part two",
+  "invalid_tool_calls": [],
+  "response_metadata": {
+    "created_at": "2024-01-01T00:00:01Z",
+    "done": true,
+    "done_reason": "stop",
+    "eval_count": 4,
+    "eval_duration": null,
+    "load_duration": null,
+    "logprobs": null,
+    "model": "m",
+    "model_name": "m",
+    "model_provider": "ollama",
+    "prompt_eval_count": 11,
+    "prompt_eval_duration": null,
+    "total_duration": 5
+  },
+  "tool_calls": [
+    {
+      "args": {
+        "num": "7",
+        "obj": {
+          "ok": 1
+        },
+        "py": {
+          "a": 1
+        },
+        "query": "plain",
+        "seq": [
+          1,
+          2
+        ]
+      },
+      "id": "<uuid4>",
+      "name": "search",
+      "type": "tool_call"
+    }
+  ],
+  "usage_metadata": {
+    "input_tokens": 11,
+    "output_tokens": 4,
+    "total_tokens": 15
+  }
+}

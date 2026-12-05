@@ -379,3 +379,162 @@ def test_one_shot_deepseek_thinking(provider, monkeypatch):
     provider.replies = [_openai({"role": "assistant", "content": "ok"}, 1)]
     build_llm(profile="filings", provider="deepseek").invoke("x")
     assert_golden_json("providers/one_shot_deepseek_thinking.json", provider.requests)
+
+
+# ── replies in full, and provider errors ─────────────────────────────────────
+
+
+def _reply_fields(reply) -> dict:
+    out = {
+        "content": reply.content,
+        "tool_calls": reply.tool_calls,
+        "invalid_tool_calls": reply.invalid_tool_calls,
+        "usage_metadata": reply.usage_metadata,
+        "response_metadata": reply.response_metadata,
+    }
+    for call in out["tool_calls"]:  # Ollama ids are random uuid4s
+        if re.fullmatch(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}", call["id"]
+        ):
+            call["id"] = "<uuid4>"
+    return out
+
+
+def test_ollama_reply_in_full(provider):
+    """Ollama: string arguments holding JSON or Python literals are parsed."""
+    from gotham.harness.models.messages import HumanMessage
+    from gotham.infrastructure.llm.factory import build_filings_chat_llm
+
+    provider.replies = [
+        (
+            200,
+            [
+                {
+                    "model": "m",
+                    "created_at": "2024-01-01T00:00:00Z",
+                    "message": {"role": "assistant", "content": "part one, "},
+                    "done": False,
+                },
+                {
+                    "model": "m",
+                    "created_at": "2024-01-01T00:00:01Z",
+                    "message": {
+                        "role": "assistant",
+                        "content": "part two",
+                        "tool_calls": [
+                            {
+                                "function": {
+                                    "name": "search",
+                                    "arguments": {
+                                        "query": "plain",
+                                        "obj": '{"ok": 1}',
+                                        "seq": "[1, 2]",
+                                        "py": "{'a': 1}",
+                                        "num": "7",
+                                        "functionName": "search",
+                                    },
+                                }
+                            }
+                        ],
+                    },
+                    "done": True,
+                    "done_reason": "stop",
+                    "total_duration": 5,
+                    "prompt_eval_count": 11,
+                    "eval_count": 4,
+                },
+            ],
+        )
+    ]
+    chat = build_filings_chat_llm(provider="ollama").bind_tools(TOOLS)
+    reply = chat.invoke([HumanMessage(content="hi")])
+    assert_golden_json("providers/reply_ollama.json", _reply_fields(reply))
+
+
+def test_openai_reply_in_full(provider):
+    from gotham.harness.models.messages import HumanMessage
+    from gotham.infrastructure.llm.factory import build_filings_chat_llm
+
+    status, body = _openai_turns("finalize_review")[0]
+    body = {
+        **body,
+        "system_fingerprint": "fp_1",
+        "usage": {
+            "prompt_tokens": 10,
+            "completion_tokens": 5,
+            "total_tokens": 15,
+            "prompt_tokens_details": {"cached_tokens": 3},
+            "completion_tokens_details": {"reasoning_tokens": 2},
+        },
+    }
+    provider.replies = [(status, body)]
+    chat = build_filings_chat_llm(provider="deepseek").bind_tools(TOOLS)
+    reply = chat.invoke([HumanMessage(content="hi")])
+    assert_golden_json("providers/reply_openai.json", _reply_fields(reply))
+
+
+ERRORS = {
+    "auth_401": [(401, {"error": {"message": "Invalid API key", "code": "x"}})],
+    "bad_request_400": [(400, {"error": {"message": "bad field"}})],
+    "context_400": [
+        (400, {"error": {"message": "too long", "code": "context_length_exceeded"}})
+    ],
+    "not_found_404": [(404, {"error": {"message": "no such model"}})],
+    "rate_limit_429": [(429, {"error": {"message": "slow down"}})] * 2,
+    "server_500": [(500, {"error": {"message": "boom"}})] * 2,
+    "payment_402": [(402, {"error": {"message": "Insufficient Balance"}})],
+}
+
+
+def _error(fn) -> dict:
+    try:
+        fn()
+    except Exception as exc:  # noqa: BLE001 - the error is what we record
+        return {
+            "type": type(exc).__name__,
+            "bases": [c.__name__ for c in type(exc).__mro__[1:4]],
+            "text": str(exc),
+        }
+    raise AssertionError("no error")
+
+
+@pytest.mark.parametrize("case", sorted(ERRORS))
+def test_openai_compatible_errors(provider, case):
+    from gotham.harness.models.messages import HumanMessage
+    from gotham.infrastructure.llm.factory import build_filings_chat_llm
+
+    provider.replies = list(ERRORS[case])
+    chat = build_filings_chat_llm(provider="groq")
+    err = _error(lambda: chat.invoke([HumanMessage(content="hi")]))
+    assert_golden_json(
+        f"providers/error_openai_{case}.json",
+        {"error": err, "attempts": len(provider.requests)},
+    )
+
+
+@pytest.mark.parametrize("case", ["404", "500"])
+@pytest.mark.parametrize("kind", ["chat", "one_shot"])
+def test_ollama_errors(provider, case, kind):
+    from gotham.harness.models.messages import HumanMessage
+    from gotham.infrastructure.llm.factory import build_filings_chat_llm, build_llm
+
+    provider.replies = [(int(case), {"error": f"ollama says {case}"})]
+    if kind == "chat":
+        chat = build_filings_chat_llm(provider="ollama")
+        err = _error(lambda: chat.invoke([HumanMessage(content="hi")]))
+    else:
+        err = _error(
+            lambda: build_llm(profile="filings", provider="ollama").invoke("x")
+        )
+    assert_golden_json(
+        f"providers/error_ollama_{kind}_{case}.json",
+        {"error": err, "attempts": len(provider.requests)},
+    )
+
+
+def test_one_shot_error(provider):
+    from gotham.infrastructure.llm.factory import build_llm
+
+    provider.replies = [(401, {"error": {"message": "Invalid API key"}})]
+    err = _error(lambda: build_llm(profile="earnings", provider="deepseek").invoke("x"))
+    assert_golden_json("providers/error_one_shot_deepseek_401.json", err)
