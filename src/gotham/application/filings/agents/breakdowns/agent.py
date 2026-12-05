@@ -30,7 +30,7 @@ import math
 import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from langchain_core.tools import StructuredTool
+from gotham.harness.tools.schema import Tool
 
 from gotham.harness.loop.filings_loop import run_agent_loop
 from gotham.harness.tracing.hooks import report_call
@@ -624,7 +624,7 @@ def make_revenue_cost_breakdown_node(
             accession_number=accession,
             ticker=ticker,
         )
-        submit_tool = StructuredTool.from_function(
+        submit_tool = Tool.from_function(
             func=submit_breakdown_rows,
             name="submit_breakdown_rows",
             description="Submit recovered Revenue or Cost-of-Revenue dimensional breakdown rows from an SEC HTML table.",

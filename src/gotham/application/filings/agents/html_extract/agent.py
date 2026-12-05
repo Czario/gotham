@@ -14,7 +14,7 @@ import json
 import logging
 from typing import Any, Optional
 
-from langchain_core.tools import StructuredTool
+from gotham.harness.tools.schema import Tool
 
 from gotham.harness.loop.filings_loop import run_agent_loop
 from gotham.application.filings.tools.html_table import build_html_table_tools
@@ -297,12 +297,12 @@ def extract_statements_from_html_agent(
         accession_number=accession_number,
         ticker=ticker,
     )
-    lookup_tool = StructuredTool.from_function(
+    lookup_tool = Tool.from_function(
         func=lookup_existing_concepts,
         name="lookup_existing_concepts",
         description="Look up existing database concepts (concept, label, path) for 'income', 'balancesheet', or 'cashflow' so matching rows reuse exact DB concept tags.",
     )
-    submit_tool = StructuredTool.from_function(
+    submit_tool = Tool.from_function(
         func=submit_html_statement,
         name="submit_html_statement",
         description="Submit extracted line items for 'income', 'balancesheet', or 'cashflow' from an SEC .htm table.",

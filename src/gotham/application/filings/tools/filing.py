@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
-from langchain_core.tools import tool
+from gotham.harness.tools.schema import tool
 
 logger = logging.getLogger(__name__)
 

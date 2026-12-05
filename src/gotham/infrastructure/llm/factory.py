@@ -16,6 +16,7 @@ Exports:
 
 from __future__ import annotations
 
+import functools
 import logging
 from typing import Any, Literal
 
@@ -27,6 +28,7 @@ from gotham.harness.models.registry import (
     ModelSpec,
     normalize_provider,
 )
+from gotham.harness.tools.schema import to_openai_tools
 from gotham.infrastructure.config import earnings as earnings_cfg
 from gotham.infrastructure.config import filings as filings_cfg
 from gotham.infrastructure.config.settings import Settings
@@ -352,6 +354,22 @@ def build_llm(
     return _wrap_cache(llm, tag=f"ollama:{spec.model_id}", profile=profile)
 
 
+@functools.cache
+def _binds_gotham_tools(chat_class: type) -> type:
+    """*chat_class* whose ``bind_tools`` also takes gotham ``Tool`` objects.
+
+    They are sent as the schema ``Tool.openai_schema()`` builds (identical to
+    what LangChain built from its own tools; D-58). Goes with LangChain (C8f).
+    """
+
+    class _Chat(chat_class):  # type: ignore[valid-type,misc]
+        def bind_tools(self, tools: Any, **kwargs: Any) -> Any:
+            return super().bind_tools(to_openai_tools(list(tools)), **kwargs)
+
+    _Chat.__name__ = _Chat.__qualname__ = chat_class.__name__
+    return _Chat
+
+
 def build_chat_llm(
     *,
     profile: ProfileName = "filings",
@@ -398,7 +416,7 @@ def build_chat_llm(
             chat_kwargs["max_retries"] = spec.max_retries
         if spec.provider == "deepseek":
             chat_kwargs.update(_deepseek_thinking_kwargs(spec))
-        chat: Any = ChatOpenAI(**chat_kwargs)
+        chat: Any = _binds_gotham_tools(ChatOpenAI)(**chat_kwargs)
         return _wrap_cache(
             chat, tag=f"{spec.provider}:{spec.model_id}", profile=profile
         )
@@ -418,7 +436,7 @@ def build_chat_llm(
             max_retries=max_retries,
         )
     )
-    chat = ChatOllama(
+    chat = _binds_gotham_tools(ChatOllama)(
         base_url=ollama.base_url,
         model=spec.model_id,
         temperature=spec.temperature,

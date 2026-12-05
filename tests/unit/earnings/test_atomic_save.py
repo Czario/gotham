@@ -55,6 +55,7 @@ class TestAtomicUpsert(unittest.TestCase):
             db.__getitem__.return_value = col
             client = MagicMock()
             client.__getitem__.return_value = db
+            self.addCleanup(setattr, _norm, "_get_client", _norm._get_client)
             _norm._get_client = lambda: client  # noqa: SLF001
             n = upsert_concept_values(
                 cik="000123",
@@ -99,6 +100,7 @@ class TestAtomicUpsert(unittest.TestCase):
             db.__getitem__.return_value = col
             client = MagicMock()
             client.__getitem__.return_value = db
+            self.addCleanup(setattr, _norm, "_get_client", _norm._get_client)
             _norm._get_client = lambda: client  # noqa: SLF001
             upsert_concept_values(
                 cik="000123",
@@ -151,6 +153,7 @@ class TestAtomicUpsert(unittest.TestCase):
             db.__getitem__.return_value = col
             client = MagicMock()
             client.__getitem__.return_value = db
+            self.addCleanup(setattr, _norm, "_get_client", _norm._get_client)
             _norm._get_client = lambda: client  # noqa: SLF001
             n = _norm.upsert_concept_values(
                 cik="000123",

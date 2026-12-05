@@ -1,0 +1,527 @@
+{
+  "defaults": {
+    "description": null,
+    "name": "renamed_after",
+    "runs": [
+      {
+        "error": "ValidationError: 1 validation error for defaults\nquery\n  Field required [type=missing, input_value={}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {}
+      },
+      {
+        "error": "ValidationError: 1 validation error for defaults\nquery\n  Field required [type=missing, input_value={'text': 'a', 'count': '5...o': 2, 'strict': 'true'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {
+          "count": "5",
+          "ratio": 2,
+          "strict": "true",
+          "text": "a"
+        }
+      },
+      {
+        "called": [
+          {
+            "flag": false,
+            "limit": 7,
+            "page": null,
+            "query": "q",
+            "tags": null
+          }
+        ],
+        "in": {
+          "limit": "7",
+          "query": "q",
+          "unknown": 1
+        },
+        "out": "ok"
+      },
+      {
+        "error": "ValidationError: 1 validation error for defaults\nquery\n  Input should be a valid string [type=string_type, input_value=5, input_type=int]\n    For further information visit https://errors.pydantic.dev/2.13/v/string_type",
+        "in": {
+          "query": 5
+        }
+      },
+      {
+        "error": "ValidationError: 1 validation error for defaults\nquery\n  Field required [type=missing, input_value={'items': [{'a': 1}], 'title': 'T'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {
+          "items": [
+            {
+              "a": 1
+            }
+          ],
+          "title": "T"
+        }
+      },
+      {
+        "error": "ValidationError: 1 validation error for defaults\nquery\n  Field required [type=missing, input_value={'items': 'nope'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {
+          "items": "nope"
+        }
+      },
+      {
+        "called": [
+          {
+            "flag": false,
+            "limit": 5,
+            "page": null,
+            "query": "plain string",
+            "tags": null
+          }
+        ],
+        "in": "plain string",
+        "out": "ok"
+      },
+      {
+        "error": "ValidationError: 1 validation error for defaults\nquery\n  Field required [type=missing, input_value={'text': None}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {
+          "text": null
+        }
+      }
+    ],
+    "schema": {
+      "function": {
+        "description": "Search with defaults.\n\nArgs:\n    query: what to look for.\n\nIndented docstring lines stay as they are.",
+        "name": "renamed_after",
+        "parameters": {
+          "properties": {
+            "flag": {
+              "default": false,
+              "type": "boolean"
+            },
+            "limit": {
+              "default": 5,
+              "type": "integer"
+            },
+            "mode": {
+              "default": "fast",
+              "type": "string"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "page": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "query": {
+              "type": "string"
+            },
+            "scale": {
+              "default": 1.0,
+              "type": "number"
+            },
+            "tags": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    }
+  },
+  "no_args": {
+    "description": null,
+    "name": "renamed_after",
+    "runs": [
+      {
+        "called": [
+          {}
+        ],
+        "in": {},
+        "out": "nothing"
+      },
+      {
+        "called": [
+          {}
+        ],
+        "in": {
+          "count": "5",
+          "ratio": 2,
+          "strict": "true",
+          "text": "a"
+        },
+        "out": "nothing"
+      },
+      {
+        "called": [
+          {}
+        ],
+        "in": {
+          "limit": "7",
+          "query": "q",
+          "unknown": 1
+        },
+        "out": "nothing"
+      },
+      {
+        "called": [
+          {}
+        ],
+        "in": {
+          "query": 5
+        },
+        "out": "nothing"
+      },
+      {
+        "called": [
+          {}
+        ],
+        "in": {
+          "items": [
+            {
+              "a": 1
+            }
+          ],
+          "title": "T"
+        },
+        "out": "nothing"
+      },
+      {
+        "called": [
+          {}
+        ],
+        "in": {
+          "items": "nope"
+        },
+        "out": "nothing"
+      },
+      {
+        "called": [
+          {}
+        ],
+        "in": "plain string",
+        "out": "nothing"
+      },
+      {
+        "called": [
+          {}
+        ],
+        "in": {
+          "text": null
+        },
+        "out": "nothing"
+      }
+    ],
+    "schema": {
+      "function": {
+        "description": "Takes nothing.",
+        "name": "renamed_after",
+        "parameters": {
+          "properties": {},
+          "type": "object"
+        }
+      },
+      "type": "function"
+    }
+  },
+  "rows": {
+    "description": null,
+    "name": "renamed_after",
+    "runs": [
+      {
+        "error": "ValidationError: 1 validation error for rows\nitems\n  Field required [type=missing, input_value={}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {}
+      },
+      {
+        "error": "ValidationError: 1 validation error for rows\nitems\n  Field required [type=missing, input_value={'text': 'a', 'count': '5...o': 2, 'strict': 'true'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {
+          "count": "5",
+          "ratio": 2,
+          "strict": "true",
+          "text": "a"
+        }
+      },
+      {
+        "error": "ValidationError: 1 validation error for rows\nitems\n  Field required [type=missing, input_value={'query': 'q', 'limit': '7', 'unknown': 1}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {
+          "limit": "7",
+          "query": "q",
+          "unknown": 1
+        }
+      },
+      {
+        "error": "ValidationError: 1 validation error for rows\nitems\n  Field required [type=missing, input_value={'query': 5}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {
+          "query": 5
+        }
+      },
+      {
+        "called": [
+          {
+            "items": [
+              {
+                "a": 1
+              }
+            ],
+            "title": "T"
+          }
+        ],
+        "in": {
+          "items": [
+            {
+              "a": 1
+            }
+          ],
+          "title": "T"
+        },
+        "out": 1
+      },
+      {
+        "error": "ValidationError: 1 validation error for rows\nitems\n  Input should be a valid list [type=list_type, input_value='nope', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.13/v/list_type",
+        "in": {
+          "items": "nope"
+        }
+      },
+      {
+        "error": "ValidationError: 1 validation error for rows\nitems\n  Input should be a valid list [type=list_type, input_value='plain string', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.13/v/list_type",
+        "in": "plain string"
+      },
+      {
+        "error": "ValidationError: 1 validation error for rows\nitems\n  Field required [type=missing, input_value={'text': None}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {
+          "text": null
+        }
+      }
+    ],
+    "schema": {
+      "function": {
+        "description": "Rows of objects, and a parameter named title.",
+        "name": "renamed_after",
+        "parameters": {
+          "properties": {
+            "items": {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "title": {
+              "default": "",
+              "type": "string"
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    }
+  },
+  "scalars": {
+    "description": null,
+    "name": "renamed_after",
+    "runs": [
+      {
+        "error": "ValidationError: 4 validation errors for scalars\ntext\n  Field required [type=missing, input_value={}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\ncount\n  Field required [type=missing, input_value={}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\nratio\n  Field required [type=missing, input_value={}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\nstrict\n  Field required [type=missing, input_value={}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {}
+      },
+      {
+        "called": [
+          {
+            "count": 5,
+            "ratio": 2.0,
+            "strict": true,
+            "text": "a"
+          }
+        ],
+        "in": {
+          "count": "5",
+          "ratio": 2,
+          "strict": "true",
+          "text": "a"
+        },
+        "out": "ok"
+      },
+      {
+        "error": "ValidationError: 4 validation errors for scalars\ntext\n  Field required [type=missing, input_value={'query': 'q', 'limit': '7', 'unknown': 1}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\ncount\n  Field required [type=missing, input_value={'query': 'q', 'limit': '7', 'unknown': 1}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\nratio\n  Field required [type=missing, input_value={'query': 'q', 'limit': '7', 'unknown': 1}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\nstrict\n  Field required [type=missing, input_value={'query': 'q', 'limit': '7', 'unknown': 1}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {
+          "limit": "7",
+          "query": "q",
+          "unknown": 1
+        }
+      },
+      {
+        "error": "ValidationError: 4 validation errors for scalars\ntext\n  Field required [type=missing, input_value={'query': 5}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\ncount\n  Field required [type=missing, input_value={'query': 5}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\nratio\n  Field required [type=missing, input_value={'query': 5}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\nstrict\n  Field required [type=missing, input_value={'query': 5}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {
+          "query": 5
+        }
+      },
+      {
+        "error": "ValidationError: 4 validation errors for scalars\ntext\n  Field required [type=missing, input_value={'items': [{'a': 1}], 'title': 'T'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\ncount\n  Field required [type=missing, input_value={'items': [{'a': 1}], 'title': 'T'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\nratio\n  Field required [type=missing, input_value={'items': [{'a': 1}], 'title': 'T'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\nstrict\n  Field required [type=missing, input_value={'items': [{'a': 1}], 'title': 'T'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {
+          "items": [
+            {
+              "a": 1
+            }
+          ],
+          "title": "T"
+        }
+      },
+      {
+        "error": "ValidationError: 4 validation errors for scalars\ntext\n  Field required [type=missing, input_value={'items': 'nope'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\ncount\n  Field required [type=missing, input_value={'items': 'nope'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\nratio\n  Field required [type=missing, input_value={'items': 'nope'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\nstrict\n  Field required [type=missing, input_value={'items': 'nope'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {
+          "items": "nope"
+        }
+      },
+      {
+        "error": "ValidationError: 3 validation errors for scalars\ncount\n  Field required [type=missing, input_value={'text': 'plain string'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\nratio\n  Field required [type=missing, input_value={'text': 'plain string'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\nstrict\n  Field required [type=missing, input_value={'text': 'plain string'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": "plain string"
+      },
+      {
+        "error": "ValidationError: 4 validation errors for scalars\ntext\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.13/v/string_type\ncount\n  Field required [type=missing, input_value={'text': None}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\nratio\n  Field required [type=missing, input_value={'text': None}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing\nstrict\n  Field required [type=missing, input_value={'text': None}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {
+          "text": null
+        }
+      }
+    ],
+    "schema": {
+      "function": {
+        "description": "Scalars, all required.",
+        "name": "renamed_after",
+        "parameters": {
+          "properties": {
+            "count": {
+              "type": "integer"
+            },
+            "ratio": {
+              "type": "number"
+            },
+            "strict": {
+              "type": "boolean"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "text",
+            "count",
+            "ratio",
+            "strict"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    }
+  },
+  "single": {
+    "description": null,
+    "name": "renamed_after",
+    "runs": [
+      {
+        "error": "ValidationError: 1 validation error for single\ntext\n  Field required [type=missing, input_value={}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {}
+      },
+      {
+        "called": [
+          {
+            "text": "a"
+          }
+        ],
+        "in": {
+          "count": "5",
+          "ratio": 2,
+          "strict": "true",
+          "text": "a"
+        },
+        "out": "A"
+      },
+      {
+        "error": "ValidationError: 1 validation error for single\ntext\n  Field required [type=missing, input_value={'query': 'q', 'limit': '7', 'unknown': 1}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {
+          "limit": "7",
+          "query": "q",
+          "unknown": 1
+        }
+      },
+      {
+        "error": "ValidationError: 1 validation error for single\ntext\n  Field required [type=missing, input_value={'query': 5}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {
+          "query": 5
+        }
+      },
+      {
+        "error": "ValidationError: 1 validation error for single\ntext\n  Field required [type=missing, input_value={'items': [{'a': 1}], 'title': 'T'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {
+          "items": [
+            {
+              "a": 1
+            }
+          ],
+          "title": "T"
+        }
+      },
+      {
+        "error": "ValidationError: 1 validation error for single\ntext\n  Field required [type=missing, input_value={'items': 'nope'}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.13/v/missing",
+        "in": {
+          "items": "nope"
+        }
+      },
+      {
+        "called": [
+          {
+            "text": "plain string"
+          }
+        ],
+        "in": "plain string",
+        "out": "PLAIN STRING"
+      },
+      {
+        "error": "ValidationError: 1 validation error for single\ntext\n  Input should be a valid string [type=string_type, input_value=None, input_type=NoneType]\n    For further information visit https://errors.pydantic.dev/2.13/v/string_type",
+        "in": {
+          "text": null
+        }
+      }
+    ],
+    "schema": {
+      "function": {
+        "description": "One string.",
+        "name": "renamed_after",
+        "parameters": {
+          "properties": {
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "type": "object"
+        }
+      },
+      "type": "function"
+    }
+  }
+}

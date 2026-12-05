@@ -13,7 +13,7 @@ import re
 from collections import defaultdict
 from typing import Any, Optional
 
-from langchain_core.tools import tool
+from gotham.harness.tools.schema import tool
 from gotham.domain.periods.fiscal import is_annual_form
 
 

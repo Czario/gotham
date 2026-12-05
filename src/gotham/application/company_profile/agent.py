@@ -607,7 +607,7 @@ def build_profile_document_tools(
     and ``filings_agent`` (MD&A / targeted text extraction) so the agent locates exact
     sections in any filing layout without hardcoded regex offsets or prompt truncation.
     """
-    from langchain_core.tools import tool as _lc_tool
+    from gotham.harness.tools.schema import tool as _as_tool
 
     from gotham.harness.tools.documents import group_blocks
 
@@ -615,7 +615,7 @@ def build_profile_document_tools(
     total_lines = len(lines)
     total_chars = len(document_text or "")
 
-    @_lc_tool
+    @_as_tool
     def get_document_info() -> str:
         """Get document size (lines, chars) and opening lines (cover / Table of Contents).
 
@@ -633,7 +633,7 @@ def build_profile_document_tools(
             f"Opening lines:\n" + "\n".join(preview)
         )
 
-    @_lc_tool
+    @_as_tool
     def grep(pattern: str, context_lines: int = 3, max_matches: int = 20) -> str:
         """Search the full filing text using a case-insensitive regex or literal phrase.
 
@@ -680,7 +680,7 @@ def build_profile_document_tools(
             out.append(f"... ({len(blocks) - cap} more blocks omitted)")
         return "\n".join(out)
 
-    @_lc_tool
+    @_as_tool
     def read_lines(start: int, end: int) -> str:
         """Read a 1-based inclusive range of lines from the filing (max 250 lines per call)."""
         if total_lines == 0:

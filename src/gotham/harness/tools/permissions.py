@@ -1,6 +1,6 @@
 """Tool permissions: ``read`` / ``write`` / ``destructive`` (Stage 4, C6).
 
-Every tool is ``read`` unless marked. Marks are stored in the LangChain tool's
+Every tool is ``read`` unless marked. Marks are stored in the tool's
 ``metadata`` (not part of the argument schema the model sees). C6 declares
 them only, so behavior is unchanged; Stage 5 (SEC-6) enforces them with
 ``denied_message`` in a before-tool callback, and ``destructive`` tools then

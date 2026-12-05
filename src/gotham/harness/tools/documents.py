@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from typing import Any, Callable, Optional, Sequence
 
-from langchain_core.tools import tool
+from gotham.harness.tools.schema import tool
 
 _WORD = re.compile(r"[a-zA-Z]{4,}")
 

@@ -26,7 +26,7 @@ import logging
 import re
 from typing import Any, Callable
 
-from langchain_core.tools import tool as _lc_tool
+from gotham.harness.tools.schema import tool as _as_tool
 
 from gotham.harness.tools.documents import (
     build_word_index,
@@ -164,7 +164,7 @@ def build_pi_tools(
         return ""
 
     # ── 1. Document info ───────────────────────────────────────────────
-    @_lc_tool
+    @_as_tool
     def get_document_info() -> str:
         """Get an overview of the document bundle's size and structure.
 
@@ -242,7 +242,7 @@ def build_pi_tools(
     section_index_cache: dict[str, Any] = {}
     _section_builder = section_builder or build_section_index
 
-    @_lc_tool
+    @_as_tool
     def find_sections(query: str | None = None) -> str:
         """Get the document's section map with line ranges.
 
@@ -309,7 +309,7 @@ def build_pi_tools(
         return format_section_index(index)
 
     # ── 2. Read lines ─────────────────────────────────────────────────
-    @_lc_tool
+    @_as_tool
     def read_lines(start: int, end: int) -> str:
         """Read a range of lines from the document.
 
@@ -332,7 +332,7 @@ def build_pi_tools(
         )
 
     # ── 3. Search ──────────────────────────────────────────────────────
-    @_lc_tool
+    @_as_tool
     def search(query: str, context_lines: int = 3) -> str:
         """Search the document for lines containing a term or phrase.
 
@@ -356,7 +356,7 @@ def build_pi_tools(
         )
 
     # ── 4. Prior value lookup ──────────────────────────────────────────
-    @_lc_tool
+    @_as_tool
     def get_prior_value(
         metric: str | None = None,
         metric_description: str | None = None,
@@ -394,7 +394,7 @@ def build_pi_tools(
         return "No prior-period reference values available."
 
     # ── 5. Identity verification ──────────────────────────────────────
-    @_lc_tool
+    @_as_tool
     def verify_identity(
         revenue: float,
         cost_of_revenue: float,
@@ -421,7 +421,7 @@ def build_pi_tools(
                 f"Wrong column — re-read the income statement."
             )
 
-    @_lc_tool
+    @_as_tool
     def verify_balance_sheet_identity(
         total_assets: float,
         total_liabilities: float,
@@ -449,7 +449,7 @@ def build_pi_tools(
                 f"scale, or whether equity includes noncontrolling interests."
             )
 
-    @_lc_tool
+    @_as_tool
     def verify_cash_flow_identity(
         operating_cf: float,
         investing_cf: float,
@@ -513,8 +513,8 @@ def build_pi_tools(
     def _safe_eval_expression(expression: str) -> str:
         """Evaluate a simple arithmetic expression via safe AST evaluation.
 
-        Shared by the ``calculate`` and ``compute`` tools (both are LangChain
-        StructuredTools, so the raw evaluator must live in a plain function
+        Shared by the ``calculate`` and ``compute`` tools (both are agent
+        tools, so the raw evaluator must live in a plain function
         they can both call).
         """
         try:
@@ -533,7 +533,7 @@ def build_pi_tools(
         except Exception as exc:
             return f"Error evaluating '{expression}': {exc}"
 
-    @_lc_tool
+    @_as_tool
     def calculate(expression: str) -> str:
         """Evaluate a simple arithmetic expression and return the result.
 
@@ -555,7 +555,7 @@ def build_pi_tools(
         return _safe_eval_expression(expression)
 
     # ── 7. Company info lookup ──────────────────────────────────────────
-    @_lc_tool
+    @_as_tool
     def get_company_info() -> str:
         """Get the company's industry profile (SIC code + description).
 
@@ -609,7 +609,7 @@ def build_pi_tools(
             return f"Error looking up company info: {exc}"
 
     # ── 8. Currency detection ──────────────────────────────────────────
-    @_lc_tool
+    @_as_tool
     def detect_currency(start: int | None = None, end: int | None = None) -> str:
         """Detect the currency declared in a line range of the document.
 
@@ -641,7 +641,7 @@ def build_pi_tools(
         )
 
     # ── 9. Scale detection ─────────────────────────────────────────────
-    @_lc_tool
+    @_as_tool
     def detect_scale(start: int | None = None, end: int | None = None) -> str:
         """Detect the numeric scale declared in a line range of the document.
 
@@ -674,7 +674,7 @@ def build_pi_tools(
         )
 
     # ── 10. Concept mapping (in-loop semantic mapping) ─────────────────
-    @_lc_tool
+    @_as_tool
     def map_concept(
         metric_label: str,
         candidates: list[str] | None = None,
@@ -757,7 +757,7 @@ def build_pi_tools(
         )
 
     # ── 11. Deterministic arithmetic for derived concepts ──────────────
-    @_lc_tool
+    @_as_tool
     def compute(expression: str) -> str:
         """Compute an exact arithmetic result for a derived metric.
 
@@ -770,7 +770,7 @@ def build_pi_tools(
         return _safe_eval_expression(expression)
 
     # ── 12. Cash-flow period-basis detection (advisory) ────────────────
-    @_lc_tool
+    @_as_tool
     def detect_cashflow_period_basis(
         start: int | None = None, end: int | None = None
     ) -> str:
@@ -843,7 +843,7 @@ def build_pi_tools(
         return "\n".join(parts)
 
     # ── 13. Cash-flow YTD de-accumulation ─────────────────────────────
-    @_lc_tool
+    @_as_tool
     def deaccumulate_cashflow(
         value: float,
         concept_key: str,

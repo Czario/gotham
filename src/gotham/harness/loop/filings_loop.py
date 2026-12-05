@@ -18,7 +18,7 @@ import json
 import logging
 import re
 import time
-from typing import Any, Callable, cast
+from typing import Any, Callable
 
 from langchain_core.messages import AIMessage
 
@@ -150,16 +150,15 @@ def parse_json_object(raw: str) -> dict[str, Any] | None:
 
 def _build_finalize_tool(name: str, description: str | None):
     """Create the terminal tool the agent must call with its JSON result."""
-    from langchain_core.tools import tool as _lc_tool
+    from gotham.harness.tools.schema import tool as _as_tool
 
-    @_lc_tool
+    @_as_tool
     def finalize_tool(result_json: str) -> str:
         """Call this when done. Pass a JSON string with all results."""
         return result_json
 
     finalize_tool.name = name
-    # None for the stock audit, as before (LangChain keeps it at runtime)
-    finalize_tool.description = cast(str, description)
+    finalize_tool.description = description  # None for the stock audit
     return finalize_tool
 
 

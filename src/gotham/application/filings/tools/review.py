@@ -8,7 +8,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
-from langchain_core.tools import tool
+from gotham.harness.tools.schema import tool
 
 from gotham.harness.tools.sandbox import ArithmeticRules, evaluate_arithmetic
 
