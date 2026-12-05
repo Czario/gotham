@@ -6,6 +6,26 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 3
 
+**D-24. The whole repo is formatted once, in one commit; format-check covers
+the whole repo.** The "format files when touched" ratchet collided with the
+refactor rule that a move changes only import lines: each move touches whole
+legacy files (the moved file and its importers), so format-check demanded a
+full reformat inside the move commit. One formatting-only commit removes that
+for every later step. Proof it is formatting only: for all 285 changed files
+the AST is identical (253) or differs only in docstring whitespace (32, none of
+them agent tools or prompts); every golden (prompts, tool schemas, CLI help,
+public API) passed unchanged. Two ratchets needed care:
+- basedpyright baseline: entries carry column ranges, so 32 frozen errors moved.
+  Re-recorded with `--writebaseline`; the multiset of (file, rule) is identical
+  (218 before, 218 after, nothing added or removed).
+- coverage: coverage counts statement LINES, so `if x: y` on one line counted
+  as covered when only the `if` ran. Splitting it exposed one never-run
+  statement in `earnings_agents/nodes/save.py` (89.2% -> 88.2%). Instead of
+  lowering the floor, its untested branches got characterization tests
+  (`tests/characterization/test_earnings_save_paths.py`).
+The commit hash is listed in `.git-blame-ignore-revs`; `make setup` configures
+`git blame` to skip it. `tools/quality/changed_py.sh` was removed.
+
 **D-22. Ratchets follow moves; coverage floors are per file.** The ruff
 and basedpyright baselines and the coverage floor were keyed by location, so a
 pure move made frozen legacy issues look new and shifted package percentages
