@@ -55,7 +55,8 @@ there. The hard rules:
 - New code goes into `src/gotham/` in the layer the table above gives it, never into a
   legacy package. To change legacy code that has not moved yet, change it in place.
 - **Moved code keeps working at its old path** through an identity alias until step S3.17;
-  don't add new imports of the old path.
+  don't add new imports of the old path. Move files only with `make move` (it carries the
+  lint, type and coverage ratchets along).
 
 ### Product rules (all code)
 

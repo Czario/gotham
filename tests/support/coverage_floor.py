@@ -1,13 +1,18 @@
-"""Per-package coverage report + ratchet ("floor that must never go down").
+"""Coverage report + ratchet ("floor that must never go down").
 
     python -m tests.support.coverage_floor            # report + check
     python -m tests.support.coverage_floor --update   # raise the floor (never lowers)
 
 Reads ``.coverage`` written by ``pytest --cov``.  The floor lives in
-``tests/coverage_floor.json`` (committed).  A package below its floor, or a
-total below the total floor, fails the check.  ``--update`` only moves floors
-UP; lowering one requires editing the JSON by hand in a reviewed commit, with a
-reason in docs/refactor/decisions.md.
+``tests/coverage_floor.json`` (committed): one floor per source FILE plus a
+total.  A file below its floor, or a total below the total floor, fails the
+check.  Floors are per file (not per package) so that moving a file keeps its
+floor: ``tools/quality/move.py`` re-keys it (decisions D-22).  A floor whose
+file no longer exists fails the check until ``--update`` records the deletion.
+``--update`` only moves floors UP; lowering one requires editing the JSON by
+hand in a reviewed commit, with a reason in docs/refactor/decisions.md.
+
+The per-package table is a report only.
 """
 
 from __future__ import annotations
@@ -63,10 +68,10 @@ def _package_of(rel: str) -> str:
 def measure() -> dict:
     cov = coverage.Coverage(data_file=str(ROOT / ".coverage"))
     cov.load()
-    stmts: dict[str, list[int]] = defaultdict(lambda: [0, 0])  # [covered, total]
+    files: dict[str, dict] = {}
     for f in cov.get_data().measured_files():
         rel = (
-            str(Path(f).resolve().relative_to(ROOT))
+            Path(f).resolve().relative_to(ROOT).as_posix()
             if f.startswith(str(ROOT))
             else None
         )
@@ -76,41 +81,57 @@ def measure() -> dict:
             _, statements, _, missing, _ = cov.analysis2(f)
         except coverage.CoverageException:
             continue
-        pkg = _package_of(rel)
-        stmts[pkg][0] += len(statements) - len(missing)
-        stmts[pkg][1] += len(statements)
-    pkgs = {
-        k: {
-            "covered": c,
-            "statements": t,
-            "percent": round(100 * c / t, 1) if t else 100.0,
-        }
-        for k, (c, t) in sorted(stmts.items())
+        files[rel] = _stats(len(statements) - len(missing), len(statements))
+    return summarize(files)
+
+
+def _stats(covered: int, statements: int) -> dict:
+    return {
+        "covered": covered,
+        "statements": statements,
+        "percent": round(100 * covered / statements, 1) if statements else 100.0,
     }
-    cov_total = sum(v["covered"] for v in pkgs.values())
-    total = sum(v["statements"] for v in pkgs.values())
+
+
+def summarize(files: dict[str, dict]) -> dict:
+    """Per-file stats -> {"total", "packages", "files"}."""
+    stmts: dict[str, list[int]] = defaultdict(lambda: [0, 0])  # [covered, total]
+    for rel, v in files.items():
+        pkg = _package_of(rel)
+        stmts[pkg][0] += v["covered"]
+        stmts[pkg][1] += v["statements"]
+    cov_total = sum(v["covered"] for v in files.values())
+    total = sum(v["statements"] for v in files.values())
     return {
         "total": round(100 * cov_total / total, 1) if total else 100.0,
-        "packages": pkgs,
+        "packages": {k: _stats(c, n) for k, (c, n) in sorted(stmts.items())},
+        "files": dict(sorted(files.items())),
     }
 
 
-def raised_floor(m: dict, floor: dict) -> dict:
+def raised_floor(m: dict, floor: dict, root: Path = ROOT) -> dict:
     """Return the floor raised to the measured values; it never lowers.
 
-    A package with no statements gets no new floor: an empty package (e.g. a
-    new ``src/gotham`` layer) measures 100%, and that floor would block the first
-    code moved into it. Floors already recorded are always kept.
+    * A measured file gets ``max(current, old floor)``.
+    * A file with no statements gets no new floor (an empty ``__init__`` or a
+      new, empty layer measures 100%).
+    * A recorded floor whose file no longer exists is dropped: running
+      ``--update`` is how a deliberate deletion is recorded.
+    * Other recorded floors are kept.
     """
-    old = floor.get("packages", {})
-    packages = {
-        p: max(v["percent"], old.get(p, 0))
-        for p, v in m["packages"].items()
-        if v["statements"] or p in old
+    old = floor.get("files", {})
+    files = {
+        f: max(v["percent"], old.get(f, 0))
+        for f, v in m["files"].items()
+        if v["statements"] or f in old
     }
-    for p, fl in old.items():  # keep floors for packages not measured
-        packages.setdefault(p, fl)
-    return {"total": max(m["total"], floor.get("total", 0)), "packages": packages}
+    for f, fl in old.items():
+        if f not in files and (root / f).exists():
+            files[f] = fl
+    return {
+        "total": max(m["total"], floor.get("total", 0)),
+        "files": dict(sorted(files.items())),
+    }
 
 
 def _risk_key(pkg: str) -> tuple[int, str]:
@@ -121,32 +142,35 @@ def _risk_key(pkg: str) -> tuple[int, str]:
 
 
 def report(m: dict, floor: dict) -> str:
-    lines = [f"{'package':48} {'stmts':>7} {'cover':>7} {'floor':>7}", "-" * 72]
+    lines = [
+        f"{'package (report only; floors are per file)':48} {'stmts':>7} {'cover':>7}",
+        "-" * 64,
+    ]
     for pkg in sorted(m["packages"], key=_risk_key):
         v = m["packages"][pkg]
-        fl = floor.get("packages", {}).get(pkg)
-        lines.append(
-            f"{pkg:48} {v['statements']:7d} {v['percent']:6.1f}% {('' if fl is None else f'{fl:.1f}%'):>7}"
-        )
-    lines.append("-" * 72)
+        lines.append(f"{pkg:48} {v['statements']:7d} {v['percent']:6.1f}%")
+    lines.append("-" * 64)
     lines.append(
-        f"{'TOTAL':48} {'':7} {m['total']:6.1f}% {floor.get('total', 0):6.1f}%"
+        f"{'TOTAL':48} {'':7} {m['total']:6.1f}%   floor {floor.get('total', 0):.1f}%"
     )
     return "\n".join(lines)
 
 
-def check(m: dict, floor: dict) -> list[str]:
+def check(m: dict, floor: dict, root: Path = ROOT) -> list[str]:
     errs = []
     if m["total"] + TOLERANCE < floor.get("total", 0):
         errs.append(f"TOTAL {m['total']}% < floor {floor['total']}%")
-    for pkg, fl in floor.get("packages", {}).items():
-        got = m["packages"].get(pkg, {}).get("percent")
+    for f, fl in floor.get("files", {}).items():
+        got = m["files"].get(f)
         if got is None:
-            errs.append(
-                f"{pkg}: no longer measured (floor {fl}%) — update the floor deliberately"
-            )
-        elif got + TOLERANCE < fl:
-            errs.append(f"{pkg}: {got}% < floor {fl}%")
+            if not (root / f).exists():
+                errs.append(
+                    f"{f}: file is gone (floor {fl}%). Moved? use tools/quality/move.py. "
+                    "Deleted on purpose? run `make coverage-floor-update`."
+                )
+            continue  # exists but not measured (e.g. now only a stub): nothing to check
+        if got["percent"] + TOLERANCE < fl:
+            errs.append(f"{f}: {got['percent']}% < floor {fl}%")
     return errs
 
 

@@ -9,7 +9,7 @@
 #   imports   layer boundaries of src/gotham (.importlinter + tests/architecture)
 #   format    ruff format, enforced on files changed on this branch
 #   typecheck basedpyright, baseline (.basedpyright/baseline.json) — may only shrink
-#   coverage  per-package floor (tests/coverage_floor.json) — may only rise
+#   coverage  per-file floors + total (tests/coverage_floor.json) — may only rise
 #   security  dependency advisories allowlist; Semgrep reports NEW findings only
 
 SHELL      := bash
@@ -24,7 +24,7 @@ export BASE_REF
 
 .DEFAULT_GOAL := help
 .PHONY: help setup format format-all format-check lint lint-imports lint-baseline-prune typecheck \
-        typecheck-baseline-prune test test-unit test-fast test-integration test-e2e eval eval-live golden coverage coverage-floor-update quarantine \
+        typecheck-baseline-prune test test-unit test-fast test-integration test-e2e eval eval-live golden coverage coverage-floor-update quarantine move \
         security security-deps security-sast security-secrets check
 
 help: ## List targets
@@ -97,6 +97,9 @@ coverage: ## Per-package coverage report (riskiest first) from the last `make te
 
 coverage-floor-update: ## Raise the coverage floor to current numbers (never lowers it)
 	uv run --frozen python -m tests.support.coverage_floor --update
+
+move: ## Move modules into src/gotham with their ratchets: make move ARGS="old.py src/gotham/x.py ..."
+	uv run --frozen python tools/quality/move.py $(ARGS)
 
 quarantine: ## List quarantined tests
 	@grep -v '^#' tests/quarantine.txt | grep -v '^$$'
