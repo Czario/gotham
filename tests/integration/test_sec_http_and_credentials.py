@@ -8,6 +8,8 @@ nothing leaves the machine.
 
 from __future__ import annotations
 
+import threading
+
 import pytest
 import requests
 
@@ -89,8 +91,8 @@ def test_requests_carry_the_hardcoded_user_agent(sec):
 
 
 def test_http_429_is_not_retried_and_returns_none(fake_http, monkeypatch):
-    from gotham.infrastructure.sec.submissions import SECAPIClient
     from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
+    from gotham.infrastructure.sec.submissions import SECAPIClient
 
     monkeypatch.setattr(_global_rate_limiter, "acquire", lambda *a, **k: None)
     fake_http.json("https://www.sec.gov/files/company_tickers.json", {})
@@ -108,7 +110,17 @@ def test_connection_errors_are_retried_with_backoff(fake_http, monkeypatch):
 
     monkeypatch.setattr(_global_rate_limiter, "acquire", lambda *a, **k: None)
     sleeps = []
-    monkeypatch.setattr(sec_client.time, "sleep", sleeps.append)
+    me = threading.get_ident()
+    real_sleep = sec_client.time.sleep
+
+    def sleep(seconds):
+        # time.sleep is process-wide: a thread left by another test may call it
+        if threading.get_ident() == me:
+            sleeps.append(seconds)
+        else:
+            real_sleep(seconds)
+
+    monkeypatch.setattr(sec_client.time, "sleep", sleep)
     fake_http.json("https://www.sec.gov/files/company_tickers.json", {})
 
     def boom(url, kw):
