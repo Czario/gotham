@@ -90,6 +90,10 @@ TEMPORARY_EXCEPTIONS: dict[str, dict[str, str]] = {
     "application/filings/tools/html_table.py": {
         "env": "S3.12 move; SEC_HTML_DOWNLOAD_PATH / SEC_NO_DOWNLOAD_HTML -> C1"
     },
+    # S3.14 moves: env reads that predate the move; C1/C3 removes them.
+    "application/company_profile/agent.py": {
+        "env": "S3.14 move; SEC_USER_AGENT / COMPANY_PROFILE_LLM -> C1/C3"
+    },
 }
 
 

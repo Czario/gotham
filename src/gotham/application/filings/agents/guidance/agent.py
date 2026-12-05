@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from shared.guidance import *  # noqa: F401, F403
-from shared.guidance import (
+from gotham.application.guidance.extraction import *  # noqa: F401, F403
+from gotham.application.guidance.extraction import (
     _period_type_binary,  # noqa: F401
     normalize_guidance_records as _shared_normalize_guidance_records,
 )

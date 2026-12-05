@@ -100,6 +100,11 @@ ignore_imports =
     gotham.application.earnings.steps.save_guidance -> gotham.infrastructure.config.earnings
     gotham.application.earnings.steps.save_guidance -> gotham.infrastructure.storage.mongo.earnings_guidance
     gotham.application.earnings.tools -> gotham.infrastructure.storage.mongo.earnings_values
+    # S3.14 moves: shared use cases call infra directly -> Stage 4 ports (C1/C4/C6/C14)
+    gotham.application.company_profile.agent -> gotham.infrastructure.documents.browser_fetch
+    gotham.application.guidance.extraction -> gotham.infrastructure.config.earnings
+    gotham.application.reporting.run_report -> gotham.infrastructure.config.filings
+    gotham.application.xbrl_ingest.q4 -> gotham.infrastructure.verification.sec_html_gate
 
 [importlinter:contract:domain-is-pure]
 name = Domain does no I/O and uses no agent or LLM framework
@@ -237,6 +242,13 @@ ignore_imports =
     gotham.application.earnings.steps.save_guidance -> gotham.infrastructure.config.earnings
     gotham.application.earnings.steps.save_guidance -> gotham.infrastructure.storage.mongo.earnings_guidance
     gotham.application.earnings.tools -> gotham.infrastructure.storage.mongo.earnings_values
+    # S3.14 moves: shared use cases reach pymongo/requests/infra I/O -> Stage 4 ports (C1/C3/C4/C6/C14)
+    gotham.application.company_profile.agent -> gotham.infrastructure.documents.browser_fetch
+    gotham.application.company_profile.agent -> requests
+    gotham.application.guidance.extraction -> gotham.infrastructure.config.earnings
+    gotham.application.reporting.run_report -> gotham.infrastructure.config.filings
+    gotham.application.reporting.run_report -> pymongo
+    gotham.application.xbrl_ingest.q4 -> gotham.infrastructure.verification.sec_html_gate
 
 [importlinter:contract:pipelines-are-independent]
 name = Filings and earnings pipelines do not import each other
@@ -247,3 +259,7 @@ modules =
 ignore_imports =
     # Pre-existing legacy edge (D-19): earnings graph imports filings guidance node -> S3.14/C8
     gotham.application.earnings.pipeline -> gotham.application.filings.steps.guidance
+    # S3.14 move: shared guidance extraction reaches earnings derive/loop -> C7/C9
+    gotham.application.guidance.extraction -> gotham.application.earnings.derive
+    gotham.harness.loop.earnings_loop -> gotham.application.earnings.derive
+    gotham.harness.loop.earnings_loop -> gotham.application.earnings.prompts

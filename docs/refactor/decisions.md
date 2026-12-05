@@ -6,6 +6,23 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 3
 
+**D-36. S3.14 shared use cases and `application/ports.py`; `SECDataScraperApp` split deferred to Stage 4.**
+Moved 4 modules byte-identical (except rewritten import lines) with `make move`:
+`shared/guidance.py` → `application/guidance/extraction.py`,
+`shared/company_profile.py` → `application/company_profile/agent.py`,
+`shared/run_report.py` → `application/reporting/run_report.py`, and
+`core/processors/q4_calculator.py` → `application/xbrl_ingest/q4.py`.
+Added `src/gotham/application/ports.py` declaring 11 runtime-checkable `Protocol`
+interfaces (`CompanyRepo`, `FilingRepo`, `ValueRepo`, `GuidanceRepo`, `MemoryRepo`,
+`RunReportRepo`, `SecGateway`, `DocumentGateway`, `ValueVerifier`, `QueuePort`,
+`ProgressPort`) with 13 unit tests (`tests/unit/application/test_ports.py`).
+Pre-existing infrastructure/pipeline edges and 1 env-reading file
+(`company_profile/agent.py`) are recorded in Stage 3 ratchets.
+Splitting `SECDataScraperApp` out of `sec_scraper_cli.py` is deferred to Stage 4:
+`sec_scraper_cli.py` has a 46.3% coverage floor, 36 frozen basedpyright entries,
+and ruff baseline rules, so moving it whole into `interface/cli/` in S3.15 keeps
+Stage 3 strictly whole-file moves without lowering floors or widening baselines.
+
 **D-35. S3.13 earnings pipeline into `application/earnings/` and pipeline-independence contract.**
 19 modules moved byte-identical (except rewritten import lines) with `make move`:
 `{state,graph,backfill}.py` → `application/earnings/{state,pipeline,backfill}.py`;

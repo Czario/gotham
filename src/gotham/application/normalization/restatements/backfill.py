@@ -61,7 +61,7 @@ def backfill_restated_values_for_company(
     from gotham.domain.filings.validation.restatements import (
         filter_valid_comparative_slices,
     )
-    from core.processors.q4_calculator import auto_calculate_q4_for_fiscal_year
+    from gotham.application.xbrl_ingest.q4 import auto_calculate_q4_for_fiscal_year
 
     target_db = app._norm_service.db_connection.target_db
     display = ticker or cik

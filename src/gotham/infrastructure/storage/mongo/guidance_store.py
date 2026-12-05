@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from gotham.domain.earnings.currency import is_currency_code
-from shared.guidance import (
+from gotham.application.guidance.extraction import (
     _period_type_binary,
     period_arrived,
     score,
