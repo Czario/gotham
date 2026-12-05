@@ -20,11 +20,12 @@ import re
 import time
 from typing import Any, Callable
 
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, ToolMessage
 
 from gotham.application.filings.agents.guidance.prompts import FINALIZE_DESCRIPTION
 from gotham.infrastructure.config.filings import LLM_PROVIDER
 from gotham.harness.tracing.hooks import report_call, report_detail
+from gotham.harness.context.assembly import initial_messages, user_message
 from gotham.harness.tools.caps import cap_tool_result
 from gotham.harness.tools.registry import ToolRegistry
 from gotham.infrastructure.llm.factory import build_filings_chat_llm as build_chat_llm
@@ -262,10 +263,7 @@ def run_agent_loop(
 
     llm_with_tools = chat_llm.bind_tools(all_tools)
     registry = ToolRegistry(all_tools)
-    messages: list = [
-        SystemMessage(content=system_prompt),
-        HumanMessage(content=initial_message),
-    ]
+    messages: list = initial_messages(system_prompt, initial_message)
 
     final_result: dict[str, Any] | None = None
     consecutive_non_resolving = 0
@@ -332,8 +330,8 @@ def run_agent_loop(
                     )
                     break
                 messages.append(
-                    HumanMessage(
-                        content=(
+                    user_message(
+                        (
                             "Use your tools to investigate, then call "
                             f"{finalize_name} when done."
                         )

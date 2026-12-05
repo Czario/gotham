@@ -14,11 +14,12 @@ import re
 import time
 from typing import Any, Callable
 
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, ToolMessage
 
 from gotham.infrastructure.config import earnings as config
 from gotham.application.earnings.prompts import FINALIZE_DESCRIPTION
 from gotham.infrastructure.config.earnings import LLM_PROVIDER
+from gotham.harness.context.assembly import initial_messages, user_message
 from gotham.harness.tools.caps import cap_tool_result
 from gotham.harness.tools.registry import ToolRegistry
 from gotham.harness.tracing.hooks import report_call
@@ -453,10 +454,7 @@ def run_agent_loop(
 
     llm_with_tools = chat_llm.bind_tools(all_tools)
     registry = ToolRegistry(all_tools)
-    messages: list = [
-        SystemMessage(content=system_prompt),
-        HumanMessage(content=initial_message),
-    ]
+    messages: list = initial_messages(system_prompt, initial_message)
 
     final_result: dict[str, Any] | None = None
 
@@ -505,8 +503,8 @@ def run_agent_loop(
             if "finalize" in content.lower() or "{" in content:
                 break
             messages.append(
-                HumanMessage(
-                    content="Use your tools to explore the document (search, read_lines, "
+                user_message(
+                    "Use your tools to explore the document (search, read_lines, "
                     f"get_document_info). When done, call {finalize_name}."
                 )
             )
