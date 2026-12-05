@@ -131,7 +131,7 @@ and the public-API goldens keep working.
 **Root**
 | Old | New |
 |---|---|
-| `__init__.py` | del (repo root must not be a package, ENV-9) |
+| `__init__.py` | del (repo root must not be a package, ENV-9) — **done S3.1** |
 | `sec_scraper_cli.py` | split: `A/xbrl_ingest/service.py` (`SECDataScraperApp`), `A/xbrl_ingest/{q4,deaccumulation}.py` (→C14), `D/sec_urls.py` (`parse_sec_filing_url`), `X/cli/sec_scraper.py` (`main`, `load_statement_cli`); dead fns del (DEAD-12) |
 | `main_filing_agent.py` | `X/cli/filings_agent.py` |
 | `worker_10kq.py` | del (script → `X/workers/xbrl_worker:main`) |
@@ -418,7 +418,7 @@ Order is bottom-up so moved code only depends on already-moved code. **STOP** af
 
 | Step | What | Protecting tests | Risk | Parallel |
 |---|---|---|---|---|
-| [ ] S3.1 | `src/gotham` skeleton, src-layout packaging (console script names unchanged), alias helper `gotham._compat.alias()` + its tests (written first) | CLI, API, all | packaging/import path breakage in Docker | — |
+| [x] S3.1 | `src/gotham` skeleton, src-layout packaging (console script names unchanged), alias helper `gotham._compat.alias()` + its tests (written first) | CLI, API, all | packaging/import path breakage in Docker | — |
 | [ ] S3.2 | `D/forms.py`, `D/sec_urls.py`, `D/numbers.py`, `D/errors.py` (empty hierarchy), `D/periods/*`, `D/periods/filing_period.py` | FP, API, UNIT | 17 importers of period_utils | — |
 | [ ] S3.3 | `D/statements`, `D/concepts/*`, `D/filings/{decision,validation}`, `D/earnings/*` (incl. `DetectedPeriod` out of `agent/period.py`) | API, KB, UNIT, INT | hidden I/O in "pure" modules → place in `A` instead | — |
 | **STOP 1** | | | | |
