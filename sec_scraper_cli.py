@@ -2900,7 +2900,7 @@ class SECDataScraperApp:
                     set_detail_callback(None)
 
                 if final_state.get("status") != "saved":
-                    from filings_agent.validation.findings import (
+                    from gotham.domain.filings.validation.findings import (
                         blocking_findings as _blocking_findings,
                     )
 

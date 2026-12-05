@@ -9,9 +9,11 @@ Public surface:
     check_cross_statement_consistency(bundles)
 """
 
-from .coverage import check_coverage
-from .cross_statement import check_cross_statement_consistency
-from .findings import (
+from gotham.domain.filings.validation.coverage import check_coverage
+from gotham.domain.filings.validation.cross_statement import (
+    check_cross_statement_consistency,
+)
+from gotham.domain.filings.validation.findings import (
     ABSENCE_ONLY_TYPES,
     HIGH,
     LOW,
@@ -20,8 +22,8 @@ from .findings import (
     blocking_findings,
     summarize_severities,
 )
-from .report import ValidationReport
-from .validator import CHECKS, validate_bundles
+from gotham.domain.filings.validation.report import ValidationReport
+from gotham.domain.filings.validation.validator import CHECKS, validate_bundles
 
 __all__ = [
     "ABSENCE_ONLY_TYPES",

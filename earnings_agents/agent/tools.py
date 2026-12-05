@@ -681,7 +681,7 @@ def build_pi_tools(
         read_lines() to find a table's currency declaration first, then call
         this on that line range to confirm it before extracting numbers.
         """
-        from earnings_agents.agent.currency import detect_currency as _detect
+        from gotham.domain.earnings.currency import detect_currency as _detect
 
         if start is None or end is None:
             snippet = document_text
@@ -714,7 +714,7 @@ def build_pi_tools(
         declaration line range before extracting so reported values carry the
         correct per-table scale.
         """
-        from earnings_agents.agent.scale import detect_scale as _detect
+        from gotham.domain.earnings.scale import detect_scale as _detect
 
         if start is None or end is None:
             snippet = document_text

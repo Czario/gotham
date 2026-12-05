@@ -19,23 +19,11 @@ from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
-_STATEMENT_MAP = {
-    "income_statement": "income",
-    "income": "income",
-    "balance_sheet": "balancesheet",
-    "balancesheet": "balancesheet",
-    "balance": "balancesheet",
-    "cash_flow": "cashflow",
-    "cashflow": "cashflow",
-}
-
-
-def canonical_statement_type(raw: Optional[str]) -> str:
-    """Normalize a statement type string to 'income', 'balancesheet', or 'cashflow'."""
-    if not raw:
-        return ""
-    cleaned = str(raw).strip().lower().replace("-", "_").replace(" ", "_")
-    return _STATEMENT_MAP.get(cleaned, cleaned)
+# moved to the domain (S3.3); kept importable from here
+from gotham.domain.statements.statement_type import (  # noqa: E402,F401
+    _STATEMENT_MAP,
+    canonical_statement_type,
+)
 
 
 def _serialize_line_item_tree(

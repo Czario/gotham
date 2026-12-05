@@ -150,7 +150,7 @@ def _print_insertion_summary(results: list[dict], printer=print) -> None:
         }
 
         try:
-            from earnings_agents.agent.period import require_detected_period
+            from gotham.domain.earnings.period import require_detected_period
 
             detected_period = require_detected_period(result)
             period = detected_period.period_end.isoformat()

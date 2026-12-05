@@ -12,7 +12,6 @@ all reach the moved code. Stubs are removed in step S3.17.
 
 from __future__ import annotations
 
-import ast
 import importlib
 import subprocess
 import sys
@@ -23,18 +22,9 @@ import pytest
 
 from gotham import _compat
 
-ROOT = Path(__file__).resolve().parents[2]
-LEGACY_EXCLUDE = {
-    "src",
-    "tests",
-    ".venv",
-    ".git",
-    "tools",
-    "docs",
-    "node_modules",
-    "build",
-    "dist",
-}
+from tests.support.moves import PARTIAL_MOVES, ROOT, old_module_name
+from tests.support.moves import stub_files as _stub_files
+from tests.support.moves import stub_target as _stub_target
 
 
 @pytest.fixture
@@ -134,47 +124,6 @@ def test_gotham_is_importable_without_extra_path_setup():
 # ── every stub in the repo is only a stub ────────────────────────────────────
 
 
-def _stub_files() -> list[Path]:
-    out = []
-    for path in ROOT.rglob("*.py"):
-        rel = path.relative_to(ROOT)
-        if rel.parts[0] in LEGACY_EXCLUDE or "normalization/tests" in rel.as_posix():
-            continue
-        if "alias_module(" in path.read_text(encoding="utf-8", errors="ignore"):
-            out.append(path)
-    return sorted(out)
-
-
-def _stub_target(path: Path) -> str | None:
-    """Return the alias target if the file is exactly a stub, else None."""
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    body = [
-        n
-        for n in tree.body
-        if not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant))
-    ]
-    if len(body) != 2:
-        return None
-    imp, call = body
-    if not (
-        isinstance(imp, ast.ImportFrom)
-        and imp.module == "gotham._compat"
-        and [a.name for a in imp.names] == ["alias_module"]
-    ):
-        return None
-    if not (
-        isinstance(call, ast.Expr)
-        and isinstance(call.value, ast.Call)
-        and getattr(call.value.func, "id", None) == "alias_module"
-        and len(call.value.args) == 2
-        and isinstance(call.value.args[0], ast.Name)
-        and call.value.args[0].id == "__name__"
-        and isinstance(call.value.args[1], ast.Constant)
-    ):
-        return None
-    return call.value.args[1].value
-
-
 def test_every_alias_stub_contains_nothing_else_and_points_into_gotham():
     bad = []
     for path in _stub_files():
@@ -194,13 +143,29 @@ def test_every_alias_stub_contains_nothing_else_and_points_into_gotham():
 
 def test_every_alias_stub_resolves_to_its_target():
     for path in _stub_files():
-        rel = path.relative_to(ROOT).with_suffix("")
-        parts = rel.parts[:-1] if rel.name == "__init__" else rel.parts
-        old = ".".join(parts)
-        old = old.removeprefix(
-            "normalization.src."
-        )  # installed as data_normalization_service
+        old = old_module_name(path)
         target = _stub_target(path)
         if target is None:  # reported by the test above
             continue
         assert importlib.import_module(old) is importlib.import_module(target), old
+
+
+# ── names cut out of a module that stays ─────────────────────────────────────
+
+
+@pytest.mark.parametrize(("new", "old"), sorted(PARTIAL_MOVES.items()))
+def test_partial_move_old_module_reexports_every_name_as_the_same_object(new, old):
+    new_mod = importlib.import_module(new)
+    old_mod = importlib.import_module(old)
+    defined = [
+        name
+        for name, obj in vars(new_mod).items()
+        if getattr(obj, "__module__", None) == new
+        or (name.isupper() or name.lstrip("_").isupper())
+    ]
+    defined = [n for n in defined if not n.startswith("__")]
+    assert defined, new
+    missing = [
+        n for n in defined if getattr(old_mod, n, None) is not getattr(new_mod, n)
+    ]
+    assert not missing, f"{old} does not re-export {missing} from {new}"

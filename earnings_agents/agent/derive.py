@@ -1087,7 +1087,7 @@ def load_prior_values(
             _NORMALIZE_DB,
             _values_collection,
         )
-        from earnings_agents.agent.period import parse_iso_period_end
+        from gotham.domain.earnings.period import parse_iso_period_end
 
         db = _get_client()[_NORMALIZE_DB]
         col_name = _values_collection(period)

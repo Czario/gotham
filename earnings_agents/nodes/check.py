@@ -27,7 +27,7 @@ from earnings_agents.integrations.normalize import (
     official_filing_period_exists,
 )
 from earnings_agents.state import EarningsAgentState
-from earnings_agents.agent.period import (
+from gotham.domain.earnings.period import (
     format_period_label,
     require_detected_period,
 )

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from bson import ObjectId
 
-from ..core.models import Company, FinancialStatement
+from gotham.domain.statements.models import Company, FinancialStatement
 from ..utils.progress import progress_wrapper, create_progress_bar
 from .database import (
     DatabaseConnection,

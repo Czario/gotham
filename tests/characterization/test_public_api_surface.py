@@ -4,17 +4,24 @@ For each module below, pin the public names, function/method signatures and
 TypedDict keys.  A refactor that renames, removes or re-signatures something
 shows up as a golden diff, so the change is deliberate and reviewed.
 (Behavior is covered by the other characterization tests.)
+
+Stage 3 moves (tests/support/moves.py) are invisible here: moved code is
+described under its old module names, and names cut out of a module that
+re-exports them still count as that module's surface. So a move gives no
+golden diff; only a real API change does. S3.17 re-keys the goldens.
 """
 
 from __future__ import annotations
 
 import importlib
 import inspect
+import re
 import typing_extensions
 
 import pytest
 
 from tests.support.golden import assert_golden_json
+from tests.support.moves import old_names
 
 MODULES = [
     # shared layers
@@ -62,9 +69,28 @@ MODULES = [
 ]
 
 
+def _as_old_names(text: str) -> str:
+    """Write module paths of moved code (gotham....) as their old names."""
+    names = old_names()
+    return re.sub(
+        r"\bgotham(?:\.\w+)+",
+        lambda m: _old_dotted(m.group(0), names),
+        text,
+    )
+
+
+def _old_dotted(dotted: str, names: dict[str, str]) -> str:
+    parts = dotted.split(".")
+    for cut in range(len(parts), 0, -1):  # longest moved module prefix
+        head = ".".join(parts[:cut])
+        if head in names:
+            return ".".join([names[head], *parts[cut:]])
+    return dotted
+
+
 def _sig(obj) -> str:
     try:
-        return str(inspect.signature(obj))
+        return _as_old_names(str(inspect.signature(obj)))
     except (TypeError, ValueError):
         return "<no signature>"
 
@@ -99,7 +125,8 @@ def describe_module(mod_name: str) -> dict:
     for name, obj in sorted(vars(mod).items()):
         if name.startswith("_"):
             continue
-        if getattr(obj, "__module__", None) != mod.__name__:
+        defined_in = getattr(obj, "__module__", None)
+        if defined_in != mod.__name__ and old_names().get(defined_in) != mod_name:
             continue  # re-exports / imports are pinned where they are defined
         if inspect.isclass(obj):
             out[name] = _describe_class(obj)

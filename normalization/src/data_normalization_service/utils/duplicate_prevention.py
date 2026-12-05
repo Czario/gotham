@@ -16,7 +16,7 @@ from dataclasses import dataclass
 # sys.path.insert(0, str(Path(__file__).parent))
 
 from ..database import DatabaseConnection, ConceptRepository
-from ..core.models import ConceptDocument
+from gotham.domain.statements.models import ConceptDocument
 from ..core.config import AppConfig
 from bson import ObjectId
 

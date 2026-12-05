@@ -43,9 +43,9 @@ import re
 from typing import Any
 
 from earnings_agents.agent.loop import _coerce_number
-from earnings_agents.agent.currency import is_currency_code
+from gotham.domain.earnings.currency import is_currency_code
 from earnings_agents.agent.derive import SCALE_MULTIPLIERS
-from earnings_agents.agent.period import DetectedPeriod
+from gotham.domain.earnings.period import DetectedPeriod
 from earnings_agents.config import GUIDANCE_MAX_RECORDS
 
 logger = logging.getLogger(__name__)
@@ -342,7 +342,7 @@ def _normalize_period(
     period_end_date = _clean_str(raw.get("period_end_date"), 40)
     if period_end_date is not None:
         try:
-            from earnings_agents.agent.period import parse_iso_period_end
+            from gotham.domain.earnings.period import parse_iso_period_end
 
             if parse_iso_period_end(period_end_date) is None:
                 period_end_date = None

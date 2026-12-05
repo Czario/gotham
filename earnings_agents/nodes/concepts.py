@@ -30,7 +30,7 @@ from earnings_agents.integrations.normalize import (
     get_recently_valued_concept_ids,
     get_statement_concepts,
 )
-from earnings_agents.agent.period import require_detected_period
+from gotham.domain.earnings.period import require_detected_period
 from earnings_agents.state import EarningsAgentState
 
 logger = logging.getLogger(__name__)

@@ -17,7 +17,9 @@ import logging
 from typing import Any, Callable, Optional
 
 from ..validation import validate_bundles
-from ..validation.restatements import filter_valid_comparative_slices
+from gotham.domain.filings.validation.restatements import (
+    filter_valid_comparative_slices,
+)
 
 logger = logging.getLogger(__name__)
 

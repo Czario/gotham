@@ -51,7 +51,7 @@ def format_result_detail(state: dict) -> str:
     """
     label = ""
     try:
-        from earnings_agents.agent.period import (
+        from gotham.domain.earnings.period import (
             format_period_label,
             require_detected_period,
         )
@@ -92,7 +92,7 @@ def format_step_line(node_name: str, state: dict) -> Optional[str]:
             return f"  [load concepts]  skipped — {reason}"
         n = len(state.get("target_concepts") or [])
         try:
-            from earnings_agents.agent.period import require_detected_period
+            from gotham.domain.earnings.period import require_detected_period
 
             pt = require_detected_period(state).period_type
         except Exception:
@@ -108,7 +108,7 @@ def format_step_line(node_name: str, state: dict) -> Optional[str]:
         if state.get("status") in ("failed", "skipped"):
             return f"  [period]         ✗  {(state.get('error') or '')[:70]}"
         try:
-            from earnings_agents.agent.period import require_detected_period
+            from gotham.domain.earnings.period import require_detected_period
 
             period = require_detected_period(state)
             label = period.period_label or period.period_end.isoformat()

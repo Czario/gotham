@@ -6,7 +6,45 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 3
 
-**D-24. The whole repo is formatted once, in one commit; format-check covers
+**D-25. S3.3 domain moves: what went where, and three judgment calls.**
+- The domain purity contract now also forbids every legacy top-level package
+  (`core`, `filings_agent`, `earnings_agents`, `shared`, `utilities`,
+  `data_normalization_service`, ...) until S3.17. A planted `import core` in a
+  domain module was reported BROKEN; the real tree is KEPT. This is the proof
+  that every moved module is pure.
+- `earnings_agents/agent/deaccumulate.py` (reads/writes Mongo) and
+  `agent/derive.py` (calls the LLM and Mongo) are not pure, so they stay out of
+  the domain; they move whole in S3.13 and their math is split out in C14/C9.
+- Two pure pieces lived inside impure modules; they were cut out, and the old
+  module re-exports them (same objects; identity tests added):
+  `canonical_statement_type` (from the XBRL presentation extractor, needed by
+  validation) → `domain/statements/statement_type.py`; the period contract
+  (`DetectedPeriod`, `PeriodDetectionError`, the parsers) →
+  `domain/earnings/period.py`. 18 production import sites now use the domain
+  module, so they no longer import the period agent (the earnings cycle).
+- `domain/statements/models.py` keeps `bson.ObjectId` as the id type. bson is
+  a value-type library with no I/O (it ships with pymongo, but `pymongo` itself
+  stays forbidden). Replacing the type would change the models; not a move.
+- The validation package: an alias stub on a package `__init__` would make
+  Python load each submodule a second time (duplicate `Finding` class), so the
+  tool refuses it. The submodules moved with stubs; the old `__init__` stays a
+  plain module re-exporting the same objects. The moved modules keep their
+  original sibling-relative imports, so they are byte-identical.
+- The public-API golden was not move-aware: it rendered annotation paths from
+  `__module__` (`data_normalization_service.core.models.StatementBundle` became
+  `gotham.domain...`) and dropped re-exported names. Rather than re-record the
+  goldens (which would hide drift), the golden now maps moved code back to its
+  old names (`tests/support/moves.py`: alias stubs + `PARTIAL_MOVES`). All 37
+  goldens pass unchanged; a planted signature change in moved code still fails.
+- Coverage after the two partial moves: the per-file floors of the old files
+  fell (`agent/period.py` 36.5 -> 22.3, the extractor 69.3 -> 69.1) because
+  well-tested code left them; covered statements were conserved (77 -> 82 and
+  203 -> 207 across old + new file). Floors are never lowered, so the code that
+  stayed got characterization tests instead: the period agent's answer parser
+  and Q4/label rules (`test_earnings_period_rules.py`, 38 tests) and the Arelle
+  line-item object path (`test_presentation_line_items.py`).
+
+ The whole repo is formatted once, in one commit; format-check covers
 the whole repo.** The "format files when touched" ratchet collided with the
 refactor rule that a move changes only import lines: each move touches whole
 legacy files (the moved file and its importers), so format-check demanded a

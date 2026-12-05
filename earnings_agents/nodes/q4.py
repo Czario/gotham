@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import logging
 
-from earnings_agents.agent.period import format_period_label, require_detected_period
+from gotham.domain.earnings.period import format_period_label, require_detected_period
 from earnings_agents.state import EarningsAgentState
 
 logger = logging.getLogger(__name__)

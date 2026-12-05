@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
-from .validation.report import ValidationReport
+from gotham.domain.filings.validation.report import ValidationReport
 
 logger = logging.getLogger(__name__)
 

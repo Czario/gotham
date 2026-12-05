@@ -8,7 +8,7 @@ from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 import logging
 
-from ..core.models import (
+from gotham.domain.statements.models import (
     ConceptKey,
     ConceptDocument,
     ValueDocument,
@@ -27,15 +27,18 @@ from ..database import (
 )
 from ..database.database import is_polluted_path, _POLLUTED_PATH_RX
 from ..core.config import AppConfig
-from ..core.concept_canonicalization import canonical_concept
-from ..core.row_identity import row_key_str, dimension_signature as _dim_sig
+from gotham.domain.concepts.canonical import canonical_concept
+from gotham.domain.concepts.row_identity import (
+    row_key_str,
+    dimension_signature as _dim_sig,
+)
 from ..core.logging_config import get_status_logger
-from ..utils.hierarchy import HierarchyManager
+from gotham.domain.concepts.hierarchy import HierarchyManager
 from ..utils.progress import progress_wrapper, create_progress_bar
 from .quarterly_service import PeriodBasedFinancialCalculationService
 from ..utils.taxonomy import get_taxonomy_manager, lookup_concept_label
 from ..utils.duplicate_prevention import DuplicatePreventionManager
-from ..utils.label_cleaning import clean_label, clean_labels_in_item
+from gotham.domain.concepts.labels import clean_label, clean_labels_in_item
 
 logger = logging.getLogger(__name__)
 
@@ -561,7 +564,7 @@ class FinancialNormalizationService:
                 clean_labels_in_item(_fact)
 
         try:
-            from core.processors.derived_concepts import (
+            from gotham.domain.concepts.derived import (
                 enrich_statement_with_calculated_concepts,
             )
 
@@ -763,7 +766,10 @@ class FinancialNormalizationService:
                 collection).  Written to the target DB on persist if missing.
         """
         from datetime import datetime as _datetime
-        from ..core.models import FinancialStatement as _FS, Filing as _Filing
+        from gotham.domain.statements.models import (
+            FinancialStatement as _FS,
+            Filing as _Filing,
+        )
 
         filing = _Filing(
             id=filing_doc.get("_id", ObjectId()),
@@ -864,7 +870,10 @@ class FinancialNormalizationService:
         if not only_if_restated:
             self._ensure_company_in_target_from_dict(bundle.company_doc)
 
-        from ..core.models import FinancialStatement as _FS, Filing as _Filing
+        from gotham.domain.statements.models import (
+            FinancialStatement as _FS,
+            Filing as _Filing,
+        )
 
         filing = _Filing(
             id=bundle.filing_id,
@@ -1170,7 +1179,7 @@ class FinancialNormalizationService:
         only_if_restated: bool = False,
     ) -> None:
         """Persist comparative prior-period facts against stored periods to capture restatements."""
-        from ..core.models import FinancialStatement as _FS
+        from gotham.domain.statements.models import FinancialStatement as _FS
 
         same_cadence_annual = _is_annual_form_type(filing.form_type)
 
@@ -1523,7 +1532,7 @@ class FinancialNormalizationService:
             existing = self.company_repo.find_by_cik_target(cik)
             if existing:
                 return
-            from ..core.models import Company as _Company
+            from gotham.domain.statements.models import Company as _Company
 
             company = _Company.from_dict(company_doc)
             self.company_repo.insert_target(company)
@@ -3488,7 +3497,7 @@ class FinancialNormalizationService:
             )
             return
 
-        from ..core.models import ValueDocument
+        from gotham.domain.statements.models import ValueDocument
         from datetime import datetime
 
         value_doc = ValueDocument(

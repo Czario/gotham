@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable, Optional
 
-from filings_agent.decision import (
+from gotham.domain.filings.decision import (
     WriteDecision,
     apply_agent_plan,
     needs_agent_decision,
@@ -104,7 +104,7 @@ def make_decide_node(
             (state.get("hierarchy_plan") or {}).get("unresolved_statements") or []
         )
         if unresolved_stmts:
-            from filings_agent.decision import ACTION_SKIP, ACTION_WRITE_PARTIAL
+            from gotham.domain.filings.decision import ACTION_SKIP, ACTION_WRITE_PARTIAL
 
             new_permitted = [s for s in decision.permitted if s not in unresolved_stmts]
             new_statements = [

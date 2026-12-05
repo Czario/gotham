@@ -18,8 +18,8 @@ from typing import Any, Optional
 from bson import ObjectId
 from pymongo import MongoClient, UpdateOne
 
-from earnings_agents.agent.currency import is_currency_code
-from earnings_agents.agent.period import DetectedPeriod, format_period_label
+from gotham.domain.earnings.currency import is_currency_code
+from gotham.domain.earnings.period import DetectedPeriod, format_period_label
 from earnings_agents.config import MONGODB_URI, NORMALIZE_DB_NAME
 
 logger = logging.getLogger(__name__)
