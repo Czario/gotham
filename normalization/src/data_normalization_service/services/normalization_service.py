@@ -843,7 +843,10 @@ class FinancialNormalizationService:
             )
             return False
 
-        from shared.sec_html_sign import SecHtmlSignVerifier, verify_statement_bundle
+        from gotham.infrastructure.verification.sec_html_gate import (
+            SecHtmlSignVerifier,
+            verify_statement_bundle,
+        )
 
         active_verifier = verifier or SecHtmlSignVerifier(
             source_html,
@@ -3432,7 +3435,9 @@ class FinancialNormalizationService:
         is_calculated: bool = True,
     ) -> None:
         """Create a value record for normalized cashflow data - with sync behavior (only insert if not exists)."""
-        from shared.sec_html_sign import reject_unverified_value
+        from gotham.infrastructure.verification.sec_html_gate import (
+            reject_unverified_value,
+        )
 
         reject_unverified_value("Derived quarterly cash-flow value")
         # Create reporting period for the normalized quarter (canonical fields only)

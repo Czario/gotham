@@ -4569,7 +4569,9 @@ def main(argv: Optional[Sequence[str]] = None):
     if not getattr(args, "only_download_files", False) and not getattr(
         args, "dry_run", False
     ):
-        from shared.sec_html_sign import log_chromium_sandbox_status
+        from gotham.infrastructure.verification.sec_html_gate import (
+            log_chromium_sandbox_status,
+        )
 
         log_chromium_sandbox_status("cli", keep_warm=True)
 

@@ -427,7 +427,7 @@ Order is bottom-up so moved code only depends on already-moved code. **STOP** af
 | [x] S3.6 | `I/sec/{rate_limiter,url_detector,ticker_resolver,submissions,edgar}`, `I/documents/{http_fetch,html,browser_fetch,mda}`; 3 env-reading files listed in the layer-rule exceptions until C1. Deferred: `earnings_agents/registry.py` (merges into `ticker_resolver`, C11) | INT (SEC fake http), UNIT | rate-limiter singleton identity | ∥ S3.5, S3.7, S3.8 |
 | **STOP 2** | | | | |
 | [x] S3.7 | `I/xbrl/{parser,presentation,sec_data_extractors,dimensional_extractor,dimensional_filters,dimensional_context_filters,statement_processor,transformers,data_transformers}` + offline tiny 10-K golden extraction & presentation snapshots (`test_xbrl_extraction_golden.py`) | UNIT sec_processing, API, XBRL golden | 22% coverage → offline golden extraction snapshot added first | ∥ S3.5, S3.6, S3.8 |
-| [ ] S3.8 | `I/verification/sec_html_gate.py` (move only) | UNIT gate tests (Chromium), API | the gate (risk #1) — move only, zero edits | ∥ S3.5–S3.7 |
+| [x] S3.8 | `I/verification/sec_html_gate.py` (move only, byte-identical, zero edits; 11 importer files rewritten) | UNIT gate tests (Chromium), API | the gate (risk #1) — move only, zero edits | ∥ S3.5–S3.7 |
 | [ ] S3.9 | `I/llm/{filings_llm,earnings_llm}.py`, `I/observability/*`, `H/tracing/hooks.py` | LOOP, CTX, KB-9/10, creds tests | provider defaults | — |
 | **STOP 3** (provider layer) | | | | |
 | [ ] S3.10 | `H/loop/{filings_loop,earnings_loop}.py` moved as-is | LOOP, CTX, KB-12/13 | patch targets in tests (aliases keep them) | — |

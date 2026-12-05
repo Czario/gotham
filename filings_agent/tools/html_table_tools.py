@@ -133,7 +133,9 @@ def _format_table_row(tbl: dict[str, Any], r_idx: int) -> str:
 def _index_html_tables(html_text: str) -> tuple[list[dict[str, Any]], list[str]]:
     """Render ``<table>`` elements in headless Chromium (2D grid + CSS cues), falling back to BeautifulSoup."""
     try:
-        from shared.sec_html_sign import render_filing_dom_snapshot
+        from gotham.infrastructure.verification.sec_html_gate import (
+            render_filing_dom_snapshot,
+        )
 
         snap = render_filing_dom_snapshot(html_text)
         if snap and (snap.get("tables") or snap.get("lines")):

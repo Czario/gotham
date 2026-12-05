@@ -6,6 +6,13 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 3
 
+**D-30. S3.8 SEC HTML verification gate moved byte-identical.**
+`shared/sec_html_sign.py` moved to
+`src/gotham/infrastructure/verification/sec_html_gate.py` with zero code edits
+(11 production importer files rewritten; alias stub at `shared/sec_html_sign.py`
+preserves identity for tests and legacy callers). Zero layer-rule exceptions
+needed.
+
 **D-29. S3.7 XBRL parsers moved with an offline golden extraction snapshot.**
 Nine XBRL modules moved byte-identical (except rewritten import lines) into
 `infrastructure/xbrl/`: `parser`, `presentation`, `sec_data_extractors`,

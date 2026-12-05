@@ -100,7 +100,7 @@ def make_persist_node(
         write_errors: list[dict] = []
         restatements_recorded: list[dict] = []
 
-        from shared.sec_html_sign import (
+        from gotham.infrastructure.verification.sec_html_gate import (
             SecHtmlSignVerifier,
             SignVerificationError,
             verify_statement_bundle,

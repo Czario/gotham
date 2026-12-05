@@ -63,7 +63,9 @@ def fetch_page_js(url: str) -> str:
     Returns the fully rendered HTML, or an empty string on failure.
     """
     try:
-        from shared.sec_html_sign import close_thread_playwright
+        from gotham.infrastructure.verification.sec_html_gate import (
+            close_thread_playwright,
+        )
 
         close_thread_playwright()
         with sync_playwright() as playwright:
@@ -106,7 +108,9 @@ def fetch_binary(url: str, *, referer: str | None = None) -> bytes:
     without trying to interpret the document in the browser.
     """
     try:
-        from shared.sec_html_sign import close_thread_playwright
+        from gotham.infrastructure.verification.sec_html_gate import (
+            close_thread_playwright,
+        )
 
         close_thread_playwright()
         with sync_playwright() as playwright:
