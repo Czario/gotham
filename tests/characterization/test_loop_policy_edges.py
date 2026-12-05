@@ -298,12 +298,13 @@ def test_base_policy_requires_the_loop_decisions():
 def test_interrupt_on_the_caller_thread_unwinds_the_adk_thread(monkeypatch):
     import threading
 
-    from gotham.harness.loop import agent, filings_loop
+    from gotham.harness import adk_runtime
+    from gotham.harness.loop import filings_loop
 
     def interrupted(self):
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(agent._CallerThread, "serve", interrupted)
+    monkeypatch.setattr(adk_runtime.CallerThread, "serve", interrupted)
     before = {t.ident for t in threading.enumerate()}
     with pytest.raises(KeyboardInterrupt):
         filings_loop.run_agent_loop(
@@ -313,3 +314,31 @@ def test_interrupt_on_the_caller_thread_unwinds_the_adk_thread(monkeypatch):
         if t.name == "gotham-adk" and t.ident not in before:
             t.join(timeout=5)
             assert not t.is_alive()
+
+
+def test_earnings_invalid_call_in_the_finalizing_turn_still_gets_its_reply(monkeypatch):
+    from langchain_core.messages import AIMessage
+
+    from gotham.harness.loop import earnings_loop
+
+    turn = AIMessage(
+        content="",
+        tool_calls=[
+            {"name": "finalize_extraction", "args": {"result_json": "{}"}, "id": "f1"}
+        ],
+        invalid_tool_calls=[
+            {"name": "search", "args": "{bad", "id": "i1", "error": "bad json"}
+        ],
+    )
+    llm = ScriptedChatModel([turn])
+    monkeypatch.setattr(earnings_loop, "build_chat_llm", lambda: llm)
+    calls: list[str] = []
+    hooks.set_call_callback(calls.append)
+    try:
+        out = earnings_loop.run_agent_loop(
+            "S", "M", [search], parse_final_result=lambda s: {"done": True}
+        )
+    finally:
+        hooks.set_call_callback(None)
+    assert out == {"done": True} and len(llm.calls) == 1
+    assert "  [tool]  ✗ invalid call to search: bad json" in calls

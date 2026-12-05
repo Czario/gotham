@@ -12,22 +12,12 @@ from gotham.infrastructure.xbrl.presentation import (
     build_sec_presentation_snapshot,
     format_sec_presentation_tree,
 )
-from gotham.harness.orchestration.legacy_builtin_tools import (
-    ADKAgentTool,
+from gotham.harness.tools.builtin import (
     InMemoryArtifactService,
     InMemoryMemoryService,
     build_adk_exit_loop_tool,
     build_adk_load_artifacts_tool,
     build_adk_load_memory_tool,
-    build_adk_transfer_to_agent_tool,
-    wrap_custom_function_tool,
-)
-from gotham.harness.orchestration.legacy_runner import (
-    ADKGraphRunner,
-    ADKLlmAgent,
-    ADKLoopAgent,
-    ADKSequentialAgent,
-    ADKStepAgent,
 )
 from gotham.application.filings.company_pipeline import build_company_graph
 from gotham.application.filings.pipeline import build_filing_graph
@@ -39,7 +29,7 @@ from gotham.domain.filings.validation.sec_presentation_diff import (
 
 
 def test_adk_builtin_tools_priority_and_loop_exit():
-    """Verify ADK built-in tools (load_artifacts, load_memory, exit_loop, transfer_to_agent)."""
+    """Verify the shared tools (load_artifacts, load_memory, exit_loop)."""
     artifact_svc = InMemoryArtifactService()
     artifact_svc.save_artifact(
         "sec_presentation", {"role": "IncomeStatement"}, session_id="s1"
@@ -56,7 +46,6 @@ def test_adk_builtin_tools_priority_and_loop_exit():
     load_art_tool = build_adk_load_artifacts_tool(artifact_svc, session_id="s1")
     load_mem_tool = build_adk_load_memory_tool(memory_svc, cik="0000320193")
     exit_tool = build_adk_exit_loop_tool(actions_sink)
-    transfer_tool = build_adk_transfer_to_agent_tool(actions_sink)
 
     assert "sec_presentation" in load_art_tool.invoke({"artifact_names": ""})
     assert "IncomeStatement" in load_art_tool.invoke(
@@ -67,11 +56,6 @@ def test_adk_builtin_tools_priority_and_loop_exit():
     exit_res = json.loads(exit_tool.invoke({"reason": "0 lint errors"}))
     assert exit_res["escalate"] is True
     assert actions_sink["escalate"] is True
-
-    tr_res = json.loads(
-        transfer_tool.invoke({"agent_name": "hierarchy_agent", "reason": "needs tree"})
-    )
-    assert tr_res["transferred_to"] == "hierarchy_agent"
 
 
 def test_sec_presentation_snapshot_and_diff_validator():

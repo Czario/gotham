@@ -4,6 +4,15 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK), in progress
+
+Owner OK for C8 ("continue with C8").
+- C8a: earnings, filings, guidance-only and company pipelines on the ADK
+  workflow engine (`harness/orchestration/workflow.py`); LangGraph removed as
+  a direct dependency; orchestration characterization recorded first (D-55).
+- C8b: old runner and fake built-in tools deleted; shared tools in
+  `harness/tools/builtin.py`; stock audit calls the loop directly (D-56).
+
 ## 2026-12-05: Refactor Stage 4 C7 (agent loop on ADK), done; STOP
 
 Owner OK for C7 ("continue with C7").

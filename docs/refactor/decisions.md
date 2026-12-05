@@ -4,6 +4,66 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK; LangChain out)
+
+**D-56. C8b: the home-grown "ADK" runner is deleted.**
+`harness/orchestration/legacy_runner.py` (fake `ADKStepAgent`,
+`ADKSequentialAgent`, `ADKLoopAgent`, `ADKLlmAgent`, `ADKGraphRunner`,
+sessions, events) and `legacy_builtin_tools.py` are gone. The shared tools
+still in use (`load_artifacts`, `load_memory`, `exit_loop`,
+`wrap_custom_function_tool`, and the two small stores they read) moved to
+`harness/tools/builtin.py` with the same names, descriptions and replies;
+`transfer_to_agent` and `ADKAgentTool` had no caller and were deleted. The
+stock audit calls `run_agent_loop` directly, as `ADKLlmAgent.invoke_prompt`
+did (same prompt, tools, `finalize_description=None`). It keeps one quirk:
+the review is skipped when the filings provider or model name is not
+configured, even with a chat model passed in (the old class resolved the
+model name on construction); `filings_loop.require_configured_model()` does
+that check, because the application layer may not read configuration.
+Neither production caller passes an audit model, so the review only runs for
+direct callers. Proof: `tests/characterization/test_stock_audit_review.py`
+recorded on the old runner (golden regenerated there and diffed: identical).
+C8a and C8b are one commit: once the pipelines left the old runner its
+coverage fell below its floor, and floors are never lowered.
+
+**D-55. C8a: the three pipelines run on one ADK workflow engine; LangGraph is gone.**
+`harness/orchestration/workflow.py::Workflow` runs a chain of steps as an
+ADK `SequentialAgent` of step agents under a `Runner` (`.invoke(state)`,
+`.get_graph()` kept). The earnings pipeline (was LangGraph) and the filings,
+guidance-only and company pipelines (were the home-grown `ADKGraphRunner`)
+use it; the routing tables are unchanged.
+- **Order** follows the routing table (the filings step list is not in run
+  order); every route leads to one next step or ends, which the engine checks
+  when it is built.
+- **State** stays in the run, not in the ADK session: ADK deep-copies session
+  state, and steps share services and documents by reference. Earnings uses
+  `DeclaredKeys(EarningsAgentState)`: input and updates are filtered to the
+  declared keys, as LangGraph did (KB-4 kept until Stage 5). Filings and
+  company use `ReplaceState`: a step's result replaces the state.
+- **Threads:** steps run on the caller's thread through the shared bridge
+  `harness/adk_runtime.py` (moved out of the loop engine), which is what
+  LangGraph and the old runner did.
+- **Sessions:** filings and company keep a session per run (KB-21 pinned
+  until Stage 5); earnings drops its session after each run, so the
+  long-running earnings worker does not gain the KB-21 leak.
+- **Dropped, never read:** the old runner copied `sec_presentation`,
+  `mda_text`, `html_text` and `reporting_period` into a per-runner artifact
+  store on every run; nothing read that store (the stock audit uses its own).
+- **Unreachable differences:** a non-dict step result raised LangGraph's
+  `InvalidUpdateError`, and now raises `TypeError` with the same message. A
+  route to a step other than the next one is now an error (it was a jump in
+  the old runner). LangGraph's "During task ..." note on exceptions is gone.
+  All steps are wrapped by `with_hooks`, which fails earlier on non-dict
+  results and turns exceptions into `status="failed"`, so these paths are
+  never reached (pinned in the characterization tests).
+Proof: `tests/characterization/test_pipeline_orchestration.py` (44 tests on
+routing, state rules, identity, hook behavior, threads, a marked running
+loop, sharing between threads) was written and passed on LangGraph and the
+old runner first, then passed unchanged on the new engine;
+`tests/harness/test_workflow.py` covers the engine (12 tests). Removed the
+direct `langgraph` dependency (still installed through `langchain` until it
+goes).
+
 ## 2026-12-05: Refactor Stage 4 C7 (agent loop on ADK)
 
 **D-52. C7a: `harness/context/assembly.py` is the only builder of loop messages.**

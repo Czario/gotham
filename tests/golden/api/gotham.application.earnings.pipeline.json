@@ -1,11 +1,11 @@
 {
   "build_graph": {
     "kind": "function",
-    "signature": "()"
+    "signature": "() -> 'Workflow'"
   },
   "build_guidance_only_graph": {
     "kind": "function",
-    "signature": "()"
+    "signature": "() -> 'Workflow'"
   },
   "extract_guidance_only_node": {
     "kind": "function",

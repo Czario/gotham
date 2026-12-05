@@ -1,0 +1,185 @@
+{
+  "agent_review": {
+    "notes": "ok"
+  },
+  "bound": [
+    {
+      "description": "ADK built-in tool: Load SEC filing artifacts by name (comma-separated, or empty to list all available artifacts such as 'sec_presentation', 'comparative_periods', 'mda_text', 'stored_hierarchy').",
+      "name": "load_artifacts"
+    },
+    {
+      "description": "ADK built-in tool: Search cross-filing company memory for concept aliases, historical segment structures, and prior validation decisions.",
+      "name": "load_memory"
+    },
+    {
+      "description": "ADK built-in tool: Call this to exit the current LoopAgent once verification passes with 0 errors.",
+      "name": "exit_loop"
+    },
+    {
+      "description": null,
+      "name": "finalize_stock_audit"
+    }
+  ],
+  "calls": [
+    [
+      {
+        "content": "You are the Complete-Stock Audit Agent running on Google ADK. Use the ADK built-in `load_artifacts` and `load_memory` tools to inspect any whole-stock hierarchy issues, cross-period continuity gaps, or scale anomalies across all filings of this company, then call `finalize_stock_audit`.",
+        "tool_call_id": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "Audit stock CIK 0000320193: 1 hierarchy issue(s), 0 continuity gap(s), 0 scale anomaly(s).",
+        "tool_call_id": null,
+        "type": "HumanMessage"
+      }
+    ],
+    [
+      {
+        "content": "You are the Complete-Stock Audit Agent running on Google ADK. Use the ADK built-in `load_artifacts` and `load_memory` tools to inspect any whole-stock hierarchy issues, cross-period continuity gaps, or scale anomalies across all filings of this company, then call `finalize_stock_audit`.",
+        "tool_call_id": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "Audit stock CIK 0000320193: 1 hierarchy issue(s), 0 continuity gap(s), 0 scale anomaly(s).",
+        "tool_call_id": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "",
+        "tool_call_id": null,
+        "type": "AIMessage"
+      },
+      {
+        "content": "Available ADK session artifacts: ['continuity_gaps', 'hierarchy_issues', 'scale_anomalies']",
+        "tool_call_id": "a1",
+        "type": "ToolMessage"
+      }
+    ],
+    [
+      {
+        "content": "You are the Complete-Stock Audit Agent running on Google ADK. Use the ADK built-in `load_artifacts` and `load_memory` tools to inspect any whole-stock hierarchy issues, cross-period continuity gaps, or scale anomalies across all filings of this company, then call `finalize_stock_audit`.",
+        "tool_call_id": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "Audit stock CIK 0000320193: 1 hierarchy issue(s), 0 continuity gap(s), 0 scale anomaly(s).",
+        "tool_call_id": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "",
+        "tool_call_id": null,
+        "type": "AIMessage"
+      },
+      {
+        "content": "Available ADK session artifacts: ['continuity_gaps', 'hierarchy_issues', 'scale_anomalies']",
+        "tool_call_id": "a1",
+        "type": "ToolMessage"
+      },
+      {
+        "content": "",
+        "tool_call_id": null,
+        "type": "AIMessage"
+      },
+      {
+        "content": "=== Artifact: hierarchy_issues ===\n[\n  {\n    \"type\": \"polluted_or_missing_path\",\n    \"cadence\": \"annual\",\n    \"statement_type\": \"income\",\n    \"concept\": \"us-gaap:Bad\",\n    \"path\": \"404\",\n    \"message\": \"[annual/income] Concept 'us-gaap:Bad' has invalid/polluted path '404'\"\n  }\n]\n\n=== Artifact 'nope' NOT FOUND (available: ['continuity_gaps', 'hierarchy_issues', 'scale_anomalies']) ===",
+        "tool_call_id": "a2",
+        "type": "ToolMessage"
+      }
+    ],
+    [
+      {
+        "content": "You are the Complete-Stock Audit Agent running on Google ADK. Use the ADK built-in `load_artifacts` and `load_memory` tools to inspect any whole-stock hierarchy issues, cross-period continuity gaps, or scale anomalies across all filings of this company, then call `finalize_stock_audit`.",
+        "tool_call_id": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "Audit stock CIK 0000320193: 1 hierarchy issue(s), 0 continuity gap(s), 0 scale anomaly(s).",
+        "tool_call_id": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "",
+        "tool_call_id": null,
+        "type": "AIMessage"
+      },
+      {
+        "content": "Available ADK session artifacts: ['continuity_gaps', 'hierarchy_issues', 'scale_anomalies']",
+        "tool_call_id": "a1",
+        "type": "ToolMessage"
+      },
+      {
+        "content": "",
+        "tool_call_id": null,
+        "type": "AIMessage"
+      },
+      {
+        "content": "=== Artifact: hierarchy_issues ===\n[\n  {\n    \"type\": \"polluted_or_missing_path\",\n    \"cadence\": \"annual\",\n    \"statement_type\": \"income\",\n    \"concept\": \"us-gaap:Bad\",\n    \"path\": \"404\",\n    \"message\": \"[annual/income] Concept 'us-gaap:Bad' has invalid/polluted path '404'\"\n  }\n]\n\n=== Artifact 'nope' NOT FOUND (available: ['continuity_gaps', 'hierarchy_issues', 'scale_anomalies']) ===",
+        "tool_call_id": "a2",
+        "type": "ToolMessage"
+      },
+      {
+        "content": "",
+        "tool_call_id": null,
+        "type": "AIMessage"
+      },
+      {
+        "content": "No memory entries found for query='alias' (cik=0000320193).",
+        "tool_call_id": "m1",
+        "type": "ToolMessage"
+      }
+    ],
+    [
+      {
+        "content": "You are the Complete-Stock Audit Agent running on Google ADK. Use the ADK built-in `load_artifacts` and `load_memory` tools to inspect any whole-stock hierarchy issues, cross-period continuity gaps, or scale anomalies across all filings of this company, then call `finalize_stock_audit`.",
+        "tool_call_id": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "Audit stock CIK 0000320193: 1 hierarchy issue(s), 0 continuity gap(s), 0 scale anomaly(s).",
+        "tool_call_id": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "",
+        "tool_call_id": null,
+        "type": "AIMessage"
+      },
+      {
+        "content": "Available ADK session artifacts: ['continuity_gaps', 'hierarchy_issues', 'scale_anomalies']",
+        "tool_call_id": "a1",
+        "type": "ToolMessage"
+      },
+      {
+        "content": "",
+        "tool_call_id": null,
+        "type": "AIMessage"
+      },
+      {
+        "content": "=== Artifact: hierarchy_issues ===\n[\n  {\n    \"type\": \"polluted_or_missing_path\",\n    \"cadence\": \"annual\",\n    \"statement_type\": \"income\",\n    \"concept\": \"us-gaap:Bad\",\n    \"path\": \"404\",\n    \"message\": \"[annual/income] Concept 'us-gaap:Bad' has invalid/polluted path '404'\"\n  }\n]\n\n=== Artifact 'nope' NOT FOUND (available: ['continuity_gaps', 'hierarchy_issues', 'scale_anomalies']) ===",
+        "tool_call_id": "a2",
+        "type": "ToolMessage"
+      },
+      {
+        "content": "",
+        "tool_call_id": null,
+        "type": "AIMessage"
+      },
+      {
+        "content": "No memory entries found for query='alias' (cik=0000320193).",
+        "tool_call_id": "m1",
+        "type": "ToolMessage"
+      },
+      {
+        "content": "",
+        "tool_call_id": null,
+        "type": "AIMessage"
+      },
+      {
+        "content": "{\"status\": \"loop_exited\", \"escalate\": true, \"reason\": \"done\"}",
+        "tool_call_id": "e1",
+        "type": "ToolMessage"
+      }
+    ]
+  ]
+}
