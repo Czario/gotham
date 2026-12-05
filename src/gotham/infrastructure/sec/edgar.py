@@ -26,6 +26,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from gotham.infrastructure.config.earnings import HTTP_TIMEOUT
+from gotham.infrastructure.config.settings import env_str
 
 logger = logging.getLogger(__name__)
 
@@ -219,7 +220,7 @@ _6K_CANDIDATE_LIMIT = 5
 # so this costs no extra request and reads no document content — the report
 # lives in the 6-K BODY (primary document) for such filers, which carries no
 # filename/description signal at all.
-_6K_REPORT_BODY_MIN_BYTES = int(os.getenv("SIXK_REPORT_BODY_MIN_KB", "512")) * 1024
+_6K_REPORT_BODY_MIN_BYTES = int(env_str("SIXK_REPORT_BODY_MIN_KB", "512")) * 1024
 
 
 def _looks_like_report_body_6k(size_bytes: int | None) -> bool:
@@ -257,7 +258,7 @@ class _TokenBucket:
 
 
 # ≤ 8 req/s against sec.gov (SEC guideline: ≤ 10 req/s per user-agent)
-_EDGAR_RATE_LIMITER = _TokenBucket(rate=float(os.getenv("EDGAR_RATE_LIMIT", "8")))
+_EDGAR_RATE_LIMITER = _TokenBucket(rate=float(env_str("EDGAR_RATE_LIMIT", "8")))
 
 # HTTP status codes that warrant a retry (transient server-side errors).
 _EDGAR_RETRY_STATUSES: frozenset[int] = frozenset({429, 500, 502, 503, 504})

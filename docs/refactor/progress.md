@@ -4,6 +4,28 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor Stage 4 C1: centralized typed Settings
+
+**Done** (decisions D-40):
+- Added `src/gotham/infrastructure/config/settings.py` (`Settings` frozen
+  Pydantic model, `SecretStr` for API keys, `env_bool`/`env_str`, and explicit
+  `profile="filings"` vs `profile="earnings"` defaults), pinned first by 22
+  tests in `tests/unit/infrastructure/test_settings.py`.
+- Delegated `infrastructure/config/{filings,earnings}.py` to `Settings.from_env`
+  while preserving all module-level constants.
+- Removed direct `os.getenv`/`load_dotenv` calls from 5 infrastructure modules
+  (`mda`, `edgar`, `ticker_resolver`, `audit_log`, `session_ledger`) and deleted
+  all 5 entries from `TEMPORARY_EXCEPTIONS` in `tests/architecture/test_layer_rules.py`.
+
+**`make check`:** OK. 402 files formatted; ruff clean; import contracts 5 kept;
+25 architecture tests; basedpyright 0 errors; `make test` 1516 passed,
+3 skipped, 23 xfailed; coverage 58.7% (floor 58.6% → raised to 58.7%);
+integration passed; e2e 18 passed; pip-audit no new advisories; semgrep clean;
+gitleaks passed.
+
+**Next:** C2 (logging bootstrap once in `interface/`), C3 (`SecHttpClient`),
+then Stage 4 STOP 1.
+
 ## 2026-12-05: Refactor S3.17: remove alias stubs, switch tests to gotham.*, enable no-legacy-imports (Stage 3 complete)
 
 **Done** (decisions D-39):

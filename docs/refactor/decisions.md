@@ -4,6 +4,19 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor Stage 4
+
+**D-40. C1 centralized `Settings` with `SecretStr`, profiles, and `env_bool`.**
+Added `src/gotham/infrastructure/config/settings.py` (`Settings` frozen Pydantic
+model, `SecretStr` for `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`,
+`env_bool`, `env_str`, and explicit `profile="filings"` vs `profile="earnings"`
+defaults), pinned first by 21 tests in `tests/unit/infrastructure/test_settings.py`.
+Delegated `infrastructure/config/{filings,earnings}.py` to `Settings.from_env`
+while keeping module-level constants identical for callers. Replaced direct
+`os.getenv`/`load_dotenv` in 5 infrastructure modules (`mda`, `edgar`,
+`ticker_resolver`, `audit_log`, `session_ledger`) and removed all 5 entries from
+`TEMPORARY_EXCEPTIONS` in `tests/architecture/test_layer_rules.py`.
+
 ## 2026-12-05: Refactor Stage 3
 
 **D-39. S3.17 alias removal, test import rewrite, API golden re-key, and `no-legacy-imports` contract (Stage 3 complete).**

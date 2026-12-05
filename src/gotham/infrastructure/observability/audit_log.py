@@ -13,11 +13,12 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
+
+from gotham.infrastructure.config.settings import env_bool, env_str
 
 logger = logging.getLogger(__name__)
 
@@ -142,7 +143,7 @@ class AuditLog:
 
 def build_audit_log(path: Optional[str] = None) -> Optional[AuditLog]:
     """Opt-in audit log: ``None`` unless a path is given/configured."""
-    target = path or os.getenv("AGENT_AUDIT_LOG")
+    target = path or env_str("AGENT_AUDIT_LOG") or None
     if not target:
         return None
     try:
@@ -153,7 +154,7 @@ def build_audit_log(path: Optional[str] = None) -> Optional[AuditLog]:
 
 
 def default_audit_path() -> str:
-    state_dir = os.getenv("AGENT_STATE_DIR") or ".filings_agent"
+    state_dir = env_str("AGENT_STATE_DIR") or ".filings_agent"
     return str(Path(state_dir) / "audit.jsonl")
 
 
@@ -164,14 +165,9 @@ def install_audit(path: Optional[str] = None) -> Optional[AuditLog]:
     tool call); set ``AGENT_AUDIT_ENABLED=0`` to disable, or ``AGENT_AUDIT_LOG``
     to relocate the file.  Returns ``None`` when disabled.
     """
-    if os.getenv("AGENT_AUDIT_ENABLED", "1").strip().lower() in {
-        "0",
-        "false",
-        "no",
-        "off",
-    }:
+    if not env_bool("AGENT_AUDIT_ENABLED", default=True, empty_is_false=False):
         return None
-    target = path or os.getenv("AGENT_AUDIT_LOG") or default_audit_path()
+    target = path or env_str("AGENT_AUDIT_LOG") or default_audit_path()
     try:
         log = AuditLog(target)
     except OSError as exc:

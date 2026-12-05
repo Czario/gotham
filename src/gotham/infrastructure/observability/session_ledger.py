@@ -19,12 +19,13 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
+
+from gotham.infrastructure.config.settings import env_str
 
 logger = logging.getLogger(__name__)
 
@@ -32,9 +33,7 @@ DEFAULT_STATE_DIR = ".filings_agent"
 
 
 def default_session_path() -> str:
-    return str(
-        Path(os.getenv("AGENT_STATE_DIR") or DEFAULT_STATE_DIR) / "session.jsonl"
-    )
+    return str(Path(env_str("AGENT_STATE_DIR") or DEFAULT_STATE_DIR) / "session.jsonl")
 
 
 class RunSession:
@@ -153,13 +152,13 @@ def build_session(path: Optional[str] = None) -> RunSession:
     Always returns a session: ``AGENT_SESSION_FILE`` overrides the default
     ``.filings_agent/session.jsonl`` location so runs are resumable by default.
     """
-    target = path or os.getenv("AGENT_SESSION_FILE") or default_session_path()
+    target = path or env_str("AGENT_SESSION_FILE") or default_session_path()
     return RunSession(target)
 
 
 def build_run_session(path: Optional[str] = None) -> Optional[RunSession]:
     """Opt-in variant: ``None`` when no session path is configured."""
-    target = path or os.getenv("AGENT_SESSION_FILE")
+    target = path or env_str("AGENT_SESSION_FILE") or None
     if not target:
         return None
     try:
