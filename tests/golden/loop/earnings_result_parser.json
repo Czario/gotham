@@ -1,0 +1,94 @@
+{
+  "booleans_and_text": {
+    "Note": "n/a",
+    "Revenue": -175685000.0,
+    "__company_mismatch__": true
+  },
+  "evidence_as_string": {
+    "Revenue": 2000,
+    "__evidence__": {
+      "Revenue": {
+        "lines": [
+          3,
+          4
+        ],
+        "scale": "thousands"
+      }
+    }
+  },
+  "evidence_bad_string": {
+    "Revenue": 2
+  },
+  "fenced": {
+    "Revenue": 10000000
+  },
+  "gross_margin_dollars": {
+    "Gross margin": 500000
+  },
+  "nearby_bad_lines": {
+    "Revenue": 2000,
+    "__evidence__": {
+      "Cost": {
+        "lines": [
+          1,
+          2
+        ],
+        "scale": "thousands"
+      },
+      "Revenue": {
+        "lines": [
+          "x",
+          1
+        ]
+      }
+    }
+  },
+  "nearby_scale": {
+    "Cost": 3000000,
+    "Revenue": 2000000,
+    "__evidence__": {
+      "Cost": {
+        "lines": [
+          11,
+          13
+        ],
+        "scale": "millions"
+      },
+      "Odd": {
+        "lines": [
+          "a",
+          "b"
+        ],
+        "scale": "millions"
+      },
+      "Revenue": {
+        "lines": [
+          10,
+          12
+        ]
+      },
+      "Short": {
+        "lines": [
+          1
+        ],
+        "scale": "millions"
+      },
+      "Text": "not a dict"
+    }
+  },
+  "not_json": null,
+  "prescan_dollars": {
+    "Revenue": 7000
+  },
+  "shares": {
+    "EPS": 1.5,
+    "Weighted average shares outstanding": 15000000
+  },
+  "shares_hint": {
+    "EPS": 1.5,
+    "Weighted average shares outstanding": 15000
+  },
+  "text_before_json": {
+    "Revenue": 1234.0
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "calls": [
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      }
+    ]
+  ],
+  "events": [
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 1
+    },
+    {
+      "args": {
+        "query": "a"
+      },
+      "event": "tool_call",
+      "step": 1,
+      "tool": "search"
+    },
+    {
+      "args": {
+        "end": 4,
+        "start": 1
+      },
+      "event": "tool_call",
+      "step": 1,
+      "tool": "read_lines"
+    },
+    {
+      "args": {
+        "result_json": "{\"x\": 2}"
+      },
+      "event": "tool_call",
+      "step": 1,
+      "tool": "finalize_review"
+    },
+    {
+      "event": "finalize",
+      "keys": [
+        "x"
+      ],
+      "step": 1,
+      "tool": "finalize_review"
+    }
+  ],
+  "report_call": [],
+  "report_detail": [
+    "calling deepseek...",
+    "tool: search",
+    "tool: read_lines",
+    "finalizing..."
+  ],
+  "result": {
+    "x": 2
+  },
+  "side_effects": [
+    "search:a",
+    "read:1-4"
+  ],
+  "tool_names": [
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ]
+  ]
+}

@@ -456,7 +456,7 @@ STOP after every 3, and after C5, C6, C7, C8 (provider/loop/context).
 | **STOP** (provider) | | | |
 | [x] C6 | Tool execution → `H/tools` registry/schema/permissions(all `read` or current behavior)/caps/sandbox/documents. Done: `registry.py`, `caps.py`, `sandbox.py`, `documents.py` helpers, `permissions.py` (declared; memory tools `write`); `schema.py` → C7 (D-48…D-51) | TOOLS schema goldens unchanged; LOOP cap tests; calculator + document-tool reply goldens recorded first | — |
 | **STOP** (tools/context) | | | |
-| [ ] C7 | **Agent loop → ADK `LlmAgent` + `LoopPolicy` callbacks**; prompts rendered by `H/context/assembly.py` | LOOP suite parametrized over legacy vs ADK engine (both green before legacy is deleted); CTX prompt goldens byte-identical; EVAL replay identical | — |
+| [x] C7 | **Agent loop → ADK `LlmAgent` + `LoopPolicy` callbacks**; prompts rendered by `H/context/assembly.py`. Done: `H/context/assembly.py`, `H/loop/{agent,policies}.py`, loop policies in `filings_loop.py`/`earnings_loop.py`, legacy bodies deleted; `H/tools/schema.py` → C8 (D-52…D-54) | LOOP suite parametrized over legacy vs ADK engine (both green before legacy is deleted); CTX prompt goldens byte-identical; EVAL replay identical | — |
 | **STOP** (loop/context) | | | |
 | [ ] C8 | **Orchestration → ADK `SequentialAgent`/`ParallelAgent` steps**; earnings state-schema filtering reproduced explicitly (keeps KB-4 until Stage 5); delete LangGraph pipeline, legacy runner, `session.py` ledger → ADK SessionService adapter; drop `langgraph`, `langchain*` deps | E2E (all), UNIT graph tests, KB-4, KB-21 (session leak still pinned) | — |
 | **STOP** | | | |

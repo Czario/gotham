@@ -4,7 +4,7 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
-## 2026-12-05: Refactor Stage 4 C7 (agent loop on ADK), in progress
+## 2026-12-05: Refactor Stage 4 C7 (agent loop on ADK), done; STOP
 
 Owner OK for C7 ("continue with C7").
 - C7a: `harness/context/assembly.py` builds the loops' messages; 2 prompt
@@ -12,6 +12,10 @@ Owner OK for C7 ("continue with C7").
 - C7b: ADK engine (`harness/loop/agent.py`, `policies.py`) with filings and
   earnings policies; parity suite and contract suite green on both engines;
   full suite and evals green with ADK as default (D-53).
+- C7c: legacy loop bodies deleted; ADK checked against 32 loop goldens
+  recorded from the legacy loops; `make eval` 5 passed (D-54).
+- STOP (plan: after C7). Next: C8, orchestration on ADK; drop LangGraph and
+  LangChain (native ADK models replace the transcript model; tool schemas).
 
 ## 2026-12-05: Refactor Stage 4 C6 (tools) — STOP (tools/context)
 

@@ -1,0 +1,124 @@
+{
+  "calls": [
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      }
+    ],
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "result_json": "not json"
+            },
+            "id": "id0",
+            "name": "finalize_review",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "Failed to parse result JSON. Ensure it is a valid JSON object.",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id0",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      }
+    ]
+  ],
+  "events": [
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 1
+    },
+    {
+      "args": {
+        "result_json": "not json"
+      },
+      "event": "tool_call",
+      "step": 1,
+      "tool": "finalize_review"
+    },
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 2
+    },
+    {
+      "args": {
+        "result_json": "{\"ok\": true}"
+      },
+      "event": "tool_call",
+      "step": 2,
+      "tool": "finalize_review"
+    },
+    {
+      "event": "finalize",
+      "keys": [
+        "ok"
+      ],
+      "step": 2,
+      "tool": "finalize_review"
+    }
+  ],
+  "report_call": [
+    "  [tool]  \u2717 finalize_review \u2014 could not parse result JSON"
+  ],
+  "report_detail": [
+    "calling deepseek...",
+    "finalizing...",
+    "calling deepseek...",
+    "finalizing..."
+  ],
+  "result": {
+    "ok": true
+  },
+  "side_effects": [],
+  "tool_names": [
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ],
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ]
+  ]
+}

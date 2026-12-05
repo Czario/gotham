@@ -1,0 +1,206 @@
+{
+  "calls": [
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      }
+    ],
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "tree": "a"
+            },
+            "id": "id0",
+            "name": "propose_hierarchy",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "Saved\nFINDINGS: 1 issue",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id0",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      }
+    ],
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "tree": "a"
+            },
+            "id": "id0",
+            "name": "propose_hierarchy",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "Saved\nFINDINGS: 1 issue",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id0",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      },
+      {
+        "content": "",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [
+          {
+            "args": {
+              "tree": "b"
+            },
+            "id": "id1",
+            "name": "propose_hierarchy",
+            "type": "tool_call"
+          }
+        ],
+        "type": "AIMessage"
+      },
+      {
+        "content": "Saved\nFINDINGS: 1 issue",
+        "invalid_tool_calls": null,
+        "tool_call_id": "id1",
+        "tool_calls": null,
+        "type": "ToolMessage"
+      }
+    ]
+  ],
+  "events": [
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 1
+    },
+    {
+      "args": {
+        "tree": "a"
+      },
+      "event": "tool_call",
+      "step": 1,
+      "tool": "propose_hierarchy"
+    },
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 2
+    },
+    {
+      "args": {
+        "tree": "b"
+      },
+      "event": "tool_call",
+      "step": 2,
+      "tool": "propose_hierarchy"
+    },
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 3
+    },
+    {
+      "args": {
+        "tree": "c"
+      },
+      "event": "tool_call",
+      "step": 3,
+      "tool": "propose_hierarchy"
+    },
+    {
+      "event": "no_result",
+      "ticker": "?"
+    }
+  ],
+  "report_call": [
+    "  [agent]  \u26a0 exceeded max retries (3) without resolving \u2014 exiting"
+  ],
+  "report_detail": [
+    "calling deepseek...",
+    "tool: propose_hierarchy",
+    "calling deepseek...",
+    "tool: propose_hierarchy",
+    "calling deepseek...",
+    "tool: propose_hierarchy"
+  ],
+  "result": null,
+  "side_effects": [
+    "propose",
+    "propose",
+    "propose"
+  ],
+  "tool_names": [
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ],
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ],
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ]
+  ]
+}
