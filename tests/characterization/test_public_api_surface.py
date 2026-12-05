@@ -22,6 +22,7 @@ MODULES = [
     # domain & infrastructure
     "gotham.domain.forms",
     "gotham.domain.periods.fiscal",
+    "gotham.domain.earnings.period",
     "gotham.domain.concepts.derived",
     "gotham.domain.filings.decision",
     "gotham.infrastructure.sec.rate_limiter",
