@@ -43,6 +43,12 @@ repos:
         entry: uv run --frozen ruff check --force-exclude
         language: system
         types_or: [python, pyi]
+      - id: lint-imports
+        name: layer boundaries (import-linter + AST rules)
+        entry: make lint-imports
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
       - id: typecheck
         name: typecheck (basedpyright, baseline-aware)
         entry: make typecheck

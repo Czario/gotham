@@ -48,6 +48,11 @@ def _package_of(rel: str) -> str:
             if len(parts) > 4
             else "normalization/" + parts[2]
         )
+    if parts[0] == "src":
+        # src/gotham/<layer>[/<subpackage>]/...
+        if len(parts) > 4:
+            return "/".join(parts[1:4])
+        return "/".join(parts[1:3]) if len(parts) == 4 else "gotham"
     if parts[0] in ("earnings_agents", "filings_agent") and len(parts) > 2:
         return "/".join(parts[:2])
     if len(parts) == 1:
@@ -88,6 +93,24 @@ def measure() -> dict:
         "total": round(100 * cov_total / total, 1) if total else 100.0,
         "packages": pkgs,
     }
+
+
+def raised_floor(m: dict, floor: dict) -> dict:
+    """Return the floor raised to the measured values; it never lowers.
+
+    A package with no statements gets no new floor: an empty package (e.g. a
+    new ``src/gotham`` layer) measures 100%, and that floor would block the first
+    code moved into it. Floors already recorded are always kept.
+    """
+    old = floor.get("packages", {})
+    packages = {
+        p: max(v["percent"], old.get(p, 0))
+        for p, v in m["packages"].items()
+        if v["statements"] or p in old
+    }
+    for p, fl in old.items():  # keep floors for packages not measured
+        packages.setdefault(p, fl)
+    return {"total": max(m["total"], floor.get("total", 0)), "packages": packages}
 
 
 def _risk_key(pkg: str) -> tuple[int, str]:
@@ -139,17 +162,7 @@ def main(argv=None) -> int:
     floor = json.loads(FLOOR_FILE.read_text()) if FLOOR_FILE.exists() else {}
     print(report(m, floor))
     if args.update:
-        new = {
-            "total": max(m["total"], floor.get("total", 0)),
-            "packages": {
-                p: max(v["percent"], floor.get("packages", {}).get(p, 0))
-                for p, v in m["packages"].items()
-            },
-        }
-        for p, fl in floor.get(
-            "packages", {}
-        ).items():  # keep floors for packages not measured
-            new["packages"].setdefault(p, fl)
+        new = raised_floor(m, floor)
         FLOOR_FILE.write_text(json.dumps(new, indent=2, sort_keys=True) + "\n")
         print(f"\nfloor written to {FLOOR_FILE.relative_to(ROOT)}")
         return 0

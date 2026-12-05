@@ -4,6 +4,49 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor Stage 2: layer rules encoded (branch `refactor/architecture`)
+
+**Done** (S2.1, S2.2; decisions D-18, D-19):
+- `AGENTS.md` "Architecture rules" rewritten: layer table, hard rules, naming,
+  where new code goes, product rules, legacy section. A short `AGENTS.md` in each
+  of `src/gotham/{domain,harness,application,infrastructure,interface}/`.
+  `CLAUDE.md`/`GEMINI.md` still only point to `AGENTS.md`.
+- `src/gotham/` skeleton (5 empty layer packages). `src` is put on the path by
+  `pytest.ini`, `pyrightconfig.json` and the Makefile until S3.1.
+- `make lint-imports` = import-linter (`.importlinter`: 3 contracts) + AST rules
+  (`tests/architecture/test_layer_rules.py`: provider SDKs, environment reads,
+  prompt building; 22 tests including self-tests of the checker). Each contract
+  was shown to fail on a planted violation. Part of `make check` and the pre-push hook.
+- Coverage made deterministic (`concurrency = ["thread", "greenlet"]`, D-18) and
+  14 characterization tests for paths that only ran in background threads.
+  Floor raised (total 53.4 → 53.5). `coverage-floor-update` no longer gives
+  packages with 0 statements a floor (an empty layer measures 100%, which would
+  block the first move into it).
+- Environment note: the Playwright Chromium shell had disappeared from
+  `~/Library/Caches/ms-playwright`; `make setup` (or
+  `uv run playwright install --only-shell chromium`) reinstalls it. Without it,
+  41 gate tests fail.
+
+**`make check` (real output, tail):**
+```
+All checks passed!                                   (ruff)
+Layers (each layer imports only the layers below it) KEPT
+Domain does no I/O and uses no agent or LLM framework KEPT
+Application and harness reach the outside only through ports KEPT
+22 passed in 0.71s                                   (tests/architecture)
+0 errors, 0 warnings, 0 notes                        (basedpyright)
+1359 passed, 3 skipped, 23 xfailed in 47.41s         (make test)
+TOTAL                                                      53.5%   53.4%
+50 passed, 2 skipped in 7.67s                        (integration, Docker)
+18 passed in 19.83s                                  (e2e)
+No known vulnerabilities found, 127 ignored          (pip-audit, allowlist)
+gitleaks (commits on this branch)....................Passed
+make check: OK
+```
+
+**Next:** Stage 3, step S3.1 (src-layout packaging, alias helper with tests
+first). STOP after S3.3 (STOP 1).
+
 ## 2026-12-05: Refactor Stage 1: plan approved
 
 **Done:** `docs/refactor/02-plan.md` written and approved by the owner. It holds the

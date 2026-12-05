@@ -1,0 +1,76 @@
+# Import boundaries for src/gotham (AGENTS.md, "Layers"). Run: `make lint-imports`.
+# Part of `make check` and the pre-push hook.
+#
+# Legacy top-level packages (filings_agent, earnings_agents, shared, ...) are not
+# checked: they move into src/gotham in Stage 3 (docs/refactor/02-plan.md).
+#
+# `ignore_imports` is a ratchet: a Stage 3 move may add an entry only for an import
+# the moved code already had, in the same commit, with a comment naming the step
+# that removes it. Stage 7 requires every ignore list to be empty.
+#
+# Planned additions (the modules do not exist yet):
+#   S3.12/S3.13  independence: gotham.application.filings <-> gotham.application.earnings
+#   S3.17        forbidden: gotham -> legacy packages (filings_agent, earnings_agents, ...)
+
+[importlinter]
+root_package = gotham
+include_external_packages = True
+
+[importlinter:contract:layers]
+name = Layers (each layer imports only the layers below it)
+type = layers
+layers =
+    gotham.interface
+    gotham.infrastructure
+    gotham.application
+    gotham.harness
+    gotham.domain
+
+[importlinter:contract:domain-is-pure]
+name = Domain does no I/O and uses no agent or LLM framework
+type = forbidden
+source_modules =
+    gotham.domain
+forbidden_modules =
+    pymongo
+    redis
+    requests
+    httpx
+    urllib3
+    aiohttp
+    playwright
+    arelle
+    dotenv
+    diskcache
+    google
+    litellm
+    openai
+    langchain
+    langchain_core
+    langchain_community
+    langchain_openai
+    langchain_ollama
+    langgraph
+
+[importlinter:contract:no-io-above-infrastructure]
+name = Application and harness reach the outside only through ports
+type = forbidden
+source_modules =
+    gotham.application
+    gotham.harness
+forbidden_modules =
+    pymongo
+    redis
+    requests
+    httpx
+    urllib3
+    aiohttp
+    playwright
+    arelle
+    dotenv
+    diskcache
+    litellm
+    openai
+    langchain_openai
+    langchain_ollama
+    langchain_community

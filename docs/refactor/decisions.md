@@ -4,6 +4,39 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor Stage 2 (layer rules)
+
+**D-18. Coverage is measured with `concurrency = ["thread", "greenlet"]`.**
+Playwright's sync API (used by the SEC verification gate) runs on greenlets.
+Without greenlet support, coverage.py lost the trace for the rest of a function
+after the first browser call, and only when that test was the first on its xdist
+worker to start Chromium. Coverage of `filings_agent/nodes` and
+`normalization/.../services` moved by ±0.1 points between identical runs and
+`make check` failed at random. The fix makes the measurement deterministic (4 full runs: 0 files with
+varying lines). With it, lines that only ever ran inside unjoined background
+threads (recovery judge, HTML table search, breakdown concept choice; audit
+HAR-9) are no longer counted, which put `filings_agent` and `filings_agent/tools`
+0.2–0.4 points under the floor. Instead of lowering the floor, those paths got
+direct characterization tests (`tests/characterization/test_thread_only_paths.py`,
+14 tests); coverage then rose above the floor and the floor was raised.
+Alternative rejected: lowering the floor (AGENTS.md rule 4).
+
+**D-19. Layer rules are enforced by import-linter plus an AST test.**
+`.importlinter` holds 3 contracts: layers (interface > infrastructure >
+application > harness > domain), a pure domain (no I/O, no agent or LLM
+framework), and no I/O libraries in application/harness. `tests/architecture/`
+checks what import-linter cannot express: provider SDKs only in
+`infrastructure/llm`, environment reads only in `infrastructure/config` and
+`interface`, prompts built only in `harness/context`. Each contract was shown
+to fail on a planted violation. Both exception lists (`ignore_imports`,
+`TEMPORARY_EXCEPTIONS`) are ratchets: only a Stage 3 move may add an entry, for a
+violation the moved code already had; Stage 7 requires them empty. Legacy
+packages are not checked: the existing "pipelines don't import each other" rule
+is already broken in legacy code (`shared/` imports both pipelines,
+`earnings_agents/graph.py` imports a filings node), and that code moves in
+Stage 3. `src/` is put on the path by `pytest.ini`, `pyrightconfig.json` and
+`PYTHONPATH` in the Makefile until S3.1 switches packaging to the src layout.
+
 ## 2026-12-05: Refactor plan (Stage 1, `docs/refactor/02-plan.md`)
 
 **D-17. Stage 6 (cloud readiness) is skipped.** Owner instruction: "skip this

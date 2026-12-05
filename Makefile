@@ -6,6 +6,7 @@
 #
 # Legacy code is gated by RATCHETS, not by a big-bang cleanup:
 #   lint      ruff, per-file baseline (ruff-baseline.toml) — may only shrink
+#   imports   layer boundaries of src/gotham (.importlinter + tests/architecture)
 #   format    ruff format, enforced on files changed on this branch
 #   typecheck basedpyright, baseline (.basedpyright/baseline.json) — may only shrink
 #   coverage  per-package floor (tests/coverage_floor.json) — may only rise
@@ -13,6 +14,7 @@
 
 SHELL      := bash
 PYTEST     := uv run --frozen pytest -p no:cacheprovider
+LINT_IMPORTS := PYTHONPATH=src uv run --frozen lint-imports --no-cache
 HERMETIC   := not eval and not live and not requires_docker
 PARALLEL   := -n auto   # pytest-xdist: the suite is I/O-bound, ~3x faster
 CHANGED_PY  = $(shell tools/quality/changed_py.sh)
@@ -21,7 +23,7 @@ BASE_REF   ?= origin/main
 export BASE_REF
 
 .DEFAULT_GOAL := help
-.PHONY: help setup format format-all format-check lint lint-baseline-prune typecheck \
+.PHONY: help setup format format-all format-check lint lint-imports lint-baseline-prune typecheck \
         typecheck-baseline-prune test test-unit test-fast test-integration test-e2e eval eval-live golden coverage coverage-floor-update quarantine \
         security security-deps security-sast security-secrets check
 
@@ -47,6 +49,10 @@ format-check: ## Fail if a changed Python file is not formatted
 
 lint: ## Ruff lint (baseline-aware: new violations fail)
 	uv run --frozen ruff check .
+
+lint-imports: ## Layer boundaries of src/gotham (.importlinter) + AST layer rules (tests/architecture)
+	$(LINT_IMPORTS)
+	$(PYTEST) tests/architecture -q
 
 lint-baseline-prune: ## Shrink ruff-baseline.toml after fixing legacy violations
 	uv run --frozen python tools/quality/ruff_baseline.py --prune
@@ -109,5 +115,5 @@ security-secrets: ## gitleaks over every commit on this branch (staged diff is s
 	uv run --frozen pre-commit run gitleaks-branch --hook-stage manual --all-files
 
 # ── the gate ─────────────────────────────────────────────────────────────────
-check: format-check lint typecheck test test-integration test-e2e security ## Everything except eval
+check: format-check lint lint-imports typecheck test test-integration test-e2e security ## Everything except eval
 	@echo "make check: OK"
