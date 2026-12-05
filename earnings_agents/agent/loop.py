@@ -11,11 +11,11 @@ import json
 import logging
 import re
 import time
-from itertools import count
 from typing import Any, Callable
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
+from earnings_agents import config
 from earnings_agents.agent.prompts import FINALIZE_DESCRIPTION
 from earnings_agents.config import LLM_PROVIDER
 from earnings_agents.hooks import report_call
@@ -400,8 +400,8 @@ def run_agent_loop(
 ) -> dict[str, Any] | None:
     """Run the tool-calling agent loop — shared by extraction and period detection.
 
-    The loop is OPEN-ENDED by default: it runs until the agent calls the
-    terminal finalize tool (or the LLM call fails).  No step cap.
+    The loop runs until the agent calls the terminal finalize tool, the LLM
+    call fails, or the step cap is reached.
 
     Args:
         system_prompt: Full system prompt.
@@ -409,7 +409,7 @@ def run_agent_loop(
         tools: List of LangChain tools; the terminal finalize tool is appended here.
         ticker: For logging.
         dollar_multiplier: Scale multiplier for the default (extraction) parser.
-        max_steps: Optional hard step cap (None = open-ended, the default).
+        max_steps: Step cap (defaults to ``config.AGENT_MAX_STEPS``).
         finalize_name: Name of the terminal tool (extraction: ``finalize_extraction``,
             period detection: ``finalize_period``).
         finalize_description: Docstring for the terminal tool.
@@ -459,8 +459,8 @@ def run_agent_loop(
 
     final_result: dict[str, Any] | None = None
 
-    steps = count(1) if not max_steps else range(1, max_steps + 1)
-    for step in steps:
+    step_cap = max(1, max_steps or config.AGENT_MAX_STEPS)
+    for step in range(1, step_cap + 1):
         logger.debug("Agent step %d for %s", step, ticker)
         # Matches the "→ calling llm" convention consumed by the CLI printer
         # and worker progress publisher (LLM-call counting + highlighting).
@@ -598,6 +598,11 @@ def run_agent_loop(
         messages.extend(tool_messages)
         if final_result is not None:
             break
+    else:
+        logger.warning("Agent for %s hit the %d-step cap", ticker, step_cap)
+        report_call(
+            f"  [llm]  ✗ step cap ({step_cap}) reached without {finalize_name}"
+        )
 
     # Fallback: try to recover JSON from last message
     if final_result is None:

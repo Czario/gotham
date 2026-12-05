@@ -102,6 +102,11 @@ LLM_CACHE_ENABLED: bool = os.getenv("LLM_CACHE", "0").strip().lower() in {
 }
 LLM_CACHE_DIR: str = os.getenv("LLM_CACHE_DIR", ".llm_cache")
 
+# ── Agent loop step cap ────────────────────────────────────────────────────
+# Maximum LLM calls per agent loop (period detection and extraction each get
+# their own budget), so a model that never finalizes cannot run forever.
+AGENT_MAX_STEPS: int = max(1, int(os.getenv("EARNINGS_AGENT_MAX_STEPS", "30")))
+
 # ── Agentic long-term memory ──────────────────────────────────────────────
 # The extraction agent records label aliases + layout hints via the
 # remember_alias / remember_layout tools during its run (fast Mongo write, no
