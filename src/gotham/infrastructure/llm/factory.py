@@ -405,11 +405,24 @@ def build_chat_llm(
 
     from langchain_ollama import ChatOllama
 
+    # Any other provider name falls through to Ollama (as before C5): the
+    # server URL and context size are Ollama's even when the name was not.
+    ollama = (
+        spec
+        if spec.provider == "ollama"
+        else resolve_model_spec(
+            profile=profile,
+            provider="ollama",
+            role=role,
+            request_timeout=request_timeout,
+            max_retries=max_retries,
+        )
+    )
     chat = ChatOllama(
-        base_url=spec.base_url,
+        base_url=ollama.base_url,
         model=spec.model_id,
         temperature=spec.temperature,
-        num_ctx=spec.num_ctx,
+        num_ctx=ollama.num_ctx,
     )
     return _wrap_cache(chat, tag=f"ollama:{spec.model_id}", profile=profile)
 
