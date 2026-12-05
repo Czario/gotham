@@ -25,7 +25,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from gotham.application.filings.agents.guidance.prompts import FINALIZE_DESCRIPTION
 from gotham.infrastructure.config.filings import LLM_PROVIDER
 from gotham.harness.tracing.hooks import report_call, report_detail
-from gotham.infrastructure.llm.filings_llm import build_chat_llm
+from gotham.infrastructure.llm.factory import build_filings_chat_llm as build_chat_llm
 
 logger = logging.getLogger(__name__)
 

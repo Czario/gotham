@@ -97,7 +97,8 @@ class TestCompanyIdentity(unittest.TestCase):
         fake_llm = MagicMock()
         fake_llm.invoke.return_value = '{"same_company": true, "confidence": "high"}'
         with patch(
-            "gotham.infrastructure.llm.earnings_llm.build_llm", return_value=fake_llm
+            "gotham.infrastructure.llm.factory.build_earnings_llm",
+            return_value=fake_llm,
         ):
             self.assertTrue(
                 check_company_identity(
@@ -110,7 +111,7 @@ class TestCompanyIdentity(unittest.TestCase):
             '{"same_company": false, "confidence": "high"}'
         )
         with patch(
-            "gotham.infrastructure.llm.earnings_llm.build_llm",
+            "gotham.infrastructure.llm.factory.build_earnings_llm",
             return_value=fake_llm_mismatch,
         ):
             self.assertFalse(

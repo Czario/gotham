@@ -1,0 +1,26 @@
+{
+  "ModelCapabilities": {
+    "init": "(*, context_window: int = 128000, max_output_tokens: int | None = None, supports_tools: bool = True, supports_json_mode: bool = True, supports_strict_json_schema: bool = False, supports_thinking: bool = False) -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "ModelRegistry": {
+    "init": "() -> 'None'",
+    "kind": "class",
+    "methods": {
+      "capabilities_for": "(self, provider: 'ProviderName', *, num_ctx: 'int | None' = None) -> 'ModelCapabilities'",
+      "get": "(self, role: 'str') -> 'ModelSpec | None'",
+      "register": "(self, role: 'str', spec: 'ModelSpec') -> 'None'",
+      "resolve": "(self, *, provider: 'str', model_id: 'str', temperature: 'float' = 0.0, timeout_s: 'float' = 120.0, max_retries: 'int' = 1, base_url: 'str | None' = None, num_ctx: 'int | None' = None, thinking: 'str | None' = None, reasoning_effort: 'str | None' = None, role: 'str | None' = None) -> 'ModelSpec'"
+    }
+  },
+  "ModelSpec": {
+    "init": "(*, provider: Literal['deepseek', 'groq', 'gemini', 'ollama', 'openai', 'anthropic'], model_id: str, temperature: float = 0.0, timeout_s: float = 120.0, max_retries: int = 1, base_url: str | None = None, num_ctx: int | None = None, thinking: str | None = None, reasoning_effort: str | None = None, role: str | None = None, capabilities: gotham.harness.models.registry.ModelCapabilities = ModelCapabilities(context_window=128000, max_output_tokens=None, supports_tools=True, supports_json_mode=True, supports_strict_json_schema=False, supports_thinking=False)) -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "normalize_provider": {
+    "kind": "function",
+    "signature": "(provider: 'str') -> 'ProviderName'"
+  }
+}

@@ -170,7 +170,7 @@ class TestIndexerProviderRouting(unittest.TestCase):
 
         with (
             mock.patch(
-                "gotham.infrastructure.llm.earnings_llm.build_llm",
+                "gotham.infrastructure.llm.factory.build_earnings_llm",
                 side_effect=_fake_build_llm,
             ),
             mock.patch(

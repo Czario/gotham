@@ -20,7 +20,7 @@ from gotham.infrastructure.config import earnings as config
 from gotham.application.earnings.prompts import FINALIZE_DESCRIPTION
 from gotham.infrastructure.config.earnings import LLM_PROVIDER
 from gotham.harness.tracing.hooks import report_call
-from gotham.infrastructure.llm.earnings_llm import build_chat_llm
+from gotham.infrastructure.llm.factory import build_earnings_chat_llm as build_chat_llm
 
 logger = logging.getLogger(__name__)
 

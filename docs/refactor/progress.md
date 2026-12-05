@@ -4,6 +4,31 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor Stage 4 C5: ADK BaseLlm providers + harness model registry (Stage 4 STOP 2)
+
+**Done** (decisions D-44):
+- Added `src/gotham/harness/models/registry.py` (`ModelSpec`, `ModelCapabilities`,
+  `ModelRegistry`) — pure harness layer with zero provider SDK imports (98.4% coverage).
+- Added unified ADK `BaseLlm` provider layer in `src/gotham/infrastructure/llm/`:
+  - `litellm_models.py` (`GothamLiteLlm(LiteLlm)` for DeepSeek/Groq/Ollama/OpenAI/Anthropic + one-shot adapters)
+  - `gemini.py` (`build_gemini_adk_llm` returning ADK `Gemini` + `GeminiInvokeAdapter`)
+  - `rate_limit.py` (shared `GroqRateLimiter`; KB-9 pinned via `admit_oversize=False` until Stage 5)
+  - `cache.py` (shared `CachedLLM` + `BasicCachedLLM`; KB-10 pinned until Stage 5)
+  - `factory.py` (`resolve_model_spec`, `build_adk_llm`, `build_llm`, `build_chat_llm`)
+- Deleted duplicate `filings_llm.py` and `earnings_llm.py` (-1,082 lines) and their
+  old API goldens; shrunk `.basedpyright/baseline.json` (-1 file).
+- Added request-level & unit tests in `tests/unit/infrastructure/test_llm_providers.py`
+  and new API goldens for `factory` and `registry`.
+
+**`make check` + `make eval`:** OK. 412 files formatted; ruff clean; import contracts
+5 kept; 25 architecture tests; basedpyright 0 errors; `make test` 1536 passed,
+3 skipped, 23 xfailed; coverage 60.0% (floor 59.1% → raised to 60.0%;
+`infrastructure/llm` jumped 36.4% → 92.3%); integration passed; e2e 18 passed;
+`make eval` 5 passed; pip-audit no new advisories; semgrep clean; gitleaks passed.
+
+**Next:** Stage 4 STOP 2 (provider) — await user OK before continuing to C6
+(tool execution → `harness/tools`), then C7 (agent loop → ADK `LlmAgent` + `LoopPolicy`).
+
 ## 2026-12-05: Refactor Stage 4 C4: centralized MongoDB and Redis client factories
 
 **Done** (decisions D-43):

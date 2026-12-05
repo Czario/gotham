@@ -28,9 +28,9 @@ layers =
 ignore_imports =
     # S3.10 moves: legacy ReAct loops call infrastructure config/llm directly -> C1/C5/C7
     gotham.harness.loop.earnings_loop -> gotham.infrastructure.config.earnings
-    gotham.harness.loop.earnings_loop -> gotham.infrastructure.llm.earnings_llm
+    gotham.harness.loop.earnings_loop -> gotham.infrastructure.llm.factory
     gotham.harness.loop.filings_loop -> gotham.infrastructure.config.filings
-    gotham.harness.loop.filings_loop -> gotham.infrastructure.llm.filings_llm
+    gotham.harness.loop.filings_loop -> gotham.infrastructure.llm.factory
     # S3.11 moves: normalization services call infrastructure directly -> Stage 4 ports (C1/C2/C3/C4/C5)
     gotham.application.normalization.duplicate_prevention -> gotham.infrastructure.config.normalization
     gotham.application.normalization.duplicate_prevention -> gotham.infrastructure.storage.mongo.normalization_repos
@@ -41,7 +41,7 @@ ignore_imports =
     gotham.application.normalization.quarterly -> gotham.infrastructure.verification.sec_html_gate
     gotham.application.normalization.restatements.backfill -> gotham.infrastructure.documents.mda
     gotham.application.normalization.restatements.backfill -> gotham.infrastructure.verification.sec_html_gate
-    gotham.application.normalization.restatements.evidence -> gotham.infrastructure.llm.filings_llm
+    gotham.application.normalization.restatements.evidence -> gotham.infrastructure.llm.factory
     gotham.application.normalization.restatements.evidence -> gotham.infrastructure.sec.rate_limiter
     gotham.application.normalization.service -> gotham.infrastructure.config.normalization
     gotham.application.normalization.service -> gotham.infrastructure.observability.logging
@@ -74,14 +74,14 @@ ignore_imports =
     gotham.harness.loop.earnings_loop -> gotham.application.earnings.derive
     gotham.harness.loop.earnings_loop -> gotham.application.earnings.prompts
     gotham.application.earnings.agents.extraction -> gotham.infrastructure.config.earnings
-    gotham.application.earnings.agents.extraction -> gotham.infrastructure.llm.earnings_llm
+    gotham.application.earnings.agents.extraction -> gotham.infrastructure.llm.factory
     gotham.application.earnings.agents.indexer -> gotham.infrastructure.config.earnings
-    gotham.application.earnings.agents.indexer -> gotham.infrastructure.llm.earnings_llm
+    gotham.application.earnings.agents.indexer -> gotham.infrastructure.llm.factory
     gotham.application.earnings.agents.period -> gotham.infrastructure.config.earnings
     gotham.application.earnings.agents.period -> gotham.infrastructure.storage.mongo.earnings_values
     gotham.application.earnings.backfill -> gotham.infrastructure.storage.mongo.earnings_values
     gotham.application.earnings.deaccumulate -> gotham.infrastructure.storage.mongo.earnings_values
-    gotham.application.earnings.derive -> gotham.infrastructure.llm.earnings_llm
+    gotham.application.earnings.derive -> gotham.infrastructure.llm.factory
     gotham.application.earnings.derive -> gotham.infrastructure.storage.mongo.earnings_values
     gotham.application.earnings.memory -> gotham.infrastructure.config.earnings
     gotham.application.earnings.memory -> gotham.infrastructure.storage.mongo.earnings_values
@@ -179,9 +179,9 @@ forbidden_modules =
 ignore_imports =
     # S3.10 moves: legacy ReAct loops reach config/llm I/O transitively -> C1/C5/C7
     gotham.harness.loop.earnings_loop -> gotham.infrastructure.config.earnings
-    gotham.harness.loop.earnings_loop -> gotham.infrastructure.llm.earnings_llm
+    gotham.harness.loop.earnings_loop -> gotham.infrastructure.llm.factory
     gotham.harness.loop.filings_loop -> gotham.infrastructure.config.filings
-    gotham.harness.loop.filings_loop -> gotham.infrastructure.llm.filings_llm
+    gotham.harness.loop.filings_loop -> gotham.infrastructure.llm.factory
     # S3.11 moves: normalization services reach pymongo/requests/infra I/O -> Stage 4 ports (C1/C3/C4/C5)
     gotham.application.normalization.duplicate_prevention -> gotham.infrastructure.config.normalization
     gotham.application.normalization.duplicate_prevention -> gotham.infrastructure.storage.mongo.normalization_repos
@@ -191,7 +191,7 @@ ignore_imports =
     gotham.application.normalization.quarterly -> pymongo
     gotham.application.normalization.restatements.backfill -> gotham.infrastructure.documents.mda
     gotham.application.normalization.restatements.backfill -> gotham.infrastructure.verification.sec_html_gate
-    gotham.application.normalization.restatements.evidence -> gotham.infrastructure.llm.filings_llm
+    gotham.application.normalization.restatements.evidence -> gotham.infrastructure.llm.factory
     gotham.application.normalization.restatements.evidence -> requests
     gotham.application.normalization.service -> gotham.infrastructure.config.normalization
     gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.normalization_repos
@@ -218,14 +218,14 @@ ignore_imports =
     # S3.13 moves: earnings pipeline reaches infra I/O transitively -> Stage 4 ports (C1/C4/C5/C7/C8/C9)
     gotham.harness.loop.earnings_loop -> gotham.application.earnings.derive
     gotham.application.earnings.agents.extraction -> gotham.infrastructure.config.earnings
-    gotham.application.earnings.agents.extraction -> gotham.infrastructure.llm.earnings_llm
+    gotham.application.earnings.agents.extraction -> gotham.infrastructure.llm.factory
     gotham.application.earnings.agents.indexer -> gotham.infrastructure.config.earnings
-    gotham.application.earnings.agents.indexer -> gotham.infrastructure.llm.earnings_llm
+    gotham.application.earnings.agents.indexer -> gotham.infrastructure.llm.factory
     gotham.application.earnings.agents.period -> gotham.infrastructure.config.earnings
     gotham.application.earnings.agents.period -> gotham.infrastructure.storage.mongo.earnings_values
     gotham.application.earnings.backfill -> gotham.infrastructure.storage.mongo.earnings_values
     gotham.application.earnings.deaccumulate -> gotham.infrastructure.storage.mongo.earnings_values
-    gotham.application.earnings.derive -> gotham.infrastructure.llm.earnings_llm
+    gotham.application.earnings.derive -> gotham.infrastructure.llm.factory
     gotham.application.earnings.derive -> gotham.infrastructure.storage.mongo.earnings_values
     gotham.application.earnings.memory -> gotham.infrastructure.config.earnings
     gotham.application.earnings.memory -> gotham.infrastructure.storage.mongo.earnings_values

@@ -117,7 +117,9 @@ def run_task(task: dict, *, live: bool | None = None) -> EvalResult:
     mode = "live" if live else "replay"
     model = None if live else ScriptedChatModel([_turn(t) for t in task["transcript"]])
     if live and task["agent"] == "filings_loop":
-        from gotham.infrastructure.llm.filings_llm import build_chat_llm
+        from gotham.infrastructure.llm.factory import (
+            build_filings_chat_llm as build_chat_llm,
+        )
 
         model = build_chat_llm()
     t0 = time.perf_counter()
