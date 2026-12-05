@@ -25,6 +25,12 @@ layers =
     gotham.application
     gotham.harness
     gotham.domain
+ignore_imports =
+    # S3.10 moves: legacy ReAct loops call infrastructure config/llm directly -> C1/C5/C7
+    gotham.harness.loop.earnings_loop -> gotham.infrastructure.config.earnings
+    gotham.harness.loop.earnings_loop -> gotham.infrastructure.llm.earnings_llm
+    gotham.harness.loop.filings_loop -> gotham.infrastructure.config.filings
+    gotham.harness.loop.filings_loop -> gotham.infrastructure.llm.filings_llm
 
 [importlinter:contract:domain-is-pure]
 name = Domain does no I/O and uses no agent or LLM framework
@@ -94,3 +100,9 @@ forbidden_modules =
     langchain_openai
     langchain_ollama
     langchain_community
+ignore_imports =
+    # S3.10 moves: legacy ReAct loops reach config/llm I/O transitively -> C1/C5/C7
+    gotham.harness.loop.earnings_loop -> gotham.infrastructure.config.earnings
+    gotham.harness.loop.earnings_loop -> gotham.infrastructure.llm.earnings_llm
+    gotham.harness.loop.filings_loop -> gotham.infrastructure.config.filings
+    gotham.harness.loop.filings_loop -> gotham.infrastructure.llm.filings_llm

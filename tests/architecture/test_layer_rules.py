@@ -69,6 +69,13 @@ TEMPORARY_EXCEPTIONS: dict[str, dict[str, str]] = {
     "infrastructure/observability/session_ledger.py": {
         "env": "S3.9 move; AGENT_STATE_DIR/AGENT_SESSION_FILE -> C1/C8"
     },
+    # S3.10 moves: SystemMessage construction in legacy ReAct loops; C7 removes them.
+    "harness/loop/earnings_loop.py": {
+        "prompt": "S3.10 move; SystemMessage(...) in legacy ReAct loop -> C7"
+    },
+    "harness/loop/filings_loop.py": {
+        "prompt": "S3.10 move; SystemMessage(...) in legacy ReAct loop -> C7"
+    },
 }
 
 

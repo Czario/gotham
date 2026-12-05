@@ -20,7 +20,7 @@ import time
 
 from ..agent.hierarchy_prompts import AGENTIC_HIERARCHY_SYSTEM_PROMPT
 from ..tools.hierarchy_tools import build_unified_hierarchy_tools
-from ..agent.loop import run_agent_loop
+from gotham.harness.loop.filings_loop import run_agent_loop
 from ..hooks import report_call, report_detail
 
 logger = logging.getLogger(__name__)

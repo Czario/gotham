@@ -77,7 +77,7 @@ def make_guidance_extract_node(
     def extract_guidance_node(state: dict) -> dict:
         from gotham.infrastructure.config import filings as config
         from ..agent.guidance import normalize_guidance_records
-        from ..agent.loop import run_agent_loop
+        from gotham.harness.loop.filings_loop import run_agent_loop
         from ..tools.guidance_tools import build_mda_tools
         from ..agent.prompts import (
             GUIDANCE_FINALIZE_DESCRIPTION,

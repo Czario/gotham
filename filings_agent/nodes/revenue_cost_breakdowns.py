@@ -32,7 +32,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from langchain_core.tools import StructuredTool
 
-from ..agent.loop import run_agent_loop
+from gotham.harness.loop.filings_loop import run_agent_loop
 from ..hooks import report_call
 from ..tools.html_table_tools import (
     _index_html_tables,
