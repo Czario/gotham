@@ -1,0 +1,115 @@
+# Decisions
+
+One entry per decision: date, decision, reason, alternatives considered.
+
+<!-- Newest entries first. -->
+
+## 2026-12-05: Refactor plan (Stage 1, `docs/refactor/02-plan.md`)
+
+**D-17. Stage 6 (cloud readiness) is skipped.** Owner instruction: "skip this
+Stage 6 — cloud readiness". This supersedes D-16 (CD via Make): no CD targets,
+Dockerfile/compose rewrite, health endpoints, JSON logs, migrations or OTel
+exporter are planned. The plan goes Stage 5 → Stage 7.
+
+**D-14. One package `src/gotham/`, layered domain / harness / application /
+infrastructure / interface.** `normalization/` is folded in (no separate
+`data-normalization-service` package). Reason: it imports the app back and is
+loaded twice under two module paths (ARCH-1/3); there is no second consumer.
+Alternatives: keep it as a separate package with inverted dependencies (more
+work, no consumer); keep the top-level packages (keeps the naming collisions).
+
+**D-15. Google ADK is the only agent framework.** Agent loop (`LlmAgent` +
+policy callbacks), orchestration (`SequentialAgent`/`ParallelAgent`), sessions,
+memory, tools (`FunctionTool`), model adapters (`BaseLlm`: Gemini, Claude,
+LiteLlm for DeepSeek/Groq/Ollama/OpenAI). LangGraph, the LangChain model
+wrappers and the home-grown "ADK-like" runner are removed at the end of
+Stage 4. Reason: owner request ("we have google ADK, why not use only that");
+google-adk 2.14.1 is already installed and covers every port the brief asks
+for. ADK stays inside harness/infrastructure; the domain never imports it.
+The switch is done in its own steps (C5, C7, C8), proven by the loop-contract
+suite run against both engines, byte-identical prompt goldens and eval replay.
+Alternatives: own small step runner (owner first chose it, then replaced it with
+ADK); standardize on LangGraph; keep both behind an interface.
+
+**D-16 (superseded by D-17). CD = Make targets + scripts run locally** (`make release`,
+`deploy-staging`, `promote`, `rollback`; cloud parts TODO). Reason: no paid
+GitHub Actions (D-10).
+
+## 2026-12-05: Quality gates (branch `test-foundation`)
+
+**D-10. No hosted CI; git hooks + `make check` are the gate.** The owner has no
+paid GitHub Actions and asked for "simple checks automatically on commit/push".
+pre-commit (format, lint, secrets) and pre-push (typecheck, unit tests) hooks are
+version-controlled in `.pre-commit-config.yaml` and installed by `make setup`.
+A full GitHub Actions pipeline was drafted and removed at the owner's request.
+Dependabot, PR template and CODEOWNERS are kept (free); CODEOWNERS and branch
+protection are only enforced by GitHub on public repos or paid plans.
+
+**D-11. Ratchets instead of a big-bang cleanup.** Lint: ruff with a generated
+per-file baseline (`ruff-baseline.toml`, 87 files). Types: basedpyright standard
+mode with its native baseline (218 legacy errors). Format: enforced on changed
+files only. Deps: pip-audit with an allowlist of the 127 current advisories.
+SAST: Semgrep `--baseline-commit` (new findings only). Each list may only shrink.
+Alternatives: fixing everything first (thousands of edits mixed with the refactor),
+or warn-only gates (do not stop regressions).
+
+**D-12. Tools.** ruff (lint + format; replaces black config in normalization),
+basedpyright (pyright fork with baselines), pre-commit, gitleaks (via pre-commit;
+bootstraps its own Go), pip-audit and Semgrep via pinned `uvx` (Semgrep's deps
+conflict with the project's). Semgrep instead of CodeQL: CodeQL on private repos
+needs a paid licence.
+
+**D-13. Test scopes and speed.** `make test` = hermetic suite (no Docker) with the
+coverage floor; Docker tests are in `make test-integration`, which fails loudly
+without Docker unless `NO_DOCKER=1`. Tests run in parallel (pytest-xdist): the
+hermetic suite went from ~125 s to ~45 s with identical results and coverage. The
+floor was NOT lowered when Docker tests moved out: new hermetic tests
+(`tests/integration/test_earnings_reads.py`) made up the 0.2-point gap, and
+the floor was then raised to the new numbers. The test plugin also makes clients
+of the deliberately dead test Mongo fail in 1 ms instead of the 5 s production
+timeout (test-only).
+
+## 2026-12-05: Test foundation (branch `test-foundation`)
+
+**D-1. pytest stays the framework; one plugin makes every run hermetic.**
+`tests/support/plugin.py` is loaded with `-p` from `pytest.ini`, so it also
+covers `normalization/tests`. It strips project env vars, disables
+`load_dotenv`, blocks non-loopback sockets and real LLM SDK calls.
+Reason: the old suite read the developer `.env` and made real DeepSeek calls
+(KB-1). Alternatives: per-folder conftest (misses normalization/tests), pytest-socket
+(does not block SDK calls).
+
+**D-2. Test env uses `DATABASE_NAME=normalize_data` and an unreachable Mongo
+URI (`127.0.0.1:9`).** Reason: 26 existing tests assume the production database
+name; an unreachable URI makes any accidental real-DB access fail fast instead of
+writing anywhere.
+
+**D-3. Fakes first, containers for semantics fakes lack.** mongomock and fakeredis
+for speed; testcontainers (`mongo:7`, `redis:7-alpine`) where behavior matters:
+mongomock lacks `UpdateOne(sort=)`, which the earnings write path uses (KB-5).
+Container tests are marked `requires_docker` and skip without Docker.
+
+**D-4. Quarantine = strict xfail driven by `tests/quarantine.txt`.** Each line
+names a `known-bugs.md` id. Strict, so a test that starts passing fails the run
+and forces the line to be removed. Alternative (skip) hides recoveries.
+
+**D-5. Characterization over correction.** Suspected bugs are pinned as passing
+`test_kb<N>_*` tests that assert the CURRENT (wrong) behavior, and logged in
+`known-bugs.md`. A fix flips the assertion in the same commit.
+
+**D-6. Golden files for prompts, tool schemas, CLI help and public API.**
+They turn prompt/schema/API changes into reviewable diffs. `make golden` accepts
+intended changes.
+
+**D-7. Coverage floor is per package plus total, statement coverage, ratchet
+only.** `tests/coverage_floor.json`; `--update` only raises floors. Branch data
+is collected (`branch = true`) but the floor uses statements for stability.
+Baseline 2026-12-05: total 53.3%.
+
+**D-8. Evals are separate (`-m eval`, excluded by default), replay by default.**
+Replay mode runs golden transcripts through the real harness (deterministic);
+`make eval-live` uses real keys via `GOTHAM_TEST_USE_DOTENV=1`.
+
+**D-9. No source code changed in this phase.** Only tests, test config,
+dev dependencies (pytest-cov, mongomock, fakeredis, testcontainers),
+`pyproject.toml` coverage config, `.gitignore`, `Makefile` and docs.

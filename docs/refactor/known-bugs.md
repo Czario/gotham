@@ -1,0 +1,51 @@
+# Known bugs
+
+Bugs found but not yet fixed: symptom, how to reproduce, suspected location, status.
+
+Every entry has a test that pins the CURRENT behavior (a characterization test
+that passes today) or a quarantine line in `tests/quarantine.txt` (strict
+xfail). When you fix a bug, flip its test to assert the correct behavior, in
+the same commit, and move the entry to "Fixed" with the commit id.
+
+Severity: **H** = data loss/corruption, security, or a production crash path ·
+**M** = wrong result or a silently ignored setting · **L** = misleading or
+latent.
+
+## Test-suite defects (quarantined)
+
+| ID | Sev | Symptom | Repro / where | Status |
+|---|---|---|---|---|
+| KB-1 | H | 10 graph tests run the real LLM (no `chat_llm` injected; `build_chat_llm` read the developer `.env`). With keys present they called DeepSeek: cost, network, nondeterminism (audit TST-4). | `tests/quarantine.txt` (KB-1): `tests/unit/agent/test_decision.py` ×4, `test_guidance.py` ×1, `test_hierarchy_agent_unified.py` ×1, `test_persist_gate.py` ×4. The hermetic plugin now blocks the real calls, so they fail deterministically. | Quarantined. Deterministic replacements: `tests/e2e/test_smoke_filing_graph.py`. Fix: inject the scripted model, then remove the quarantine lines. |
+| KB-2 | M | 8 normalization tests are stale: the sign-verification gate now rejects deaccumulated values (6), or the fixture has no SEC HTML (2). | `tests/quarantine.txt` (KB-2) | Quarantined. Decide whether the gate or the test is right. |
+| KB-3 | L | 5 tests are stale after deliberate behavior changes: amendment forms included (2), DeepSeek timeout default now 240, not 120 (1), fixture lacks `filing_date` (1), write path changed (1). | `tests/quarantine.txt` (KB-3) | Quarantined. Update the tests. |
+
+## Product bugs (pinned by passing characterization tests)
+
+| ID | Sev | Symptom | Location | Repro test |
+|---|---|---|---|---|
+| KB-4 | H | Earnings `mode: replace` / `upsert` from the worker are not in `EarningsAgentState`; the save node reads `force_replace`, so a replace job is written as a normal upsert. | `earnings_agents/state.py`, `earnings_agents/nodes/save.py:155` | `tests/characterization/test_known_bug_behavior.py::test_kb4_*` |
+| KB-5 | H | `hard_replace=True` deletes **all** rows for the period, including official 10-Q/10-K values, not only earnings (8-K) rows. The default upsert also sweeps every earnings row that this run did not write. | `earnings_agents/integrations/normalize.py:814` `upsert_concept_values` | `tests/integration/test_earnings_writes.py::test_kb5_*` (real Mongo) |
+| KB-6 | M | `SECDataScraperApp` binds the dedup/replace collections (`_cv_*`) to a hard-coded `normalize_data`, while guidance uses `DATABASE_NAME`. With `DATABASE_NAME=staging_db` the scraper reads and deletes production collections. | `sec_scraper_cli.py` | `test_known_bug_behavior.py::test_kb6_*` |
+| KB-7 | M | `_save_period_data` always raises `SignVerificationError`, so its body is unreachable while callers report success. | `normalization/.../services/quarterly_service.py:1136` | `test_kb7_*` |
+| KB-8 | H (security) | `temporary_filing_id` from the queue message is joined to the temp dir unchecked: `../x` or an absolute path deletes files outside `IR_TEMP_FILINGS_DIR`. | `earnings_agents/cli/worker.py:94` `_cleanup_temporary_filing` | `test_kb8_*` |
+| KB-9 | H | The Groq rate limiter waits forever when a single request is estimated above the TPM budget: the worker hangs. | `earnings_agents/llm.py:46` `_GroqRateLimiter` | `test_kb9_*` |
+| KB-10 | H | With `LLM_CACHE=1`, `build_chat_llm` returns a wrapper without `bind_tools`, so every agent loop crashes. | `earnings_agents/llm.py:321` | `test_kb10_*` |
+| KB-11 | M | `determine_quarter_from_form_and_date("10-Q/A", …)` returns `None`: amended quarterlies get no quarter. The code is duplicated in two places. | `utilities/helpers/period_utils.py:732`, `core/transformers/advanced_transformers.py:478` | `tests/characterization/test_forms_and_periods.py` |
+| KB-12 | M | The filings loop accepts JSON found in a plain-text reply **without** running `finalize_validator`. A validated agent can be bypassed. | `filings_agent/agent/loop.py:307` | `test_kb12_*` |
+| KB-13 | L | Earnings loop: `max_steps=0` means "use the default" (`AGENT_MAX_STEPS`), not "no steps". | `earnings_agents/agent/loop.py` | `test_kb13_*` |
+| KB-14 | M | Company memory keeps the **oldest** 30 learnings: new ones are silently dropped while the tool still answers "Remembered". | `earnings_agents/agent/memory.py:40,200` | `test_kb14_*` |
+| KB-15 | L | The code-fence regex in derive does not strip ```` ```json ```` fences. | `earnings_agents/agent/derive.py` | `test_kb15_*` |
+| KB-16 | M | Error recovery classifies by substring: `429` inside an accession number means "retry"; messages without a type return `None`. | `filings_agent/recovery.py:72` | `test_kb16_*` |
+| KB-17 | M | Calculator: `ast.ParenExpr` does not exist, so any unsupported expression returns an `AttributeError` text instead of "Unsupported expression". | `earnings_agents/agent/tools.py:564` | `test_kb17_*` |
+| KB-18 | M | Context-length provider errors are not in `_NON_RETRYABLE_MARKERS`, so the worker re-queues jobs that can never succeed. | `earnings_agents/cli/worker.py:61` | `test_kb18_*` |
+| KB-19 | M | XBRL worker: an invalid `statement` in a message raises **after** the shared app was changed and **before** the try/restore block. The next job inherits this job's progress manager and replace flag. | `workers/queue_worker.py:220` | `tests/e2e/test_smoke_xbrl_worker.py::test_kb19_*` |
+| KB-20 | L | `HIERARCHY_AGENT_ENABLED` is set in env files but read by no code (a dead flag that suggests a kill switch exists). | n/a | `test_kb20_*` |
+| KB-21 | M | `ADKGraphRunner` keeps every session forever, so memory grows in long-lived workers. | `filings_agent/adk/harness.py:110` | `test_kb21_*` |
+| KB-22 | L | The hierarchy node swallows provider errors (e.g. context overflow) and still returns `status=hierarchy_agent_done` with no unresolved list. The statement is blocked later by the decide node, but the node status is misleading. | `filings_agent/nodes/hierarchy_agent.py` | `tests/harness/test_context.py::test_filings_hierarchy_node_swallows_overflow_and_blocks_statement` |
+| KB-23 | L | `SECAPIClient` and the ticker resolver send a hard-coded User-Agent and ignore `SEC_USER_AGENT`. | `api/sec_client.py:57`, `utilities/helpers/ticker_resolver.py` | `tests/integration/test_sec_http_and_credentials.py::test_requests_carry_the_hardcoded_user_agent` || KB-24 | H | 13 references to names that do not exist (ruff F821/F823). Each raises `NameError` when its branch runs: `cli/progress.py:149` (`Any`), `core/processors/statement_processor.py:1500-1501` (`filing_url`), `earnings_agents/cli/earnings.py:920` (`OPENAI_MODEL`), `earnings_agents/integrations/edgar.py:535` (`_edgar_get_json`, `_SUBMISSIONS_URL`), `normalization/.../database/tracker.py:105` (`e`), `normalization/.../services/normalization_service.py:2974` (`datetime` used before assignment), `sec_scraper_cli.py:2668-2678` (`total_items`, `statements_with_only_abstracts`, `saved_statements`). | listed | frozen in `ruff-baseline.toml`; `uv run ruff check --isolated --select F821,F823 .` |
+| KB-25 | M (security) | Semgrep findings worth a look (the rest are false positives): unsafe XML parse `normalization/.../utils/taxonomy.py:138` (use defusedxml), subprocess with env-derived args `workers/run_all.py:86`, MD5/SHA1 in `sec_scraper_cli.py:666` and `earnings_agents/agent/memory.py:128` (probably non-security use: confirm). The 6 "credential disclosure" hits in `*/llm.py` log token COUNTS (false positives). | listed | `uvx semgrep@1.188.0 scan --config p/python .` |
+| KB-26 | H (security) | 127 known advisories in 15 locked dependencies (tornado 18, pillow 42, gitpython 34, urllib3 8, pymongo 5, …). | `uv.lock` | `make security-deps` (allowlisted in `tools/quality/audit-allowlist.txt`) |
+
+## Fixed
+
+_None yet._
