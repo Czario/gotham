@@ -7,7 +7,7 @@
 # Legacy code is gated by RATCHETS, not by a big-bang cleanup:
 #   lint      ruff, per-file baseline (ruff-baseline.toml) — may only shrink
 #   imports   layer boundaries of src/gotham (.importlinter + tests/architecture)
-#   format    ruff format, enforced on files changed on this branch
+#   format    ruff format, whole repo (formatted once in one commit; see .git-blame-ignore-revs)
 #   typecheck basedpyright, baseline (.basedpyright/baseline.json) — may only shrink
 #   coverage  per-file floors + total (tests/coverage_floor.json) — may only rise
 #   security  dependency advisories allowlist; Semgrep reports NEW findings only
@@ -17,13 +17,12 @@ PYTEST     := uv run --frozen pytest -p no:cacheprovider
 LINT_IMPORTS := uv run --frozen lint-imports --no-cache
 HERMETIC   := not eval and not live and not requires_docker
 PARALLEL   := -n auto   # pytest-xdist: the suite is I/O-bound, ~3x faster
-CHANGED_PY  = $(shell tools/quality/changed_py.sh)
 SEMGREP    := uvx semgrep@1.188.0
 BASE_REF   ?= origin/main
 export BASE_REF
 
 .DEFAULT_GOAL := help
-.PHONY: help setup format format-all format-check lint lint-imports lint-baseline-prune typecheck \
+.PHONY: help setup format format-check lint lint-imports lint-baseline-prune typecheck \
         typecheck-baseline-prune test test-unit test-fast test-integration test-e2e eval eval-live golden coverage coverage-floor-update quarantine move \
         security security-deps security-sast security-secrets check
 
@@ -34,18 +33,16 @@ help: ## List targets
 setup: ## Install deps + git hooks (pre-commit, pre-push). Run once per clone.
 	uv sync --frozen
 	uv run --frozen pre-commit install --install-hooks
+	git config blame.ignoreRevsFile .git-blame-ignore-revs
 	uv run --frozen playwright install --only-shell chromium
 	@echo "setup done: hooks installed (.git/hooks/pre-commit, pre-push)"
 
 # ── format / lint / typecheck ────────────────────────────────────────────────
-format: ## Format Python files changed on this branch (vs origin/main)
-	@files="$(CHANGED_PY)"; if [ -n "$$files" ]; then uv run --frozen ruff format --force-exclude $$files; else echo "format: no changed Python files"; fi
-
-format-all: ## One-off: format the whole repo (do it in its own commit; see CONTRIBUTING)
+format: ## Format every Python file (ruff)
 	uv run --frozen ruff format .
 
-format-check: ## Fail if a changed Python file is not formatted
-	@files="$(CHANGED_PY)"; if [ -n "$$files" ]; then uv run --frozen ruff format --check --force-exclude $$files; else echo "format-check: no changed Python files"; fi
+format-check: ## Fail if any Python file is not formatted
+	uv run --frozen ruff format --check .
 
 lint: ## Ruff lint (baseline-aware: new violations fail)
 	uv run --frozen ruff check .

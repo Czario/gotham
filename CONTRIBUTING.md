@@ -43,7 +43,7 @@ make check  =  format-check  lint  lint-imports  typecheck  test  test-integrati
 
 | Target | What | Notes |
 |---|---|---|
-| `make format` / `format-check` | ruff format | only Python files changed on your branch (vs `origin/main`) |
+| `make format` / `format-check` | ruff format | whole repo (it was formatted once, in one commit) |
 | `make lint` | ruff (pyflakes, pycodestyle errors, bugbear) | whole repo, baseline-aware |
 | `make lint-imports` | layer boundaries of `src/gotham`: import-linter (`.importlinter`) + AST rules (`tests/architecture`) | see AGENTS.md "Layers" |
 | `make typecheck` | basedpyright, standard mode | whole repo, baseline-aware |
@@ -65,7 +65,6 @@ frozen list may only shrink.
 |---|---|---|
 | Lint | `ruff-baseline.toml` (file → rules it may still violate) | `make lint-baseline-prune` |
 | Types | `.basedpyright/baseline.json` | `make typecheck-baseline-prune` |
-| Format | legacy files are formatted when you first touch them | (optional) one `make format-all` commit; add its hash to `.git-blame-ignore-revs` |
 | Coverage | `tests/coverage_floor.json` (per file + total) | `make coverage-floor-update` (only raises; also records deleted files) |
 | Dependencies | `tools/quality/audit-allowlist.txt` (known advisories) | delete the line after upgrading |
 | SAST | Semgrep only reports findings new relative to `origin/main` | |
@@ -81,9 +80,9 @@ accept a new exception, add it to the hand-written section (`ruff.toml`
 `extend-per-file-ignores`, or a reviewed allowlist line) with a reason, and
 record it in `docs/refactor/decisions.md`.
 
-Formatting note: touching a legacy file reformats the whole file, which adds
-noise to the diff. Keep such reformat-only changes in their own commit when you
-can.
+Formatting: the whole repo was formatted once, in a single formatting-only commit
+listed in `.git-blame-ignore-revs`. Run `git config blame.ignoreRevsFile
+.git-blame-ignore-revs` once so `git blame` skips it (`make setup` does this).
 
 ## Pull requests
 
