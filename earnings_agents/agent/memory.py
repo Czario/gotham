@@ -81,7 +81,7 @@ def _now() -> str:
 
 
 def _get_db():
-    from earnings_agents.integrations.normalize import _get_client
+    from gotham.infrastructure.storage.mongo.earnings_values import _get_client
 
     return _get_client()[_MEMORY_DB]
 

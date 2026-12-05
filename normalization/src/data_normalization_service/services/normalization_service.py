@@ -25,7 +25,10 @@ from ..database import (
     CompanyRepository,
     DatabaseTracker,
 )
-from ..database.database import is_polluted_path, _POLLUTED_PATH_RX
+from gotham.infrastructure.storage.mongo.normalization_repos import (
+    is_polluted_path,
+    _POLLUTED_PATH_RX,
+)
 from gotham.infrastructure.config.normalization import AppConfig
 from gotham.domain.concepts.canonical import canonical_concept
 from gotham.domain.concepts.row_identity import (

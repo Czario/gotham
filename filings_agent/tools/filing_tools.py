@@ -25,7 +25,7 @@ def check_filing_exists_in_db(
 
     if db_collections is None:
         try:
-            from database.config.mongodb_config import DatabaseConfig
+            from gotham.infrastructure.config.mongodb import DatabaseConfig
 
             db = DatabaseConfig().get_database()
             if db is not None:

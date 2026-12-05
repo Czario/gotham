@@ -638,7 +638,7 @@ def build_pi_tools(
         # Fallback — callers that built the toolset without a cached profile
         # (or with an empty one) get the full document lookup.
         try:
-            from earnings_agents.integrations.normalize import (
+            from gotham.infrastructure.storage.mongo.earnings_values import (
                 _get_client,
                 _NORMALIZE_DB,
             )

@@ -212,7 +212,7 @@ def make_guidance_save_node(*, force_enabled: bool = False) -> Callable[[dict], 
 
     def save_guidance_node(state: dict) -> dict:
         from gotham.infrastructure.config import filings as config
-        from ..integrations.guidance import (
+        from gotham.infrastructure.storage.mongo.filings_guidance import (
             score_guidance_for_cik,
             upsert_guidance_records,
         )

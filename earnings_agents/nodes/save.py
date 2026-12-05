@@ -142,7 +142,9 @@ def mongodb_save_node(state: EarningsAgentState) -> EarningsAgentState:
         if pending.get("cik"):
             replace_note = f"replacing {format_period_label(period)}; "
 
-        from earnings_agents.integrations.normalize import upsert_concept_values
+        from gotham.infrastructure.storage.mongo.earnings_values import (
+            upsert_concept_values,
+        )
 
         n_mapped = len(concept_metrics) - len(derived_ids)
         n_derived = len(derived_ids)

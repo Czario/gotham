@@ -6,6 +6,27 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 3
 
+**D-27. S3.5 storage moves; logger names follow the module.**
+- Moved byte-identical: the normalization repos, the earnings values/guidance/
+  docs repos and Redis client, the shared guidance store, filings validation
+  reports and guidance adapter, the Redis queue, the XBRL worker progress
+  publisher, and the dimensional Mongo config. `mongodb_config.py` reads env,
+  so it went to `infrastructure/config/mongodb.py` (the env zone) instead of
+  `storage/mongo/config.py`: no rule exception needed.
+- Kept back: `earnings_agents/progress.py` imports the earnings CLI (interface),
+  which infrastructure must not; it moves with the progress merge (C13).
+- The normalization repos were loaded twice (also as
+  `normalization.src.data_normalization_service...`, ARCH-3). With the stub,
+  both names are now one module. Checked first: the second-path users import
+  only `is_polluted_path` and a regex; nothing tests class identity or patches
+  that module. Those 3 imports now use the new path.
+- Every moved module's `logging.getLogger(__name__)` now has the new name, so
+  the logger-name field in log lines changes (e.g. `gotham.infrastructure...`).
+  Nothing else does: all handlers attach to the root logger or to third-party
+  loggers (Arelle, pymongo), the per-module status loggers carry their own
+  handler (`propagate=False`), and nothing parses logger names. This applies
+  to S3.2-S3.4 as well; recorded here.
+
 **D-26. S3.4 config moves; the move tool rewrites module bindings.**
 - The three config modules moved byte-identical. Where they look for `.env`
   is location-dependent: `load_dotenv()` with no path walks up from the

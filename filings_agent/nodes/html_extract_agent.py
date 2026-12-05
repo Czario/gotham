@@ -74,7 +74,7 @@ def _load_existing_concepts(
         return out
     try:
         repo = resolver(form_type)
-        from normalization.src.data_normalization_service.database.database import (
+        from gotham.infrastructure.storage.mongo.normalization_repos import (
             _POLLUTED_PATH_RX,
             is_polluted_path,
         )

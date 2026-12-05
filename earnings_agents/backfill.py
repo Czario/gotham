@@ -38,7 +38,10 @@ def _value_collections() -> list[Any]:
     Imported lazily so tests can patch the client without a live connection at
     module import time.
     """
-    from earnings_agents.integrations.normalize import _NORMALIZE_DB, _get_client
+    from gotham.infrastructure.storage.mongo.earnings_values import (
+        _NORMALIZE_DB,
+        _get_client,
+    )
 
     db = _get_client()[_NORMALIZE_DB]
     return [db[name] for name in _VALUE_COLLECTIONS]
@@ -74,7 +77,10 @@ def processed_guidance_accessions(cik: str) -> set[str]:
     """Return the accessions that already have guidance in ``guidance_values`` for *cik*."""
     out: set[str] = set()
     try:
-        from earnings_agents.integrations.normalize import _NORMALIZE_DB, _get_client
+        from gotham.infrastructure.storage.mongo.earnings_values import (
+            _NORMALIZE_DB,
+            _get_client,
+        )
 
         col = _get_client()[_NORMALIZE_DB]["guidance_values"]
         cik_vars = list(

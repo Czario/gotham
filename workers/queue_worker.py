@@ -18,9 +18,16 @@ from bson import ObjectId
 from pymongo import MongoClient
 from redis import Redis
 
-from db.redis.queue import ReliableQueue, decode_message, normalize_queue_name
+from gotham.infrastructure.storage.redis.queue import (
+    ReliableQueue,
+    decode_message,
+    normalize_queue_name,
+)
 from sec_scraper_cli import ProgressManager, SECDataScraperApp, parse_sec_filing_url
-from worker_progress import WorkerHeartbeat, WorkerProgressPublisher
+from gotham.infrastructure.storage.redis.progress import (
+    WorkerHeartbeat,
+    WorkerProgressPublisher,
+)
 
 logger = logging.getLogger(__name__)
 

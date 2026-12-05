@@ -4,6 +4,26 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor S3.5: storage adapters into infrastructure
+
+**Done** (decisions D-27): 12 modules moved byte-identical with `make move`
+(33 importer files rewritten): normalization repos → `storage/mongo/
+normalization_repos.py`; earnings `integrations/{normalize,guidance,mongo,
+redis}` → `storage/mongo/{earnings_values,earnings_guidance,earnings_docs}`,
+`storage/redis/client.py`; `shared/guidance_store.py`, `filings_agent/
+{reports,integrations/guidance}.py` → `storage/mongo/`; `db/redis/queue.py`,
+`worker_progress.py` → `storage/redis/{queue,progress}.py`; dimensional Mongo
+config → `storage/mongo/`; `mongodb_config.py` → `config/mongodb.py` (reads
+env). The double-loaded normalization repos are now one module (ARCH-3).
+Kept back: `earnings_agents/progress.py` (imports the CLI) → C13.
+
+**`make check`:** OK. 457 files formatted; ruff clean; import contracts 3 kept;
+33 architecture tests; basedpyright 0 errors; `make test` 1487 passed,
+3 skipped, 23 xfailed; coverage 54.2% (floor 54.1% → raised); integration 50
+passed, 2 skipped; e2e 18 passed; pip-audit no new advisories; gitleaks passed.
+
+**Next:** S3.6 (SEC HTTP + documents into infrastructure), then STOP 2.
+
 ## 2026-12-05: Refactor S3.4: config modules into infrastructure
 
 **Done** (decisions D-26):

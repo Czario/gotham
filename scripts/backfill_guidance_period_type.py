@@ -20,7 +20,10 @@ from __future__ import annotations
 import sys
 from typing import Any
 
-from earnings_agents.integrations.normalize import _get_client, _NORMALIZE_DB
+from gotham.infrastructure.storage.mongo.earnings_values import (
+    _get_client,
+    _NORMALIZE_DB,
+)
 
 
 def derive(period: dict[str, Any] | None) -> str:

@@ -49,7 +49,10 @@ from earnings_agents.agent.deaccumulate import (
 )
 from gotham.domain.earnings.period import DetectedPeriod
 from gotham.infrastructure.config.earnings import MONGODB_URI
-from earnings_agents.integrations.normalize import _NORMALIZE_DB, _clean_label
+from gotham.infrastructure.storage.mongo.earnings_values import (
+    _NORMALIZE_DB,
+    _clean_label,
+)
 
 logger = logging.getLogger(__name__)
 

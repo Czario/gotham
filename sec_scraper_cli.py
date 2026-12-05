@@ -28,7 +28,7 @@ logger = LoggerConfig.setup_logging(
     level="WARNING", log_dir="logs", detailed=False, console_output=False
 )
 
-from database.config.mongodb_config import DatabaseConfig
+from gotham.infrastructure.config.mongodb import DatabaseConfig
 from api.sec_client import SECAPIClient, FOREIGN_ANNUAL_FORMS
 from gotham.domain.periods.fiscal import is_annual_form
 from core.processors.statement_processor import EnhancedFinancialStatementProcessor
@@ -499,7 +499,7 @@ class SECDataScraperApp:
 
         try:
             if not getattr(self, "_foreign_filing_collection_ready", False):
-                from database.config.mongodb_config import (
+                from gotham.infrastructure.config.mongodb import (
                     ensure_filing_metadata_collection,
                 )
 
@@ -620,7 +620,9 @@ class SECDataScraperApp:
     def _build_company_agent_graph(self):
         """Build the company-stage graph (P7) over the normalizer's target DB."""
         from filings_agent.company_graph import build_company_graph
-        from filings_agent.reports import ValidationReportStore
+        from gotham.infrastructure.storage.mongo.validation_reports import (
+            ValidationReportStore,
+        )
 
         report_store = ValidationReportStore(self._norm_service.db_connection.target_db)
         return build_company_graph(
@@ -675,7 +677,9 @@ class SECDataScraperApp:
         if self._filing_graph is not None:
             return self._filing_graph
         from filings_agent.graph import build_filing_graph
-        from filings_agent.reports import ValidationReportStore
+        from gotham.infrastructure.storage.mongo.validation_reports import (
+            ValidationReportStore,
+        )
 
         report_store = ValidationReportStore(self._norm_service.db_connection.target_db)
         self._filing_graph = build_filing_graph(

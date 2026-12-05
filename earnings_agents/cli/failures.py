@@ -23,7 +23,7 @@ from typing import Any
 from rich.console import Console
 from rich.table import Table
 
-from earnings_agents.integrations.mongo import get_collection
+from gotham.infrastructure.storage.mongo.earnings_docs import get_collection
 
 console = Console()
 
