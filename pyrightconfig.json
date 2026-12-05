@@ -1,7 +1,13 @@
 {
   "venvPath": ".",
   "venv": ".venv",
-  "extraPaths": [
-    "."
-  ]
+  "extraPaths": ["."],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "standard",
+  "include": ["."],
+  "exclude": [
+    "**/__pycache__", "**/.*", ".venv", "tests", "normalization/tests",
+    "sec_html_filings", "logs", "uploads", "data", "docker", "scripts"
+  ],
+  "reportMissingModuleSource": "none"
 }

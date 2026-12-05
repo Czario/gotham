@@ -1,0 +1,19 @@
+# Code owners are requested for review automatically on matching PRs.
+# NOTE: GitHub only enforces CODEOWNERS on public repos, or private repos on a
+# paid plan.  On a free private repo this file documents ownership only.
+#
+# TODO: replace the placeholder team with real GitHub users/teams.
+*                                   @Czario/gotham-maintainers
+
+# Quality gates and their baselines: changes here weaken or strengthen every check.
+/Makefile                           @Czario/gotham-maintainers
+/.pre-commit-config.yaml            @Czario/gotham-maintainers
+/ruff.toml                          @Czario/gotham-maintainers
+/ruff-baseline.toml                 @Czario/gotham-maintainers
+/pyrightconfig.json                 @Czario/gotham-maintainers
+/.basedpyright/                     @Czario/gotham-maintainers
+/tools/quality/                     @Czario/gotham-maintainers
+/tests/coverage_floor.json          @Czario/gotham-maintainers
+/tests/quarantine.txt               @Czario/gotham-maintainers
+/.gitleaks.toml                     @Czario/gotham-maintainers
+/AGENTS.md                          @Czario/gotham-maintainers
