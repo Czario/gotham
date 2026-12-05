@@ -10,6 +10,7 @@ Run everything with `make test`; see `make help` for the other targets.
 | `tests/unit/`, `normalization/tests/` | `unit` | Fast, isolated tests (pre-existing suites). |
 | `tests/characterization/` | `characterization` | Pins CURRENT behavior, right or wrong: CLI `--help`, public API signatures, form/period tables, known-bug behavior. |
 | `tests/harness/` | `harness` | Agent loops (both forks), tools, context assembly with golden prompt snapshots. |
+| `tests/architecture/` | `architecture` | Layer rules of `src/gotham` that import-linter cannot express (provider SDKs, env reads, prompt building). Run by `make lint-imports`. |
 | `tests/integration/` | `integration` | Fakes (fakeredis, mongomock, FakeHttp) and Docker containers (Mongo 7, Redis 7). |
 | `tests/e2e/` | `e2e` | 3 smoke flows: XBRL filing graph, earnings worker, XBRL queue worker. |
 | `tests/evals/` | `eval` | Golden tasks + transcripts. **Excluded from `make test`**; run `make eval` / `make eval-live`. |

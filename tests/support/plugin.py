@@ -118,6 +118,7 @@ MARKERS = {
     "unit": "fast isolated test (auto-applied under tests/unit and normalization/tests)",
     "characterization": "pins CURRENT behavior, right or wrong (auto-applied under tests/characterization)",
     "harness": "agent harness: loop, tools, context (auto-applied under tests/harness)",
+    "architecture": "layer rules of src/gotham (auto-applied under tests/architecture)",
     "integration": "talks to a fake or containerized service (auto-applied under tests/integration)",
     "e2e": "end-to-end smoke flow (auto-applied under tests/e2e)",
     "eval": "agent-behavior eval; excluded from the default run (auto-applied under tests/evals)",
@@ -133,6 +134,7 @@ MARKERS = {
 _DIR_MARKERS = [
     ("/tests/characterization/", "characterization"),
     ("/tests/harness/", "harness"),
+    ("/tests/architecture/", "architecture"),
     ("/tests/integration/", "integration"),
     ("/tests/e2e/", "e2e"),
     ("/tests/evals/", "eval"),

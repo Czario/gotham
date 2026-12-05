@@ -12,14 +12,14 @@
     "earnings_agents/cli": 29.7,
     "earnings_agents/integrations": 75.6,
     "earnings_agents/nodes": 63.7,
-    "filings_agent": 71.6,
+    "filings_agent": 71.8,
     "filings_agent/adk": 65.6,
     "filings_agent/agent": 78.8,
     "filings_agent/hierarchy": 100.0,
     "filings_agent/integrations": 63.6,
-    "filings_agent/nodes": 71.7,
+    "filings_agent/nodes": 71.8,
     "filings_agent/review": 100.0,
-    "filings_agent/tools": 67.0,
+    "filings_agent/tools": 67.8,
     "filings_agent/validation": 90.2,
     "normalization/data_normalization_service": 5.5,
     "normalization/data_normalization_service/core": 70.5,
@@ -30,5 +30,5 @@
     "utilities": 37.3,
     "workers": 40.2
   },
-  "total": 53.4
+  "total": 53.5
 }

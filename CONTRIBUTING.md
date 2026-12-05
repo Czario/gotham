@@ -25,7 +25,7 @@ There is no hosted CI. The checks run on your machine, through the hooks:
 | When | Hook | What it checks | Time |
 |---|---|---|---|
 | `git commit` | pre-commit | merge-conflict markers, big files, YAML/TOML/JSON syntax, private keys, **secrets** (gitleaks on the staged diff), **format** (ruff, staged `.py` files), **lint** (ruff, staged `.py` files) | seconds |
-| `git push` | pre-push | **typecheck** (basedpyright), **tests** (`make test-unit`: the hermetic suite, in parallel) | ~1 min |
+| `git push` | pre-push | **layer boundaries** (`make lint-imports`), **typecheck** (basedpyright), **tests** (`make test-unit`: the hermetic suite, in parallel) | ~1 min |
 
 The format hook **rewrites** staged files. When it does, the commit stops so you
 can review the change: `git add` the files and commit again.
@@ -38,13 +38,14 @@ wrong, fix the hook in a reviewed commit.
 Run it before you push anything significant, and always before merging:
 
 ```
-make check  =  format-check  lint  typecheck  test  test-integration  test-e2e  security
+make check  =  format-check  lint  lint-imports  typecheck  test  test-integration  test-e2e  security
 ```
 
 | Target | What | Notes |
 |---|---|---|
 | `make format` / `format-check` | ruff format | only Python files changed on your branch (vs `origin/main`) |
 | `make lint` | ruff (pyflakes, pycodestyle errors, bugbear) | whole repo, baseline-aware |
+| `make lint-imports` | layer boundaries of `src/gotham`: import-linter (`.importlinter`) + AST rules (`tests/architecture`) | see AGENTS.md "Layers" |
 | `make typecheck` | basedpyright, standard mode | whole repo, baseline-aware |
 | `make test` | hermetic suite + **coverage floor** | no network, no real LLM, no `.env`; see `tests/README.md` |
 | `make test-integration` | `tests/integration` | needs Docker running; `make check NO_DOCKER=1` skips the container tests **explicitly** |
@@ -68,6 +69,7 @@ frozen list may only shrink.
 | Coverage | `tests/coverage_floor.json` (per package + total) | `make coverage-floor-update` (only raises) |
 | Dependencies | `tools/quality/audit-allowlist.txt` (known advisories) | delete the line after upgrading |
 | SAST | Semgrep only reports findings new relative to `origin/main` | |
+| Layers | `ignore_imports` in `.importlinter`, `TEMPORARY_EXCEPTIONS` in `tests/architecture/test_layer_rules.py` | delete the entry; a stale entry fails the test |
 
 Never add entries to a baseline by hand to get a change through. If you must
 accept a new exception, add it to the hand-written section (`ruff.toml`

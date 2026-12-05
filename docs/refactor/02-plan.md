@@ -409,8 +409,8 @@ CTX = `tests/harness/test_context` (prompt goldens); INT = `tests/integration` (
 E2E = `tests/e2e`; EVAL = `make eval`; UNIT = existing unit suites.
 
 ### Stage 2 — encode the rules (one commit)
-- [ ] S2.1 AGENTS.md: layers, import directions, naming (snake_case modules, `*Repo`/`*Port`/`*Step`/`*Agent`), "where new code goes"; per-layer `src/gotham/*/AGENTS.md`; CLAUDE.md/GEMINI.md remain pointers.
-- [ ] S2.2 `import-linter` dev dep + `.importlinter` (layers + forbidden-SDK contracts) + AST prompt-builder test; `make lint-imports` added to `make check` and the pre-push hook. Contracts cover `gotham.*` only until S3.17, then add "gotham never imports legacy packages".
+- [x] S2.1 AGENTS.md: layers, import directions, naming (snake_case modules, `*Repo`/`*Port`/`*Step`/`*Agent`), "where new code goes"; per-layer `src/gotham/*/AGENTS.md`; CLAUDE.md/GEMINI.md remain pointers.
+- [x] S2.2 `import-linter` dev dep + `.importlinter` (layers + forbidden-SDK contracts) + AST prompt-builder test; `make lint-imports` added to `make check` and the pre-push hook. Contracts cover `gotham.*` only until S3.17, then add "gotham never imports legacy packages".
 Tests: all; risk: none (tooling only).
 
 ### Stage 3 — moves (behavior identical; identity aliases at old paths)

@@ -73,11 +73,16 @@ dev = [
     "basedpyright>=1.40.2",
     "pre-commit>=4.7.0",
     "pytest-xdist>=3.6",
+    "import-linter>=2.3",
 ]
 
 [tool.coverage.run]
 branch = true
+# Playwright's sync API runs on greenlets; without "greenlet" coverage loses the
+# trace after the first browser call, so coverage varied with test order (D-18).
+concurrency = ["thread", "greenlet"]
 source = [
+    "src/gotham",
     "api", "cli", "core", "data_access", "database", "db", "earnings_agents",
     "filings_agent", "shared", "utilities", "workers",
     "normalization/src/data_normalization_service",
