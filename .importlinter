@@ -85,7 +85,6 @@ ignore_imports =
     gotham.application.earnings.derive -> gotham.infrastructure.storage.mongo.earnings_values
     gotham.application.earnings.memory -> gotham.infrastructure.config.earnings
     gotham.application.earnings.memory -> gotham.infrastructure.storage.mongo.earnings_values
-    gotham.application.earnings.q4 -> gotham.infrastructure.config.earnings
     gotham.application.earnings.q4 -> gotham.infrastructure.storage.mongo.earnings_values
     gotham.application.earnings.steps.check -> gotham.infrastructure.storage.mongo.earnings_values
     gotham.application.earnings.steps.concepts -> gotham.infrastructure.config.earnings
@@ -230,7 +229,6 @@ ignore_imports =
     gotham.application.earnings.derive -> gotham.infrastructure.storage.mongo.earnings_values
     gotham.application.earnings.memory -> gotham.infrastructure.config.earnings
     gotham.application.earnings.memory -> gotham.infrastructure.storage.mongo.earnings_values
-    gotham.application.earnings.q4 -> gotham.infrastructure.config.earnings
     gotham.application.earnings.q4 -> gotham.infrastructure.storage.mongo.earnings_values
     gotham.application.earnings.q4 -> pymongo
     gotham.application.earnings.steps.check -> gotham.infrastructure.storage.mongo.earnings_values

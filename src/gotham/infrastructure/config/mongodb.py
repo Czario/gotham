@@ -34,7 +34,9 @@ class DatabaseConfig:
     def connect(self) -> bool:
         """Establish database connection"""
         try:
-            self.client = MongoClient(self.connection_string)
+            from gotham.infrastructure.storage.mongo.client import create_mongo_client
+
+            self.client = create_mongo_client(self.connection_string)
             self.db = self.client[self.database_name]
             # Test connection
             self.client.admin.command("ping")

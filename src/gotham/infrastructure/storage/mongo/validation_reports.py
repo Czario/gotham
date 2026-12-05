@@ -94,11 +94,10 @@ class ValidationReportStore:
 def build_report_store() -> Optional[ValidationReportStore]:
     """Build a report store from the environment (``.env``); ``None`` on failure."""
     try:
-        from pymongo import MongoClient
-
         from gotham.infrastructure.config.filings import DATABASE_NAME, MONGODB_URI
+        from gotham.infrastructure.storage.mongo.client import get_database
 
-        return ValidationReportStore(MongoClient(MONGODB_URI)[DATABASE_NAME])
+        return ValidationReportStore(get_database(DATABASE_NAME, uri=MONGODB_URI))
     except Exception as exc:  # noqa: BLE001 — report storage is best-effort
         logger.warning("could not build validation report store: %s", exc)
         return None

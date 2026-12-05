@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import atexit
 import logging
 import time
 from datetime import datetime, timezone
@@ -14,6 +13,7 @@ from gotham.infrastructure.config.earnings import (
     MONGODB_DB,
     MONGODB_URI,
 )
+from gotham.infrastructure.storage.mongo.client import get_mongo_client
 
 logger = logging.getLogger(__name__)
 
@@ -32,12 +32,9 @@ def _close_client() -> None:
 
 
 def get_collection() -> Collection:
-    """Return the earnings MongoDB collection, reusing the module-level client."""
-    global _client
-    if _client is None:
-        _client = MongoClient(MONGODB_URI)
-        atexit.register(_close_client)
-    return _client[MONGODB_DB][MONGODB_COLLECTION]
+    """Return the earnings MongoDB collection, reusing the shared client."""
+    client = _client if _client is not None else get_mongo_client(MONGODB_URI)
+    return client[MONGODB_DB][MONGODB_COLLECTION]
 
 
 _MONGO_MAX_RETRIES: int = 3

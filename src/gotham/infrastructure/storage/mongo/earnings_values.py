@@ -21,6 +21,7 @@ from pymongo import MongoClient, UpdateOne
 from gotham.domain.earnings.currency import is_currency_code
 from gotham.domain.earnings.period import DetectedPeriod, format_period_label
 from gotham.infrastructure.config.earnings import MONGODB_URI, NORMALIZE_DB_NAME
+from gotham.infrastructure.storage.mongo.client import get_mongo_client
 
 logger = logging.getLogger(__name__)
 
@@ -29,11 +30,9 @@ _client: Optional[MongoClient] = None  # type: ignore[type-arg]
 
 
 def _get_client() -> MongoClient:  # type: ignore[type-arg]
-    global _client
-    if _client is None:
-        _client = MongoClient(MONGODB_URI)
-        atexit.register(lambda: _client.close() if _client else None)  # type: ignore[union-attr]
-    return _client
+    if _client is not None:
+        return _client
+    return get_mongo_client(MONGODB_URI)
 
 
 # ── Company lookup ───────────────────────────────────────────────────────────

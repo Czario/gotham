@@ -6,6 +6,20 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4
 
+**D-43. C4 centralized MongoDB and Redis client factories.**
+Added `src/gotham/infrastructure/storage/mongo/client.py` (`get_mongo_client`,
+`create_mongo_client`, `get_database`, `close_all_clients`) with a thread-safe
+cache keyed by `(uri, server_selection_timeout_ms)` and `Settings` defaults,
+plus a `pymongo.MongoClient`-monkeypatch bypass so test doubles never leak
+across tests. Unified Redis client construction in
+`src/gotham/infrastructure/storage/redis/client.py` (with `redis/queue.py`
+delegating to it). Migrated `earnings_docs`, `earnings_values`,
+`filings_guidance`, `guidance_store`, `validation_reports`, `ticker_resolver`,
+`config/mongodb.py`, and `application/earnings/q4.py` (dropping the
+`q4 -> config.earnings` ignore from `.importlinter`). KB-6 in `sec_scraper.py`
+remains pinned until Stage 5. Pinned with 5 unit tests in
+`tests/unit/infrastructure/test_storage_clients.py`.
+
 **D-42. C3 `SecHttpClient` and shared SEC rate limiter.**
 Added `src/gotham/infrastructure/sec/http.py::SecHttpClient` using the shared
 `_global_rate_limiter`, exponential-backoff retries on 429/5xx/network errors
