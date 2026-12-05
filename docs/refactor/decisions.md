@@ -6,6 +6,18 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 3
 
+**D-37. S3.15 interface layer (CLIs, workers, scripts, composition root) and console scripts.**
+12 modules moved byte-identical (except rewritten import lines) into
+`src/gotham/interface/{cli,workers,scripts}/`, added
+`src/gotham/interface/composition.py` (with unit tests), and pointed all 9
+`[project.scripts]` entries in `pyproject.toml` at `gotham.interface.*` (keeping
+all console script names unchanged; legacy root wrappers remain via alias stubs
+until S3.17). Two pre-existing edges (`application.earnings.backfill ->
+interface.cli.{earnings,earnings_ui}`) are recorded in `.importlinter` until C13.
+Two pre-existing KB-25 Semgrep findings surfaced at their new paths (`sec_scraper.py`
+non-security MD5 ObjectId and `run_all.py` `subprocess.Popen(list)`); inline
+`# nosemgrep` comments suppress them with zero behavior change.
+
 **D-36. S3.14 shared use cases and `application/ports.py`; `SECDataScraperApp` split deferred to Stage 4.**
 Moved 4 modules byte-identical (except rewritten import lines) with `make move`:
 `shared/guidance.py` → `application/guidance/extraction.py`,
