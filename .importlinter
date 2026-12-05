@@ -105,6 +105,9 @@ ignore_imports =
     gotham.application.guidance.extraction -> gotham.infrastructure.config.earnings
     gotham.application.reporting.run_report -> gotham.infrastructure.config.filings
     gotham.application.xbrl_ingest.q4 -> gotham.infrastructure.verification.sec_html_gate
+    # S3.15 moves: earnings backfill calls CLI helpers directly -> Stage 4 (C13)
+    gotham.application.earnings.backfill -> gotham.interface.cli.earnings
+    gotham.application.earnings.backfill -> gotham.interface.cli.earnings_ui
 
 [importlinter:contract:domain-is-pure]
 name = Domain does no I/O and uses no agent or LLM framework
@@ -249,6 +252,8 @@ ignore_imports =
     gotham.application.reporting.run_report -> gotham.infrastructure.config.filings
     gotham.application.reporting.run_report -> pymongo
     gotham.application.xbrl_ingest.q4 -> gotham.infrastructure.verification.sec_html_gate
+    # S3.15 moves: earnings backfill reaches CLI I/O transitively -> Stage 4 (C13)
+    gotham.application.earnings.backfill -> gotham.interface.cli.earnings
 
 [importlinter:contract:pipelines-are-independent]
 name = Filings and earnings pipelines do not import each other

@@ -4,6 +4,27 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor S3.15: interface layer (CLIs, workers, scripts, composition root)
+
+**Done** (decisions D-37):
+- Moved 12 modules byte-identical (except import lines and 2 inline `# nosemgrep`
+  comments on pre-existing KB-25 findings in `sec_scraper.py` and `run_all.py`)
+  into `src/gotham/interface/{cli,workers,scripts}/`.
+- Added `src/gotham/interface/composition.py` + unit tests (`tests/unit/interface/`).
+- Updated all 9 `[project.scripts]` entries in `pyproject.toml` (and
+  `tests/characterization/test_cli_surface.py`) to point to `gotham.interface.*`;
+  all 8 CLI `--help` goldens passed byte-identical.
+- Added unit tests for `backfill_guidance_period_type`, `filings_cli`, and
+  `run_logger` (`tests/unit/interface/test_scripts_and_filings_cli.py`).
+
+**`make check`:** OK. 600 files formatted; ruff clean; import contracts 4 kept;
+34 architecture tests; basedpyright 0 errors; `make test` 1518 passed,
+3 skipped, 23 xfailed; coverage 57.5% (floor 57.4% → raised to 57.5%);
+integration passed; e2e 18 passed; pip-audit no new advisories; semgrep clean;
+gitleaks passed.
+
+**Next:** S3.16 (delete verified dead code DEAD-1…14), then STOP 6.
+
 ## 2026-12-05: Refactor S3.14: shared use cases and application ports
 
 **Done** (decisions D-36):

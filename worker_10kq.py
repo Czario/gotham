@@ -12,7 +12,7 @@ _ROOT = str(Path(__file__).resolve().parent)
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from workers.queue_worker import main
+from gotham.interface.workers.xbrl_worker import main
 
 if __name__ == "__main__":
     main()

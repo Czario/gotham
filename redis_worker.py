@@ -5,7 +5,7 @@ Canonical implementation has moved to `workers.queue_worker`.
 
 from __future__ import annotations
 
-from workers.queue_worker import main
+from gotham.interface.workers.xbrl_worker import main
 
 if __name__ == "__main__":
     main()

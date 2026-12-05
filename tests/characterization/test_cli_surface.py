@@ -21,14 +21,14 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # [project.scripts] in pyproject.toml → "module:function"
 SCRIPTS = {
-    "main": "sec_scraper_cli:main",
-    "load-statement": "sec_scraper_cli:load_statement_cli",
-    "sec-scraper-worker": "worker_10kq:main",
-    "filings-agent": "main_filing_agent:main",
-    "earnings": "earnings_agents.cli.earnings:main",
-    "earnings-backfill": "earnings_agents.cli.backfill:main",
-    "earnings-8k-worker": "earnings_agents.cli.worker:main",
-    "earnings-failures": "earnings_agents.cli.failures:main",
+    "main": "gotham.interface.cli.sec_scraper:main",
+    "load-statement": "gotham.interface.cli.sec_scraper:load_statement_cli",
+    "sec-scraper-worker": "gotham.interface.workers.xbrl_worker:main",
+    "filings-agent": "gotham.interface.cli.filings_cli:main",
+    "earnings": "gotham.interface.cli.earnings:main",
+    "earnings-backfill": "gotham.interface.cli.earnings_backfill:main",
+    "earnings-8k-worker": "gotham.interface.workers.earnings_worker:main",
+    "earnings-failures": "gotham.interface.cli.earnings_failures:main",
 }
 
 _RUNNER = """

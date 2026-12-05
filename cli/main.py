@@ -116,7 +116,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     if args.command == "statement":
-        from sec_scraper_cli import load_statement_cli
+        from gotham.interface.cli.sec_scraper import load_statement_cli
 
         company = args.cik or args.ticker
         if not company:
