@@ -8,7 +8,21 @@ into a structured MongoDB database format with proper hierarchy and period manag
 __version__ = "0.2.0"
 __author__ = "TrueGrids"
 
+from typing import TYPE_CHECKING
+
 from gotham.infrastructure.config.normalization import AppConfig
-from .services.normalization_service import FinancialNormalizationService
+
+if TYPE_CHECKING:
+    from gotham.application.normalization.service import FinancialNormalizationService
 
 __all__ = ["AppConfig", "FinancialNormalizationService"]
+
+
+def __getattr__(name: str):
+    if name == "FinancialNormalizationService":
+        from gotham.application.normalization.service import (
+            FinancialNormalizationService,
+        )
+
+        return FinancialNormalizationService
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

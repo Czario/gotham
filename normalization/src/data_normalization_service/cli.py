@@ -16,7 +16,7 @@ from gotham.infrastructure.observability.normalization_logging import (
     get_logger,
     get_status_logger,
 )
-from data_normalization_service.services.normalization_service import (
+from gotham.application.normalization.service import (
     FinancialNormalizationService,
 )
 

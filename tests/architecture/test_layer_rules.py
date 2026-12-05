@@ -76,6 +76,13 @@ TEMPORARY_EXCEPTIONS: dict[str, dict[str, str]] = {
     "harness/loop/filings_loop.py": {
         "prompt": "S3.10 move; SystemMessage(...) in legacy ReAct loop -> C7"
     },
+    # S3.11 moves: env reads that predate the move; C1/C3 removes them.
+    "application/normalization/restatements/backfill.py": {
+        "env": "S3.11 move; SEC_HTML_DOWNLOAD_PATH -> C1"
+    },
+    "application/normalization/restatements/evidence.py": {
+        "env": "S3.11 move; SEC_USER_AGENT / RESTATEMENT_EVIDENCE_LLM -> C1/C3"
+    },
 }
 
 

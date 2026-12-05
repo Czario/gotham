@@ -929,7 +929,7 @@ def upsert_concept_values(
             if isinstance(ex, dict) and ex.get("concept_id"):
                 existing_by_cid[ex["concept_id"]] = ex
 
-    from data_normalization_service.services.revision_tracker import (
+    from gotham.application.normalization.restatements.revision_tracker import (
         merge_value_observation,
     )
 

@@ -125,7 +125,7 @@ def load_fixture_state(path: str | Path) -> dict:
 def _build_norm_service():
     """Build the normalization service from the environment (``.env``)."""
     from gotham.infrastructure.config.normalization import AppConfig
-    from data_normalization_service.services.normalization_service import (
+    from gotham.application.normalization.service import (
         FinancialNormalizationService,
     )
 
@@ -285,7 +285,7 @@ def _build_quarterly_service(norm_service: Any):
     service = getattr(norm_service, "quarterly_service", None)
     if service is not None:
         return service
-    from data_normalization_service.services.quarterly_service import (
+    from gotham.application.normalization.quarterly import (
         PeriodBasedFinancialCalculationService,
     )
 

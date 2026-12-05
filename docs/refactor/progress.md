@@ -4,6 +4,30 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor S3.11: normalization services into application
+
+**Done** (decisions D-33): 9 modules moved byte-identical (except import lines)
+with `make move`: `normalization_service`, `quarterly_service`,
+`comparative_extractor`, `companyfacts_reconciliation`, `duplicate_prevention`,
+`restatement_{backfill_service,evidence_engine}`, `revision_tracker` →
+`src/gotham/application/normalization/`; `utils/progress.py` →
+`src/gotham/infrastructure/observability/normalization_progress.py`.
+`data_normalization_service/__init__.py` switched to lazy `__getattr__` for
+`FinancialNormalizationService` to avoid a circular import when `service.py`
+imports legacy `tracker.py`/`taxonomy.py` (pinned by `test_compat_alias.py`).
+Pre-existing infrastructure/I/O edges and 2 env reads recorded in Stage 3
+ratchets. Stub package stays until S3.17.
+
+**`make check`:** OK. 509 files formatted; ruff clean; import contracts 3 kept
+(20 / 18 ignored imports); 34 architecture tests; basedpyright 0 errors;
+`make test` 1492 passed, 3 skipped, 23 xfailed; coverage 57.3% (floor 57.2% →
+raised to 57.3%); integration passed; e2e 18 passed; pip-audit no new advisories;
+semgrep clean; gitleaks passed.
+
+**Next:** S3.12 (filings pipeline into `application/filings/` + legacy ADK runner
+into `harness/orchestration/`), S3.13 (earnings pipeline into
+`application/earnings/`), then STOP 5.
+
 ## 2026-12-05: Refactor S3.10: agent loops into harness
 
 **Done** (decisions D-32): `filings_agent/agent/loop.py` →
