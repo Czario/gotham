@@ -95,7 +95,7 @@ def build_state_from_fixture(payload: dict) -> dict:
     if payload.get("html_text"):
         state["html_text"] = payload["html_text"]
     elif accession_number:
-        from filings_agent.mda import find_local_html, read_html_file
+        from gotham.infrastructure.documents.mda import find_local_html, read_html_file
 
         local_html = find_local_html(
             str(accession_number),

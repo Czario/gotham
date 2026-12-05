@@ -63,7 +63,7 @@ def _resolve_cik_for_ticker(ticker: str) -> str | None:
     if not ticker:
         return None
     try:
-        from utilities.helpers.ticker_resolver import get_ticker_to_cik
+        from gotham.infrastructure.sec.ticker_resolver import get_ticker_to_cik
 
         mapped = {k.upper(): v for k, v in get_ticker_to_cik().items()}.get(
             ticker.upper()

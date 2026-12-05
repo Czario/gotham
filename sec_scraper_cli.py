@@ -29,7 +29,7 @@ logger = LoggerConfig.setup_logging(
 )
 
 from gotham.infrastructure.config.mongodb import DatabaseConfig
-from api.sec_client import SECAPIClient, FOREIGN_ANNUAL_FORMS
+from gotham.infrastructure.sec.submissions import SECAPIClient, FOREIGN_ANNUAL_FORMS
 from gotham.domain.periods.fiscal import is_annual_form
 from core.processors.statement_processor import EnhancedFinancialStatementProcessor
 
@@ -1897,7 +1897,7 @@ class SECDataScraperApp:
 
                 sec_client = getattr(self, "sec_client", None)
                 if not sec_client or not hasattr(sec_client, "get_company_facts"):
-                    from api.sec_client import SECAPIClient
+                    from gotham.infrastructure.sec.submissions import SECAPIClient
 
                     sec_client = SECAPIClient()
                 facts = sec_client.get_company_facts(cik)
@@ -2551,7 +2551,10 @@ class SECDataScraperApp:
             _extract_source = "XBRL"
             if not statements_data or not statements_data.get("statements"):
                 try:
-                    from filings_agent.mda import find_local_html, read_html_file
+                    from gotham.infrastructure.documents.mda import (
+                        find_local_html,
+                        read_html_file,
+                    )
                     from filings_agent.nodes.html_extract_agent import (
                         extract_statements_from_html_agent,
                     )
@@ -2796,7 +2799,10 @@ class SECDataScraperApp:
                     from core.extractors.sec_presentation_extractor import (
                         build_sec_presentation_snapshot,
                     )
-                    from filings_agent.mda import find_local_html, read_html_file
+                    from gotham.infrastructure.documents.mda import (
+                        find_local_html,
+                        read_html_file,
+                    )
 
                     _html_base = (
                         self.html_download_path
@@ -4454,7 +4460,7 @@ def main(argv: Optional[Sequence[str]] = None):
             _e_targets: list[tuple[str, str]] = []
             if _e_db is not None and args.companies:
                 try:
-                    from utilities.helpers.ticker_resolver import (
+                    from gotham.infrastructure.sec.ticker_resolver import (
                         get_ticker_to_cik as _g2c,
                     )
 
@@ -4722,7 +4728,7 @@ def main(argv: Optional[Sequence[str]] = None):
             import re as _re
 
             try:
-                from utilities.helpers.ticker_resolver import (
+                from gotham.infrastructure.sec.ticker_resolver import (
                     get_ticker_to_cik as _get_ticker_to_cik,
                 )
 
@@ -4758,7 +4764,9 @@ def main(argv: Optional[Sequence[str]] = None):
 
                 # Load ticker -> CIK mapping once (case-insensitive keys)
                 try:
-                    from utilities.helpers.ticker_resolver import get_ticker_to_cik
+                    from gotham.infrastructure.sec.ticker_resolver import (
+                        get_ticker_to_cik,
+                    )
 
                     ticker_map = {k.upper(): v for k, v in get_ticker_to_cik().items()}
                 except Exception:

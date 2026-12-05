@@ -49,7 +49,7 @@ from gotham.infrastructure.config.earnings import (  # noqa: E402
 from earnings_agents.nodes.detect import detect_document_type_node  # noqa: E402
 from earnings_agents.graph import build_graph  # noqa: E402
 from earnings_agents.registry import lookup_by_cik, lookup_by_ticker  # noqa: E402
-from earnings_agents.integrations.edgar import (  # noqa: E402
+from gotham.infrastructure.sec.edgar import (  # noqa: E402
     EARNINGS_FORMS,
     accession_from_url,
     get_exhibits_for_accession,

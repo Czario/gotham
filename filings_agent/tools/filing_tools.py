@@ -73,7 +73,7 @@ def fetch_company_filings(
 ) -> str:
     """Fetch recent submissions and filing metadata for a company CIK."""
     try:
-        from api.sec_client import SECAPIClient
+        from gotham.infrastructure.sec.submissions import SECAPIClient
 
         client = SECAPIClient()
         submissions, _ = client.get_company_submissions(
@@ -95,7 +95,7 @@ def download_html_filing(
 ) -> str:
     """Download HTML filing for a given CIK and accession number."""
     try:
-        from api.sec_client import SECAPIClient
+        from gotham.infrastructure.sec.submissions import SECAPIClient
 
         client = SECAPIClient()
         success = client.download_html_filing(

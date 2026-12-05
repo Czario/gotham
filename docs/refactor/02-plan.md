@@ -424,7 +424,7 @@ Order is bottom-up so moved code only depends on already-moved code. **STOP** af
 | **STOP 1** | | | | |
 | [x] S3.4 | `I/config/{filings,earnings,normalization}.py` moved as-is (import-time env reads preserved; same `.env` found, pinned by `test_config_env_lookup`) | API, CLI, integration creds tests | import-order of `load_dotenv` | — |
 | [x] S3.5 | `I/storage/mongo/{normalization_repos,earnings_values,earnings_guidance,earnings_docs,guidance_store,validation_reports,filings_guidance,dimensional_config}`, `I/storage/redis/{queue,client,progress}`, `database/config/mongodb_config.py` → `I/config/mongodb.py` (it reads env; config zone). Deferred: `earnings_agents/progress.py` (imports the earnings CLI: interface) → C13; `agent/memory.py` split → S3.13; `shared/run_report.py` split → S3.14 | INT, E2E, KB | mongomock vs real semantics | ∥ S3.6–S3.8 |
-| [ ] S3.6 | `I/sec/*`, `I/documents/*` | INT (SEC fake http), UNIT | rate-limiter singleton identity | ∥ S3.5, S3.7, S3.8 |
+| [x] S3.6 | `I/sec/{rate_limiter,url_detector,ticker_resolver,submissions,edgar}`, `I/documents/{http_fetch,html,browser_fetch,mda}`; 3 env-reading files listed in the layer-rule exceptions until C1. Deferred: `earnings_agents/registry.py` (merges into `ticker_resolver`, C11) | INT (SEC fake http), UNIT | rate-limiter singleton identity | ∥ S3.5, S3.7, S3.8 |
 | **STOP 2** | | | | |
 | [ ] S3.7 | `I/xbrl/*` (xbrl_parser, statement_processor, transformers, presentation, dimensional) | UNIT sec_processing, API | 22% coverage → add golden extraction snapshot first | ∥ S3.5, S3.6, S3.8 |
 | [ ] S3.8 | `I/verification/sec_html_gate.py` (move only) | UNIT gate tests (Chromium), API | the gate (risk #1) — move only, zero edits | ∥ S3.5–S3.7 |

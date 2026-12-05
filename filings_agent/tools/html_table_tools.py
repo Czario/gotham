@@ -38,7 +38,7 @@ def load_filing_html(
         return None
     try:
         from pathlib import Path
-        from filings_agent.mda import find_local_html, read_html_file
+        from gotham.infrastructure.documents.mda import find_local_html, read_html_file
 
         resolved_dir = (
             html_dir

@@ -60,7 +60,7 @@ except ImportError:
 from arelle import Cntlr, ModelManager
 
 # Import SEC URL Detector for intelligent XBRL file discovery
-from utilities.sec_url_detector import SECURLDetector
+from gotham.infrastructure.sec.url_detector import SECURLDetector
 
 # Import enhanced dimensional extractor
 try:

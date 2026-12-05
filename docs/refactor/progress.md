@@ -4,6 +4,24 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor S3.6: SEC and document adapters into infrastructure
+
+**Done** (decisions D-28): 9 modules moved byte-identical except import lines
+(27 importer files rewritten): `utilities/sec_rate_limiter.py`,
+`utilities/sec_url_detector.py`, `utilities/helpers/ticker_resolver.py`,
+`api/sec_client.py` (→ `sec/submissions.py`), earnings `integrations/edgar.py`
+→ `infrastructure/sec/`; earnings `integrations/{http,html,playwright}.py`
+(→ `documents/{http_fetch,html,browser_fetch}.py`), `filings_agent/mda.py` →
+`infrastructure/documents/`. Three env-reading files listed in the layer-rule
+exceptions until C1/C4. Kept back: `earnings_agents/registry.py` → C11.
+
+**`make check`:** OK. 468 files formatted; ruff clean; import contracts 3 kept;
+33 architecture tests; basedpyright 0 errors; `make test` 1487 passed,
+3 skipped, 23 xfailed; coverage 54.2% (floor 54.2%); integration 50 passed,
+2 skipped; e2e 18 passed; pip-audit no new advisories; gitleaks passed.
+
+**Next:** STOP 2 (owner review). Then S3.7 (XBRL), S3.8 (SEC gate), S3.9.
+
 ## 2026-12-05: Refactor S3.5: storage adapters into infrastructure
 
 **Done** (decisions D-27): 12 modules moved byte-identical with `make move`

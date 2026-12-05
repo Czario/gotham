@@ -6,6 +6,19 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 3
 
+**D-28. S3.6 SEC and document adapters; three temporary env exceptions.**
+Nine modules moved byte-identical (rate limiter, URL detector, ticker
+resolver, submissions client, EDGAR client; HTTP/HTML/browser fetchers, MD&A).
+The rate limiter stays ONE instance: every old and new import resolves to the
+same module object. `mda.py`, `edgar.py` and `ticker_resolver.py` read env
+vars (and `mda.py` calls `load_dotenv`), which the layer rules allow only in
+`interface/` and `infrastructure/config/`. They broke that rule before the
+move, so, as the rule's docstring allows for Stage 3 moves, they are listed
+in `TEMPORARY_EXCEPTIONS` with the variables and the step that removes them
+(C1 Settings; C4 for the resolver's Mongo URI). The ratchet test fails if an
+entry goes stale; Stage 7 requires the dict to be empty.
+`earnings_agents/registry.py` stays until it merges into the resolver (C11).
+
 **D-27. S3.5 storage moves; logger names follow the module.**
 - Moved byte-identical: the normalization repos, the earnings values/guidance/
   docs repos and Redis client, the shared guidance store, filings validation

@@ -671,7 +671,7 @@ def _render_dom_snapshot(
                 asset_attempts += 1
                 if asset_attempts > 32:
                     raise SignVerificationError("too many SEC rendering assets")
-                from utilities.sec_rate_limiter import _global_rate_limiter
+                from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
 
                 _global_rate_limiter.acquire()
                 with requests.Session() as session:

@@ -211,7 +211,7 @@ def _sec_headers() -> Dict[str, str]:
 
 def _rate_limited_get(url: str, timeout: int = 20) -> Optional[requests.Response]:
     try:
-        from utilities.sec_rate_limiter import _global_rate_limiter
+        from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
 
         _global_rate_limiter.acquire()
     except Exception:

@@ -83,7 +83,7 @@ def make_guidance_extract_node(
             GUIDANCE_FINALIZE_DESCRIPTION,
             GUIDANCE_SYSTEM_PROMPT,
         )
-        from ..mda import default_mda_provider
+        from gotham.infrastructure.documents.mda import default_mda_provider
 
         if not force_enabled and not config.GUIDANCE_ENABLED:
             return {

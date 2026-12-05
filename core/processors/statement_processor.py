@@ -31,7 +31,7 @@ from core.extractors.dimensional_context_filters import (
     apply_dimensional_context_filters,
 )
 from core.extractors.xbrl_parser import FlexibleXBRLExtractor
-from utilities.sec_url_detector import SECURLDetector
+from gotham.infrastructure.sec.url_detector import SECURLDetector
 
 logger = logging.getLogger(__name__)
 
@@ -169,7 +169,7 @@ class EnhancedFinancialStatementProcessor:
             not fiscal_year_end_code or str(fiscal_year_end_code)[:2] in ("01", "02")
         ):
             try:
-                from api.sec_client import SECAPIClient
+                from gotham.infrastructure.sec.submissions import SECAPIClient
 
                 sec_client = SECAPIClient()
                 facts = sec_client.get_company_facts(company_cik)

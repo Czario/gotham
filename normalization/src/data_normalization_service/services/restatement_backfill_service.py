@@ -158,7 +158,7 @@ def backfill_restated_values_for_company(
 
     from pathlib import Path
     import os
-    from filings_agent.mda import find_local_html, read_html_file
+    from gotham.infrastructure.documents.mda import find_local_html, read_html_file
     from shared.sec_html_sign import SecHtmlSignVerifier, SignVerificationError
 
     html_base = (
