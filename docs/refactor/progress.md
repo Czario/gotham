@@ -4,7 +4,7 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
-## 2026-12-05: Refactor Stage 4 C6 (tools), in progress
+## 2026-12-05: Refactor Stage 4 C6 (tools) — STOP (tools/context)
 
 Go-ahead for C6 given by the owner ("complete implementation as planned").
 - C6a: shared `ToolRegistry` + `cap_tool_result` used by both loops (D-48).
@@ -12,6 +12,11 @@ Go-ahead for C6 given by the owner ("complete implementation as planned").
 - C6c: shared document-navigation helpers for MD&A, earnings and company-profile tools (D-50).
   Also pinned `ticker_resolver`'s load-once cache: its coverage depended on
   test order (another test filling the cache first) and fell below its floor.
+- C6d: `permissions.py` declared (memory tools `write`, rest `read`; enforced in
+  Stage 5 SEC-6); `schema.py` deferred to C7 (D-51).
+
+**Next:** STOP (tools/context) — owner OK before C7 (agent loop → ADK
+`LlmAgent` + `LoopPolicy`; prompts rendered by `harness/context`).
 
 ## 2026-12-05: Audit of the second agent's S3.7–C5 commits, and fixes
 
