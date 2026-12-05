@@ -6,6 +6,18 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK; LangChain out)
 
+**D-57. C8d: provider requests recorded before LangChain is replaced.**
+`tests/unit/infrastructure/test_provider_requests.py` points every model the
+factory builds at a local fake provider (the network guard stays on; the new
+`local_provider` marker lifts only the SDK blocker) and records, per request,
+path, headers and JSON body, plus what came back. Covered: both agent loops
+on DeepSeek, Groq and Ollama (tool calls, an invalid tool call, finalize),
+reply parsing, the retry after a 500, and the one-shot clients (plain, JSON
+mode, JSON schema, timeout, DeepSeek thinking options). This closes plan risk
+#2: the replacement clients must reproduce these goldens, or the diff goes to
+the owner. Found on the way: KB-29 (an Ollama one-shot model with a JSON
+schema cannot be built), pinned, not fixed.
+
 **D-56. C8b: the home-grown "ADK" runner is deleted.**
 `harness/orchestration/legacy_runner.py` (fake `ADKStepAgent`,
 `ADKSequentialAgent`, `ADKLoopAgent`, `ADKLlmAgent`, `ADKGraphRunner`,

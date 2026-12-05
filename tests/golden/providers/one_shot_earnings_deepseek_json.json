@@ -1,0 +1,39 @@
+{
+  "reply": "{\"a\": 1}",
+  "requests": [
+    {
+      "body": {
+        "messages": [
+          {
+            "content": "Summarize: revenue 10.",
+            "role": "user"
+          }
+        ],
+        "model": "earnings-deepseek-model",
+        "response_format": {
+          "type": "json_object"
+        },
+        "stream": false,
+        "temperature": 0.0
+      },
+      "headers": {
+        "accept": "application/json",
+        "accept-encoding": "gzip, deflate",
+        "authorization": "Bearer test-deepseek-key",
+        "connection": "keep-alive",
+        "content-type": "application/json",
+        "user-agent": "OpenAI/Python 3.14.1",
+        "x-stainless-async": "false",
+        "x-stainless-helper-method": "chat.completions.parse",
+        "x-stainless-lang": "python",
+        "x-stainless-package-version": "3.14.1",
+        "x-stainless-raw-response": "true",
+        "x-stainless-read-timeout": "32.0",
+        "x-stainless-retry-count": "0",
+        "x-stainless-runtime": "CPython"
+      },
+      "method": "POST",
+      "path": "/deepseek/v1/chat/completions"
+    }
+  ]
+}

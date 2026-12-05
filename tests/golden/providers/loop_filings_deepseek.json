@@ -1,0 +1,230 @@
+{
+  "requests": [
+    {
+      "body": {
+        "messages": [
+          {
+            "content": "You are a filings agent. Return JSON like {\"a\": 1}.",
+            "role": "system"
+          },
+          {
+            "content": "Review this filing.",
+            "role": "user"
+          }
+        ],
+        "model": "filings-model",
+        "stream": false,
+        "temperature": 0.0,
+        "tools": [
+          {
+            "function": {
+              "description": "Search the document for a phrase.",
+              "name": "search",
+              "parameters": {
+                "properties": {
+                  "limit": {
+                    "default": 5,
+                    "type": "integer"
+                  },
+                  "query": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          },
+          {
+            "function": {
+              "description": "Read a range of lines.",
+              "name": "read_lines",
+              "parameters": {
+                "properties": {
+                  "end": {
+                    "type": "integer"
+                  },
+                  "start": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "start",
+                  "end"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          },
+          {
+            "function": {
+              "description": "Call this when you are done. Pass a single JSON object string containing your final result (decisions, findings, or records).",
+              "name": "finalize_review",
+              "parameters": {
+                "properties": {
+                  "result_json": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "result_json"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "headers": {
+        "accept": "application/json",
+        "accept-encoding": "gzip, deflate",
+        "authorization": "Bearer test-deepseek-key",
+        "connection": "keep-alive",
+        "content-type": "application/json",
+        "user-agent": "OpenAI/Python 3.14.1",
+        "x-stainless-async": "false",
+        "x-stainless-lang": "python",
+        "x-stainless-package-version": "3.14.1",
+        "x-stainless-raw-response": "true",
+        "x-stainless-read-timeout": "32.0",
+        "x-stainless-retry-count": "0",
+        "x-stainless-runtime": "CPython"
+      },
+      "method": "POST",
+      "path": "/deepseek/v1/chat/completions"
+    },
+    {
+      "body": {
+        "messages": [
+          {
+            "content": "You are a filings agent. Return JSON like {\"a\": 1}.",
+            "role": "system"
+          },
+          {
+            "content": "Review this filing.",
+            "role": "user"
+          },
+          {
+            "content": "looking",
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{\"query\": \"revenue\"}",
+                  "name": "search"
+                },
+                "id": "call_a",
+                "type": "function"
+              },
+              {
+                "function": {
+                  "arguments": "{not json",
+                  "name": "read_lines"
+                },
+                "id": "call_b",
+                "type": "function"
+              }
+            ]
+          },
+          {
+            "content": "hit for revenue (5)",
+            "role": "tool",
+            "tool_call_id": "call_a"
+          }
+        ],
+        "model": "filings-model",
+        "stream": false,
+        "temperature": 0.0,
+        "tools": [
+          {
+            "function": {
+              "description": "Search the document for a phrase.",
+              "name": "search",
+              "parameters": {
+                "properties": {
+                  "limit": {
+                    "default": 5,
+                    "type": "integer"
+                  },
+                  "query": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          },
+          {
+            "function": {
+              "description": "Read a range of lines.",
+              "name": "read_lines",
+              "parameters": {
+                "properties": {
+                  "end": {
+                    "type": "integer"
+                  },
+                  "start": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "start",
+                  "end"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          },
+          {
+            "function": {
+              "description": "Call this when you are done. Pass a single JSON object string containing your final result (decisions, findings, or records).",
+              "name": "finalize_review",
+              "parameters": {
+                "properties": {
+                  "result_json": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "result_json"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "headers": {
+        "accept": "application/json",
+        "accept-encoding": "gzip, deflate",
+        "authorization": "Bearer test-deepseek-key",
+        "connection": "keep-alive",
+        "content-type": "application/json",
+        "user-agent": "OpenAI/Python 3.14.1",
+        "x-stainless-async": "false",
+        "x-stainless-lang": "python",
+        "x-stainless-package-version": "3.14.1",
+        "x-stainless-raw-response": "true",
+        "x-stainless-read-timeout": "32.0",
+        "x-stainless-retry-count": "0",
+        "x-stainless-runtime": "CPython"
+      },
+      "method": "POST",
+      "path": "/deepseek/v1/chat/completions"
+    }
+  ],
+  "result": {
+    "ok": 1
+  }
+}

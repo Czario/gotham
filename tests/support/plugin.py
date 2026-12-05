@@ -128,6 +128,7 @@ MARKERS = {
     "requires_docker": "needs a running Docker daemon (testcontainers)",
     "requires_browser": "needs Playwright Chromium installed",
     "live": "calls real LLM providers / SEC; never run by default",
+    "local_provider": "real LLM SDKs against a fake server on loopback; keeps the network guard",
     "quarantine": "known failing or flaky; tracked in docs/refactor/known-bugs.md",
 }
 
@@ -214,7 +215,9 @@ def _hermetic_guards(request, monkeypatch):
         request.node.get_closest_marker(m) for m in ("requires_network", "live")
     )
     guards.set_network_allowed(opted_out)
-    if not opted_out:
+    # local_provider: real SDKs against a fake on loopback; the network guard
+    # stays on, so nothing past 127.0.0.1 is reachable.
+    if not opted_out and not request.node.get_closest_marker("local_provider"):
         for cls, attr in guards.provider_patches():
             monkeypatch.setattr(cls, attr, guards.blocker())
     yield
