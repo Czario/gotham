@@ -41,7 +41,10 @@ from earnings_agents.agent.prompts import (
     build_concept_list,
 )
 from earnings_agents.agent.tools import build_pi_tools
-from earnings_agents.config import EXTRACTION_MAX_CHARS, DEACCUMULATE_YTD_CASHFLOW
+from gotham.infrastructure.config.earnings import (
+    EXTRACTION_MAX_CHARS,
+    DEACCUMULATE_YTD_CASHFLOW,
+)
 from earnings_agents.state import EarningsAgentState
 
 logger = logging.getLogger(__name__)
@@ -371,7 +374,7 @@ def _run_extraction_pass(
     # Only build the index when the best exhibit is missing a target statement
     # or no hint exists.  (state.document_sections is never populated by the
     # period agent anymore, so this is the only index build site.)
-    from earnings_agents.config import TARGET_STATEMENTS
+    from gotham.infrastructure.config.earnings import TARGET_STATEMENTS
 
     target_statements = state.get("target_statements") or TARGET_STATEMENTS
     is_multi_statement = any(
@@ -503,7 +506,7 @@ def _run_extraction_pass(
     # line in the base system prompt and teaches the agent the
     # __guidance__ JSON contract.  Disabled → the agent ignores guidance
     # exactly as before (no extra LLM work, no contract in context).
-    from earnings_agents.config import GUIDANCE_ENABLED
+    from gotham.infrastructure.config.earnings import GUIDANCE_ENABLED
 
     guidance_block = ""
     if GUIDANCE_ENABLED:
@@ -529,7 +532,7 @@ def _run_extraction_pass(
     memory_tools: list = []
     if cik:
         try:
-            from earnings_agents.config import MEMORY_ENABLED
+            from gotham.infrastructure.config.earnings import MEMORY_ENABLED
 
             if MEMORY_ENABLED:
                 from earnings_agents.agent.memory import (
@@ -1531,7 +1534,7 @@ def agent_document_pipeline_node(state: EarningsAgentState) -> EarningsAgentStat
     no retry loop — metrics that are not present in the filing are recorded
     as observability (``missing_concept``) and never re-extracted.
     """
-    from earnings_agents.config import LLM_PROVIDER as _LLM_PROVIDER
+    from gotham.infrastructure.config.earnings import LLM_PROVIDER as _LLM_PROVIDER
     from earnings_agents.hooks import report_call
 
     ticker = state["ticker"]

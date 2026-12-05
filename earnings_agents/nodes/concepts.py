@@ -23,7 +23,7 @@ from __future__ import annotations
 import logging
 import re
 
-from earnings_agents.config import PROMPT_HISTORY_PERIODS
+from gotham.infrastructure.config.earnings import PROMPT_HISTORY_PERIODS
 from earnings_agents.integrations.normalize import (
     bootstrap_quarterly_concepts_from_annual,
     get_company_by_ticker,

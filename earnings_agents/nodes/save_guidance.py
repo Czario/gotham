@@ -31,7 +31,9 @@ logger = logging.getLogger(__name__)
 
 def save_guidance_node(state: EarningsAgentState) -> EarningsAgentState:
     from earnings_agents.hooks import report_call
-    from earnings_agents.config import GUIDANCE_ENABLED as _GUIDANCE_ENABLED
+    from gotham.infrastructure.config.earnings import (
+        GUIDANCE_ENABLED as _GUIDANCE_ENABLED,
+    )
 
     ticker = state["ticker"]
     summary: dict[str, Any] = {"status": "skipped"}

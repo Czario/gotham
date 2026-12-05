@@ -17,7 +17,7 @@ from gotham.domain.statements.models import (
     Filing,
     Company,
 )
-from ..core.config import DatabaseConfig
+from gotham.infrastructure.config.normalization import DatabaseConfig
 from gotham.domain.concepts.row_identity import (
     dimension_signature as _dimension_signature,
 )

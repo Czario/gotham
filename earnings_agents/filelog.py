@@ -19,7 +19,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
-from earnings_agents import config
+from gotham.infrastructure.config import earnings as config
 
 logger = logging.getLogger(__name__)
 

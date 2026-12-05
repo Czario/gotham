@@ -7,7 +7,7 @@ from typing import Any
 
 from redis import Redis
 
-from earnings_agents.config import REDIS_URL
+from gotham.infrastructure.config.earnings import REDIS_URL
 
 
 def get_redis_client() -> Redis:

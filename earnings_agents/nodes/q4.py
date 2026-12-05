@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 
 def calculate_q4_node(state: EarningsAgentState) -> EarningsAgentState:
-    from earnings_agents import config as _config
+    from gotham.infrastructure.config import earnings as _config
     from earnings_agents.hooks import report_call
     from earnings_agents.integrations.q4 import calculate_q4_for_period
 

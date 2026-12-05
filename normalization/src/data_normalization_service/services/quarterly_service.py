@@ -23,7 +23,7 @@ from collections import defaultdict
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 
-from ..core.config import AppConfig
+from gotham.infrastructure.config.normalization import AppConfig
 from ..core.logging_config import get_status_logger
 from ..database import (
     DatabaseConnection,

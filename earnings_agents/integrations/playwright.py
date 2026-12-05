@@ -8,7 +8,7 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
 
-from earnings_agents.config import HTTP_TIMEOUT
+from gotham.infrastructure.config.earnings import HTTP_TIMEOUT
 
 logger = logging.getLogger(__name__)
 

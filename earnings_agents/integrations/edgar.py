@@ -25,7 +25,7 @@ from typing import Optional
 import requests
 from bs4 import BeautifulSoup
 
-from earnings_agents.config import HTTP_TIMEOUT
+from gotham.infrastructure.config.earnings import HTTP_TIMEOUT
 
 logger = logging.getLogger(__name__)
 

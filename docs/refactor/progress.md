@@ -4,6 +4,26 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor S3.4: config modules into infrastructure
+
+**Done** (decisions D-26):
+- Moved byte-identical with `make move`: `filings_agent/config.py` →
+  `infrastructure/config/filings.py`; `earnings_agents/config.py` →
+  `infrastructure/config/earnings.py`; normalization `core/config.py` →
+  `infrastructure/config/normalization.py`. 46 production files' imports
+  rewritten, incl. 14 that bind the module itself (same name, same object).
+- Same `.env` is found after the move (dotenv walks up from the module's
+  folder); pinned by `tests/characterization/test_config_env_lookup.py`.
+- Move tool: module-binding rewrites; refusals now happen before any change
+  (they used to leave a half-done move); dry runs list import rewrites.
+
+**`make check`:** OK. 442 files formatted; ruff clean; import contracts 3 kept;
+33 architecture tests; basedpyright 0 errors; `make test` 1487 passed,
+3 skipped, 23 xfailed; coverage 54.1% (floor 54.1%); integration 50 passed,
+2 skipped; e2e 18 passed; pip-audit no new advisories; gitleaks passed.
+
+**Next:** S3.5 (Mongo/Redis storage into infrastructure), S3.6, then STOP 2.
+
 ## 2026-12-05: Refactor S3.3: statements, concepts, filings rules, earnings math into the domain
 
 **Done** (decisions D-25):

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 from ..database import DatabaseConnection, ConceptRepository
 from gotham.domain.statements.models import ConceptDocument
-from ..core.config import AppConfig
+from gotham.infrastructure.config.normalization import AppConfig
 from bson import ObjectId
 
 logger = logging.getLogger(__name__)

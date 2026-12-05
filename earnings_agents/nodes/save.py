@@ -36,7 +36,7 @@ def mongodb_save_node(state: EarningsAgentState) -> EarningsAgentState:
     # Read the flag LAZILY from the config module so a runtime override (the
     # CLI's --allow-inconsistent flag sets config.STRICT_ACCURACY = False)
     # takes effect here — an import-time copy would silently ignore it.
-    from earnings_agents import config as _config
+    from gotham.infrastructure.config import earnings as _config
 
     ticker = state["ticker"]
     findings = state.get("findings") or []

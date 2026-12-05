@@ -53,7 +53,7 @@ from typing import Any, Callable
 
 from redis import Redis
 
-from earnings_agents import config
+from gotham.infrastructure.config import earnings as config
 from earnings_agents.cli.earnings import _NODE_LABELS, _format_step_line
 from earnings_agents.filelog import RunLogFile
 

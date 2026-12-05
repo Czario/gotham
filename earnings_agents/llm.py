@@ -19,7 +19,7 @@ import time
 from collections import deque
 from typing import Any
 
-from earnings_agents.config import (
+from gotham.infrastructure.config.earnings import (
     DEEPSEEK_API_KEY,
     DEEPSEEK_BASE_URL,
     DEEPSEEK_MODEL,

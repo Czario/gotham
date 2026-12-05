@@ -46,7 +46,7 @@ from earnings_agents.agent.loop import _coerce_number
 from gotham.domain.earnings.currency import is_currency_code
 from earnings_agents.agent.derive import SCALE_MULTIPLIERS
 from gotham.domain.earnings.period import DetectedPeriod
-from earnings_agents.config import GUIDANCE_MAX_RECORDS
+from gotham.infrastructure.config.earnings import GUIDANCE_MAX_RECORDS
 
 logger = logging.getLogger(__name__)
 

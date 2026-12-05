@@ -1012,16 +1012,6 @@
                 }
             }
         ],
-        "./normalization/src/data_normalization_service/core/config.py": [
-            {
-                "code": "reportPossiblyUnboundVariable",
-                "range": {
-                    "startColumn": 8,
-                    "endColumn": 19,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./normalization/src/data_normalization_service/database/tracker.py": [
             {
                 "code": "reportUndefinedVariable",
@@ -1838,6 +1828,16 @@
                 "range": {
                     "startColumn": 12,
                     "endColumn": 27,
+                    "lineCount": 1
+                }
+            }
+        ],
+        "./src/gotham/infrastructure/config/normalization.py": [
+            {
+                "code": "reportPossiblyUnboundVariable",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 19,
                     "lineCount": 1
                 }
             }

@@ -48,7 +48,7 @@ from earnings_agents.agent.deaccumulate import (
     is_ending_cash_concept,
 )
 from gotham.domain.earnings.period import DetectedPeriod
-from earnings_agents.config import MONGODB_URI
+from gotham.infrastructure.config.earnings import MONGODB_URI
 from earnings_agents.integrations.normalize import _NORMALIZE_DB, _clean_label
 
 logger = logging.getLogger(__name__)

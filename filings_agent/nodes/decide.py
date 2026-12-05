@@ -91,7 +91,7 @@ def make_decide_node(
     """Build the ``decide`` node."""
 
     def decide_node(state: dict) -> dict:
-        from filings_agent import config
+        from gotham.infrastructure.config import filings as config
 
         strict = config.STRICT_ACCURACY if strict_accuracy is None else strict_accuracy
         bundles = state.get("bundles") or []

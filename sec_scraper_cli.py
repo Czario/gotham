@@ -74,7 +74,7 @@ from gotham.domain.forms import (  # noqa: F401
     parse_form_selection,
     normalize_quarter,
 )
-from data_normalization_service.core.config import (
+from gotham.infrastructure.config.normalization import (
     AppConfig as _NormAppConfig,
     DatabaseConfig as _NormDBConfig,
 )

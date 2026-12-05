@@ -31,7 +31,7 @@ logging.basicConfig(
 )
 
 from gotham.domain.forms import parse_statement_list  # noqa: E402
-from earnings_agents.config import (  # noqa: E402
+from gotham.infrastructure.config.earnings import (  # noqa: E402
     GEMINI_API_KEY,
     DEEPSEEK_API_KEY,
     DEEPSEEK_MODEL,
@@ -868,7 +868,7 @@ def main(argv: list[str] | None = None) -> None:
         # Flip the REAL config knob — save.py reads it lazily from the config
         # module at save time, so this override is honored.  (Setting
         # graph.STRICT_ACCURACY did nothing: the graph never reads it.)
-        import earnings_agents.config as _cfg
+        from gotham.infrastructure.config import earnings as _cfg
 
         _cfg.STRICT_ACCURACY = False
         print(

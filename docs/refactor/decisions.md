@@ -6,7 +6,23 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 3
 
-**D-25. S3.3 domain moves: what went where, and three judgment calls.**
+**D-26. S3.4 config moves; the move tool rewrites module bindings.**
+- The three config modules moved byte-identical. Where they look for `.env`
+  is location-dependent: `load_dotenv()` with no path walks up from the
+  calling module's folder (not the working directory), and the normalization
+  config reads `<its folder>/.env`. After the move the walk still reaches the
+  repo-root `.env` first, and `<folder>/.env` still does not exist (Docker
+  excludes `.env` entirely). `test_config_env_lookup.py` pins both. C1
+  replaces this with one `Settings`.
+- 14 production sites import the config module itself (`from filings_agent
+  import config`, `import earnings_agents.config as _cfg`). The move tool now
+  rewrites these as `from gotham.infrastructure.config import filings as
+  config`: the same name bound to the same module. Forms with no exact
+  rewrite (bare `import pkg.mod`, the module among other names, parenthesized
+  lists) are still refused, and the refusal now happens before any file is
+  touched (before, it fired after `git mv` and left a half-done move).
+
+ S3.3 domain moves: what went where, and three judgment calls.**
 - The domain purity contract now also forbids every legacy top-level package
   (`core`, `filings_agent`, `earnings_agents`, `shared`, `utilities`,
   `data_normalization_service`, ...) until S3.17. A planted `import core` in a

@@ -32,7 +32,7 @@ from bson import ObjectId
 from pymongo import MongoClient
 from redis import Redis
 
-from earnings_agents.config import REDIS_URL, TARGET_STATEMENTS
+from gotham.infrastructure.config.earnings import REDIS_URL, TARGET_STATEMENTS
 from earnings_agents.hooks import (
     set_call_callback,
     set_detail_callback,

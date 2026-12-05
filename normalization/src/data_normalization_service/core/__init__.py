@@ -1,6 +1,6 @@
 """Core module initialization."""
 
-from .config import AppConfig
+from gotham.infrastructure.config.normalization import AppConfig
 from gotham.domain.statements.models import (
     ConceptKey,
     ConceptDocument,
