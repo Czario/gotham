@@ -6,6 +6,7 @@ back to ``facts[0]`` — the dimensional "Products" revenue (96.4B) rather than
 total net sales (117.2B).  That both stored the wrong value and made the
 gross-profit identity fail (blocking the filing).
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -56,7 +57,8 @@ def test_cumulative_periods_are_still_rejected():
 def test_consolidated_total_beats_dimensional_member():
     total_ctx = _Ctx(datetime(2022, 9, 25), datetime(2022, 12, 31))
     products_ctx = _Ctx(
-        datetime(2022, 9, 25), datetime(2022, 12, 31),
+        datetime(2022, 9, 25),
+        datetime(2022, 12, 31),
         dims={"srt:ProductOrServiceAxis": object()},
     )
     products = _Fact(96_388_000_000, products_ctx)
@@ -99,7 +101,8 @@ def test_fallback_prefers_undimensioned_fact_when_periods_rejected():
     # the fallback path.
     total_ctx = _Ctx(datetime(2022, 7, 1), datetime(2022, 12, 31))
     products_ctx = _Ctx(
-        datetime(2022, 7, 1), datetime(2022, 12, 31),
+        datetime(2022, 7, 1),
+        datetime(2022, 12, 31),
         dims={"srt:ProductOrServiceAxis": object()},
     )
     products = _Fact(96_388_000_000, products_ctx)
@@ -113,12 +116,20 @@ def test_cash_flow_q2_prefers_6m_fact_over_3m_income_fact():
     # In Q2 10-Q, NetIncomeLoss appears as both a 3-month fact (income statement)
     # and a 6-month fact (cash flow statement). Cash flow must select the 6-month fact.
     q2_3m_ctx = _Ctx(datetime(2025, 12, 28), datetime(2026, 3, 29))  # ~3 months
-    q2_6m_ctx = _Ctx(datetime(2025, 9, 28), datetime(2026, 3, 29))   # ~6 months
-    fact_3m = _Fact(29_578_000_000, q2_3m_ctx, qname="us-gaap:NetIncomeLoss", cid="c_inc")
-    fact_6m = _Fact(71_675_000_000, q2_6m_ctx, qname="us-gaap:NetIncomeLoss", cid="c_cf")
+    q2_6m_ctx = _Ctx(datetime(2025, 9, 28), datetime(2026, 3, 29))  # ~6 months
+    fact_3m = _Fact(
+        29_578_000_000, q2_3m_ctx, qname="us-gaap:NetIncomeLoss", cid="c_inc"
+    )
+    fact_6m = _Fact(
+        71_675_000_000, q2_6m_ctx, qname="us-gaap:NetIncomeLoss", cid="c_cf"
+    )
 
     ex = _extractor()
-    ex.company_info = {"fiscal_year": 2026, "fiscal_quarter": 2, "fiscal_year_end_code": "0930"}
+    ex.company_info = {
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "fiscal_year_end_code": "0930",
+    }
     ex.current_statement_type = "cash_flow"
 
     best = ex._select_best_primary_fact([fact_3m, fact_6m])
@@ -127,13 +138,21 @@ def test_cash_flow_q2_prefers_6m_fact_over_3m_income_fact():
 
 def test_cash_flow_q3_prefers_9m_fact_over_3m_and_6m_facts():
     # In Q3 10-Q, cash flow must select the 9-month cumulative fact.
-    q3_3m_ctx = _Ctx(datetime(2026, 3, 29), datetime(2026, 6, 28))   # ~3 months
-    q3_9m_ctx = _Ctx(datetime(2025, 9, 28), datetime(2026, 6, 28))   # ~9 months
-    fact_3m = _Fact(29_789_000_000, q3_3m_ctx, qname="us-gaap:NetIncomeLoss", cid="c_inc")
-    fact_9m = _Fact(101_464_000_000, q3_9m_ctx, qname="us-gaap:NetIncomeLoss", cid="c_cf")
+    q3_3m_ctx = _Ctx(datetime(2026, 3, 29), datetime(2026, 6, 28))  # ~3 months
+    q3_9m_ctx = _Ctx(datetime(2025, 9, 28), datetime(2026, 6, 28))  # ~9 months
+    fact_3m = _Fact(
+        29_789_000_000, q3_3m_ctx, qname="us-gaap:NetIncomeLoss", cid="c_inc"
+    )
+    fact_9m = _Fact(
+        101_464_000_000, q3_9m_ctx, qname="us-gaap:NetIncomeLoss", cid="c_cf"
+    )
 
     ex = _extractor()
-    ex.company_info = {"fiscal_year": 2026, "fiscal_quarter": 3, "fiscal_year_end_code": "0930"}
+    ex.company_info = {
+        "fiscal_year": 2026,
+        "fiscal_quarter": 3,
+        "fiscal_year_end_code": "0930",
+    }
     ex.current_statement_type = "cash_flow"
 
     best = ex._select_best_primary_fact([fact_3m, fact_9m])
@@ -143,12 +162,20 @@ def test_cash_flow_q3_prefers_9m_fact_over_3m_and_6m_facts():
 def test_income_statement_q2_prefers_3m_fact_over_6m_fact():
     # In Q2 10-Q, income statement must select the strictly quarterly (3m) fact.
     q2_3m_ctx = _Ctx(datetime(2025, 12, 28), datetime(2026, 3, 29))  # ~3 months
-    q2_6m_ctx = _Ctx(datetime(2025, 9, 28), datetime(2026, 3, 29))   # ~6 months
-    fact_3m = _Fact(29_578_000_000, q2_3m_ctx, qname="us-gaap:NetIncomeLoss", cid="c_inc")
-    fact_6m = _Fact(71_675_000_000, q2_6m_ctx, qname="us-gaap:NetIncomeLoss", cid="c_cf")
+    q2_6m_ctx = _Ctx(datetime(2025, 9, 28), datetime(2026, 3, 29))  # ~6 months
+    fact_3m = _Fact(
+        29_578_000_000, q2_3m_ctx, qname="us-gaap:NetIncomeLoss", cid="c_inc"
+    )
+    fact_6m = _Fact(
+        71_675_000_000, q2_6m_ctx, qname="us-gaap:NetIncomeLoss", cid="c_cf"
+    )
 
     ex = _extractor()
-    ex.company_info = {"fiscal_year": 2026, "fiscal_quarter": 2, "fiscal_year_end_code": "0930"}
+    ex.company_info = {
+        "fiscal_year": 2026,
+        "fiscal_quarter": 2,
+        "fiscal_year_end_code": "0930",
+    }
     ex.current_statement_type = "income_statement"
 
     best = ex._select_best_primary_fact([fact_6m, fact_3m])

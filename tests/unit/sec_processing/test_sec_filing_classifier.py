@@ -32,8 +32,8 @@ def test_classifies_inline_xbrl_20f_annual_report():
 
 def test_classifies_inline_xbrl_20f_amendment_as_annual():
     amendment_cover = ASML_ANNUAL_COVER.replace(
-        "<ix:nonNumeric contextRef=\"c-1\" name=\"dei:DocumentType\">20-F</ix:nonNumeric>",
-        "<ix:nonNumeric contextRef=\"c-1\" name=\"dei:DocumentType\">20-F/A</ix:nonNumeric>",
+        '<ix:nonNumeric contextRef="c-1" name="dei:DocumentType">20-F</ix:nonNumeric>',
+        '<ix:nonNumeric contextRef="c-1" name="dei:DocumentType">20-F/A</ix:nonNumeric>',
     )
     assert is_annual_20f_filing(
         {"form": "20-F/A", "reportDate": "2025-12-31"}, amendment_cover
@@ -68,12 +68,12 @@ def test_rejects_conflicting_period_end():
 
 
 def test_uses_inline_period_end_when_submissions_report_date_is_missing():
-    assert is_annual_20f_filing(
-        {"form": "20-F", "reportDate": ""}, ASML_ANNUAL_COVER
-    )
+    assert is_annual_20f_filing({"form": "20-F", "reportDate": ""}, ASML_ANNUAL_COVER)
 
 
-@pytest.mark.parametrize("report_date", [None, "", "0000-00-00", "2025/12/31", "invalid"])
+@pytest.mark.parametrize(
+    "report_date", [None, "", "0000-00-00", "2025/12/31", "invalid"]
+)
 def test_requires_period_date_from_submission_or_inline_xbrl(report_date):
     cover_without_dei_period = """
     <html><body>
@@ -86,9 +86,7 @@ def test_requires_period_date_from_submission_or_inline_xbrl(report_date):
 
 
 def test_requires_primary_cover_or_dei_evidence():
-    assert not is_annual_20f_filing(
-        {"form": "20-F", "reportDate": "2025-12-31"}
-    )
+    assert not is_annual_20f_filing({"form": "20-F", "reportDate": "2025-12-31"})
     assert not is_annual_20f_filing(
         {"form": "20-F", "reportDate": "2025-12-31"},
         "<html><body>20-F Annual Report FY2025</body></html>",
@@ -103,9 +101,7 @@ def test_accepts_checked_annual_cover_without_inline_xbrl():
       <p>For the fiscal year ended December 31, 2025</p>
     </body></html>
     """
-    assert is_annual_20f_filing(
-        {"form": "20-F", "reportDate": "2025-12-31"}, cover
-    )
+    assert is_annual_20f_filing({"form": "20-F", "reportDate": "2025-12-31"}, cover)
 
 
 def test_rejects_unchecked_annual_cover():
@@ -114,9 +110,7 @@ def test_rejects_unchecked_annual_cover():
       <p>☐ ANNUAL REPORT PURSUANT TO SECTION 13 OR 15(d)</p>
     </body></html>
     """
-    assert not is_annual_20f_filing(
-        {"form": "20-F", "reportDate": "2025-12-31"}, cover
-    )
+    assert not is_annual_20f_filing({"form": "20-F", "reportDate": "2025-12-31"}, cover)
 
 
 def test_accepts_checked_annual_cover_encoded_as_html_inputs():
@@ -127,6 +121,4 @@ def test_accepts_checked_annual_cover_encoded_as_html_inputs():
       ANNUAL REPORT PURSUANT TO SECTION 13 OR 15(d)
     </body></html>
     """
-    assert is_annual_20f_filing(
-        {"form": "20-F", "reportDate": "2025-12-31"}, cover
-    )
+    assert is_annual_20f_filing({"form": "20-F", "reportDate": "2025-12-31"}, cover)

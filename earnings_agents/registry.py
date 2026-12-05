@@ -4,6 +4,7 @@ Fetches and caches the full SEC company registry (~10 000+ entries) on first
 use.  The cache is a disk-backed JSON file at ``data/reference/sec_company_tickers.json``
 with a 24-hour TTL so the pipeline never stalls on a cold cache.
 """
+
 from __future__ import annotations
 
 import json
@@ -100,7 +101,8 @@ def _build_index() -> dict[str, dict]:
                     json.dump(raw_entries, fh)
                 logger.debug(
                     "Cached %d SEC company entries to %s",
-                    len(raw_entries), cache_path,
+                    len(raw_entries),
+                    cache_path,
                 )
             except OSError:
                 pass  # best-effort; in-memory index still works
@@ -132,7 +134,8 @@ def _build_index() -> dict[str, dict]:
         }
         logger.info(
             "SEC company registry loaded: %d tickers, %d CIKs",
-            len(ticker_to_cik), len(cik_to_ticker),
+            len(ticker_to_cik),
+            len(cik_to_ticker),
         )
         return _index
 

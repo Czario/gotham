@@ -7,6 +7,7 @@ present).  A corrupt comparative slice is filtered out and logged as a
 non-blocking warning so a malformed XBRL comparative context can never overwrite
 valid historical figures, while never blocking the primary period's write.
 """
+
 from __future__ import annotations
 
 import logging
@@ -63,11 +64,13 @@ def filter_valid_comparative_slices(bundles: List[Any]) -> List[Dict[str, Any]]:
                     f"on {st}: {'; '.join(reasons)}"
                 )
                 logger.warning(msg)
-                warnings.append({
-                    "type": "comparative_slice_dropped",
-                    "severity": "low",
-                    "statement_type": st,
-                    "message": msg,
-                })
+                warnings.append(
+                    {
+                        "type": "comparative_slice_dropped",
+                        "severity": "low",
+                        "statement_type": st,
+                        "message": msg,
+                    }
+                )
         bundle.comparative_periods = valid_slices
     return warnings

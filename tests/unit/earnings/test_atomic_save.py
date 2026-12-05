@@ -1,4 +1,5 @@
 """Tests for atomic (write-first) concept-value persistence."""
+
 from __future__ import annotations
 
 import unittest
@@ -8,6 +9,7 @@ from unittest.mock import MagicMock, patch
 from bson import ObjectId
 
 from earnings_agents.agent.period import DetectedPeriod
+
 
 class _FakeCollection:
     """Records call order: bulk_write must precede the stale sweep."""
@@ -45,6 +47,7 @@ class TestAtomicUpsert(unittest.TestCase):
             return_value="concept_values_quarterly",
         ):
             import earnings_agents.integrations.normalize as _norm
+
             upsert_concept_values = _norm.upsert_concept_values
 
             # _get_client() → client; client[db] → db; db[collection] → col.
@@ -89,6 +92,7 @@ class TestAtomicUpsert(unittest.TestCase):
             return_value="concept_values_quarterly",
         ):
             import earnings_agents.integrations.normalize as _norm
+
             upsert_concept_values = _norm.upsert_concept_values
 
             db = MagicMock()
@@ -123,7 +127,9 @@ class TestAtomicUpsert(unittest.TestCase):
         self.assertNotIn("dimension_axis", op._filter)
         # ...but the stored document still carries the member/axis metadata.
         self.assertEqual(op._doc["$set"]["dimension_member"], "us-gaap:ProductMember")
-        self.assertEqual(op._doc["$set"]["dimension_axis"], "us-gaap:BusinessSegmentAxis")
+        self.assertEqual(
+            op._doc["$set"]["dimension_axis"], "us-gaap:BusinessSegmentAxis"
+        )
         self.assertEqual(op._doc["$set"]["currency"], "USD")
 
     def test_unconfirmed_currency_value_is_never_written(self):
@@ -140,6 +146,7 @@ class TestAtomicUpsert(unittest.TestCase):
             return_value="concept_values_quarterly",
         ):
             import earnings_agents.integrations.normalize as _norm
+
             db = MagicMock()
             db.__getitem__.return_value = col
             client = MagicMock()
@@ -160,9 +167,13 @@ class TestAtomicUpsert(unittest.TestCase):
 
     def test_earnings_values_save_without_sec_html_and_keep_extracted_sign(self):
         from earnings_agents.integrations.normalize import upsert_concept_values
+
         period = DetectedPeriod(
-            period_type="quarterly", period_end=date(2026, 6, 30), quarter=2,
-            fiscal_year=2026, period_label="Three Months Ended June 30, 2026",
+            period_type="quarterly",
+            period_end=date(2026, 6, 30),
+            quarter=2,
+            fiscal_year=2026,
+            period_label="Three Months Ended June 30, 2026",
         )
         for source_form in ("8-K", "6-K", None):
             with self.subTest(source_form=source_form):
@@ -171,13 +182,20 @@ class TestAtomicUpsert(unittest.TestCase):
                 db.__getitem__.return_value = col
                 client = MagicMock()
                 client.__getitem__.return_value = db
-                with patch("earnings_agents.integrations.normalize._get_client", return_value=client):
+                with patch(
+                    "earnings_agents.integrations.normalize._get_client",
+                    return_value=client,
+                ):
                     written = upsert_concept_values(
-                        cik="000123", company_name="Test Co",
+                        cik="000123",
+                        company_name="Test Co",
                         concept_metrics={"5072e8e0c9d3f4a1b2c3d4e5": -1_000_000.0},
-                        period=period, source_form_type=source_form,
+                        period=period,
+                        source_form_type=source_form,
                         derived_concept_ids={"5072e8e0c9d3f4a1b2c3d4e5"},
-                        value_metadata_by_id={"5072e8e0c9d3f4a1b2c3d4e5": {"currency": "USD"}},
+                        value_metadata_by_id={
+                            "5072e8e0c9d3f4a1b2c3d4e5": {"currency": "USD"}
+                        },
                     )
                 self.assertEqual(written, 1)
                 self.assertEqual(col.ops[0]._doc["$set"]["value"], -1_000_000.0)
@@ -185,33 +203,50 @@ class TestAtomicUpsert(unittest.TestCase):
 
     def test_prefetch_failure_prevents_writes(self):
         from earnings_agents.integrations.normalize import upsert_concept_values
+
         period = DetectedPeriod(
-            period_type="quarterly", period_end=date(2026, 6, 30), quarter=2,
-            fiscal_year=2026, period_label="Three Months Ended June 30, 2026",
+            period_type="quarterly",
+            period_end=date(2026, 6, 30),
+            quarter=2,
+            fiscal_year=2026,
+            period_label="Three Months Ended June 30, 2026",
         )
         col = _FakeCollection()
         db = MagicMock()
         db.__getitem__.return_value = col
         client = MagicMock()
         client.__getitem__.return_value = db
-        with patch.object(col, "find", side_effect=RuntimeError("read failed")), patch(
-            "earnings_agents.integrations.normalize._get_client", return_value=client
+        with (
+            patch.object(col, "find", side_effect=RuntimeError("read failed")),
+            patch(
+                "earnings_agents.integrations.normalize._get_client",
+                return_value=client,
+            ),
         ):
             with self.assertRaisesRegex(RuntimeError, "read failed"):
                 upsert_concept_values(
-                    cik="000123", company_name="Test Co", period=period,
+                    cik="000123",
+                    company_name="Test Co",
+                    period=period,
                     concept_metrics={"5072e8e0c9d3f4a1b2c3d4e5": 1_000_000.0},
-                    value_metadata_by_id={"5072e8e0c9d3f4a1b2c3d4e5": {
-                        "currency": "USD", "source_concept": "us-gaap:Test",
-                    }},
+                    value_metadata_by_id={
+                        "5072e8e0c9d3f4a1b2c3d4e5": {
+                            "currency": "USD",
+                            "source_concept": "us-gaap:Test",
+                        }
+                    },
                 )
         self.assertEqual(col.events, [])
 
     def test_formal_winner_keeps_its_own_cell_provenance(self):
         from earnings_agents.integrations.normalize import upsert_concept_values
+
         period = DetectedPeriod(
-            period_type="quarterly", period_end=date(2026, 6, 30), quarter=2,
-            fiscal_year=2026, period_label="Three Months Ended June 30, 2026",
+            period_type="quarterly",
+            period_end=date(2026, 6, 30),
+            quarter=2,
+            fiscal_year=2026,
+            period_label="Three Months Ended June 30, 2026",
         )
         cid = "5072e8e0c9d3f4a1b2c3d4e5"
         col = _FakeCollection()
@@ -221,17 +256,27 @@ class TestAtomicUpsert(unittest.TestCase):
         client.__getitem__.return_value = db
         prior_sign = {"fact_id": "formal-fact", "context_id": "formal-context"}
         existing = {
-            "concept_id": ObjectId(cid), "value": 1_000_000.0,
-            "accession_number": "0000000001-26-000001", "form_type": "10-Q",
-            "filing_date": "2026-07-01", "earning_data": False,
+            "concept_id": ObjectId(cid),
+            "value": 1_000_000.0,
+            "accession_number": "0000000001-26-000001",
+            "form_type": "10-Q",
+            "filing_date": "2026-07-01",
+            "earning_data": False,
             "sec_html_sign": prior_sign,
         }
-        with patch.object(col, "find", return_value=[existing]), patch(
-            "earnings_agents.integrations.normalize._get_client", return_value=client
+        with (
+            patch.object(col, "find", return_value=[existing]),
+            patch(
+                "earnings_agents.integrations.normalize._get_client",
+                return_value=client,
+            ),
         ):
             upsert_concept_values(
-                cik="000123", company_name="Test Co", period=period,
-                accession_number="0000000001-26-000002", source_form_type="8-K",
+                cik="000123",
+                company_name="Test Co",
+                period=period,
+                accession_number="0000000001-26-000002",
+                source_form_type="8-K",
                 concept_metrics={cid: 1_000_000.0},
                 value_metadata_by_id={cid: {"currency": "USD"}},
             )
@@ -239,9 +284,13 @@ class TestAtomicUpsert(unittest.TestCase):
 
     def test_new_earnings_winner_clears_old_cell_provenance(self):
         from earnings_agents.integrations.normalize import upsert_concept_values
+
         period = DetectedPeriod(
-            period_type="quarterly", period_end=date(2026, 6, 30), quarter=2,
-            fiscal_year=2026, period_label="Three Months Ended June 30, 2026",
+            period_type="quarterly",
+            period_end=date(2026, 6, 30),
+            quarter=2,
+            fiscal_year=2026,
+            period_label="Three Months Ended June 30, 2026",
         )
         cid = "5072e8e0c9d3f4a1b2c3d4e5"
         col = _FakeCollection()
@@ -250,17 +299,27 @@ class TestAtomicUpsert(unittest.TestCase):
         client = MagicMock()
         client.__getitem__.return_value = db
         existing = {
-            "concept_id": ObjectId(cid), "value": 10.0,
-            "accession_number": "0000000001-26-000001", "form_type": "8-K",
-            "filing_date": "2026-06-01", "earning_data": True,
+            "concept_id": ObjectId(cid),
+            "value": 10.0,
+            "accession_number": "0000000001-26-000001",
+            "form_type": "8-K",
+            "filing_date": "2026-06-01",
+            "earning_data": True,
             "sec_html_sign": {"fact_id": "old-fact"},
         }
-        with patch.object(col, "find", return_value=[existing]), patch(
-            "earnings_agents.integrations.normalize._get_client", return_value=client
+        with (
+            patch.object(col, "find", return_value=[existing]),
+            patch(
+                "earnings_agents.integrations.normalize._get_client",
+                return_value=client,
+            ),
         ):
             upsert_concept_values(
-                cik="000123", company_name="Test Co", period=period,
-                accession_number="0000000001-26-000002", source_form_type="8-K",
+                cik="000123",
+                company_name="Test Co",
+                period=period,
+                accession_number="0000000001-26-000002",
+                source_form_type="8-K",
                 concept_metrics={cid: -10.0},
                 value_metadata_by_id={cid: {"currency": "USD"}},
             )

@@ -1,4 +1,5 @@
 """Tests for the company-level quarterly concept bootstrap from annual rows."""
+
 from __future__ import annotations
 
 import unittest
@@ -40,7 +41,9 @@ class _Collection:
         self.bulk_calls += 1
         for op in ops:
             filt = op._filter
-            existing = next((doc for doc in self.docs if self._matches(doc, filt)), None)
+            existing = next(
+                (doc for doc in self.docs if self._matches(doc, filt)), None
+            )
             if existing is None and op._upsert:
                 self.docs.append({**filt, **op._doc.get("$setOnInsert", {})})
             elif existing is not None:
@@ -143,10 +146,13 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
         annual = _Collection(annual_docs)
         quarterly = _Collection()
 
-        copied = self._run({
-            "normalized_concepts_annual": annual,
-            "normalized_concepts_quarterly": quarterly,
-        }, cik)
+        copied = self._run(
+            {
+                "normalized_concepts_annual": annual,
+                "normalized_concepts_quarterly": quarterly,
+            },
+            cik,
+        )
 
         self.assertEqual(copied, len(annual_docs))
         self.assertEqual(len(quarterly.docs), len(annual_docs))
@@ -184,10 +190,13 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
         annual_docs = _annual_rows(cik)
         quarterly = _Collection()
 
-        self._run({
-            "normalized_concepts_annual": _Collection(annual_docs),
-            "normalized_concepts_quarterly": quarterly,
-        }, cik)
+        self._run(
+            {
+                "normalized_concepts_annual": _Collection(annual_docs),
+                "normalized_concepts_quarterly": quarterly,
+            },
+            cik,
+        )
 
         annual_parent_id = annual_docs[0]["_id"]
         by_concept = {doc["concept"]: doc for doc in quarterly.docs}
@@ -205,18 +214,25 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
         cik = "000123"
         # Even a quarterly concept in a different statement suppresses the
         # company-level annual bootstrap; this is intentionally not per-statement.
-        quarterly = _Collection([{
-            "_id": ObjectId(),
-            "cik": cik,
-            "statement_type": "balancesheet",
-            "concept": "us-gaap:Assets",
-        }])
+        quarterly = _Collection(
+            [
+                {
+                    "_id": ObjectId(),
+                    "cik": cik,
+                    "statement_type": "balancesheet",
+                    "concept": "us-gaap:Assets",
+                }
+            ]
+        )
         annual = _Collection(_annual_rows(cik))
 
-        copied = self._run({
-            "normalized_concepts_annual": annual,
-            "normalized_concepts_quarterly": quarterly,
-        }, cik)
+        copied = self._run(
+            {
+                "normalized_concepts_annual": annual,
+                "normalized_concepts_quarterly": quarterly,
+            },
+            cik,
+        )
 
         self.assertEqual(copied, 0)
         self.assertEqual(quarterly.bulk_calls, 0)
@@ -258,26 +274,30 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
 
     def test_no_annual_rows_leaves_quarterly_untouched(self):
         quarterly = _Collection()
-        copied = self._run({
-            "normalized_concepts_annual": _Collection(),
-            "normalized_concepts_quarterly": quarterly,
-        })
+        copied = self._run(
+            {
+                "normalized_concepts_annual": _Collection(),
+                "normalized_concepts_quarterly": quarterly,
+            }
+        )
         self.assertEqual(copied, 0)
         self.assertEqual(quarterly.bulk_calls, 0)
         self.assertEqual(quarterly.docs, [])
 
     def test_quarterly_node_bootstraps_before_loading_concepts(self):
         events = []
-        concepts = [{
-            "_id": "5072e8e0c9d3f4a1b2c3d4e5",
-            "concept": "us-gaap:Revenues",
-            "taxonomy_key": "us-gaap:Revenues",
-            "label": "Revenue",
-            "statement_type": "income",
-            "dimension": False,
-            "dimension_concept": False,
-            "calculated": False,
-        }]
+        concepts = [
+            {
+                "_id": "5072e8e0c9d3f4a1b2c3d4e5",
+                "concept": "us-gaap:Revenues",
+                "taxonomy_key": "us-gaap:Revenues",
+                "label": "Revenue",
+                "statement_type": "income",
+                "dimension": False,
+                "dimension_concept": False,
+                "calculated": False,
+            }
+        ]
         state = {
             "ticker": "TEST",
             "target_statements": ["income"],
@@ -306,7 +326,9 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
             ),
             patch(
                 "earnings_agents.nodes.concepts.get_statement_concepts",
-                side_effect=lambda *args, **kwargs: events.append(("load", kwargs["period"].period_type)) or concepts,
+                side_effect=lambda *args, **kwargs: (
+                    events.append(("load", kwargs["period"].period_type)) or concepts
+                ),
             ),
             patch(
                 "earnings_agents.nodes.concepts.get_recently_valued_concept_ids",
@@ -320,16 +342,18 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
 
     def test_annual_node_does_not_bootstrap_quarterly_concepts(self):
         events = []
-        concepts = [{
-            "_id": "5072e8e0c9d3f4a1b2c3d4e5",
-            "concept": "us-gaap:Revenues",
-            "taxonomy_key": "us-gaap:Revenues",
-            "label": "Revenue",
-            "statement_type": "income",
-            "dimension": False,
-            "dimension_concept": False,
-            "calculated": False,
-        }]
+        concepts = [
+            {
+                "_id": "5072e8e0c9d3f4a1b2c3d4e5",
+                "concept": "us-gaap:Revenues",
+                "taxonomy_key": "us-gaap:Revenues",
+                "label": "Revenue",
+                "statement_type": "income",
+                "dimension": False,
+                "dimension_concept": False,
+                "calculated": False,
+            }
+        ]
         state = {
             "ticker": "TEST",
             "target_statements": ["income"],

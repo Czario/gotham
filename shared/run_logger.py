@@ -8,6 +8,7 @@ plus ``shared.hooks`` trace lines) to a single file under ``<repo>/logs/``:
 The serial number auto-increments by scanning existing ``<digits>-*.log`` files
 in the log directory.
 """
+
 from __future__ import annotations
 
 import logging
@@ -90,7 +91,9 @@ class RunLogSession:
         debug: bool = False,
         now_utc: Optional[datetime] = None,
     ) -> None:
-        self.started_at_utc = (now_utc or datetime.now(timezone.utc)).astimezone(timezone.utc)
+        self.started_at_utc = (now_utc or datetime.now(timezone.utc)).astimezone(
+            timezone.utc
+        )
         self.serial_number, self.path = build_run_log_path(
             ticker, log_dir=log_dir, now_utc=self.started_at_utc
         )
@@ -115,6 +118,7 @@ class RunLogSession:
         )
         # Format timestamps in UTC
         import time as _time
+
         fh.formatter.converter = _time.gmtime  # type: ignore[union-attr]
         root.addHandler(fh)
         self.handler = fh

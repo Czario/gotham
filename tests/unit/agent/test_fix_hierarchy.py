@@ -1,4 +1,5 @@
 """Tests for --fix-hierarchy / --fix-hi in-place ADK hierarchy repair."""
+
 import json
 from bson import ObjectId
 from langchain_core.messages import AIMessage
@@ -63,12 +64,20 @@ class _ScriptedFixChat:
             rows = [
                 {"concept": "us-gaap:Revenues", "parent": None, "position": 1},
                 {"concept": "us-gaap:CostsAndExpenses", "parent": None, "position": 2},
-                {"concept": "us-gaap:OperatingIncomeLoss", "parent": None, "position": 3},
+                {
+                    "concept": "us-gaap:OperatingIncomeLoss",
+                    "parent": None,
+                    "position": 3,
+                },
             ]
             return AIMessage(
                 content="",
                 tool_calls=[
-                    {"id": "t1", "name": "propose_hierarchy", "args": {"rows_json": json.dumps(rows), "dims_json": "[]"}},
+                    {
+                        "id": "t1",
+                        "name": "propose_hierarchy",
+                        "args": {"rows_json": json.dumps(rows), "dims_json": "[]"},
+                    },
                 ],
             )
         return AIMessage(
@@ -82,14 +91,47 @@ class _ScriptedFixChat:
 def test_fix_company_statement_hierarchy_updates_in_place():
     cik = "0000745732"
     id_rev, id_op, id_ce = ObjectId(), ObjectId(), ObjectId()
-    ccol = _FakeColl([
-        {"_id": id_rev, "cik": cik, "statement_type": "income", "concept": "us-gaap:Revenues", "path": "001", "order_key": "a"},
-        {"_id": id_op, "cik": cik, "statement_type": "income", "concept": "us-gaap:OperatingIncomeLoss", "path": "002", "order_key": "b"},
-        {"_id": id_ce, "cik": cik, "statement_type": "income", "concept": "us-gaap:CostsAndExpenses", "path": "014", "order_key": "gn"},
-    ])
-    vcol = _FakeColl([
-        {"_id": ObjectId(), "cik": cik, "statement_type": "income", "concept_id": id_ce, "value": 12000.0, "accession_number": "0000745732-26-000006", "reporting_period": {"fiscal_year": 2025}},
-    ])
+    ccol = _FakeColl(
+        [
+            {
+                "_id": id_rev,
+                "cik": cik,
+                "statement_type": "income",
+                "concept": "us-gaap:Revenues",
+                "path": "001",
+                "order_key": "a",
+            },
+            {
+                "_id": id_op,
+                "cik": cik,
+                "statement_type": "income",
+                "concept": "us-gaap:OperatingIncomeLoss",
+                "path": "002",
+                "order_key": "b",
+            },
+            {
+                "_id": id_ce,
+                "cik": cik,
+                "statement_type": "income",
+                "concept": "us-gaap:CostsAndExpenses",
+                "path": "014",
+                "order_key": "gn",
+            },
+        ]
+    )
+    vcol = _FakeColl(
+        [
+            {
+                "_id": ObjectId(),
+                "cik": cik,
+                "statement_type": "income",
+                "concept_id": id_ce,
+                "value": 12000.0,
+                "accession_number": "0000745732-26-000006",
+                "reporting_period": {"fiscal_year": 2025},
+            },
+        ]
+    )
     db = {
         "normalized_concepts_annual": ccol,
         "concept_values_annual": vcol,

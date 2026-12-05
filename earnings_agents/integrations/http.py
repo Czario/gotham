@@ -16,6 +16,7 @@ get(url, *, sec=False) -> requests.Response
 get_binary(url, *, sec=False) -> requests.Response
     Issue a static binary GET without spoofing a browser User-Agent.
 """
+
 from __future__ import annotations
 
 import requests

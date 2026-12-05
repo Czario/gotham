@@ -8,6 +8,7 @@ and Analysis section (Item 7 for 10-K, Item 2 for 10-Q).
 Everything here is best-effort: any failure returns ``None`` and guidance is
 simply skipped for that filing (guidance must never fail a run).
 """
+
 from __future__ import annotations
 
 import gzip
@@ -64,13 +65,18 @@ def html_to_text(html: str) -> str:
     """Convert filing HTML to line-oriented plain text (excluding hidden iXBRL/CSS blocks)."""
     from bs4 import BeautifulSoup
 
-    _hidden_rx = re.compile(r"(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse))", re.I)
+    _hidden_rx = re.compile(
+        r"(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse))", re.I
+    )
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup.find_all(
-        lambda t: t.name and (
-            t.name.lower() in {"script", "style", "noscript", "ix:hidden"}
-            or t.has_attr("hidden")
-            or _hidden_rx.search(str(t.get("style") or ""))
+        lambda t: (
+            t.name
+            and (
+                t.name.lower() in {"script", "style", "noscript", "ix:hidden"}
+                or t.has_attr("hidden")
+                or _hidden_rx.search(str(t.get("style") or ""))
+            )
         )
     ):
         tag.decompose()
@@ -88,26 +94,33 @@ def extract_mda_section(text: str, form_type: str = "") -> Optional[str]:
     if not text:
         return None
     is_10k = (form_type or "").upper() == "10-K"
-    primary_start_rx = _compile(_MDA_START_10K_PRIMARY if is_10k else _MDA_START_10Q_PRIMARY)
+    primary_start_rx = _compile(
+        _MDA_START_10K_PRIMARY if is_10k else _MDA_START_10Q_PRIMARY
+    )
     generic_start_rx = _compile(_MDA_START_GENERIC)
     end_rx = _compile(_MDA_END_10K if is_10k else _MDA_END_10Q)
 
     starts = [
-        m for m in primary_start_rx.finditer(text)
+        m
+        for m in primary_start_rx.finditer(text)
         if len(text) - m.end() >= _MIN_SECTION_CHARS
     ]
     if not starts:
         starts = [
-            m for m in generic_start_rx.finditer(text)
+            m
+            for m in generic_start_rx.finditer(text)
             if len(text) - m.end() >= _MIN_SECTION_CHARS
         ]
     if not starts:
         # Fall back to the other form's markers: some 10-K filers label MD&A
         # as "Item 2" and vice versa (e.g. transition reports).
-        alt_primary = _compile(_MDA_START_10Q_PRIMARY if is_10k else _MDA_START_10K_PRIMARY)
+        alt_primary = _compile(
+            _MDA_START_10Q_PRIMARY if is_10k else _MDA_START_10K_PRIMARY
+        )
         alt_end = _compile(_MDA_END_10Q if is_10k else _MDA_END_10K)
         starts = [
-            m for m in alt_primary.finditer(text)
+            m
+            for m in alt_primary.finditer(text)
             if len(text) - m.end() >= _MIN_SECTION_CHARS
         ]
         if starts:
@@ -153,7 +166,11 @@ def find_local_html(
     candidates: list[Path] = []
     if ticker:
         folder = base / ticker.upper()
-        candidates += [folder / f"{acc}.htm", folder / f"{acc}.html", folder / f"{acc}.html.gz"]
+        candidates += [
+            folder / f"{acc}.htm",
+            folder / f"{acc}.html",
+            folder / f"{acc}.html.gz",
+        ]
     candidates += [
         base / f"{acc}.htm",
         base / f"{acc}.html",
@@ -171,7 +188,9 @@ def find_local_html(
     return None
 
 
-def read_html_file(path: Path, *, max_bytes: Optional[int] = _MAX_READ_BYTES) -> Optional[str]:
+def read_html_file(
+    path: Path, *, max_bytes: Optional[int] = _MAX_READ_BYTES
+) -> Optional[str]:
     """Read (and gunzip) a cached filing file."""
     try:
         if str(path).endswith(".gz"):
@@ -210,15 +229,17 @@ def fetch_mda_text(
     """
     try:
         if html_text is None:
-            path = find_local_html(
-                accession_number, ticker=ticker, html_dir=html_dir
-            )
+            path = find_local_html(accession_number, ticker=ticker, html_dir=html_dir)
             if path is None and sec_client is not None and filing_date:
                 try:
                     _dl_dir = (
                         html_dir
                         or os.getenv("SEC_HTML_DOWNLOAD_PATH")
-                        or ("" if os.getenv("SEC_NO_DOWNLOAD_HTML", "") else str(Path.home() / "sec_html_filings"))
+                        or (
+                            ""
+                            if os.getenv("SEC_NO_DOWNLOAD_HTML", "")
+                            else str(Path.home() / "sec_html_filings")
+                        )
                     )
                     sec_client.download_html_filing(
                         cik=(cik or ticker or ""),
@@ -228,12 +249,16 @@ def fetch_mda_text(
                         ticker=ticker,
                     )
                 except Exception as exc:  # noqa: BLE001
-                    logger.debug("html download failed for %s: %s", accession_number, exc)
+                    logger.debug(
+                        "html download failed for %s: %s", accession_number, exc
+                    )
                 path = find_local_html(
                     accession_number, ticker=ticker, html_dir=html_dir
                 )
             if path is None:
-                logger.info("no cached HTML for %s — skipping guidance", accession_number)
+                logger.info(
+                    "no cached HTML for %s — skipping guidance", accession_number
+                )
                 return None
             html_text = read_html_file(path)
             if html_text is None:
@@ -244,7 +269,8 @@ def fetch_mda_text(
         if not section:
             logger.info(
                 "MD&A section not isolated for %s (%s) — skipping guidance",
-                accession_number, form_type or "?",
+                accession_number,
+                form_type or "?",
             )
             return None
 

@@ -1,4 +1,5 @@
 """Unit tests for shared.company_profile extraction, manual override locks, and history."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -21,7 +22,9 @@ class _MemCol:
                 return dict(d)
         return None
 
-    def update_one(self, filt: dict[str, Any], update: dict[str, Any], upsert: bool = False):
+    def update_one(
+        self, filt: dict[str, Any], update: dict[str, Any], upsert: bool = False
+    ):
         payload = dict(update.get("$set") or {})
         for i, d in enumerate(self.docs):
             if all(d.get(k) == v for k, v in filt.items()):
@@ -123,11 +126,14 @@ def test_upsert_company_profile_updates_without_locking_and_logs_history():
 
 
 def test_extract_sections_from_annual_html():
-    html = """
+    html = (
+        """
     <html><body>
       <p>UNITED STATES SECURITIES AND EXCHANGE COMMISSION Form 10-K Microsoft Corporation</p>
       <p>Table of Contents: Item 1. Business ... Item 2. Properties</p>
-      """ + (" filler " * 400) + """
+      """
+        + (" filler " * 400)
+        + """
       <h2>ITEM 1. BUSINESS</h2>
       <p>Microsoft builds software and cloud services.</p>
       <h3>HUMAN CAPITAL</h3>
@@ -138,6 +144,7 @@ def test_extract_sections_from_annual_html():
       <p>Deloitte &amp; Touche LLP</p>
     </body></html>
     """
+    )
     sections = extract_sections_from_annual_html(html)
     assert "cover" in sections
     assert "item1_business" in sections
@@ -147,25 +154,29 @@ def test_extract_sections_from_annual_html():
 
 
 def test_build_profile_document_tools_grep_and_read():
-    doc = "\n".join([
-        "FORM 10-K MICROSOFT CORPORATION",
-        "ITEM 1. BUSINESS",
-        "Our mission is to empower every person.",
-        "HUMAN CAPITAL RESOURCES",
-        "As of June 30, 2026 we employed approximately 228,000 people on a full-time basis.",
-        "INFORMATION ABOUT OUR EXECUTIVE OFFICERS",
-        "Satya Nadella, 58, Chairman and Chief Executive Officer",
-        "Amy E. Hood, 54, Executive Vice President and Chief Financial Officer",
-        "REPORT OF INDEPENDENT REGISTERED PUBLIC ACCOUNTING FIRM",
-        "Deloitte & Touche LLP",
-    ])
+    doc = "\n".join(
+        [
+            "FORM 10-K MICROSOFT CORPORATION",
+            "ITEM 1. BUSINESS",
+            "Our mission is to empower every person.",
+            "HUMAN CAPITAL RESOURCES",
+            "As of June 30, 2026 we employed approximately 228,000 people on a full-time basis.",
+            "INFORMATION ABOUT OUR EXECUTIVE OFFICERS",
+            "Satya Nadella, 58, Chairman and Chief Executive Officer",
+            "Amy E. Hood, 54, Executive Vice President and Chief Financial Officer",
+            "REPORT OF INDEPENDENT REGISTERED PUBLIC ACCOUNTING FIRM",
+            "Deloitte & Touche LLP",
+        ]
+    )
     tools = {t.name: t for t in build_profile_document_tools(doc, form_type="10-K")}
     assert {"get_document_info", "grep", "read_lines"} == set(tools.keys())
 
     info = tools["get_document_info"].invoke({})
     assert "10 lines" in info
 
-    hit = tools["grep"].invoke({"pattern": r"Deloitte|Chief Executive Officer", "context_lines": 1})
+    hit = tools["grep"].invoke(
+        {"pattern": r"Deloitte|Chief Executive Officer", "context_lines": 1}
+    )
     assert "Satya Nadella" in hit
     assert "Deloitte & Touche LLP" in hit
 

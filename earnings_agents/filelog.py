@@ -10,6 +10,7 @@ The file log is best-effort only: any failure to create/write the file is
 logged at WARNING and never interrupts the pipeline.  Heartbeat events are
 skipped, matching the admin panel which filters them from the visible log.
 """
+
 from __future__ import annotations
 
 import logging

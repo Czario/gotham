@@ -23,9 +23,9 @@ _SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 _USER_AGENT = "statements@colab.net"
 
 # Module-level in-memory cache (populated on first call)
-_ticker_to_cik: Dict[str, str] = {}   # "AAPL" → "0000320193"
-_cik_to_ticker: Dict[str, str] = {}   # "0000320193" → "AAPL"
-_cik_to_name: Dict[str, str] = {}     # "0000320193" → "Apple Inc."
+_ticker_to_cik: Dict[str, str] = {}  # "AAPL" → "0000320193"
+_cik_to_ticker: Dict[str, str] = {}  # "0000320193" → "AAPL"
+_cik_to_name: Dict[str, str] = {}  # "0000320193" → "Apple Inc."
 _loaded = False
 
 
@@ -36,6 +36,7 @@ def _load() -> None:
         return
     try:
         from utilities.sec_rate_limiter import _global_rate_limiter
+
         _global_rate_limiter.acquire()
         response = requests.get(
             _SEC_TICKERS_URL,
@@ -62,11 +63,14 @@ def _load() -> None:
     try:
         import os
         import pymongo
+
         mongo_uri = os.getenv("MONGODB_URI", "mongodb://localhost:27017/")
         db_name = os.getenv("DATABASE_NAME", "normalize_data")
         client = pymongo.MongoClient(mongo_uri, serverSelectionTimeoutMS=1000)
         db = client[db_name]
-        for comp in db.companies.find({}, {"cik": 1, "ticker_symbol": 1, "name": 1, "market_info.tickers": 1}):
+        for comp in db.companies.find(
+            {}, {"cik": 1, "ticker_symbol": 1, "name": 1, "market_info.tickers": 1}
+        ):
             cik = comp.get("cik")
             if not cik:
                 continue
@@ -86,6 +90,7 @@ def _load() -> None:
 
 
 # ── Public helpers ─────────────────────────────────────────────────────────────
+
 
 def get_ticker_to_cik() -> Dict[str, str]:
     """Return the full ticker → zero-padded-CIK mapping."""

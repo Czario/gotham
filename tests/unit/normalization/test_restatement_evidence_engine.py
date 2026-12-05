@@ -1,4 +1,5 @@
 """Unit tests for the evidence-based Restatement & Comparative Revision Engine."""
+
 from __future__ import annotations
 
 from data_normalization_service.services.restatement_evidence_engine import (
@@ -31,8 +32,18 @@ def test_no_change_returns_confirmed_no_change():
 
 def test_form_8k_item_402_confirms_formal_restatement():
     filings = [
-        {"form": "8-K", "accessionNumber": "0001-25-000010", "filingDate": "2025-03-15", "items": ["2.02", "9.01"]},
-        {"form": "8-K", "accessionNumber": "0001-25-000022", "filingDate": "2025-04-02", "items": ["4.02", "9.01"]},
+        {
+            "form": "8-K",
+            "accessionNumber": "0001-25-000010",
+            "filingDate": "2025-03-15",
+            "items": ["2.02", "9.01"],
+        },
+        {
+            "form": "8-K",
+            "accessionNumber": "0001-25-000022",
+            "filingDate": "2025-04-02",
+            "items": ["4.02", "9.01"],
+        },
     ]
     item_402 = extract_item_402_filings(filings)
     assert len(item_402) == 1
@@ -46,7 +57,9 @@ def test_form_8k_item_402_confirms_formal_restatement():
         revising_accession="0001-25-000030",
         revising_filing_date="2025-04-15",
         item_402_filings=item_402,
-        visible_lines=["Previously issued financial statements should no longer be relied upon due to an accounting error."],
+        visible_lines=[
+            "Previously issued financial statements should no longer be relied upon due to an accounting error."
+        ],
     )
     assert ev.revision_type == FORMAL_RESTATEMENT
     assert ev.verification_status == CONFIRMED
@@ -62,7 +75,9 @@ def test_amendment_with_explanatory_note_confirms_formal_restatement():
         revising_form_type="10-K/A",
         revising_accession="0001-25-000099",
         revising_filing_date="2025-05-01",
-        visible_lines=["Note 2: Restatement of previously issued financial statements to correct revenue recognition."],
+        visible_lines=[
+            "Note 2: Restatement of previously issued financial statements to correct revenue recognition."
+        ],
     )
     assert ev.revision_type == FORMAL_RESTATEMENT
     assert ev.verification_status == CONFIRMED
@@ -76,14 +91,18 @@ def test_little_r_adjustment_table_confirms_prior_period_error_revision():
         revising_form_type="10-Q",
         revising_accession="0001-26-000048",
         revising_filing_date="2026-04-30",
-        visible_lines=["Note 1: Immaterial correction of an error in prior period liabilities."],
-        rendered_tables=[{
-            "title": "Revision of Prior Period Financial Statements (in millions)",
-            "rows": [
-                ["Line Item", "As Previously Reported", "Adjustment", "As Revised"],
-                ["Other long-term liabilities", "7,530", "919", "8,449"],
-            ],
-        }],
+        visible_lines=[
+            "Note 1: Immaterial correction of an error in prior period liabilities."
+        ],
+        rendered_tables=[
+            {
+                "title": "Revision of Prior Period Financial Statements (in millions)",
+                "rows": [
+                    ["Line Item", "As Previously Reported", "Adjustment", "As Revised"],
+                    ["Other long-term liabilities", "7,530", "919", "8,449"],
+                ],
+            }
+        ],
     )
     assert ev.revision_type == PRIOR_PERIOD_ERROR_REVISION
     assert ev.verification_status == CONFIRMED
@@ -180,12 +199,14 @@ def test_8k_item_402_body_verified_for_matching_year_and_extracts_quote():
 
 
 def test_8k_item_402_for_different_fiscal_year_does_not_overmatch():
-    item_402 = [{
-        "accession_number": "0001-25-000022",
-        "filing_date": "2025-04-02",
-        "form_type": "8-K",
-        "primary_document": "form8k.htm",
-    }]
+    item_402 = [
+        {
+            "accession_number": "0001-25-000022",
+            "filing_date": "2025-04-02",
+            "form_type": "8-K",
+            "primary_document": "form8k.htm",
+        }
+    ]
     # 8-K only covers FY2021, not FY2024
     html_8k = (
         "<html><body><p>Item 4.02 Non-Reliance on Previously Issued Financial Statements.</p>"
@@ -217,22 +238,28 @@ def test_original_html_stale_extraction_detects_googl_bug_and_rejects_real_chang
         "</table></body></html>"
     )
     # Stored legacy value 7,530M is NOT in original 10-K; incoming 8,449M IS -> stale bug!
-    assert check_original_html_stale_extraction(
-        googl_10k_html,
-        stored_original_value=7_530_000_000.0,
-        incoming_value=8_449_000_000.0,
-        concept="us-gaap:OtherLiabilitiesNoncurrent",
-        label="Other long-term liabilities",
-    ) is True
+    assert (
+        check_original_html_stale_extraction(
+            googl_10k_html,
+            stored_original_value=7_530_000_000.0,
+            incoming_value=8_449_000_000.0,
+            concept="us-gaap:OtherLiabilitiesNoncurrent",
+            label="Other long-term liabilities",
+        )
+        is True
+    )
 
     # If original 10-K actually reported 7,123M -> NOT a stale bug (real comparative change)
-    assert check_original_html_stale_extraction(
-        googl_10k_html,
-        stored_original_value=7_123_000_000.0,
-        incoming_value=8_449_000_000.0,
-        concept="us-gaap:OtherLiabilitiesNoncurrent",
-        label="Other long-term liabilities",
-    ) is False
+    assert (
+        check_original_html_stale_extraction(
+            googl_10k_html,
+            stored_original_value=7_123_000_000.0,
+            incoming_value=8_449_000_000.0,
+            concept="us-gaap:OtherLiabilitiesNoncurrent",
+            label="Other long-term liabilities",
+        )
+        is False
+    )
 
 
 def test_llm_verification_confirms_line_item_and_skips_when_exact_table_matched():
@@ -299,14 +326,18 @@ def test_llm_verification_confirms_line_item_and_skips_when_exact_table_matched(
         original_value=7_530_000_000.0,
         latest_value=8_449_000_000.0,
         revising_form_type="10-Q",
-        rendered_tables=[{
-            "title": "Revision of Prior Period Financial Statements",
-            "rows": [
-                ["Line Item", "As Previously Reported", "Adjustment", "As Revised"],
-                ["Other long-term liabilities", "7,530", "919", "8,449"],
-            ],
-        }],
-        visible_lines=["Immaterial correction of an error in prior period liabilities."],
+        rendered_tables=[
+            {
+                "title": "Revision of Prior Period Financial Statements",
+                "rows": [
+                    ["Line Item", "As Previously Reported", "Adjustment", "As Revised"],
+                    ["Other long-term liabilities", "7,530", "919", "8,449"],
+                ],
+            }
+        ],
+        visible_lines=[
+            "Immaterial correction of an error in prior period liabilities."
+        ],
         enable_llm=True,
         llm_client=llm_should_not_run,
     )
@@ -321,7 +352,11 @@ def test_extract_item_402_from_raw_sec_submissions_recent_dict():
         "filings": {
             "recent": {
                 "form": ["10-K", "8-K", "8-K/A"],
-                "accessionNumber": ["0001-25-000001", "0001-25-000002", "0001-25-000003"],
+                "accessionNumber": [
+                    "0001-25-000001",
+                    "0001-25-000002",
+                    "0001-25-000003",
+                ],
                 "filingDate": ["2025-02-10", "2025-03-01", "2025-03-05"],
                 "items": [[], ["2.02", "9.01"], ["4.02", "9.01"]],
                 "primaryDocument": ["k10.htm", "k8_earn.htm", "k8a_402.htm"],

@@ -1,4 +1,5 @@
 """Tests for automatic Q4 calculation from Annual + Q1-Q3 data."""
+
 from bson import ObjectId
 import pytest
 
@@ -61,33 +62,101 @@ def test_auto_calculate_q4_withholds_values_without_a_verified_cell():
     sh_a_id, sh_q_id = ObjectId(), ObjectId()
     assets_a_id, assets_q_id = ObjectId(), ObjectId()
 
-    db["normalized_concepts_annual"].insert_many([
-        {"_id": rev_a_id, "cik": cik, "statement_type": "income", "concept": "us-gaap:Revenues"},
-        {"_id": sh_a_id, "cik": cik, "statement_type": "income", "concept": "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding"},
-        {"_id": assets_a_id, "cik": cik, "statement_type": "balancesheet", "concept": "us-gaap:Assets"},
-    ])
-    db["normalized_concepts_quarterly"].insert_many([
-        {"_id": rev_q_id, "cik": cik, "statement_type": "income", "concept": "us-gaap:Revenues"},
-        {"_id": sh_q_id, "cik": cik, "statement_type": "income", "concept": "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding"},
-        {"_id": assets_q_id, "cik": cik, "statement_type": "balancesheet", "concept": "us-gaap:Assets"},
-    ])
+    db["normalized_concepts_annual"].insert_many(
+        [
+            {
+                "_id": rev_a_id,
+                "cik": cik,
+                "statement_type": "income",
+                "concept": "us-gaap:Revenues",
+            },
+            {
+                "_id": sh_a_id,
+                "cik": cik,
+                "statement_type": "income",
+                "concept": "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",
+            },
+            {
+                "_id": assets_a_id,
+                "cik": cik,
+                "statement_type": "balancesheet",
+                "concept": "us-gaap:Assets",
+            },
+        ]
+    )
+    db["normalized_concepts_quarterly"].insert_many(
+        [
+            {
+                "_id": rev_q_id,
+                "cik": cik,
+                "statement_type": "income",
+                "concept": "us-gaap:Revenues",
+            },
+            {
+                "_id": sh_q_id,
+                "cik": cik,
+                "statement_type": "income",
+                "concept": "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",
+            },
+            {
+                "_id": assets_q_id,
+                "cik": cik,
+                "statement_type": "balancesheet",
+                "concept": "us-gaap:Assets",
+            },
+        ]
+    )
 
-    db["concept_values_annual"].insert_many([
-        {"cik": cik, "statement_type": "income", "concept_id": rev_a_id, "value": 1000.0, "dimension_value": False,
-         "reporting_period": {"fiscal_year": 2025, "period_date": "2026-01-31"}},
-        {"cik": cik, "statement_type": "income", "concept_id": sh_a_id, "value": 320.0, "dimension_value": False,
-         "reporting_period": {"fiscal_year": 2025, "period_date": "2026-01-31"}},
-        {"cik": cik, "statement_type": "balancesheet", "concept_id": assets_a_id, "value": 5000.0, "dimension_value": False,
-         "reporting_period": {"fiscal_year": 2025, "period_date": "2026-01-31"}},
-    ])
+    db["concept_values_annual"].insert_many(
+        [
+            {
+                "cik": cik,
+                "statement_type": "income",
+                "concept_id": rev_a_id,
+                "value": 1000.0,
+                "dimension_value": False,
+                "reporting_period": {"fiscal_year": 2025, "period_date": "2026-01-31"},
+            },
+            {
+                "cik": cik,
+                "statement_type": "income",
+                "concept_id": sh_a_id,
+                "value": 320.0,
+                "dimension_value": False,
+                "reporting_period": {"fiscal_year": 2025, "period_date": "2026-01-31"},
+            },
+            {
+                "cik": cik,
+                "statement_type": "balancesheet",
+                "concept_id": assets_a_id,
+                "value": 5000.0,
+                "dimension_value": False,
+                "reporting_period": {"fiscal_year": 2025, "period_date": "2026-01-31"},
+            },
+        ]
+    )
 
     # Only Q1 & Q2 present for Revenues (Q3 missing -> should NOT compute Q4 for Revenues yet)
-    db["concept_values_quarterly"].insert_many([
-        {"cik": cik, "statement_type": "income", "concept_id": rev_q_id, "value": 200.0, "dimension_value": False,
-         "reporting_period": {"fiscal_year": 2025, "quarter": 1}},
-        {"cik": cik, "statement_type": "income", "concept_id": rev_q_id, "value": 250.0, "dimension_value": False,
-         "reporting_period": {"fiscal_year": 2025, "quarter": 2}},
-    ])
+    db["concept_values_quarterly"].insert_many(
+        [
+            {
+                "cik": cik,
+                "statement_type": "income",
+                "concept_id": rev_q_id,
+                "value": 200.0,
+                "dimension_value": False,
+                "reporting_period": {"fiscal_year": 2025, "quarter": 1},
+            },
+            {
+                "cik": cik,
+                "statement_type": "income",
+                "concept_id": rev_q_id,
+                "value": 250.0,
+                "dimension_value": False,
+                "reporting_period": {"fiscal_year": 2025, "quarter": 2},
+            },
+        ]
+    )
 
     before = list(db["concept_values_quarterly"].docs)
     with pytest.raises(SignVerificationError, match="Derived Q4"):

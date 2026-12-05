@@ -8,7 +8,7 @@ from .label_cleaning import clean_label, clean_labels_in_item
 __all__ = [
     "HierarchyManager",
     "get_taxonomy_manager",
-    "lookup_concept_label", 
+    "lookup_concept_label",
     "DuplicatePreventionManager",
     "clean_label",
     "clean_labels_in_item",

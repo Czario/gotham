@@ -11,6 +11,7 @@ Usage examples::
     uv run earnings-failures --status degraded  # degraded only (excludes failed)
     uv run earnings-failures --status failed    # pipeline errors only
 """
+
 from __future__ import annotations
 
 import argparse
@@ -152,7 +153,9 @@ def main(argv: list[str] | None = None) -> None:
 
     # ── Aggregate finding-type counts across all docs ────────────────────────
     aggregate: dict[str, int] = defaultdict(int)
-    ticker_finding_map: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    ticker_finding_map: dict[str, dict[str, int]] = defaultdict(
+        lambda: defaultdict(int)
+    )
 
     for doc in docs:
         ticker = doc.get("ticker", "?")
@@ -169,9 +172,7 @@ def main(argv: list[str] | None = None) -> None:
         agg_table.add_column("Occurrences", justify="right")
         agg_table.add_column("Tickers Affected")
         for ftype, count in sorted(aggregate.items(), key=lambda x: -x[1]):
-            affected = ", ".join(
-                t for t, m in ticker_finding_map.items() if ftype in m
-            )
+            affected = ", ".join(t for t, m in ticker_finding_map.items() if ftype in m)
             agg_table.add_row(ftype, str(count), affected)
         console.print(agg_table)
 

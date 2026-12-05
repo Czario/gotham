@@ -11,6 +11,7 @@ Maintains a single MongoDB document per ``(cik, concept_id, reporting_period)``
   * ``restated_info``: structured delta & provenance of the restating filing
   * ``revisions``: chronological audit trail ordered by ``(filing_date, accession)``
 """
+
 from __future__ import annotations
 
 import re
@@ -132,7 +133,9 @@ def _choose_higher_precision(
     return rev_b
 
 
-def _derive_sort_date(filing_date: Optional[str], accession_number: Optional[str]) -> Tuple[str, str]:
+def _derive_sort_date(
+    filing_date: Optional[str], accession_number: Optional[str]
+) -> Tuple[str, str]:
     acc = str(accession_number or "").strip()
     if filing_date:
         fd = str(filing_date).strip()[:10]
@@ -156,7 +159,9 @@ def _role_order(role: str) -> int:
     return 3  # comparative_restatement
 
 
-def _revision_sort_key_with_index(idx: int, rev: Dict[str, Any]) -> Tuple[int, str, int, int]:
+def _revision_sort_key_with_index(
+    idx: int, rev: Dict[str, Any]
+) -> Tuple[int, str, int, int]:
     """Chronological sort key:
     1. Revisions with a real date or valid SEC accession year sort by (1, date_or_year, role_rank, idx).
     2. Undated legacy/mock revisions sort by arrival index (0, '', role_rank, idx) when older,
@@ -196,7 +201,15 @@ def _seed_revisions_from_existing(existing_doc: Dict[str, Any]) -> List[Dict[str
 
 
 def _snapshot_from_rev(rev: Dict[str, Any]) -> Dict[str, Any]:
-    keys = ("value", "accession_number", "form_type", "filing_date", "decimals", "fact_id", "source")
+    keys = (
+        "value",
+        "accession_number",
+        "form_type",
+        "filing_date",
+        "decimals",
+        "fact_id",
+        "source",
+    )
     return {k: rev[k] for k in keys if rev.get(k) is not None}
 
 
@@ -300,34 +313,46 @@ def merge_value_observation(
             if not needs_evidence_backfill and (
                 role == "original_primary"
                 or is_within_rounding_tolerance(
-                    prev_r.get("value"), obs["value"], prev_r.get("decimals"), obs.get("decimals")
+                    prev_r.get("value"),
+                    obs["value"],
+                    prev_r.get("decimals"),
+                    obs.get("decimals"),
                 )
                 or _is_sign_or_split_artifact(
-                    prev_r.get("value"), obs["value"],
+                    prev_r.get("value"),
+                    obs["value"],
                     is_comparative=is_comparative,
                     only_if_restated=only_if_restated,
                 )
             ):
-                return {"action": "skip", "is_restated": bool(existing_doc.get("is_restated")), "value_changed": False}
+                return {
+                    "action": "skip",
+                    "is_restated": bool(existing_doc.get("is_restated")),
+                    "value_changed": False,
+                }
         # Preserve original role if a primary filing is re-run on itself
-        if revisions[matched_idx].get("role") == "original_primary" and not is_comparative:
+        if (
+            revisions[matched_idx].get("role") == "original_primary"
+            and not is_comparative
+        ):
             obs["role"] = "original_primary"
         revisions[matched_idx] = {**revisions[matched_idx], **obs}
     else:
         # Different filing observation: check if comparative/new observation is
         # merely a coarser/equal rounding of what we already have.
         ref_rev = revisions[-1] if revisions else None
-        within_tol = (
-            ref_rev is not None
-            and (
-                is_within_rounding_tolerance(
-                    ref_rev.get("value"), obs["value"], ref_rev.get("decimals"), obs.get("decimals")
-                )
-                or _is_sign_or_split_artifact(
-                    ref_rev.get("value"), obs["value"],
-                    is_comparative=is_comparative,
-                    only_if_restated=only_if_restated,
-                )
+        within_tol = ref_rev is not None and (
+            is_within_rounding_tolerance(
+                ref_rev.get("value"),
+                obs["value"],
+                ref_rev.get("decimals"),
+                obs.get("decimals"),
+            )
+            or _is_sign_or_split_artifact(
+                ref_rev.get("value"),
+                obs["value"],
+                is_comparative=is_comparative,
+                only_if_restated=only_if_restated,
             )
         )
         if within_tol:
@@ -361,19 +386,28 @@ def merge_value_observation(
                     revisions[0] = obs
                 else:
                     revisions.append(obs)
-            elif role == "preliminary_earnings" and ref_rev and ref_rev.get("role") != "preliminary_earnings":
+            elif (
+                role == "preliminary_earnings"
+                and ref_rev
+                and ref_rev.get("role") != "preliminary_earnings"
+            ):
                 revisions.append(obs)
             else:
                 revisions[-1] = _choose_higher_precision(ref_rev, obs)
         else:
             # Material value difference across distinct filings!
-            if len(revisions) == 1 and revisions[0].get("accession_number") is None and role == "original_primary":
+            if (
+                len(revisions) == 1
+                and revisions[0].get("accession_number") is None
+                and role == "original_primary"
+            ):
                 revisions[0] = obs
             else:
                 revisions.append(obs)
 
     revisions = [
-        r for _, r in sorted(
+        r
+        for _, r in sorted(
             enumerate(revisions),
             key=lambda pair: _revision_sort_key_with_index(pair[0], pair[1]),
         )
@@ -387,8 +421,10 @@ def merge_value_observation(
             and r.get("role") == "comparative_restatement"
             and compact_revs[-1].get("role") == "comparative_restatement"
             and is_within_rounding_tolerance(
-                compact_revs[-1].get("value"), r.get("value"),
-                compact_revs[-1].get("decimals"), r.get("decimals"),
+                compact_revs[-1].get("value"),
+                r.get("value"),
+                compact_revs[-1].get("decimals"),
+                r.get("decimals"),
             )
         ):
             continue
@@ -399,10 +435,17 @@ def merge_value_observation(
     primary_revs = [r for r in revisions if r.get("role") == "original_primary"]
     if primary_revs:
         as_reported = _snapshot_from_rev(primary_revs[0])
-    elif isinstance(existing_as_reported, dict) and existing_as_reported.get("value") is not None:
+    elif (
+        isinstance(existing_as_reported, dict)
+        and existing_as_reported.get("value") is not None
+    ):
         as_reported = existing_as_reported
     else:
-        non_comp = [r for r in revisions if r.get("role") not in ("comparative_restatement", "preliminary_earnings")]
+        non_comp = [
+            r
+            for r in revisions
+            if r.get("role") not in ("comparative_restatement", "preliminary_earnings")
+        ]
         as_reported = _snapshot_from_rev(non_comp[0]) if non_comp else None
 
     # Determine canonical ``winning_revision``: latest non-preliminary revision (if any exists),
@@ -415,8 +458,10 @@ def merge_value_observation(
     if winning.get("role") == "comparative_restatement" and len(formal_revs) >= 2:
         prev_formal = formal_revs[-2]
         if is_within_rounding_tolerance(
-            prev_formal.get("value"), winning.get("value"),
-            prev_formal.get("decimals"), winning.get("decimals"),
+            prev_formal.get("value"),
+            winning.get("value"),
+            prev_formal.get("decimals"),
+            winning.get("decimals"),
         ):
             winning = _choose_higher_precision(prev_formal, winning)
 
@@ -427,13 +472,22 @@ def merge_value_observation(
     restated_info = None
     if as_reported is not None and as_reported.get("value") is not None:
         orig_val = float(as_reported["value"])
-        if winning.get("accession_number") != as_reported.get("accession_number") and not is_within_rounding_tolerance(
-            orig_val, canonical_value, as_reported.get("decimals"), winning.get("decimals")
+        if winning.get("accession_number") != as_reported.get(
+            "accession_number"
+        ) and not is_within_rounding_tolerance(
+            orig_val,
+            canonical_value,
+            as_reported.get("decimals"),
+            winning.get("decimals"),
         ):
             is_restated = True
             delta = canonical_value - orig_val
             delta_pct = (delta / abs(orig_val)) if orig_val != 0 else None
-            r_type = "amendment" if winning.get("role") == "amendment" else "comparative_period"
+            r_type = (
+                "amendment"
+                if winning.get("role") == "amendment"
+                else "comparative_period"
+            )
             restated_info = {
                 "previous_value": orig_val,
                 "delta": delta,
@@ -446,7 +500,10 @@ def merge_value_observation(
     elif len(formal_revs) >= 2:
         first_v = float(formal_revs[0]["value"])
         if not is_within_rounding_tolerance(
-            first_v, canonical_value, formal_revs[0].get("decimals"), winning.get("decimals")
+            first_v,
+            canonical_value,
+            formal_revs[0].get("decimals"),
+            winning.get("decimals"),
         ):
             is_restated = True
             delta = canonical_value - first_v
@@ -460,7 +517,11 @@ def merge_value_observation(
                 "restated_filing_date": winning.get("filing_date"),
                 "restatement_type": "comparative_period",
             }
-    elif existing_doc.get("is_restated") and as_reported is None and winning.get("role") == "comparative_restatement":
+    elif (
+        existing_doc.get("is_restated")
+        and as_reported is None
+        and winning.get("role") == "comparative_restatement"
+    ):
         is_restated = True
         restated_info = existing_doc.get("restated_info")
 
@@ -478,8 +539,15 @@ def merge_value_observation(
                 "winning_revision": winning,
                 "value_changed": False,
             }
-        has_evidence = bool((existing_doc.get("restated_info") or {}).get("revision_type"))
-        if prev_was_restated and not val_changed and existing_doc.get("as_reported") == as_reported and has_evidence:
+        has_evidence = bool(
+            (existing_doc.get("restated_info") or {}).get("revision_type")
+        )
+        if (
+            prev_was_restated
+            and not val_changed
+            and existing_doc.get("as_reported") == as_reported
+            and has_evidence
+        ):
             return {
                 "action": "skip",
                 "value": canonical_value,

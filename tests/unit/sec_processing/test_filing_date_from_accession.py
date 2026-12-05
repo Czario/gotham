@@ -4,6 +4,7 @@ Regression: the old regex matched the CIK/accession boundary
 (``...193-20-000062``) and produced year 2000 for a 2020 filing, sending modern
 filings down the legacy path and falsely reporting "no XBRL".
 """
+
 from core.extractors.xbrl_parser import _filing_date_from_accession
 
 

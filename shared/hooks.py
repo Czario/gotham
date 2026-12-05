@@ -11,6 +11,7 @@ Usage in ``workflow.py``::
     graph.add_node("discover_earnings_release",
                    with_hooks(discover_earnings_release_node))
 """
+
 from __future__ import annotations
 
 import logging
@@ -131,9 +132,7 @@ def with_hooks(
             # Surface node exceptions through the same worker/admin progress
             # channel as LLM/tool calls. This is important when an LLM provider
             # failure is converted into a failed state by the hook wrapper.
-            report_call(
-                f"  [error]  {node_name} failed: {type(exc).__name__}: {exc}"
-            )
+            report_call(f"  [error]  {node_name} failed: {type(exc).__name__}: {exc}")
             cb = getattr(_thread_local, "node_callback", None)
             if cb:
                 cb(node_name, "error", ticker, None, elapsed_ms)

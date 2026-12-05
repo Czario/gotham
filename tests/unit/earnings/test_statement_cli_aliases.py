@@ -1,4 +1,5 @@
 """``--statements`` aliases must reach the pipeline under their canonical names."""
+
 from __future__ import annotations
 
 import pytest

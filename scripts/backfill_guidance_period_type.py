@@ -14,6 +14,7 @@ Run with the same MONGODB_URI as the worker:
 
     uv run python scripts/backfill_guidance_period_type.py
 """
+
 from __future__ import annotations
 
 import sys
@@ -45,8 +46,10 @@ def main() -> int:
             {"$set": {"period_type": period_type}},
         )
         n_updated += 1
-    print(f"guidance_values: {n_updated}/{n_missing} legacy doc(s) backfilled "
-          f"with top-level period_type")
+    print(
+        f"guidance_values: {n_updated}/{n_missing} legacy doc(s) backfilled "
+        f"with top-level period_type"
+    )
     return 0 if n_updated == n_missing else 1
 
 

@@ -1,4 +1,5 @@
 """P7 — company-stage graph (quarterly → companyfacts → finalize) and batch runner."""
+
 from unittest.mock import Mock
 
 import pytest
@@ -63,9 +64,7 @@ def test_company_stage_runs_all_three_nodes():
     store = FakeReportStore(finalized=3)
 
     final = _graph(quarterly, recon, store).invoke(
-        new_company_state(
-            cik="0000320193", quarterly_statements=[{"a": 1}, {"b": 2}]
-        )
+        new_company_state(cik="0000320193", quarterly_statements=[{"a": 1}, {"b": 2}])
     )
     assert final["status"] == "finalized"
 
@@ -127,7 +126,8 @@ def test_company_stage_failures_are_recorded_not_raised():
 
 def test_company_stage_missing_report_store():
     graph = build_company_graph(
-        quarterly_service=FakeQuarterly(), reconciliation_provider=lambda: None,
+        quarterly_service=FakeQuarterly(),
+        reconciliation_provider=lambda: None,
         report_store=None,
     )
     final = graph.invoke(new_company_state(cik="1"))
@@ -171,7 +171,9 @@ def test_run_batch_records_and_audits():
         audit = AuditLog(f"{tmp}/a.jsonl")
         graph = FakeGraph()
 
-        out = run_batch(graph, [_filing("a-1"), _filing("a-2")], session=session, audit=audit)
+        out = run_batch(
+            graph, [_filing("a-1"), _filing("a-2")], session=session, audit=audit
+        )
 
         assert out["summary"] == {"filings": 2, "counts": {"saved": 2}}
         assert session.saved_accessions() == {"a-1", "a-2"}
@@ -205,7 +207,9 @@ def test_run_batch_survives_one_filing_failing():
 
 
 def test_summarize_counts_statuses():
-    assert summarize([{"status": "saved"}, {"status": "saved"}, {"status": "failed"}]) == {
+    assert summarize(
+        [{"status": "saved"}, {"status": "saved"}, {"status": "failed"}]
+    ) == {
         "filings": 3,
         "counts": {"saved": 2, "failed": 1},
     }

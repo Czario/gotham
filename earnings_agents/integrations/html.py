@@ -1,4 +1,5 @@
 """Shared HTML utilities — used by the agent pipeline."""
+
 from __future__ import annotations
 
 import logging
@@ -37,6 +38,8 @@ def strip_sgml_wrapper(html: str) -> str:
     if match:
         payload = match.group(1)
         # Strip trailing </TEXT></DOCUMENT> closing tags
-        payload = re.sub(r"</TEXT>\s*</DOCUMENT>\s*$", "", payload, flags=re.IGNORECASE | re.DOTALL)
+        payload = re.sub(
+            r"</TEXT>\s*</DOCUMENT>\s*$", "", payload, flags=re.IGNORECASE | re.DOTALL
+        )
         return payload
     return html

@@ -21,6 +21,7 @@ This is deliberately generic: it needs no per-node knowledge, so it covers the
 complete flow (fetch, extract, normalize, validate, hierarchy, review, repair,
 decide, persist, guidance) uniformly.
 """
+
 from __future__ import annotations
 
 import json
@@ -87,7 +88,6 @@ def _classify_error_deterministically(error: str) -> Optional[dict]:
     return None
 
 
-
 def _summarize(state: dict, node: str, error: str) -> dict:
     """A compact, LLM-friendly snapshot of the failure context."""
     return {
@@ -129,7 +129,9 @@ def _ask_recover_agent(summary: dict, chat_llm: Any) -> Optional[dict]:
         if parsed and parsed.get("action") in ("retry", "escalate"):
             return parsed
     except Exception as exc:  # noqa: BLE001 — recovery must never itself break the run
-        logger.warning("recovery judge unavailable for %s: %s", summary.get("node"), exc)
+        logger.warning(
+            "recovery judge unavailable for %s: %s", summary.get("node"), exc
+        )
     return None
 
 
@@ -169,15 +171,32 @@ def with_recovery(
             # A semantic ``failed`` the node returned on purpose is NOT retryable
             # (retrying cannot change the outcome) — record and escalate now.
             if not bool(result.get("_raised_exception")):
-                issues.append({"node": node_name, "error": error, "attempt": 1, "kind": "semantic"})
+                issues.append(
+                    {
+                        "node": node_name,
+                        "error": error,
+                        "attempt": 1,
+                        "kind": "semantic",
+                    }
+                )
                 result["_issues"] = issues
                 return result
 
             # ── Detect & record (operational exception) ───────────────────
-            issues.append({"node": node_name, "error": error, "attempt": attempt, "kind": "exception"})
+            issues.append(
+                {
+                    "node": node_name,
+                    "error": error,
+                    "attempt": attempt,
+                    "kind": "exception",
+                }
+            )
             logger.warning(
                 "recovery: %s failed (attempt %d/%d): %s",
-                node_name, attempt, bounded_attempts, error,
+                node_name,
+                attempt,
+                bounded_attempts,
+                error,
             )
             report_call(
                 f"  [recovery]  ⚠ {node_name} failed (attempt {attempt}/{bounded_attempts}) — {error[:140]}"
@@ -193,7 +212,9 @@ def with_recovery(
             if node_name not in _NON_RETRYABLE:
                 decision = _classify_error_deterministically(error)
                 if decision is None:
-                    decision = _ask_recover_agent(_summarize(result, node_name, error), chat_llm)
+                    decision = _ask_recover_agent(
+                        _summarize(result, node_name, error), chat_llm
+                    )
             action = (decision or {}).get("action")
             reason = (decision or {}).get("reason") or "deterministic retry"
             if action == "escalate":
@@ -203,7 +224,11 @@ def with_recovery(
 
             report_call(f"  [recovery]  ↻ retrying {node_name} — {reason[:120]}")
             # Clear transient failure markers so the node can re-run cleanly.
-            current = {**result, "error": None, "status": state.get("status") or "validated"}
+            current = {
+                **result,
+                "error": None,
+                "status": state.get("status") or "validated",
+            }
 
         if issues:
             result["_issues"] = issues

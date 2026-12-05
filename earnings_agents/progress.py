@@ -41,6 +41,7 @@ Usage::
         set_call_callback(None)
         pub.close()
 """
+
 from __future__ import annotations
 
 import json
@@ -80,9 +81,7 @@ class WorkerProgressPublisher:
         self._load_request_id = load_request_id
         # Mirror every admin-panel event line into Logs/<date-time>.log.
         self._runlog = (
-            RunLogFile(ticker, load_request_id)
-            if config.RUN_LOGS_ENABLED
-            else None
+            RunLogFile(ticker, load_request_id) if config.RUN_LOGS_ENABLED else None
         )
         self._client: Redis | None = None
         try:
@@ -114,14 +113,14 @@ class WorkerProgressPublisher:
         if not self._client:
             return
         event: dict[str, Any] = {
-            "event":           "worker_progress",
-            "ticker":          self._ticker,
+            "event": "worker_progress",
+            "ticker": self._ticker,
             "load_request_id": self._load_request_id,
-            "node":            node_name,
-            "message":         message,
-            "kind":            kind,
-            "elapsed_ms":      round(elapsed_ms, 1) if elapsed_ms is not None else None,
-            "timestamp":       datetime.now(timezone.utc).isoformat(),
+            "node": node_name,
+            "message": message,
+            "kind": kind,
+            "elapsed_ms": round(elapsed_ms, 1) if elapsed_ms is not None else None,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
         try:
             self._client.publish(EVENTS_CHANNEL, json.dumps(event))
@@ -140,14 +139,14 @@ class WorkerProgressPublisher:
         """
         if summary and self._client is not None:
             event: dict[str, Any] = {
-                "event":           "worker_progress",
-                "ticker":          self._ticker,
+                "event": "worker_progress",
+                "ticker": self._ticker,
                 "load_request_id": self._load_request_id,
-                "node":            "summary",
-                "message":         summary,
-                "kind":            "summary",
-                "elapsed_ms":      None,
-                "timestamp":       datetime.now(timezone.utc).isoformat(),
+                "node": "summary",
+                "message": summary,
+                "kind": "summary",
+                "elapsed_ms": None,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
             }
             try:
                 self._client.publish(EVENTS_CHANNEL, json.dumps(event))
@@ -188,7 +187,9 @@ def make_node_callback(
         elapsed_ms: float | None = None,
     ) -> None:
         if event == "start":
-            stage = _NODE_LABELS.get(node_name, node_name.replace("_node", "").replace("_", " "))
+            stage = _NODE_LABELS.get(
+                node_name, node_name.replace("_node", "").replace("_", " ")
+            )
             pub.publish(node_name, f"► {stage}", kind="step_start")
             logger.info("[%s]  ► %s", ticker, stage)
             return

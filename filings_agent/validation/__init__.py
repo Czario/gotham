@@ -8,6 +8,7 @@ Public surface:
     check_coverage(bundle)
     check_cross_statement_consistency(bundles)
 """
+
 from .coverage import check_coverage
 from .cross_statement import check_cross_statement_consistency
 from .findings import (

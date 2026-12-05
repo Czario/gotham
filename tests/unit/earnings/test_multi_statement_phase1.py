@@ -1,4 +1,5 @@
 """Tests for Phase 1: Multi-statement configuration, state, and isolated stale sweep."""
+
 from __future__ import annotations
 
 import unittest
@@ -32,7 +33,10 @@ class _FakeCollection:
 class TestPhase1MultiStatement(unittest.TestCase):
     def test_config_target_statements_defaults(self):
         from earnings_agents import config
-        self.assertEqual(config.TARGET_STATEMENTS, ["income", "balancesheet", "cashflow"])
+
+        self.assertEqual(
+            config.TARGET_STATEMENTS, ["income", "balancesheet", "cashflow"]
+        )
 
     def test_state_typeddict_target_statements(self):
         state: EarningsAgentState = {
@@ -80,7 +84,9 @@ class TestPhase1MultiStatement(unittest.TestCase):
                 target_statements=["income"],
             )
             self.assertIn("statement_type", col._last_delete_filter)
-            self.assertEqual(col._last_delete_filter["statement_type"], {"$in": ["income"]})
+            self.assertEqual(
+                col._last_delete_filter["statement_type"], {"$in": ["income"]}
+            )
 
             # 2. Target multiple statements
             _norm.upsert_concept_values(

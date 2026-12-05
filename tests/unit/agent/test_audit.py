@@ -1,4 +1,5 @@
 """P7 — JSONL audit trail."""
+
 import json
 
 from filings_agent.audit import AuditLog, build_audit_log, install_audit
@@ -61,7 +62,9 @@ def test_attach_composes_with_existing_callbacks(tmp_path):
 def test_node_callback_records_status_and_error(tmp_path):
     log = AuditLog(tmp_path / "audit.jsonl")
     log.node_callback("validate", "end", "AAPL", {"status": "validated"}, 12.3)
-    log.node_callback("persist", "error", "AAPL", {"status": "failed", "error": "boom"}, 1.0)
+    log.node_callback(
+        "persist", "error", "AAPL", {"status": "failed", "error": "boom"}, 1.0
+    )
 
     recs = log.records()
     assert recs[0]["node"] == "validate"

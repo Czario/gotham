@@ -3,6 +3,7 @@
 Refuses to save when accounting identity checks failed and
 ``STRICT_ACCURACY`` is enabled (default).
 """
+
 from __future__ import annotations
 
 import logging
@@ -20,15 +21,18 @@ logger = logging.getLogger(__name__)
 # whole period.  Only findings that corrupt the values being stored (wrong
 # number/scale, wrong segment parent, wrong-company document, truncated exhibit)
 # remain blocking.  Currency is a per-value filter below, not a blocker.
-_ABSENCE_ONLY_FINDING_TYPES = frozenset({
-    "missing_concept",         # agent: searched but could not locate
-    "cashflow_not_deaccumulated",  # un-deaccumulated cash flow concept never blocks save
-})
+_ABSENCE_ONLY_FINDING_TYPES = frozenset(
+    {
+        "missing_concept",  # agent: searched but could not locate
+        "cashflow_not_deaccumulated",  # un-deaccumulated cash flow concept never blocks save
+    }
+)
 
 
 def mongodb_save_node(state: EarningsAgentState) -> EarningsAgentState:
     """Upsert extracted concept metrics into normalize_data."""
     from earnings_agents.hooks import report_call
+
     # Read the flag LAZILY from the config module so a runtime override (the
     # CLI's --allow-inconsistent flag sets config.STRICT_ACCURACY = False)
     # takes effect here — an import-time copy would silently ignore it.
@@ -37,7 +41,8 @@ def mongodb_save_node(state: EarningsAgentState) -> EarningsAgentState:
     ticker = state["ticker"]
     findings = state.get("findings") or []
     high_unresolved = [
-        f for f in findings
+        f
+        for f in findings
         if isinstance(f, dict)
         and f.get("severity") == "high"
         and f.get("type") not in _ABSENCE_ONLY_FINDING_TYPES
@@ -93,6 +98,7 @@ def mongodb_save_node(state: EarningsAgentState) -> EarningsAgentState:
     # conversion exists anywhere, and USD is never assumed, so a value without
     # a confirmed ISO code is omitted instead of being stored under a guess.
     from earnings_agents.agent.currency import is_currency_code
+
     dropped_currency: list[str] = []
     for cid in list(concept_metrics):
         meta = value_metadata_by_id.get(cid) or {}
@@ -112,15 +118,17 @@ def mongodb_save_node(state: EarningsAgentState) -> EarningsAgentState:
             f"  [save]  ⚠ omitted {len(dropped_currency)} value(s) with an "
             "unconfirmed currency (no conversion, USD never assumed)"
         )
-        findings = findings + [{
-            "type": "currency_unresolved",
-            "severity": "medium",
-            "message": (
-                f"{len(dropped_currency)} value(s) omitted at save — currency "
-                "could not be confirmed"
-            ),
-            "evidence": {"concept_ids": dropped_currency[:20]},
-        }]
+        findings = findings + [
+            {
+                "type": "currency_unresolved",
+                "severity": "medium",
+                "message": (
+                    f"{len(dropped_currency)} value(s) omitted at save — currency "
+                    "could not be confirmed"
+                ),
+                "evidence": {"concept_ids": dropped_currency[:20]},
+            }
+        ]
 
     if concept_metrics and cik:
         # The replace is ATOMIC and handled inside upsert_concept_values:
@@ -135,6 +143,7 @@ def mongodb_save_node(state: EarningsAgentState) -> EarningsAgentState:
             replace_note = f"replacing {format_period_label(period)}; "
 
         from earnings_agents.integrations.normalize import upsert_concept_values
+
         n_mapped = len(concept_metrics) - len(derived_ids)
         n_derived = len(derived_ids)
         report_call(
@@ -159,11 +168,17 @@ def mongodb_save_node(state: EarningsAgentState) -> EarningsAgentState:
             )
         except Exception as exc:
             report_call(f"  [save]  ✗ upsert failed: {exc}")
-            return {**state, "status": "failed", "error": f"normalize_data upsert failed: {exc}"}
+            return {
+                **state,
+                "status": "failed",
+                "error": f"normalize_data upsert failed: {exc}",
+            }
     else:
         reason_parts = []
-        if not concept_metrics: reason_parts.append("no concept_metrics")
-        if not cik: reason_parts.append("no CIK")
+        if not concept_metrics:
+            reason_parts.append("no concept_metrics")
+        if not cik:
+            reason_parts.append("no CIK")
         report_call(f"  [save]  skipped — {', '.join(reason_parts)}")
         logger.warning(
             "Skipping normalize_data upsert for %s — "

@@ -18,6 +18,7 @@ problem is logged and summarised in ``state.guidance_save`` (observability,
 mirroring ``q4_calculation``).  Disabled via ``GUIDANCE_ENABLED=0`` → the
 agent never extracts guidance and this node no-ops.
 """
+
 from __future__ import annotations
 
 import logging
@@ -51,9 +52,12 @@ def save_guidance_node(state: EarningsAgentState) -> EarningsAgentState:
 
     try:
         from earnings_agents.agent.period import require_detected_period
+
         period = require_detected_period(state)
     except Exception as exc:
-        summary.update({"status": "failed", "error": f"no valid detected period: {exc}"})
+        summary.update(
+            {"status": "failed", "error": f"no valid detected period: {exc}"}
+        )
         logger.warning("save_guidance: %s", summary["error"])
         report_call(f"  [guidance]  ✗ {summary['error']}")
         return {**state, "guidance_save": summary}
@@ -62,9 +66,7 @@ def save_guidance_node(state: EarningsAgentState) -> EarningsAgentState:
     # Source SEC form provenance: 8-K (US issuers) or 6-K (foreign private
     # issuers).  A manual URL run may have no form — keep "8-K" as the
     # historical default so existing guidance docs are unchanged.
-    form_type = str(
-        state.get("source_form_type") or state.get("form_type") or "8-K"
-    )
+    form_type = str(state.get("source_form_type") or state.get("form_type") or "8-K")
 
     from earnings_agents.integrations.guidance import (
         upsert_guidance_records,
@@ -88,7 +90,9 @@ def save_guidance_node(state: EarningsAgentState) -> EarningsAgentState:
         )
     except Exception as exc:  # noqa: BLE001 — guidance persistence never fails the run
         summary.update({"status": "failed", "error": f"upsert failed: {exc}"})
-        logger.warning("save_guidance: upsert failed for %s: %s", ticker, exc, exc_info=True)
+        logger.warning(
+            "save_guidance: upsert failed for %s: %s", ticker, exc, exc_info=True
+        )
         report_call(f"  [guidance]  ✗ upsert failed: {exc}")
         return {**state, "guidance_save": summary}
 

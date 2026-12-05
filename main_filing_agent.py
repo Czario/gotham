@@ -29,6 +29,7 @@ statement dicts, i.e. what ``normalize_statement_to_bundle`` accepts)::
       "statement_docs": [ {"cik": ..., "statement_type": "income", "data": [...]} ]
     }
 """
+
 from __future__ import annotations
 
 import argparse
@@ -79,11 +80,7 @@ def build_state_from_fixture(payload: dict) -> dict:
     company_doc.setdefault("cik", cik)
     company_doc.setdefault("name", payload.get("company_name") or cik)
 
-    statement_docs = (
-        payload.get("statement_docs")
-        or payload.get("statements")
-        or []
-    )
+    statement_docs = payload.get("statement_docs") or payload.get("statements") or []
 
     state = new_state(
         cik=cik,
@@ -99,6 +96,7 @@ def build_state_from_fixture(payload: dict) -> dict:
         state["html_text"] = payload["html_text"]
     elif accession_number:
         from filings_agent.mda import find_local_html, read_html_file
+
         local_html = find_local_html(
             str(accession_number),
             ticker=str(state.get("ticker") or ""),
@@ -205,7 +203,10 @@ def _accumulate_quarterly(states: list[dict]) -> dict[str, list]:
         cik = str(state.get("cik") or "")
         for doc in state.get("statement_docs") or []:
             if str(doc.get("statement_type", "")).lower() in (
-                "income", "income_statements", "cashflow", "cash_flow"
+                "income",
+                "income_statements",
+                "cashflow",
+                "cash_flow",
             ):
                 accumulated.setdefault(cik, []).append(doc)
     return accumulated
@@ -281,7 +282,9 @@ def _build_quarterly_service(norm_service: Any):
         PeriodBasedFinancialCalculationService,
     )
 
-    return PeriodBasedFinancialCalculationService(norm_service.config, norm_service.db_tracker)
+    return PeriodBasedFinancialCalculationService(
+        norm_service.config, norm_service.db_tracker
+    )
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -308,10 +311,24 @@ def main(argv: Optional[list[str]] = None) -> int:
         dest="guidance_only",
         help="Extract and save forward-looking MD&A guidance only (skip financial statements).",
     )
-    parser.add_argument("--audit-log", help="JSONL audit trail path (default: AGENT_AUDIT_LOG or .filings_agent/audit.jsonl).")
-    parser.add_argument("--session-file", help="Durable session path (default: AGENT_SESSION_FILE or .filings_agent/session.jsonl).")
-    parser.add_argument("--no-resume", action="store_true", help="Ignore the session ledger; re-run everything.")
-    parser.add_argument("--company-stage", action="store_true", help="Run the company stage after the batch.")
+    parser.add_argument(
+        "--audit-log",
+        help="JSONL audit trail path (default: AGENT_AUDIT_LOG or .filings_agent/audit.jsonl).",
+    )
+    parser.add_argument(
+        "--session-file",
+        help="Durable session path (default: AGENT_SESSION_FILE or .filings_agent/session.jsonl).",
+    )
+    parser.add_argument(
+        "--no-resume",
+        action="store_true",
+        help="Ignore the session ledger; re-run everything.",
+    )
+    parser.add_argument(
+        "--company-stage",
+        action="store_true",
+        help="Run the company stage after the batch.",
+    )
     parser.add_argument("-v", "--verbose", action="store_true", help="DEBUG logging.")
     args = parser.parse_args(argv)
 
@@ -344,7 +361,13 @@ def main(argv: Optional[list[str]] = None) -> int:
         print("\n── batch summary ──")
         print(json.dumps(out["summary"], indent=2, default=str))
         print("\n── session ──")
-        print(json.dumps({k: v for k, v in out["session"].items() if k != "companies"}, indent=2, default=str))
+        print(
+            json.dumps(
+                {k: v for k, v in out["session"].items() if k != "companies"},
+                indent=2,
+                default=str,
+            )
+        )
         for result in out["results"]:
             err = f" — {result.get('error')}" if result.get("error") else ""
             print(f"  {result.get('accession_number')}: {result.get('status')}{err}")
@@ -363,7 +386,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     print(f"filings-agent: {mode}")
 
     try:
-        final = run_once(args.fixture, persist=args.persist, guidance_only=args.guidance_only)
+        final = run_once(
+            args.fixture, persist=args.persist, guidance_only=args.guidance_only
+        )
     except FileNotFoundError as exc:
         print(f"error: fixture not found: {exc}", file=sys.stderr)
         return 2

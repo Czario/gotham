@@ -35,6 +35,7 @@ rates) are NEVER scaled; share counts scale when the filing prints a
 magnitude.  The stored ``scale`` field keeps the filing's printed unit as
 provenance (``as_printed`` carries the exact quote).
 """
+
 from __future__ import annotations
 
 import logging
@@ -84,16 +85,36 @@ METRIC_PROFILES: dict[str, tuple[str | None, str, str]] = {
 }
 
 FORM_WHITELIST = {
-    "point", "range", "min", "max", "plus_minus_pct", "plus_minus_abs",
-    "approximate", "percentage_growth", "qualitative", "other",
+    "point",
+    "range",
+    "min",
+    "max",
+    "plus_minus_pct",
+    "plus_minus_abs",
+    "approximate",
+    "percentage_growth",
+    "qualitative",
+    "other",
 }
 PERIOD_TYPE_WHITELIST = {
-    "quarterly", "annual", "multi_year", "ytd", "current_quarter", "other",
+    "quarterly",
+    "annual",
+    "multi_year",
+    "ytd",
+    "current_quarter",
+    "other",
 }
 BASIS_WHITELIST = {"gaap", "non_gaap", "both", "not_applicable"}
 EVENT_TYPE_WHITELIST = {
-    "initial", "raised", "lowered", "reaffirmed", "narrowed", "widened",
-    "withdrawn", "updated", "other",
+    "initial",
+    "raised",
+    "lowered",
+    "reaffirmed",
+    "narrowed",
+    "widened",
+    "withdrawn",
+    "updated",
+    "other",
 }
 SCALE_WHITELIST = {"thousands", "millions", "billions", "as-is"}
 
@@ -106,8 +127,9 @@ _RATIO_OR_PER_SHARE_RE = re.compile(
 )
 
 
-def _monetary_scalable(metric: str | None, standard_label: str | None,
-                       unit: str | None, form: str) -> bool:
+def _monetary_scalable(
+    metric: str | None, standard_label: str | None, unit: str | None, form: str
+) -> bool:
     """True when a record's values should be scaled to raw units.
 
     Percentage-unit records are excluded outright; the metric + label guard
@@ -143,10 +165,7 @@ def _numeric_tokens(s: str) -> list[float]:
     hyphen in a range ("61-64", "15-17%") must not be eaten as negation.
     """
     cleaned = (s or "").replace(",", "")
-    return [
-        float(x)
-        for x in re.findall(r"(?<![\d.])-?\d+(?:\.\d+)?", cleaned)
-    ]
+    return [float(x) for x in re.findall(r"(?<![\d.])-?\d+(?:\.\d+)?", cleaned)]
 
 
 def _clean_str(v: Any, max_len: int = 500) -> str | None:
@@ -178,8 +197,7 @@ def period_arrived(covered: dict, filing_period: DetectedPeriod) -> bool:
     covered_q = covered.get("quarter")
     if covered_q is None:
         return fy < filing_period.fiscal_year or (
-            fy == filing_period.fiscal_year
-            and filing_period.period_type == "annual"
+            fy == filing_period.fiscal_year and filing_period.period_type == "annual"
         )
     if fy < filing_period.fiscal_year:
         return True
@@ -196,14 +214,23 @@ def _default_next_period(filing: DetectedPeriod) -> dict[str, Any]:
     if filing.period_type == "quarterly" and filing.quarter in (1, 2, 3):
         nq = filing.quarter + 1
         if nq <= 3:
-            return {"fiscal_year": filing.fiscal_year, "quarter": nq,
-                    "period_type": "quarterly"}
+            return {
+                "fiscal_year": filing.fiscal_year,
+                "quarter": nq,
+                "period_type": "quarterly",
+            }
         # reported Q3 → guidance Q4 of the SAME fiscal year
-        return {"fiscal_year": filing.fiscal_year, "quarter": 4,
-                "period_type": "quarterly"}
+        return {
+            "fiscal_year": filing.fiscal_year,
+            "quarter": 4,
+            "period_type": "quarterly",
+        }
     # annual/Q4 filing → next fiscal year, Q1
-    return {"fiscal_year": filing.fiscal_year + 1, "quarter": 1,
-            "period_type": "quarterly"}
+    return {
+        "fiscal_year": filing.fiscal_year + 1,
+        "quarter": 1,
+        "period_type": "quarterly",
+    }
 
 
 def _normalize_period(
@@ -316,6 +343,7 @@ def _normalize_period(
     if period_end_date is not None:
         try:
             from earnings_agents.agent.period import parse_iso_period_end
+
             if parse_iso_period_end(period_end_date) is None:
                 period_end_date = None
         except Exception:  # noqa: BLE001
@@ -418,9 +446,7 @@ def normalize_guidance_records(
             profile if profile else (None, "income", "up")
         )
         standard_label = (
-            _clean_str(raw.get("standard_label"), 200)
-            or default_label
-            or metric
+            _clean_str(raw.get("standard_label"), 200) or default_label or metric
         )
         statement_type = _clean_str(raw.get("statement_type"), 40) or default_statement
         basis = str(raw.get("basis") or "gaap").strip().lower()
@@ -470,7 +496,12 @@ def normalize_guidance_records(
             pm_unit = pm_unit or "absolute"
         elif low is not None and high is not None and value is None:
             value = (low + high) / 2  # range midpoint
-        elif form in ("min", "max") and low is None and high is None and value is not None:
+        elif (
+            form in ("min", "max")
+            and low is None
+            and high is None
+            and value is not None
+        ):
             if form == "min":
                 low, high = value, None
             else:
@@ -479,14 +510,18 @@ def normalize_guidance_records(
         if form == "qualitative":
             value = value if value is not None and low is None else None
             if value is not None:
-                issues.append(f"record {i + 1}: qualitative with a number — kept as qualitative")
+                issues.append(
+                    f"record {i + 1}: qualitative with a number — kept as qualitative"
+                )
                 value = None
         elif value is None and low is None and high is None and plus_minus is None:
             issues.append(f"record {i + 1} ({metric}): no number at all — dropped")
             continue
 
         if low is not None and high is not None and low > high:
-            issues.append(f"record {i + 1} ({metric}): value_low > value_high — dropped")
+            issues.append(
+                f"record {i + 1} ({metric}): value_low > value_high — dropped"
+            )
             continue
 
         # Currency: the record's own currency wins; otherwise the filing's
@@ -623,11 +658,18 @@ def normalize_guidance_records(
         if dedup_key in seen_idx:
             prev_i = seen_idx[dedup_key]
             prev_doc = records[prev_i]
-            if prev_doc.get("form") == "qualitative" and doc.get("form") != "qualitative":
+            if (
+                prev_doc.get("form") == "qualitative"
+                and doc.get("form") != "qualitative"
+            ):
                 records[prev_i] = doc
-                issues.append(f"record {i + 1} ({metric}): replaced qualitative duplicate for same period")
+                issues.append(
+                    f"record {i + 1} ({metric}): replaced qualitative duplicate for same period"
+                )
             else:
-                issues.append(f"record {i + 1} ({metric}): duplicate metric+period dropped")
+                issues.append(
+                    f"record {i + 1} ({metric}): duplicate metric+period dropped"
+                )
             continue
 
         seen_idx[dedup_key] = len(records)
@@ -636,8 +678,11 @@ def normalize_guidance_records(
     return records, issues
 
 
-def score(guidance_doc: dict[str, Any], actual_value: float,
-          actual_accession: str | None = None) -> dict[str, Any]:
+def score(
+    guidance_doc: dict[str, Any],
+    actual_value: float,
+    actual_accession: str | None = None,
+) -> dict[str, Any]:
     """Score one guidance doc against a stored actual.
 
     Mirrors the plan's ``score()``: lo/hi from the stored band, outcome per
@@ -680,9 +725,7 @@ def score(guidance_doc: dict[str, Any], actual_value: float,
             outcome = "inline"
 
     delta_abs = actual_value - value
-    delta_pct = (
-        (delta_abs / abs(value)) * 100 if value not in (None, 0) else None
-    )
+    delta_pct = (delta_abs / abs(value)) * 100 if value not in (None, 0) else None
     return {
         "actual_value": actual_value,
         "actual_accession_number": actual_accession,

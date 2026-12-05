@@ -1,4 +1,5 @@
 """Unit tests for currency detection and the USD-preferred/native policy."""
+
 from __future__ import annotations
 
 import unittest
@@ -129,7 +130,8 @@ class TestStatementCurrencyResolution(unittest.TestCase):
         # Income prefers USD → a and c survive, b (EUR) is dropped.
         self.assertEqual(result["chosen_by_statement"]["income"], "USD")
         self.assertEqual(
-            result["currency_by_concept"], {"a": "USD", "c": "USD", "d": "TWD"},
+            result["currency_by_concept"],
+            {"a": "USD", "c": "USD", "d": "TWD"},
         )
         self.assertEqual(result["dropped"], {"income": ["b"]})
         # Balance sheet has a single native currency → kept.
@@ -138,7 +140,8 @@ class TestStatementCurrencyResolution(unittest.TestCase):
 
     def test_resolution_drops_whole_statement_when_unknown(self):
         result = resolve_statement_currencies(
-            {"a": "income", "b": "income"}, {"a": None, "b": "unknown"},
+            {"a": "income", "b": "income"},
+            {"a": None, "b": "unknown"},
         )
         self.assertIsNone(result["chosen_by_statement"]["income"])
         self.assertEqual(result["currency_by_concept"], {})
@@ -146,7 +149,9 @@ class TestStatementCurrencyResolution(unittest.TestCase):
 
     def test_document_currency_collapse(self):
         self.assertEqual(document_currency({"income": "USD"}), "USD")
-        self.assertEqual(document_currency({"income": "USD", "balancesheet": "EUR"}), "mixed")
+        self.assertEqual(
+            document_currency({"income": "USD", "balancesheet": "EUR"}), "mixed"
+        )
         self.assertEqual(document_currency({"income": None}), "unknown")
 
 

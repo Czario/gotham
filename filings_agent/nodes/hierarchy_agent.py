@@ -7,6 +7,7 @@ lints its plan, and finalizes. A thin executor materializes paths; the mapping
 tool deterministically enforces that the newer observed financial period wins
 when equivalent concept tags are merged.
 """
+
 from __future__ import annotations
 
 import logging
@@ -87,7 +88,13 @@ def _fractional_order_key(prev_key: Optional[str], next_key: Optional[str]) -> s
     return p + "n"
 
 
-def _lookup_identity(id_map: Optional[dict], concept: Any, parent: Any, is_dim: bool = False, header: Any = None) -> Any:
+def _lookup_identity(
+    id_map: Optional[dict],
+    concept: Any,
+    parent: Any,
+    is_dim: bool = False,
+    header: Any = None,
+) -> Any:
     """Robust lookup supporting (concept, parent, is_dim, header), 3-tuple, or (concept, parent)."""
     if not id_map:
         return None
@@ -117,6 +124,7 @@ def _period_info(value: Any) -> tuple[Optional[tuple[int, int, int]], Optional[s
             if quarter is not None:
                 month = int(quarter) * 3
                 import calendar
+
                 day = calendar.monthrange(year, month)[1]
                 return (year, month, day), f"{year}-Q{int(quarter)}"
             return (year, 12, 31), str(year)
@@ -144,6 +152,7 @@ def _period_info(value: Any) -> tuple[Optional[tuple[int, int, int]], Optional[s
         year, quarter = int(match.group(1)), int(match.group(2))
         month = quarter * 3
         import calendar
+
         return (year, month, calendar.monthrange(year, month)[1]), f"{year}-Q{quarter}"
     match = re.match(r"^(\d{4})$", text)
     if match:
@@ -179,7 +188,15 @@ def build_parent_specific_segmentation_header(
 
     if any(k in p_low for k in ("revenue", "salesrevenue", "revenues")):
         p_prefix = "Revenue"
-    elif any(k in p_low for k in ("costofgoodsandservicessold", "costofrevenue", "costofgoods", "costofsales")):
+    elif any(
+        k in p_low
+        for k in (
+            "costofgoodsandservicessold",
+            "costofrevenue",
+            "costofgoods",
+            "costofsales",
+        )
+    ):
         p_prefix = "CostOfRevenue"
     elif "sellinggeneralandadministrative" in p_low:
         p_prefix = "SGA"
@@ -248,7 +265,11 @@ def build_parent_specific_segmentation_header(
         seg_lbl = "Segment Segmentation"
     elif raw_seg:
         words = re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|\d|\W|$)|\d+", raw_seg)
-        filtered = [w for w in words if w.lower() not in ("custom", "segmentation", "segments", "breakdown")]
+        filtered = [
+            w
+            for w in words
+            if w.lower() not in ("custom", "segmentation", "segments", "breakdown")
+        ]
         if filtered:
             seg_tag = "".join(w.capitalize() for w in filtered) + "Segmentation"
             seg_lbl = " ".join(w.capitalize() for w in filtered) + " Segmentation"
@@ -266,7 +287,9 @@ def build_parent_specific_segmentation_header(
 
     clean_parent_lbl = (parent_label or "").strip().rstrip(":")
     if not clean_parent_lbl:
-        clean_parent_lbl = re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", p_prefix).strip()
+        clean_parent_lbl = re.sub(
+            r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", p_prefix
+        ).strip()
 
     if clean_parent_lbl.lower() in seg_lbl.lower():
         human_label = seg_lbl
@@ -276,10 +299,14 @@ def build_parent_specific_segmentation_header(
     return custom_concept, human_label
 
 
-def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str],
-                 occupied_paths: Optional[set] = None,
-                 identity_paths: Optional[dict] = None,
-                 identity_order_keys: Optional[dict] = None) -> tuple[list[dict], list[dict]]:
+def _materialize(
+    rows: list[dict],
+    dims: list[dict],
+    stored_paths: dict[str, str],
+    occupied_paths: Optional[set] = None,
+    identity_paths: Optional[dict] = None,
+    identity_order_keys: Optional[dict] = None,
+) -> tuple[list[dict], list[dict]]:
     """Encode the model's STRUCTURE decisions (parent/position/hide) into path
     strings.  The model's own ``path``/``order_key`` fields are ignored except
     that ``hide`` (or an explicit path "555") means the supplementary bucket —
@@ -336,7 +363,9 @@ def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str
     parent_label_by_concept: dict[str, str] = {
         str(r["concept"]): str(r["label"]).strip()
         for r in norm_rows
-        if r.get("concept") and r.get("label") and not str(r.get("concept")).startswith("custom:")
+        if r.get("concept")
+        and r.get("label")
+        and not str(r.get("concept")).startswith("custom:")
     }
     header_owner: dict[str, str] = {}
     for r in norm_rows:
@@ -345,7 +374,10 @@ def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str
         if rc.startswith("custom:") and rp and not str(rp).startswith("custom:"):
             header_owner.setdefault(rc, str(rp))
 
-    existing_row_keys: set[tuple[Any, Any]] = {(r.get("parent") or r.get("parent_concept"), r.get("concept")) for r in norm_rows}
+    existing_row_keys: set[tuple[Any, Any]] = {
+        (r.get("parent") or r.get("parent_concept"), r.get("concept"))
+        for r in norm_rows
+    }
     header_counts: dict[Any, int] = defaultdict(int)
     for d in norm_dims:
         ph = d.get("parent_header")
@@ -371,14 +403,20 @@ def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str
             if key not in existing_row_keys:
                 existing_row_keys.add(key)
                 header_counts[pc] += 1
-                label = new_lbl or _re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", str(ph).split(":")[-1])
-                norm_rows.append({
-                    "concept": ph,
-                    "parent": pc,
-                    "abstract": True,
-                    "label": label,
-                    "order": header_counts[pc],
-                })
+                label = new_lbl or _re.sub(
+                    r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])",
+                    " ",
+                    str(ph).split(":")[-1],
+                )
+                norm_rows.append(
+                    {
+                        "concept": ph,
+                        "parent": pc,
+                        "abstract": True,
+                        "label": label,
+                        "order": header_counts[pc],
+                    }
+                )
 
     # De-duplicate rows by (parent, concept) while preserving order
     seen_row_keys: set[tuple[Any, Any]] = set()
@@ -395,7 +433,9 @@ def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str
     parent_label_by_concept: dict[str, str] = {
         str(r["concept"]): str(r["label"]).strip()
         for r in norm_rows
-        if r.get("concept") and r.get("label") and not str(r.get("concept")).startswith("custom:")
+        if r.get("concept")
+        and r.get("label")
+        and not str(r.get("concept")).startswith("custom:")
     }
     header_parents: dict[str, str] = {}
     for r in norm_rows:
@@ -514,9 +554,19 @@ def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str
             next_root_idx = None
             r_seq = row_seq.get(id(r), 0)
             for other in norm_rows:
-                if other.get("parent") or other.get("hide") or str(other.get("path") or "") == "555":
+                if (
+                    other.get("parent")
+                    or other.get("hide")
+                    or str(other.get("path") or "") == "555"
+                ):
                     continue
-                o_ok = other.get("order_key") or (_lookup_identity(identity_order_keys, other.get("concept"), None, False) if identity_order_keys else None)
+                o_ok = other.get("order_key") or (
+                    _lookup_identity(
+                        identity_order_keys, other.get("concept"), None, False
+                    )
+                    if identity_order_keys
+                    else None
+                )
                 if o_ok and isinstance(o_ok, str):
                     o_idx = _order_key_index(o_ok)
                     if o_idx >= 0:
@@ -549,7 +599,9 @@ def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str
                 continue
             ok = r.get("order_key")
             if not ok and identity_order_keys:
-                ok = _lookup_identity(identity_order_keys, r["concept"], r.get("parent"), False)
+                ok = _lookup_identity(
+                    identity_order_keys, r["concept"], r.get("parent"), False
+                )
             if ok and str(ok):
                 local_order.add(str(ok))
 
@@ -561,7 +613,9 @@ def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str
             else:
                 stored = stored_paths.get(r["concept"]) if stored_paths else None
                 if stored is None and identity_paths:
-                    stored = _lookup_identity(identity_paths, r["concept"], r.get("parent"), False)
+                    stored = _lookup_identity(
+                        identity_paths, r["concept"], r.get("parent"), False
+                    )
                 is_stored = bool(
                     stored
                     and stored != "555"
@@ -573,7 +627,9 @@ def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str
                     cand = str(stored)
                     r["path"] = cand
                     r["level"] = len(cand.split(".")) - 1
-                    stored_ok = _lookup_identity(identity_order_keys, r["concept"], r.get("parent"), False)
+                    stored_ok = _lookup_identity(
+                        identity_order_keys, r["concept"], r.get("parent"), False
+                    )
                     if not stored_ok and r.get("order_key"):
                         stored_ok = r.get("order_key")
                     r["order_key"] = str(stored_ok) if stored_ok else "a"
@@ -586,7 +642,7 @@ def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str
                     max_suffix = 0
                     for p in used:
                         if base and p.startswith(f"{base}."):
-                            suffix_str = p[len(base) + 1:]
+                            suffix_str = p[len(base) + 1 :]
                             if "." not in suffix_str and suffix_str.isdigit():
                                 max_suffix = max(max_suffix, int(suffix_str))
                         elif not base and "." not in p and p.isdigit():
@@ -609,12 +665,14 @@ def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str
                             if s_r.get("order_key") and not _is_555(s_r):
                                 prev_ok = str(s_r["order_key"])
                         next_ok: Optional[str] = None
-                        for s_r in children[idx + 1:]:
+                        for s_r in children[idx + 1 :]:
                             if s_r.get("order_key") and not _is_555(s_r):
                                 next_ok = str(s_r["order_key"])
                                 break
                             elif identity_order_keys:
-                                cand_ok = _lookup_identity(identity_order_keys, s_r.get("concept"), None, False)
+                                cand_ok = _lookup_identity(
+                                    identity_order_keys, s_r.get("concept"), None, False
+                                )
                                 if cand_ok:
                                     next_ok = str(cand_ok)
                                     break
@@ -626,7 +684,14 @@ def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str
                     else:
                         # Child concept (parent is not None): use same next incremental as existing
                         if local_order:
-                            max_idx = max((_order_key_index(ok) for ok in local_order if _order_key_index(ok) >= 0), default=-1)
+                            max_idx = max(
+                                (
+                                    _order_key_index(ok)
+                                    for ok in local_order
+                                    if _order_key_index(ok) >= 0
+                                ),
+                                default=-1,
+                            )
                             next_idx = max_idx + 1
                         else:
                             next_idx = 0
@@ -651,7 +716,9 @@ def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str
     }
     if identity_order_keys:
         used_root_order_indices.update(
-            _order_key_index(str(ok)) for ok in identity_order_keys.values() if _order_key_index(str(ok)) >= 0
+            _order_key_index(str(ok))
+            for ok in identity_order_keys.values()
+            if _order_key_index(str(ok)) >= 0
         )
     for r in norm_rows:
         if not r.get("path"):
@@ -707,12 +774,20 @@ def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str
     dim_seq = {id(d): idx for idx, d in enumerate(norm_dims)}
     sorted_dims = sorted(
         norm_dims,
-        key=lambda d: (_dim_base(d), _pos(d, dim_seq.get(id(d), 0)), dim_seq.get(id(d), 0)),
+        key=lambda d: (
+            _dim_base(d),
+            _pos(d, dim_seq.get(id(d), 0)),
+            dim_seq.get(id(d), 0),
+        ),
     )
     for d in sorted_dims:
         base = _dim_base(d)
         stored_dim = _lookup_identity(
-            identity_paths, d.get("concept"), d.get("parent_concept"), True, d.get("parent_header")
+            identity_paths,
+            d.get("concept"),
+            d.get("parent_concept"),
+            True,
+            d.get("parent_header"),
         )
         if (
             stored_dim
@@ -723,7 +798,11 @@ def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str
             cand = str(stored_dim)
             d["path"] = cand
             stored_dim_ok = _lookup_identity(
-                identity_order_keys, d.get("concept"), d.get("parent_concept"), True, d.get("parent_header")
+                identity_order_keys,
+                d.get("concept"),
+                d.get("parent_concept"),
+                True,
+                d.get("parent_header"),
             )
             if stored_dim_ok and str(stored_dim_ok):
                 d["order_key"] = str(stored_dim_ok)
@@ -737,7 +816,7 @@ def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str
             max_suffix = 0
             for p in used:
                 if base and p.startswith(f"{base}."):
-                    suffix_str = p[len(base) + 1:]
+                    suffix_str = p[len(base) + 1 :]
                     if "." not in suffix_str and suffix_str.isdigit():
                         max_suffix = max(max_suffix, int(suffix_str))
                 elif not base and "." not in p and p.isdigit():
@@ -756,13 +835,26 @@ def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str
             local_dim_order = set()
             for sd in sorted_dims:
                 if _dim_base(sd) == base:
-                    s_ok = _lookup_identity(identity_order_keys, sd.get("concept"), sd.get("parent_concept"), True, sd.get("parent_header"))
+                    s_ok = _lookup_identity(
+                        identity_order_keys,
+                        sd.get("concept"),
+                        sd.get("parent_concept"),
+                        True,
+                        sd.get("parent_header"),
+                    )
                     if s_ok:
                         local_dim_order.add(str(s_ok))
                     elif sd.get("order_key"):
                         local_dim_order.add(str(sd.get("order_key")))
             if local_dim_order:
-                max_ok_idx = max((_order_key_index(ok) for ok in local_dim_order if _order_key_index(ok) >= 0), default=-1)
+                max_ok_idx = max(
+                    (
+                        _order_key_index(ok)
+                        for ok in local_dim_order
+                        if _order_key_index(ok) >= 0
+                    ),
+                    default=-1,
+                )
                 next_ok_idx = max_ok_idx + 1
             else:
                 next_ok_idx = 0
@@ -776,7 +868,9 @@ def _materialize(rows: list[dict], dims: list[dict], stored_paths: dict[str, str
     return norm_rows, sorted_dims
 
 
-def _stored_rows_for(norm_service: Any, bundle: Any) -> tuple[list[dict], dict[str, str], set, dict]:
+def _stored_rows_for(
+    norm_service: Any, bundle: Any
+) -> tuple[list[dict], dict[str, str], set, dict]:
     """Fetch all stored rows (main + dims) for this cik+statement.
 
     Returns ``(stored, path_by_concept, occupied_paths, identity_paths,
@@ -788,17 +882,22 @@ def _stored_rows_for(norm_service: Any, bundle: Any) -> tuple[list[dict], dict[s
     if not callable(resolver):
         return [], {}, set(), {}, {}
     repo: Any = resolver(getattr(bundle, "form_type", None))
-    from normalization.src.data_normalization_service.database.database import is_polluted_path, _POLLUTED_PATH_RX
+    from normalization.src.data_normalization_service.database.database import (
+        is_polluted_path,
+        _POLLUTED_PATH_RX,
+    )
 
     try:
         main = [
             dict(r)
-            for r in repo.collection.find({
-                "cik": getattr(bundle, "company_cik", None),
-                "statement_type": getattr(bundle, "statement_type", None),
-                "dimension_concept": False,
-                "path": {"$not": _POLLUTED_PATH_RX},
-            })
+            for r in repo.collection.find(
+                {
+                    "cik": getattr(bundle, "company_cik", None),
+                    "statement_type": getattr(bundle, "statement_type", None),
+                    "dimension_concept": False,
+                    "path": {"$not": _POLLUTED_PATH_RX},
+                }
+            )
             if not r.get("dimension_concept") and not is_polluted_path(r.get("path"))
         ]
     except Exception:
@@ -806,16 +905,19 @@ def _stored_rows_for(norm_service: Any, bundle: Any) -> tuple[list[dict], dict[s
     try:
         dims = [
             dict(r)
-            for r in repo.collection.find({
-                "cik": getattr(bundle, "company_cik", None),
-                "statement_type": getattr(bundle, "statement_type", None),
-                "dimension_concept": True,
-                "path": {"$not": _POLLUTED_PATH_RX},
-            })
+            for r in repo.collection.find(
+                {
+                    "cik": getattr(bundle, "company_cik", None),
+                    "statement_type": getattr(bundle, "statement_type", None),
+                    "dimension_concept": True,
+                    "path": {"$not": _POLLUTED_PATH_RX},
+                }
+            )
             if r.get("dimension_concept") and not is_polluted_path(r.get("path"))
         ]
     except Exception:
         dims = []
+
     def _tree_key(s: dict) -> tuple:
         p = str(s.get("path") or "")
         parent = p.rsplit(".", 1)[0] if "." in p else ""
@@ -823,16 +925,18 @@ def _stored_rows_for(norm_service: Any, bundle: Any) -> tuple[list[dict], dict[s
 
     main.sort(key=_tree_key)
     dims.sort(key=_tree_key)
-    main_name_by_id = {row.get('_id'): row.get('concept') for row in main if row.get('_id')}
+    main_name_by_id = {
+        row.get("_id"): row.get("concept") for row in main if row.get("_id")
+    }
     for dim in dims:
-        if not dim.get('parent_concept'):
+        if not dim.get("parent_concept"):
             # Legacy dimensional rows sometimes lack parent_concept and retain
             # a parent ObjectId that was later promoted/deleted. The fact's
             # concept_name is the semantic parent tag; restore it for hierarchy
             # matching so an unchanged member (e.g. country:US) is not treated
             # as a new child merely because its old parent ID drifted.
-            dim['parent_concept'] = (
-                dim.get('concept_name') or main_name_by_id.get(dim.get('concept_id'))
+            dim["parent_concept"] = dim.get("concept_name") or main_name_by_id.get(
+                dim.get("concept_id")
             )
     stored = main + dims
 
@@ -857,8 +961,13 @@ def _stored_rows_for(norm_service: Any, bundle: Any) -> tuple[list[dict], dict[s
                 for value_doc in values:
                     rank, label = _period_info(value_doc.get("reporting_period") or {})
                     concept_id = value_doc.get("concept_id")
-                    if rank is not None and concept_id is not None and (
-                        concept_id not in latest_by_id or rank > latest_by_id[concept_id][0]
+                    if (
+                        rank is not None
+                        and concept_id is not None
+                        and (
+                            concept_id not in latest_by_id
+                            or rank > latest_by_id[concept_id][0]
+                        )
                     ):
                         latest_by_id[concept_id] = (rank, label or "")
                 for row in main:
@@ -873,8 +982,7 @@ def _stored_rows_for(norm_service: Any, bundle: Any) -> tuple[list[dict], dict[s
         if s.get("concept") and s.get("path"):
             path_by_concept.setdefault(s["concept"], str(s["path"]))
     occupied = {
-        str(s["path"]) for s in stored
-        if s.get("path") and str(s["path"]) != "555"
+        str(s["path"]) for s in stored if s.get("path") and str(s["path"]) != "555"
     }
     identity_paths: dict[tuple, str] = {}
     identity_order_keys: dict[tuple, str] = {}
@@ -910,7 +1018,9 @@ def _stored_rows_for(norm_service: Any, bundle: Any) -> tuple[list[dict], dict[s
     return stored, path_by_concept, occupied, identity_paths, identity_order_keys
 
 
-def _filing_rows_for(bundle: Any, sec_presentation: Optional[dict] = None) -> list[dict]:
+def _filing_rows_for(
+    bundle: Any, sec_presentation: Optional[dict] = None
+) -> list[dict]:
     concrete = list(getattr(bundle, "concepts", None) or [])
     abstracts = list(getattr(bundle, "abstract_concepts", None) or [])
 
@@ -918,6 +1028,7 @@ def _filing_rows_for(bundle: Any, sec_presentation: Optional[dict] = None) -> li
     sec_nodes_by_concept: dict[str, dict] = {}
     if isinstance(sec_presentation, dict):
         from core.extractors.sec_presentation_extractor import canonical_statement_type
+
         canon_st = canonical_statement_type(getattr(bundle, "statement_type", ""))
         stmt_pres = (sec_presentation.get("statements") or {}).get(canon_st) or {}
         for pnode in stmt_pres.get("nodes") or []:
@@ -935,7 +1046,9 @@ def _filing_rows_for(bundle: Any, sec_presentation: Optional[dict] = None) -> li
             explicit_p = item.get("parent_concept") or item.get("parent")
             return str(explicit_p) if explicit_p else None
         sec_node = sec_nodes_by_concept.get(str(item.get("concept") or ""))
-        if sec_node and ("parent_concept" in sec_node or "calc_parent_concept" in sec_node):
+        if sec_node and (
+            "parent_concept" in sec_node or "calc_parent_concept" in sec_node
+        ):
             sp = sec_node.get("parent_concept") or sec_node.get("calc_parent_concept")
             return str(sp) if sp else None
         path = str(item.get("path") or "")
@@ -974,10 +1087,11 @@ def _filing_rows_for(bundle: Any, sec_presentation: Optional[dict] = None) -> li
                 "abstract": bool(item.get("abstract")),
                 "calculated": bool(item.get("calculated")),
                 "value": item.get("value"),
-                "path": item.get("path"),            # filing reference only
+                "path": item.get("path"),  # filing reference only
                 "order_key": item.get("order_key"),
                 "parent_concept": html_parent or _parent_of(item),
-                "sec_parent_concept": item.get("sec_parent_concept") or sec_node.get("sec_parent_concept"),
+                "sec_parent_concept": item.get("sec_parent_concept")
+                or sec_node.get("sec_parent_concept"),
                 "calc_parent_concept": sec_node.get("calc_parent_concept"),
                 "reading_order": r_order,
                 "dimension_concept": False,
@@ -993,7 +1107,11 @@ def _filing_rows_for(bundle: Any, sec_presentation: Optional[dict] = None) -> li
     for dim in getattr(bundle, "dimensional_concepts", None) or []:
         if isinstance(dim, dict) and dim.get("concept"):
             dim_data = dim.get("dimension_data")
-            dim_val = dim_data.get("value") if isinstance(dim_data, dict) else dim.get("value")
+            dim_val = (
+                dim_data.get("value")
+                if isinstance(dim_data, dict)
+                else dim.get("value")
+            )
             dim_row = {
                 "concept": dim["concept"],
                 "label": dim.get("label"),
@@ -1009,12 +1127,37 @@ def _filing_rows_for(bundle: Any, sec_presentation: Optional[dict] = None) -> li
     return rows
 
 
-_CONCEPT_STOP_TOKENS = frozenset({
-    "net", "total", "other", "and", "of", "in", "to", "for", "from", "with",
-    "by", "on", "at", "the", "a", "an", "current", "noncurrent", "operating",
-    "nonoperating", "member", "axis", "domain", "line", "items", "table",
-    "abstract",
-})
+_CONCEPT_STOP_TOKENS = frozenset(
+    {
+        "net",
+        "total",
+        "other",
+        "and",
+        "of",
+        "in",
+        "to",
+        "for",
+        "from",
+        "with",
+        "by",
+        "on",
+        "at",
+        "the",
+        "a",
+        "an",
+        "current",
+        "noncurrent",
+        "operating",
+        "nonoperating",
+        "member",
+        "axis",
+        "domain",
+        "line",
+        "items",
+        "table",
+        "abstract",
+    }
+)
 
 
 def _concept_tokens(concept: Optional[str], label: Optional[str] = None) -> set[str]:
@@ -1024,8 +1167,7 @@ def _concept_tokens(concept: Optional[str], label: Optional[str] = None) -> set[
     if label:
         parts.extend(re.findall(r"[A-Za-z]+|\d+", str(label)))
     return {
-        p.lower() for p in parts
-        if len(p) > 2 and p.lower() not in _CONCEPT_STOP_TOKENS
+        p.lower() for p in parts if len(p) > 2 and p.lower() not in _CONCEPT_STOP_TOKENS
     }
 
 
@@ -1067,7 +1209,8 @@ def _infer_dim_parent_header(
     """Reuse an existing grouping header under ``parent_concept`` or infer the canonical custom header."""
     # 1. Check existing stored dims under the same parent_concept
     parent_dims = [
-        s for s in stored
+        s
+        for s in stored
         if s.get("dimension_concept") and s.get("parent_concept") == parent_concept
     ]
     if segment_type:
@@ -1077,7 +1220,8 @@ def _infer_dim_parent_header(
 
     # 2. Check existing custom headers stored under parent_concept
     parent_headers = [
-        str(s["concept"]) for s in stored
+        str(s["concept"])
+        for s in stored
         if not s.get("dimension_concept")
         and str(s.get("concept") or "").startswith("custom:")
         and s.get("parent_concept") == parent_concept
@@ -1149,7 +1293,8 @@ def _repair_corrupted_stored_hierarchy_if_needed(
     polluted_ids = [
         r["_id"]
         for r in stored
-        if r.get("_id") is not None and str(r.get("concept") or "") in _POLLUTED_EQUITY_ROLLFORWARD_CONCEPTS
+        if r.get("_id") is not None
+        and str(r.get("concept") or "") in _POLLUTED_EQUITY_ROLLFORWARD_CONCEPTS
     ]
     if polluted_ids and hasattr(coll, "delete_many"):
         try:
@@ -1179,10 +1324,26 @@ def make_hierarchy_agent_node(
         def _process_one_bundle(bundle):
             stmt_t0 = time.perf_counter()
             stmt_type = getattr(bundle, "statement_type", "?")
-            stored, stored_paths, occupied_paths, identity_paths, identity_order_keys = _stored_rows_for(norm_service, bundle)
-            if stored and _repair_corrupted_stored_hierarchy_if_needed(norm_service, bundle, stored):
-                stored, stored_paths, occupied_paths, identity_paths, identity_order_keys = _stored_rows_for(norm_service, bundle)
-            filing_rows = _filing_rows_for(bundle, sec_presentation=state.get("sec_presentation"))
+            (
+                stored,
+                stored_paths,
+                occupied_paths,
+                identity_paths,
+                identity_order_keys,
+            ) = _stored_rows_for(norm_service, bundle)
+            if stored and _repair_corrupted_stored_hierarchy_if_needed(
+                norm_service, bundle, stored
+            ):
+                (
+                    stored,
+                    stored_paths,
+                    occupied_paths,
+                    identity_paths,
+                    identity_order_keys,
+                ) = _stored_rows_for(norm_service, bundle)
+            filing_rows = _filing_rows_for(
+                bundle, sec_presentation=state.get("sec_presentation")
+            )
             if not filing_rows and not stored:
                 return None
             was_seeded = not stored
@@ -1191,7 +1352,10 @@ def make_hierarchy_agent_node(
             # Require a valid non-polluted path on stored rows AND check dimensional
             # identity by (parent_concept, concept) so unplaced (path=None) rows or
             # existing members appearing under a new parent always run the agent.
-            from normalization.src.data_normalization_service.database.database import is_polluted_path as _is_polluted
+            from normalization.src.data_normalization_service.database.database import (
+                is_polluted_path as _is_polluted,
+            )
+
             proposal: dict = {"merges": {}, "rows": [], "dims": []}
             stored_main_names: set[str] = set()
             stored_dim_identities: set[tuple[Any, str]] = set()
@@ -1219,14 +1383,17 @@ def make_hierarchy_agent_node(
             new_main = {
                 str(r["concept"])
                 for r in filing_rows
-                if not r.get("dimension_concept") and r.get("concept") and r["concept"] not in stored_main_names
+                if not r.get("dimension_concept")
+                and r.get("concept")
+                and r["concept"] not in stored_main_names
             }
             new_dim_identities = {
                 (r.get("parent_concept") or r.get("parent"), str(r["concept"]))
                 for r in filing_rows
                 if r.get("dimension_concept")
                 and r.get("concept")
-                and (r.get("parent_concept") or r.get("parent"), r["concept"]) not in stored_dim_identities
+                and (r.get("parent_concept") or r.get("parent"), r["concept"])
+                not in stored_dim_identities
             }
             new_concepts = new_main | {c for _, c in new_dim_identities}
             no_new_concept = bool(state.get("no_new_concept"))
@@ -1236,7 +1403,8 @@ def make_hierarchy_agent_node(
                 )
                 logger.warning(
                     "hierarchy %s/%s: no existing stored hierarchy under --no-new-concept; blocking persist",
-                    bundle.company_cik, stmt_type,
+                    bundle.company_cik,
+                    stmt_type,
                 )
                 return (stmt_type, False, [], [], True)
 
@@ -1253,7 +1421,9 @@ def make_hierarchy_agent_node(
                             "level": s.get("level", s.get("hierarchy_level", 0)),
                         }
                         for s in stored
-                        if not s.get("dimension_concept") and s.get("concept") and s.get("path")
+                        if not s.get("dimension_concept")
+                        and s.get("concept")
+                        and s.get("path")
                     ],
                     "dims": [
                         {
@@ -1266,7 +1436,9 @@ def make_hierarchy_agent_node(
                             "order_key": s.get("order_key"),
                         }
                         for s in stored
-                        if s.get("dimension_concept") and s.get("concept") and s.get("path")
+                        if s.get("dimension_concept")
+                        and s.get("concept")
+                        and s.get("path")
                     ],
                 }
 
@@ -1277,7 +1449,8 @@ def make_hierarchy_agent_node(
                 stmt_dur = time.perf_counter() - stmt_t0
                 logger.info(
                     "[hierarchy] %s: fast-path (0 new concepts) %.2fs",
-                    stmt_type, stmt_dur,
+                    stmt_type,
+                    stmt_dur,
                 )
                 report_detail(f"{stmt_type}: fast-path")
                 proposal["_preview"] = _stored_preview()
@@ -1298,20 +1471,32 @@ def make_hierarchy_agent_node(
                     no_new_concept=no_new_concept,
                 )
                 from ..tools.html_table_tools import build_html_table_tools
+
                 html_tools = build_html_table_tools(
                     html_text=state.get("html_text"),
-                    accession_number=state.get("accession_number") or getattr(bundle, "accession_number", None),
+                    accession_number=state.get("accession_number")
+                    or getattr(bundle, "accession_number", None),
                     ticker=state.get("ticker"),
                     include_text_search=False,
                 )
                 tools = list(tools) + list(html_tools)
 
                 if no_new_concept:
-                    logger.info("[hierarchy] %s: --no-new-concept mapping-only (+%d unstored vs %d stored) -> agent", stmt_type, len(new_concepts), len(stored))
+                    logger.info(
+                        "[hierarchy] %s: --no-new-concept mapping-only (+%d unstored vs %d stored) -> agent",
+                        stmt_type,
+                        len(new_concepts),
+                        len(stored),
+                    )
                 elif not stored:
                     logger.info("[hierarchy] %s: fresh seed -> agent", stmt_type)
                 else:
-                    logger.info("[hierarchy] %s: +%d new (%d stored) -> agent", stmt_type, len(new_concepts), len(stored))
+                    logger.info(
+                        "[hierarchy] %s: +%d new (%d stored) -> agent",
+                        stmt_type,
+                        len(new_concepts),
+                        len(stored),
+                    )
                 report_detail(f"{stmt_type}: running agent...")
 
                 sec_pres_dump = str(proposal.pop("_sec_pres_dump", "") or "")
@@ -1329,8 +1514,8 @@ def make_hierarchy_agent_node(
                         f"{context_dump}{sec_section}\n\n"
                         f"WORKFLOW:\n"
                         f"1. Inspect the NEW INCOMING CONCEPTS above (and High-Probability Alias Candidates; use find_html_table_by_value if needed).\n"
-                        f"2. If an incoming concept/member clearly maps to an existing STORED concept in the hierarchy, call decide_mapping({{\"concept\": \"<incoming>\", \"same_as\": \"<stored>\", \"keep_tag\": \"stored\"}}).\n"
-                        f"3. Any genuinely new concept that cannot map to the existing hierarchy will be skipped automatically — just call finalize_hierarchy({{\"status\": \"done\"}})."
+                        f'2. If an incoming concept/member clearly maps to an existing STORED concept in the hierarchy, call decide_mapping({{"concept": "<incoming>", "same_as": "<stored>", "keep_tag": "stored"}}).\n'
+                        f'3. Any genuinely new concept that cannot map to the existing hierarchy will be skipped automatically — just call finalize_hierarchy({{"status": "done"}}).'
                     )
                 elif not stored:
                     task = (
@@ -1341,7 +1526,7 @@ def make_hierarchy_agent_node(
                         f"WORKFLOW:\n"
                         f"- Limit HTML lookups to at most 2 calls (pass label_hint to find_html_table_by_value(value=..., label_hint=...) when helpful) — then immediately call propose_hierarchy.\n"
                         f"- Call propose_hierarchy(rows_json, dims_json) once (it auto-checks structural rules inline).\n"
-                        f"- Fix any reported FINDINGS via move_row/propose_hierarchy, then immediately call finalize_hierarchy({{\"status\": \"done\"}})."
+                        f'- Fix any reported FINDINGS via move_row/propose_hierarchy, then immediately call finalize_hierarchy({{"status": "done"}}).'
                     )
                 else:
                     task = (
@@ -1351,12 +1536,13 @@ def make_hierarchy_agent_node(
                         f"The existing stored hierarchy in DB is verified ground truth — DO NOT redefine it completely.\n\n"
                         f"{context_dump}{sec_section}\n\n"
                         f"WORKFLOW:\n"
-                        f"1. Check 'High-Probability Alias Candidates': if any new concept is an alias/synonym of a stored concept, call decide_mapping({{\"concept\": \"<incoming>\", \"same_as\": \"<stored>\"}});\n"
+                        f'1. Check \'High-Probability Alias Candidates\': if any new concept is an alias/synonym of a stored concept, call decide_mapping({{"concept": "<incoming>", "same_as": "<stored>"}});\n'
                         f"2. Limit HTML lookups to at most 2 calls (call find_html_table_by_value(value=..., label_hint=...) only for items whose placement isn't clear from SEC PRESENTATION above);\n"
                         f"3. Call propose_hierarchy(rows_json, dims_json) passing ONLY the new concept(s) with their parent and sibling position (it auto-checks structural rules inline);\n"
-                        f"4. Fix any FINDINGS if reported, then immediately call finalize_hierarchy({{\"status\": \"done\"}})."
+                        f'4. Fix any FINDINGS if reported, then immediately call finalize_hierarchy({{"status": "done"}}).'
                     )
                 if True:
+
                     def _validate_all_placed(_parsed: dict) -> Optional[str]:
                         if no_new_concept:
                             return None
@@ -1365,7 +1551,11 @@ def make_hierarchy_agent_node(
                             return "Call propose_hierarchy(rows_json, dims_json) before finalizing."
                         if stored and new_concepts:
                             merged_keys = set((proposal.get("merges") or {}).keys())
-                            placed_main = {str(r.get("concept")) for r in (prev.get("rows") or []) if r.get("concept")}
+                            placed_main = {
+                                str(r.get("concept"))
+                                for r in (prev.get("rows") or [])
+                                if r.get("concept")
+                            }
                             placed_dims = {
                                 (d.get("parent_concept"), d.get("concept"))
                                 for d in (prev.get("dims") or [])
@@ -1380,7 +1570,10 @@ def make_hierarchy_agent_node(
                                     continue
                                 if nc.get("dimension_concept"):
                                     nc_p = nc.get("parent_concept") or nc.get("parent")
-                                    if (nc_p, nc_c) in new_dim_identities and (nc_p, nc_c) not in placed_dims:
+                                    if (nc_p, nc_c) in new_dim_identities and (
+                                        nc_p,
+                                        nc_c,
+                                    ) not in placed_dims:
                                         missing.append(f"{nc_p} -> {nc_c}")
                                 elif nc_c in new_main and nc_c not in placed_main:
                                     missing.append(nc_c)
@@ -1398,7 +1591,7 @@ def make_hierarchy_agent_node(
                             tools,
                             ticker=str(state.get("ticker") or state.get("cik") or "?"),
                             finalize_name="finalize_hierarchy",
-                            finalize_description="Call when the full hierarchy is decided. Pass {\"status\": \"done\"}.",
+                            finalize_description='Call when the full hierarchy is decided. Pass {"status": "done"}.',
                             chat_llm=chat_llm,
                             max_steps=6 if no_new_concept else 10,
                             role="hierarchy",
@@ -1406,8 +1599,12 @@ def make_hierarchy_agent_node(
                             finalize_validator=_validate_all_placed,
                         )
                     except Exception as exc:  # noqa: BLE001
-                        logger.warning("hierarchy agent failed for %s/%s: %s",
-                                       bundle.company_cik, bundle.statement_type, exc)
+                        logger.warning(
+                            "hierarchy agent failed for %s/%s: %s",
+                            bundle.company_cik,
+                            bundle.statement_type,
+                            exc,
+                        )
 
                 if no_new_concept:
                     # Strictly keep the stored hierarchy untouched in --no-new-concept mode:
@@ -1417,26 +1614,46 @@ def make_hierarchy_agent_node(
                     mapped_targets = {
                         c: m.get("same_as")
                         for c, m in merges.items()
-                        if isinstance(m, dict) and m.get("same_as") in (stored_main_names | {mc for _, mc in stored_dim_identities})
+                        if isinstance(m, dict)
+                        and m.get("same_as")
+                        in (stored_main_names | {mc for _, mc in stored_dim_identities})
                     }
                     kept_concrete = [
-                        it for it in (getattr(bundle, "concepts", None) or [])
-                        if isinstance(it, dict) and (it.get("concept") in stored_main_names or it.get("concept") in mapped_targets)
+                        it
+                        for it in (getattr(bundle, "concepts", None) or [])
+                        if isinstance(it, dict)
+                        and (
+                            it.get("concept") in stored_main_names
+                            or it.get("concept") in mapped_targets
+                        )
                     ]
                     kept_abstract = [
-                        it for it in (getattr(bundle, "abstract_concepts", None) or [])
-                        if isinstance(it, dict) and (it.get("concept") in stored_main_names or it.get("concept") in mapped_targets)
+                        it
+                        for it in (getattr(bundle, "abstract_concepts", None) or [])
+                        if isinstance(it, dict)
+                        and (
+                            it.get("concept") in stored_main_names
+                            or it.get("concept") in mapped_targets
+                        )
                     ]
                     kept_dims = [
-                        d for d in (getattr(bundle, "dimensional_concepts", None) or [])
-                        if isinstance(d, dict) and (
-                            (d.get("parent_concept") or d.get("container_concept"), d.get("concept")) in stored_dim_identities
+                        d
+                        for d in (getattr(bundle, "dimensional_concepts", None) or [])
+                        if isinstance(d, dict)
+                        and (
+                            (
+                                d.get("parent_concept") or d.get("container_concept"),
+                                d.get("concept"),
+                            )
+                            in stored_dim_identities
                             or d.get("concept") in mapped_targets
                         )
                     ]
                     dropped_n = (
-                        len(getattr(bundle, "concepts", None) or []) - len(kept_concrete)
-                        + len(getattr(bundle, "dimensional_concepts", None) or []) - len(kept_dims)
+                        len(getattr(bundle, "concepts", None) or [])
+                        - len(kept_concrete)
+                        + len(getattr(bundle, "dimensional_concepts", None) or [])
+                        - len(kept_dims)
                     )
                     bundle.concepts = kept_concrete
                     bundle.abstract_concepts = kept_abstract
@@ -1444,7 +1661,9 @@ def make_hierarchy_agent_node(
                     if dropped_n:
                         logger.info(
                             "[hierarchy] %s: --no-new-concept skipped %d unmapped new item(s) (%d mapped)",
-                            stmt_type, dropped_n, len(mapped_targets),
+                            stmt_type,
+                            dropped_n,
+                            len(mapped_targets),
                         )
 
             # The agent's propose_hierarchy tool already materialized and checked
@@ -1457,7 +1676,8 @@ def make_hierarchy_agent_node(
                 )
                 logger.error(
                     "hierarchy agent produced no checked tree for %s/%s; blocking statement persist",
-                    bundle.company_cik, bundle.statement_type,
+                    bundle.company_cik,
+                    bundle.statement_type,
                 )
                 return (stmt_type, False, [], [], True)
             rows, dims = preview["rows"], preview["dims"]
@@ -1467,9 +1687,12 @@ def make_hierarchy_agent_node(
             # only have this identity. The agent's proposal provides the parent_header.
             dim_plan = {
                 (d.get("parent_concept"), d.get("concept")): (
-                    d.get("path"), d.get("order_key"), d.get("parent_header")
+                    d.get("path"),
+                    d.get("order_key"),
+                    d.get("parent_header"),
                 )
-                for d in dims if d.get("concept") and d.get("path")
+                for d in dims
+                if d.get("concept") and d.get("path")
             }
 
             concrete = list(getattr(bundle, "concepts", None) or [])
@@ -1477,21 +1700,32 @@ def make_hierarchy_agent_node(
             if abstracts is None:
                 abstracts = []
                 bundle.abstract_concepts = abstracts
-            plan_by_concept = {(r.get("parent"), r.get("concept")): r for r in rows if r.get("concept")}
+            plan_by_concept = {
+                (r.get("parent"), r.get("concept")): r for r in rows if r.get("concept")
+            }
             stored_merge_targets = {
                 concept: merge.get("same_as")
                 for concept, merge in (proposal.get("merges") or {}).items()
-                if isinstance(merge, dict) and merge.get("same_as")
+                if isinstance(merge, dict)
+                and merge.get("same_as")
                 and merge.get("keep_tag") != "incoming"
             }
-            for item in list(concrete) + list(abstracts) + list(getattr(bundle, "dimensional_concepts", None) or []):
-                if isinstance(item, dict) and item.get("concept") in stored_merge_targets:
+            for item in (
+                list(concrete)
+                + list(abstracts)
+                + list(getattr(bundle, "dimensional_concepts", None) or [])
+            ):
+                if (
+                    isinstance(item, dict)
+                    and item.get("concept") in stored_merge_targets
+                ):
                     item["_concept_target"] = stored_merge_targets[item["concept"]]
             # Grouping headers repeat by name across parents, so they must be
             # resolved by (concept, parent) instead of name alone.
             plan_header_by_parent = {
                 (r.get("concept"), r.get("parent")): r
-                for r in rows if r.get("concept") and str(r["concept"]).startswith("custom:")
+                for r in rows
+                if r.get("concept") and str(r["concept"]).startswith("custom:")
             }
 
             # Index stored concepts by concept name and header parent
@@ -1513,7 +1747,9 @@ def make_hierarchy_agent_node(
                 if stored_entry and stored_entry.get("path"):
                     item["path"] = stored_entry["path"]
                     item["order_key"] = stored_entry.get("order_key")
-                    item["hierarchy_level"] = stored_entry.get("hierarchy_level", stored_entry.get("level", 0))
+                    item["hierarchy_level"] = stored_entry.get(
+                        "hierarchy_level", stored_entry.get("level", 0)
+                    )
                     item["level"] = item["hierarchy_level"]
                     item["parent_concept"] = stored_entry.get("parent_concept")
                     item["_hierarchy_resolved"] = True
@@ -1521,7 +1757,9 @@ def make_hierarchy_agent_node(
                     continue
 
                 if str(item["concept"]).startswith("custom:"):
-                    planned = plan_header_by_parent.get((item["concept"], item.get("parent_concept")))
+                    planned = plan_header_by_parent.get(
+                        (item["concept"], item.get("parent_concept"))
+                    )
                 else:
                     target = item.get("_concept_target") or item["concept"]
                     planned = plan_by_concept.get((item.get("parent_concept"), target))
@@ -1531,7 +1769,7 @@ def make_hierarchy_agent_node(
                             if c == target:
                                 planned = e
                                 break
-                
+
                 if planned and planned.get("path"):
                     item["path"] = planned["path"]
                     item["order_key"] = planned["order_key"]
@@ -1548,10 +1786,16 @@ def make_hierarchy_agent_node(
             # Persist any NEW custom grouping headers the agent proposed (the
             # executor adds rows the model chose; it invents nothing).
             import re as _re
-            concrete_concepts_set = {i.get("concept") for i in list(concrete) if isinstance(i, dict) and i.get("concept")}
+
+            concrete_concepts_set = {
+                i.get("concept")
+                for i in list(concrete)
+                if isinstance(i, dict) and i.get("concept")
+            }
             existing_abstract_keys = {
                 (i.get("parent_concept"), i.get("concept"), str(i.get("path") or ""))
-                for i in list(abstracts) if isinstance(i, dict)
+                for i in list(abstracts)
+                if isinstance(i, dict)
             }
             for r in rows:
                 c = r.get("concept")
@@ -1563,21 +1807,27 @@ def make_hierarchy_agent_node(
                 if key in existing_abstract_keys:
                     continue
                 existing_abstract_keys.add(key)
-                label = r.get("label") or _re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", str(c).split(":")[-1])
-                abstracts.append({
-                    "concept": c,
-                    "label": label,
-                    "value": None,
-                    "period": None,
-                    "abstract": True,
-                    "parent_concept": parent,
-                    "path": r.get("path"),
-                    "order_key": r.get("order_key"),
-                    "hierarchy_level": r.get("level", 0),
-                    "level": r.get("level", 0),
-                    "_hierarchy_resolved": True,
-                    "hierarchy_source": "agent",
-                })
+                label = r.get("label") or _re.sub(
+                    r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])",
+                    " ",
+                    str(c).split(":")[-1],
+                )
+                abstracts.append(
+                    {
+                        "concept": c,
+                        "label": label,
+                        "value": None,
+                        "period": None,
+                        "abstract": True,
+                        "parent_concept": parent,
+                        "path": r.get("path"),
+                        "order_key": r.get("order_key"),
+                        "hierarchy_level": r.get("level", 0),
+                        "level": r.get("level", 0),
+                        "_hierarchy_resolved": True,
+                        "hierarchy_source": "agent",
+                    }
+                )
 
             for dim in getattr(bundle, "dimensional_concepts", None) or []:
                 if not isinstance(dim, dict):
@@ -1585,19 +1835,27 @@ def make_hierarchy_agent_node(
 
                 # If this dimensional concept was already stored in DB, strictly retain its stored values
                 stored_dim_path = _lookup_identity(
-                    identity_paths, dim.get("concept"), dim.get("parent_concept"), True, dim.get("parent_header")
+                    identity_paths,
+                    dim.get("concept"),
+                    dim.get("parent_concept"),
+                    True,
+                    dim.get("parent_header"),
                 )
                 if stored_dim_path:
                     dim["path"] = stored_dim_path
                     dim["order_key"] = _lookup_identity(
-                        identity_order_keys, dim.get("concept"), dim.get("parent_concept"), True, dim.get("parent_header")
+                        identity_order_keys,
+                        dim.get("concept"),
+                        dim.get("parent_concept"),
+                        True,
+                        dim.get("parent_header"),
                     )
                     dim["hierarchy_level"] = len(str(stored_dim_path).split(".")) - 1
                     dim["level"] = dim["hierarchy_level"]
                     dim["_hierarchy_resolved"] = True
                     dim["hierarchy_source"] = "stored"
                     continue
-                
+
                 target = dim.get("_concept_target") or dim.get("concept")
                 # Never fall back across different parent_concepts: a dimensional member
                 # like hrl:RetailSegmentMember repeats under Revenue, Cost, and OperatingIncome.
@@ -1612,30 +1870,61 @@ def make_hierarchy_agent_node(
                 else:
                     # Safety net: never leave a dim with path=None / order_key=None
                     p_c = dim.get("parent_concept") or dim.get("container_concept")
-                    p_row = next((i for i in list(concrete) if isinstance(i, dict) and i.get("concept") == p_c and i.get("path")), None)
-                    p_path = p_row.get("path") if p_row else stored_paths.get(str(p_c or ""))
+                    p_row = next(
+                        (
+                            i
+                            for i in list(concrete)
+                            if isinstance(i, dict)
+                            and i.get("concept") == p_c
+                            and i.get("path")
+                        ),
+                        None,
+                    )
+                    p_path = (
+                        p_row.get("path") if p_row else stored_paths.get(str(p_c or ""))
+                    )
                     if p_c and p_path:
                         p_lbl = (p_row or {}).get("label") or str(p_c).split(":")[-1]
                         hdr_c, hdr_lbl = build_parent_specific_segmentation_header(
                             str(p_c), p_lbl, dim.get("segment_type") or "segment"
                         )
                         existing_hdr = next(
-                            (a for a in abstracts if isinstance(a, dict) and a.get("concept") == hdr_c and a.get("parent_concept") == p_c and a.get("path")),
+                            (
+                                a
+                                for a in abstracts
+                                if isinstance(a, dict)
+                                and a.get("concept") == hdr_c
+                                and a.get("parent_concept") == p_c
+                                and a.get("path")
+                            ),
                             None,
                         )
                         if not existing_hdr:
                             hdr_path = f"{p_path}.001"
-                            abstracts.append({
-                                "concept": hdr_c, "label": hdr_lbl, "value": None, "period": None,
-                                "abstract": True, "parent_concept": p_c, "path": hdr_path,
-                                "order_key": "a", "hierarchy_level": len(hdr_path.split(".")) - 1,
-                                "level": len(hdr_path.split(".")) - 1, "_hierarchy_resolved": True,
-                            })
+                            abstracts.append(
+                                {
+                                    "concept": hdr_c,
+                                    "label": hdr_lbl,
+                                    "value": None,
+                                    "period": None,
+                                    "abstract": True,
+                                    "parent_concept": p_c,
+                                    "path": hdr_path,
+                                    "order_key": "a",
+                                    "hierarchy_level": len(hdr_path.split(".")) - 1,
+                                    "level": len(hdr_path.split(".")) - 1,
+                                    "_hierarchy_resolved": True,
+                                }
+                            )
                         else:
                             hdr_path = existing_hdr["path"]
                         sibling_count = sum(
-                            1 for d2 in (getattr(bundle, "dimensional_concepts", None) or [])
-                            if isinstance(d2, dict) and str(d2.get("path") or "").startswith(f"{hdr_path}.")
+                            1
+                            for d2 in (
+                                getattr(bundle, "dimensional_concepts", None) or []
+                            )
+                            if isinstance(d2, dict)
+                            and str(d2.get("path") or "").startswith(f"{hdr_path}.")
                         )
                         n_idx = sibling_count + 1
                         dim["path"] = f"{hdr_path}.{n_idx:03d}"
@@ -1662,32 +1951,42 @@ def make_hierarchy_agent_node(
                     # preview); persist never computes them.
                     preview_dims = (proposal.get("_preview") or {}).get("dims") or []
                     child_plan: list[dict] = []
-                    for ch in (m.get("children") or []):
+                    for ch in m.get("children") or []:
                         child_name = ch.get("concept")
                         placed = next(
                             (
-                                d for d in preview_dims
+                                d
+                                for d in preview_dims
                                 if d.get("concept") == child_name
-                                and (d.get("parent_concept") or d.get("parent")) == concept
+                                and (d.get("parent_concept") or d.get("parent"))
+                                == concept
                             ),
                             None,
                         )
-                        child_plan.append({
-                            "concept": child_name,
-                            "path": (placed or {}).get("path"),
-                            "order_key": (placed or {}).get("order_key"),
-                            "parent_header": (placed or {}).get("parent_header"),
-                        })
-                    promotions.append({
-                        "cik": getattr(bundle, "company_cik", None),
-                        "statement_type": getattr(bundle, "statement_type", None),
-                        "form_type": getattr(bundle, "form_type", None),
-                        "from_concept": same_as,
-                        "to_concept": concept,
-                        "children": child_plan,
-                    })
+                        child_plan.append(
+                            {
+                                "concept": child_name,
+                                "path": (placed or {}).get("path"),
+                                "order_key": (placed or {}).get("order_key"),
+                                "parent_header": (placed or {}).get("parent_header"),
+                            }
+                        )
+                    promotions.append(
+                        {
+                            "cik": getattr(bundle, "company_cik", None),
+                            "statement_type": getattr(bundle, "statement_type", None),
+                            "form_type": getattr(bundle, "form_type", None),
+                            "from_concept": same_as,
+                            "to_concept": concept,
+                            "children": child_plan,
+                        }
+                    )
                 else:
-                    all_items = list(concrete) + list(abstracts) + list(getattr(bundle, "dimensional_concepts", None) or [])
+                    all_items = (
+                        list(concrete)
+                        + list(abstracts)
+                        + list(getattr(bundle, "dimensional_concepts", None) or [])
+                    )
                     for item in all_items:
                         if isinstance(item, dict) and item.get("concept") == concept:
                             item["_concept_target"] = same_as
@@ -1707,13 +2006,17 @@ def make_hierarchy_agent_node(
                 stmt_dur = time.perf_counter() - stmt_t0
                 logger.info(
                     "[hierarchy] %s resolved in %.1fs (%d rows, %d re-pathed)",
-                    stmt_type, stmt_dur, len(rows), len(existing_updates),
+                    stmt_type,
+                    stmt_dur,
+                    len(rows),
+                    len(existing_updates),
                 )
                 report_detail(f"{stmt_type}: done")
             return (stmt_type, was_seeded, existing_updates, promotions, False)
 
         if len(bundles) > 1:
             from concurrent.futures import ThreadPoolExecutor
+
             with ThreadPoolExecutor(max_workers=min(3, len(bundles))) as pool:
                 results = list(pool.map(_process_one_bundle, bundles))
         else:
@@ -1727,12 +2030,14 @@ def make_hierarchy_agent_node(
             st_name, was_seeded, ex_updates, promos, unresolved = res
             if unresolved:
                 unresolved_statements.append(st_name)
-                extra_findings.append({
-                    "type": "unresolved_hierarchy",
-                    "severity": "high",
-                    "statement_type": st_name,
-                    "message": f"{st_name}: hierarchy agent produced no checked tree — refusing to write unplaced concepts",
-                })
+                extra_findings.append(
+                    {
+                        "type": "unresolved_hierarchy",
+                        "severity": "high",
+                        "statement_type": st_name,
+                        "message": f"{st_name}: hierarchy agent produced no checked tree — refusing to write unplaced concepts",
+                    }
+                )
                 continue
             if was_seeded:
                 seeded.append(st_name)
@@ -1749,15 +2054,29 @@ def make_hierarchy_agent_node(
                 u for b in bundles for u in getattr(b, "_agent_updates", [])
             ],
             "resolved_concepts": sum(
-                len([i for i in list(getattr(b, "concepts", None) or []) + list(getattr(b, "abstract_concepts", None) or []) if isinstance(i, dict) and i.get("path")])
+                len(
+                    [
+                        i
+                        for i in list(getattr(b, "concepts", None) or [])
+                        + list(getattr(b, "abstract_concepts", None) or [])
+                        if isinstance(i, dict) and i.get("path")
+                    ]
+                )
                 for b in bundles
             ),
         }
         logger.info(
             "[hierarchy] %d statement(s) processed (%d stored row update(s))",
-            reasoned_about, total_updates,
+            reasoned_about,
+            total_updates,
         )
-        return {**state, "findings": merged_findings, "hierarchy_plan": plan, "concept_promotions": all_promotions, "status": "hierarchy_agent_done"}
+        return {
+            **state,
+            "findings": merged_findings,
+            "hierarchy_plan": plan,
+            "concept_promotions": all_promotions,
+            "status": "hierarchy_agent_done",
+        }
 
     def _resilient_node(state: dict) -> dict:
         """A hierarchy defect must never block the write.
@@ -1772,7 +2091,8 @@ def make_hierarchy_agent_node(
         except Exception as exc:  # noqa: BLE001 — hierarchy must not stop the write
             logger.error(
                 "hierarchy agent node failed (%s); continuing with stored placement",
-                exc, exc_info=True,
+                exc,
+                exc_info=True,
             )
             report_call(
                 f"  [hierarchy]  ! hierarchy failed — writing with stored placement —"
@@ -1781,7 +2101,11 @@ def make_hierarchy_agent_node(
             return {
                 **state,
                 "hierarchy_plan": state.get("hierarchy_plan")
-                or {"decided_by": "degraded", "existing_updates": [], "resolved_concepts": 0},
+                or {
+                    "decided_by": "degraded",
+                    "existing_updates": [],
+                    "resolved_concepts": 0,
+                },
                 "concept_promotions": state.get("concept_promotions") or [],
                 "status": "hierarchy_agent_done",
             }

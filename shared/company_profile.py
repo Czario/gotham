@@ -15,6 +15,7 @@ Data flow:
      values into ``pending_auto_updates`` instead of overwriting admin edits)
      and writes changed fields to ``company_profile_history``.
 """
+
 from __future__ import annotations
 
 import copy
@@ -40,24 +41,73 @@ _SEC_HEADERS = {
 }
 
 _STATE_NAMES: dict[str, str] = {
-    "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas",
-    "CA": "California", "CO": "Colorado", "CT": "Connecticut", "DE": "Delaware",
-    "FL": "Florida", "GA": "Georgia", "HI": "Hawaii", "ID": "Idaho",
-    "IL": "Illinois", "IN": "Indiana", "IA": "Iowa", "KS": "Kansas",
-    "KY": "Kentucky", "LA": "Louisiana", "ME": "Maine", "MD": "Maryland",
-    "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi",
-    "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada",
-    "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York",
-    "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma",
-    "OR": "Oregon", "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina",
-    "SD": "South Dakota", "TN": "Tennessee", "TX": "Texas", "UT": "Utah",
-    "VT": "Vermont", "VA": "Virginia", "WA": "Washington", "WV": "West Virginia",
-    "WI": "Wisconsin", "WY": "Wyoming", "DC": "District of Columbia",
+    "AL": "Alabama",
+    "AK": "Alaska",
+    "AZ": "Arizona",
+    "AR": "Arkansas",
+    "CA": "California",
+    "CO": "Colorado",
+    "CT": "Connecticut",
+    "DE": "Delaware",
+    "FL": "Florida",
+    "GA": "Georgia",
+    "HI": "Hawaii",
+    "ID": "Idaho",
+    "IL": "Illinois",
+    "IN": "Indiana",
+    "IA": "Iowa",
+    "KS": "Kansas",
+    "KY": "Kentucky",
+    "LA": "Louisiana",
+    "ME": "Maine",
+    "MD": "Maryland",
+    "MA": "Massachusetts",
+    "MI": "Michigan",
+    "MN": "Minnesota",
+    "MS": "Mississippi",
+    "MO": "Missouri",
+    "MT": "Montana",
+    "NE": "Nebraska",
+    "NV": "Nevada",
+    "NH": "New Hampshire",
+    "NJ": "New Jersey",
+    "NM": "New Mexico",
+    "NY": "New York",
+    "NC": "North Carolina",
+    "ND": "North Dakota",
+    "OH": "Ohio",
+    "OK": "Oklahoma",
+    "OR": "Oregon",
+    "PA": "Pennsylvania",
+    "RI": "Rhode Island",
+    "SC": "South Carolina",
+    "SD": "South Dakota",
+    "TN": "Tennessee",
+    "TX": "Texas",
+    "UT": "Utah",
+    "VT": "Vermont",
+    "VA": "Virginia",
+    "WA": "Washington",
+    "WV": "West Virginia",
+    "WI": "Wisconsin",
+    "WY": "Wyoming",
+    "DC": "District of Columbia",
 }
 
 _MONTH_NAMES = [
-    "", "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December",
+    "",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
 ]
 
 # Dot-paths that participate in diffing, manual override protection, and history
@@ -164,6 +214,7 @@ def _sec_archive_url(cik: str, accession: str, primary_doc: str) -> str:
 
 # ── 1. Deterministic extraction (0 LLM cost) ─────────────────────────────────
 
+
 def extract_deterministic_profile(
     cik: str,
     submissions: dict[str, Any],
@@ -176,7 +227,7 @@ def extract_deterministic_profile(
     ticker = str(tickers[0]).upper() if tickers else ""
     exchange = str(exchanges[0]) if exchanges else ""
 
-    biz_addr = ((submissions.get("addresses") or {}).get("business") or {})
+    biz_addr = (submissions.get("addresses") or {}).get("business") or {}
     state_code = str(biz_addr.get("stateOrCountry") or "").strip().upper()
     state_desc = str(biz_addr.get("stateOrCountryDescription") or "").strip()
     country = "US" if state_code in _STATE_NAMES else (state_desc or state_code)
@@ -251,10 +302,15 @@ def extract_latest_dei_from_companyfacts(cik: str) -> dict[str, Any]:
         dei = (resp.json().get("facts") or {}).get("dei") or {}
 
         # Latest shares outstanding
-        sh_units = ((dei.get("EntityCommonStockSharesOutstanding") or {}).get("units") or {})
+        sh_units = (dei.get("EntityCommonStockSharesOutstanding") or {}).get(
+            "units"
+        ) or {}
         sh_rows = sh_units.get("shares") or []
         if sh_rows:
-            latest_sh = max(sh_rows, key=lambda r: (str(r.get("end") or ""), str(r.get("filed") or "")))
+            latest_sh = max(
+                sh_rows,
+                key=lambda r: (str(r.get("end") or ""), str(r.get("filed") or "")),
+            )
             if latest_sh.get("val") is not None:
                 out["shares_outstanding"] = int(latest_sh["val"])
                 out["shares_as_of"] = str(latest_sh.get("end") or "")
@@ -262,20 +318,30 @@ def extract_latest_dei_from_companyfacts(cik: str) -> dict[str, Any]:
                 out["shares_accession"] = str(latest_sh.get("accn") or "")
 
         # Latest public float
-        pf_units = ((dei.get("EntityPublicFloat") or {}).get("units") or {})
+        pf_units = (dei.get("EntityPublicFloat") or {}).get("units") or {}
         pf_rows = pf_units.get("USD") or []
         if pf_rows:
-            latest_pf = max(pf_rows, key=lambda r: (str(r.get("end") or ""), str(r.get("filed") or "")))
+            latest_pf = max(
+                pf_rows,
+                key=lambda r: (str(r.get("end") or ""), str(r.get("filed") or "")),
+            )
             if latest_pf.get("val") is not None:
                 out["public_float_usd"] = float(latest_pf["val"])
                 out["public_float_as_of"] = str(latest_pf.get("end") or "")
-                out["public_float_citation"] = f"{latest_pf.get('form') or '10-K'} cover"
+                out["public_float_citation"] = (
+                    f"{latest_pf.get('form') or '10-K'} cover"
+                )
     except Exception as exc:  # noqa: BLE001
-        logger.debug("company_profile: DEI companyfacts lookup failed for %s: %s", cik_padded, exc)
+        logger.debug(
+            "company_profile: DEI companyfacts lookup failed for %s: %s",
+            cik_padded,
+            exc,
+        )
     return out
 
 
 # ── 2. Agentic document navigation (grep / read_lines) & profile extraction ──
+
 
 def _html_to_clean_text(html: str) -> str:
     import warnings
@@ -365,13 +431,53 @@ def _ensure_person_social_fields(
 
 
 _SOCIAL_URL_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("x", re.compile(r"^https?://(?:www\.)?(?:x\.com|twitter\.com)/([A-Za-z0-9_]{1,30})/?$", re.IGNORECASE)),
-    ("linkedin", re.compile(r"^https?://(?:[a-z]{2,3}\.)?(?:www\.)?linkedin\.com/(?:company|in)/([^/?#]+)", re.IGNORECASE)),
-    ("youtube", re.compile(r"^https?://(?:www\.)?youtube\.com/(?:@|channel/|c/|user/)?([^/?#]+)", re.IGNORECASE)),
-    ("instagram", re.compile(r"^https?://(?:www\.)?instagram\.com/([A-Za-z0-9_.]{1,40})/?$", re.IGNORECASE)),
-    ("facebook", re.compile(r"^https?://(?:www\.)?facebook\.com/([A-Za-z0-9_.]{1,60})/?$", re.IGNORECASE)),
+    (
+        "x",
+        re.compile(
+            r"^https?://(?:www\.)?(?:x\.com|twitter\.com)/([A-Za-z0-9_]{1,30})/?$",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "linkedin",
+        re.compile(
+            r"^https?://(?:[a-z]{2,3}\.)?(?:www\.)?linkedin\.com/(?:company|in)/([^/?#]+)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "youtube",
+        re.compile(
+            r"^https?://(?:www\.)?youtube\.com/(?:@|channel/|c/|user/)?([^/?#]+)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "instagram",
+        re.compile(
+            r"^https?://(?:www\.)?instagram\.com/([A-Za-z0-9_.]{1,40})/?$",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "facebook",
+        re.compile(
+            r"^https?://(?:www\.)?facebook\.com/([A-Za-z0-9_.]{1,60})/?$", re.IGNORECASE
+        ),
+    ),
 ]
-_SOCIAL_BLOCKLIST = {"share", "intent", "home", "search", "login", "signup", "sharer", "hashtag", "explore", "watch"}
+_SOCIAL_BLOCKLIST = {
+    "share",
+    "intent",
+    "home",
+    "search",
+    "login",
+    "signup",
+    "sharer",
+    "hashtag",
+    "explore",
+    "watch",
+}
 
 
 def extract_company_social_media_from_website(website: Optional[str]) -> dict[str, str]:
@@ -399,7 +505,9 @@ def extract_company_social_media_from_website(website: Optional[str]) -> dict[st
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
             soup = BeautifulSoup(resp.text[:500_000], "lxml")
-            if len(soup.get_text(strip=True)) < 200 and not soup.find_all("a", href=True):
+            if len(soup.get_text(strip=True)) < 200 and not soup.find_all(
+                "a", href=True
+            ):
                 from earnings_agents.integrations.playwright import fetch_page_js
 
                 rendered_html = fetch_page_js(url)
@@ -425,7 +533,17 @@ def extract_company_social_media_from_website(website: Optional[str]) -> dict[st
         # 2. Anchor hrefs
         for a in soup.find_all("a", href=True):
             href = str(a["href"]).strip()
-            if any(dom in href.lower() for dom in ("x.com/", "twitter.com/", "linkedin.com/", "youtube.com/", "instagram.com/", "facebook.com/")):
+            if any(
+                dom in href.lower()
+                for dom in (
+                    "x.com/",
+                    "twitter.com/",
+                    "linkedin.com/",
+                    "youtube.com/",
+                    "instagram.com/",
+                    "facebook.com/",
+                )
+            ):
                 candidate_urls.append(href)
 
         for cand in candidate_urls:
@@ -437,7 +555,9 @@ def extract_company_social_media_from_website(website: Optional[str]) -> dict[st
                 if m and m.group(1).lower() not in _SOCIAL_BLOCKLIST:
                     found[platform] = clean
     except Exception as exc:  # noqa: BLE001
-        logger.debug("company_profile: website social media lookup skipped for %s: %s", url, exc)
+        logger.debug(
+            "company_profile: website social media lookup skipped for %s: %s", url, exc
+        )
     return found
 
 
@@ -478,7 +598,9 @@ def _normalize_extracted_profile(parsed: Any) -> dict[str, Any]:
     return result
 
 
-def build_profile_document_tools(document_text: str, form_type: str = "10-K") -> list[Any]:
+def build_profile_document_tools(
+    document_text: str, form_type: str = "10-K"
+) -> list[Any]:
     """Build coding-agent-style read-only navigation tools (``get_document_info``, ``grep``, ``read_lines``).
 
     Mirrors the pi-style navigation tools used in ``earnings_agents`` (8-K / 6-K / PDF)
@@ -538,7 +660,9 @@ def build_profile_document_tools(document_text: str, form_type: str = "10-K") ->
                 blocks.append([m])
 
         match_set = set(matched_idxs)
-        out: list[str] = [f"Found {len(matched_idxs)} matching line(s) in {len(blocks)} block(s) for '{pat}':"]
+        out: list[str] = [
+            f"Found {len(matched_idxs)} matching line(s) in {len(blocks)} block(s) for '{pat}':"
+        ]
         char_count = len(out[0])
         for block in blocks[:cap]:
             lo = max(0, block[0] - ctx)
@@ -549,7 +673,9 @@ def build_profile_document_tools(document_text: str, form_type: str = "10-K") ->
                 chunk_lines.append(f"{marker} {i + 1:5d}: {lines[i][:240]}")
             chunk = "\n".join(chunk_lines)
             if char_count + len(chunk) > 14_000:
-                out.append("... (output truncated; narrow your grep pattern or call read_lines)")
+                out.append(
+                    "... (output truncated; narrow your grep pattern or call read_lines)"
+                )
                 break
             out.append(chunk)
             char_count += len(chunk)
@@ -786,13 +912,13 @@ def extract_8k_profile_delta(
         "and/or Item 4.01 (changes in independent registered public accounting firm).\n"
         "Never guess — only report changes explicitly stated in the filing.\n"
         "Call `finalize_8k_delta` with ONLY valid JSON:\n"
-        '{\n'
+        "{\n"
         '  "auditor": "new independent auditor name if Item 4.01 changed it, else null",\n'
         '  "leadership_changes": [\n'
         '    {"action": "appointed|departed", "name": "Full Name", "title": "Title", '
         '"is_ceo": false, "is_cfo": false, "effective_date": "YYYY-MM-DD or null"}\n'
-        '  ]\n'
-        '}'
+        "  ]\n"
+        "}"
     )
     parsed = run_agent_loop(
         system_prompt=system_prompt,
@@ -881,25 +1007,42 @@ def _merge_proxy_into_incoming(
     # 1. Board of Directors (authoritative from DEF 14A)
     bod = proxy_data.get("board_of_directors")
     if isinstance(bod, dict) and bod.get("directors"):
-        existing_dirs = ((existing or {}).get("board_of_directors") or {}).get("directors") or []
+        existing_dirs = ((existing or {}).get("board_of_directors") or {}).get(
+            "directors"
+        ) or []
         bod_copy = dict(bod)
-        bod_copy["directors"] = _ensure_person_social_fields(bod["directors"], existing_dirs)
+        bod_copy["directors"] = _ensure_person_social_fields(
+            bod["directors"], existing_dirs
+        )
         incoming["board_of_directors"] = bod_copy
 
     # 2. Auditor fallback if not already set from 10-K
     if proxy_data.get("auditor") and not _get_nested(incoming, "key_facts.auditor"):
-        incoming.setdefault("key_facts", {})["auditor"] = str(proxy_data["auditor"]).strip()
+        incoming.setdefault("key_facts", {})["auditor"] = str(
+            proxy_data["auditor"]
+        ).strip()
 
     # 3. Leadership merge respecting filing chronology
     proxy_lead = proxy_data.get("leadership") or {}
-    proxy_execs = [e for e in (proxy_lead.get("executives") or []) if isinstance(e, dict) and e.get("name")]
+    proxy_execs = [
+        e
+        for e in (proxy_lead.get("executives") or [])
+        if isinstance(e, dict) and e.get("name")
+    ]
     if not proxy_execs:
         return
 
     base_lead = incoming.get("leadership") or (existing or {}).get("leadership") or {}
-    base_execs = [e for e in (base_lead.get("executives") or []) if isinstance(e, dict) and e.get("name")]
+    base_execs = [
+        e
+        for e in (base_lead.get("executives") or [])
+        if isinstance(e, dict) and e.get("name")
+    ]
 
-    proxy_is_newer = bool(proxy_filed_date and (not annual_filed_date or proxy_filed_date >= annual_filed_date))
+    proxy_is_newer = bool(
+        proxy_filed_date
+        and (not annual_filed_date or proxy_filed_date >= annual_filed_date)
+    )
 
     def _norm_name(n: str) -> str:
         # Normalize middle initials so "Timothy D. Cook" matches "Tim Cook" / "Timothy Cook"
@@ -927,7 +1070,9 @@ def _merge_proxy_into_incoming(
                     entry["age"] = match["age"]
             merged.append(entry)
         incoming["leadership"] = {
-            "as_of": proxy_lead.get("as_of") or proxy_filed_date or base_lead.get("as_of"),
+            "as_of": proxy_lead.get("as_of")
+            or proxy_filed_date
+            or base_lead.get("as_of"),
             "executives": merged,
         }
     else:
@@ -956,12 +1101,15 @@ def _merge_proxy_into_incoming(
             seen_norms.add(nk)
             merged.append(dict(pe))
         incoming["leadership"] = {
-            "as_of": base_lead.get("as_of") or annual_filed_date or proxy_lead.get("as_of"),
+            "as_of": base_lead.get("as_of")
+            or annual_filed_date
+            or proxy_lead.get("as_of"),
             "executives": merged,
         }
 
 
 # ── 3. Diff engine + MongoDB persistence ────────────────────────────────────
+
 
 def upsert_company_profile(
     db: Any,
@@ -984,13 +1132,17 @@ def upsert_company_profile(
     now = datetime.now(timezone.utc)
 
     existing = col.find_one({"cik": cik_padded})
-    doc: dict[str, Any] = copy.deepcopy(existing) if existing else {
-        "cik": cik_padded,
-        "filings_used": [],
-        "sources": [],
-        "profile_version": 0,
-        "created_at": now,
-    }
+    doc: dict[str, Any] = (
+        copy.deepcopy(existing)
+        if existing
+        else {
+            "cik": cik_padded,
+            "filings_used": [],
+            "sources": [],
+            "profile_version": 0,
+            "created_at": now,
+        }
+    )
     doc.pop("_id", None)
     doc.pop("manual_overrides", None)
     doc.pop("pending_auto_updates", None)
@@ -1059,16 +1211,18 @@ def upsert_company_profile(
     )
 
     if changes:
-        hist_col.insert_one({
-            "cik": cik_padded,
-            "ticker": doc.get("ticker") or "",
-            "changed_at": now,
-            "actor": actor,
-            "trigger_form": trigger_form,
-            "accession": accession,
-            "profile_version": doc["profile_version"],
-            "changes": changes,
-        })
+        hist_col.insert_one(
+            {
+                "cik": cik_padded,
+                "ticker": doc.get("ticker") or "",
+                "changed_at": now,
+                "actor": actor,
+                "trigger_form": trigger_form,
+                "accession": accession,
+                "profile_version": doc["profile_version"],
+                "changes": changes,
+            }
+        )
 
     return {
         "cik": cik_padded,
@@ -1080,6 +1234,7 @@ def upsert_company_profile(
 
 
 # ── 4. End-to-end refresh orchestrator ───────────────────────────────────────
+
 
 def _find_latest_filing_in_submissions(
     submissions: dict[str, Any], forms: set[str]
@@ -1113,11 +1268,17 @@ def _load_filing_html(
     base_dir = html_dir or os.getenv("SEC_HTML_DOWNLOAD_PATH")
     if base_dir and accession:
         root = Path(base_dir)
-        for pattern in (f"*{accession}*.htm", f"*{accession}*.html", f"*{accession}*.html.gz"):
+        for pattern in (
+            f"*{accession}*.htm",
+            f"*{accession}*.html",
+            f"*{accession}*.html.gz",
+        ):
             for match in root.rglob(pattern):
                 try:
                     if match.name.endswith(".gz"):
-                        return gzip.decompress(match.read_bytes()).decode("utf-8", errors="ignore")
+                        return gzip.decompress(match.read_bytes()).decode(
+                            "utf-8", errors="ignore"
+                        )
                     return match.read_text(encoding="utf-8", errors="ignore")
                 except OSError:
                     pass
@@ -1161,13 +1322,15 @@ def _find_recent_event_8ks_after(
             item_set = {x.strip() for x in items_str.split(",") if x.strip()}
         if not (item_set & target_items):
             continue
-        out.append({
-            "form": str(form),
-            "accession": str(acc_list[idx]) if idx < len(acc_list) else "",
-            "filed_date": filed,
-            "primary_document": str(doc_list[idx]) if idx < len(doc_list) else "",
-            "items": items_str,
-        })
+        out.append(
+            {
+                "form": str(form),
+                "accession": str(acc_list[idx]) if idx < len(acc_list) else "",
+                "filed_date": filed,
+                "primary_document": str(doc_list[idx]) if idx < len(doc_list) else "",
+                "items": items_str,
+            }
+        )
         if len(out) >= limit:
             break
     return out
@@ -1192,7 +1355,11 @@ def _apply_8k_delta_to_incoming(
         or (((existing or {}).get("leadership") or {}).get("executives"))
         or []
     )
-    by_name = {str(e.get("name") or "").strip().lower(): dict(e) for e in base_execs if e.get("name")}
+    by_name = {
+        str(e.get("name") or "").strip().lower(): dict(e)
+        for e in base_execs
+        if e.get("name")
+    }
     latest_date = (incoming.get("leadership") or {}).get("as_of")
     for ch in l_changes:
         if not isinstance(ch, dict) or not ch.get("name"):
@@ -1244,7 +1411,9 @@ def refresh_company_profile(
     submissions = resp.json()
 
     dei_facts = extract_latest_dei_from_companyfacts(cik_padded)
-    incoming = extract_deterministic_profile(cik_padded, submissions, dei_facts=dei_facts)
+    incoming = extract_deterministic_profile(
+        cik_padded, submissions, dei_facts=dei_facts
+    )
 
     latest_10k = _find_latest_filing_in_submissions(submissions, {"10-K", "10-K/A"})
     latest_20f = _find_latest_filing_in_submissions(submissions, {"20-F", "20-F/A"})
@@ -1274,18 +1443,24 @@ def refresh_company_profile(
     sources: list[dict[str, Any]] = list(incoming.get("sources") or [])
     for entry in [latest_annual, latest_proxy, latest_interim, *event_8ks]:
         if entry and entry.get("accession"):
-            f_url = _sec_archive_url(cik_padded, entry["accession"], entry.get("primary_document", ""))
-            filings_used.append({
-                "form": entry["form"],
-                "period": entry.get("report_date") or "",
-                "filed_date": entry.get("filed_date") or "",
-                "accession": entry["accession"],
-                "url": f_url,
-            })
-            sources.append({
-                "label": f"{incoming.get('company_name') or incoming.get('ticker')} {entry['form']} ({entry.get('report_date') or entry.get('filed_date')})",
-                "url": f_url,
-            })
+            f_url = _sec_archive_url(
+                cik_padded, entry["accession"], entry.get("primary_document", "")
+            )
+            filings_used.append(
+                {
+                    "form": entry["form"],
+                    "period": entry.get("report_date") or "",
+                    "filed_date": entry.get("filed_date") or "",
+                    "accession": entry["accession"],
+                    "url": f_url,
+                }
+            )
+            sources.append(
+                {
+                    "label": f"{incoming.get('company_name') or incoming.get('ticker')} {entry['form']} ({entry.get('report_date') or entry.get('filed_date')})",
+                    "url": f_url,
+                }
+            )
     incoming["filings_used"] = filings_used
     incoming["sources"] = sources
 
@@ -1329,7 +1504,10 @@ def refresh_company_profile(
                     elif k == "shares" and isinstance(v, dict):
                         # Only fill shares from filing text when SEC DEI companyfacts didn't provide it
                         sh = incoming.setdefault("shares", {})
-                        if sh.get("shares_outstanding") is None and v.get("shares_outstanding") is not None:
+                        if (
+                            sh.get("shares_outstanding") is None
+                            and v.get("shares_outstanding") is not None
+                        ):
                             sh["shares_outstanding"] = int(v["shares_outstanding"])
                             if v.get("shares_as_of"):
                                 sh["shares_as_of"] = str(v["shares_as_of"])
@@ -1373,11 +1551,19 @@ def refresh_company_profile(
                             existing,
                             proxy_data,
                             proxy_filed_date=latest_proxy.get("filed_date") or "",
-                            annual_filed_date=(latest_annual or {}).get("filed_date") or "",
+                            annual_filed_date=(latest_annual or {}).get("filed_date")
+                            or "",
                         )
-                        trigger_form = f"{trigger_form}+DEF 14A" if trigger_form else "DEF 14A"
+                        trigger_form = (
+                            f"{trigger_form}+DEF 14A" if trigger_form else "DEF 14A"
+                        )
                 except Exception as exc:  # noqa: BLE001
-                    logger.debug("company_profile: DEF 14A extraction failed for %s (%s): %s", cik_padded, proxy_acc, exc)
+                    logger.debug(
+                        "company_profile: DEF 14A extraction failed for %s (%s): %s",
+                        cik_padded,
+                        proxy_acc,
+                        exc,
+                    )
 
     # Apply any newer 8-K Item 5.02 / 4.01 corporate-event deltas chronologically
     newly_processed_events: list[str] = []
@@ -1404,7 +1590,12 @@ def refresh_company_profile(
                         trigger_form = f"{trigger_form}+8-K" if trigger_form else "8-K"
                     newly_processed_events.append(ev_acc)
                 except Exception as exc:  # noqa: BLE001
-                    logger.debug("company_profile: 8-K delta failed for %s (%s): %s", cik_padded, ev_acc, exc)
+                    logger.debug(
+                        "company_profile: 8-K delta failed for %s (%s): %s",
+                        cik_padded,
+                        ev_acc,
+                        exc,
+                    )
 
     # Enrich company-level social_media deterministically from official corporate website
     effective_website = incoming.get("website") or (existing or {}).get("website")
@@ -1417,8 +1608,12 @@ def refresh_company_profile(
         incoming["social_media"] = sm
 
     # Preserve any existing non-null social links on executives when incoming has null
-    if isinstance(incoming.get("leadership"), dict) and isinstance(incoming["leadership"].get("executives"), list):
-        existing_execs = ((existing or {}).get("leadership") or {}).get("executives") or []
+    if isinstance(incoming.get("leadership"), dict) and isinstance(
+        incoming["leadership"].get("executives"), list
+    ):
+        existing_execs = ((existing or {}).get("leadership") or {}).get(
+            "executives"
+        ) or []
         incoming["leadership"]["executives"] = _ensure_person_social_fields(
             incoming["leadership"]["executives"], existing_execs
         )
@@ -1439,7 +1634,9 @@ def refresh_company_profile(
     if should_run_proxy and proxy_acc:
         meta_updates["_last_llm_proxy_accession"] = proxy_acc
     if newly_processed_events:
-        meta_updates["_processed_event_accessions"] = sorted(seen_event_accs | set(newly_processed_events))[-20:]
+        meta_updates["_processed_event_accessions"] = sorted(
+            seen_event_accs | set(newly_processed_events)
+        )[-20:]
     if meta_updates:
         target_db["company_profiles"].update_one(
             {"cik": cik_padded},

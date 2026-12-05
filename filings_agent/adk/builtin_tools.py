@@ -16,6 +16,7 @@ Prioritizes native ``google.adk.tools`` built-in tools and services:
    used whenever a domain-specific tool (MongoDB / XBRL / hierarchy encode)
    must be constructed.
 """
+
 from __future__ import annotations
 
 import json
@@ -63,7 +64,9 @@ class InMemoryArtifactService:
     """
 
     def __init__(self) -> None:
-        self._native = NativeArtifactService() if NativeArtifactService is not None else None
+        self._native = (
+            NativeArtifactService() if NativeArtifactService is not None else None
+        )
         self._store: dict[str, dict[str, Any]] = {}
 
     def save_artifact(
@@ -111,18 +114,31 @@ class InMemoryMemoryService:
     """
 
     def __init__(self) -> None:
-        self._native = NativeMemoryService() if NativeMemoryService is not None else None
+        self._native = (
+            NativeMemoryService() if NativeMemoryService is not None else None
+        )
         self._memories: list[dict[str, Any]] = []
 
-    def add_memory(self, *, cik: str, category: str, content: str, metadata: Optional[dict[str, Any]] = None) -> None:
-        self._memories.append({
-            "cik": str(cik or ""),
-            "category": category,
-            "content": content,
-            "metadata": dict(metadata or {}),
-        })
+    def add_memory(
+        self,
+        *,
+        cik: str,
+        category: str,
+        content: str,
+        metadata: Optional[dict[str, Any]] = None,
+    ) -> None:
+        self._memories.append(
+            {
+                "cik": str(cik or ""),
+                "category": category,
+                "content": content,
+                "metadata": dict(metadata or {}),
+            }
+        )
 
-    def search_memory(self, query: str, *, cik: Optional[str] = None, limit: int = 10) -> list[dict[str, Any]]:
+    def search_memory(
+        self, query: str, *, cik: Optional[str] = None, limit: int = 10
+    ) -> list[dict[str, Any]]:
         q_tokens = {w.lower() for w in str(query or "").split() if len(w) > 1}
         scored: list[tuple[int, dict[str, Any]]] = []
         for mem in self._memories:
@@ -170,9 +186,13 @@ def build_adk_load_artifacts_tool(
         for name in requested:
             content = artifact_service.load_artifact(name, session_id=session_id)
             if content is None:
-                out.append(f"=== Artifact '{name}' NOT FOUND (available: {available}) ===")
+                out.append(
+                    f"=== Artifact '{name}' NOT FOUND (available: {available}) ==="
+                )
             elif isinstance(content, (dict, list)):
-                out.append(f"=== Artifact: {name} ===\n{json.dumps(content, indent=2, default=str)}")
+                out.append(
+                    f"=== Artifact: {name} ===\n{json.dumps(content, indent=2, default=str)}"
+                )
             else:
                 out.append(f"=== Artifact: {name} ===\n{content}")
         return "\n\n".join(out)
@@ -205,7 +225,9 @@ def build_adk_load_memory_tool(
     return load_memory
 
 
-def build_adk_transfer_to_agent_tool(actions_sink: Optional[dict[str, Any]] = None) -> Any:
+def build_adk_transfer_to_agent_tool(
+    actions_sink: Optional[dict[str, Any]] = None,
+) -> Any:
     """Build ADK's built-in ``transfer_to_agent`` tool for sub-agent handoff."""
 
     @_lc_tool
@@ -224,10 +246,18 @@ def build_adk_transfer_to_agent_tool(actions_sink: Optional[dict[str, Any]] = No
 class ADKAgentTool:
     """ADK built-in ``AgentTool`` wrapper — exposes a specialist ADK agent as a callable tool."""
 
-    def __init__(self, agent: Any, *, name: Optional[str] = None, description: Optional[str] = None) -> None:
+    def __init__(
+        self,
+        agent: Any,
+        *,
+        name: Optional[str] = None,
+        description: Optional[str] = None,
+    ) -> None:
         self.agent = agent
         self.name = name or getattr(agent, "name", "sub_agent")
-        self.description = description or getattr(agent, "description", f"Delegate task to {self.name}")
+        self.description = description or getattr(
+            agent, "description", f"Delegate task to {self.name}"
+        )
         self._native = (
             NativeAgentTool(agent=agent)
             if (NativeAgentTool is not None and hasattr(agent, "__adk_native__"))

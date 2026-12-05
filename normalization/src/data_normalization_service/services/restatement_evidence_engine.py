@@ -29,6 +29,7 @@ Verification confidence (``verification_status``):
                      but exact line-item attribution was not conclusively established.
   - ``UNVERIFIED`` : Values differ, but no sufficient filing disclosure establishes why.
 """
+
 from __future__ import annotations
 
 import json
@@ -54,14 +55,16 @@ COMPARATIVE_CHANGE_UNCONFIRMED = "COMPARATIVE_CHANGE_UNCONFIRMED"
 XBRL_MAPPING_DIFFERENCE = "XBRL_MAPPING_DIFFERENCE"
 NO_CHANGE = "NO_CHANGE"
 
-_VALID_REVISION_TYPES = frozenset({
-    FORMAL_RESTATEMENT,
-    PRIOR_PERIOD_ERROR_REVISION,
-    RECLASSIFICATION,
-    COMPARATIVE_CHANGE_UNCONFIRMED,
-    XBRL_MAPPING_DIFFERENCE,
-    NO_CHANGE,
-})
+_VALID_REVISION_TYPES = frozenset(
+    {
+        FORMAL_RESTATEMENT,
+        PRIOR_PERIOD_ERROR_REVISION,
+        RECLASSIFICATION,
+        COMPARATIVE_CHANGE_UNCONFIRMED,
+        XBRL_MAPPING_DIFFERENCE,
+        NO_CHANGE,
+    }
+)
 
 CONFIRMED = "CONFIRMED"
 PROBABLE = "PROBABLE"
@@ -114,7 +117,9 @@ _COVER_PAGE_ERROR_FLAG_RX = re.compile(
     re.IGNORECASE,
 )
 
-_PREV_REPORTED_HDR_RX = re.compile(r"\b(?:as\s+)?previously\s+reported\b", re.IGNORECASE)
+_PREV_REPORTED_HDR_RX = re.compile(
+    r"\b(?:as\s+)?previously\s+reported\b", re.IGNORECASE
+)
 _REVISED_HDR_RX = re.compile(
     r"\b(?:as\s+(?:restated|revised|adjusted|reclassified)|restated|revised)\b",
     re.IGNORECASE,
@@ -140,11 +145,33 @@ _SEC_HTML_CACHE_LOCK = threading.Lock()
 _SEC_HTML_CACHE: Dict[Tuple[str, str], Optional[str]] = {}
 _SEC_HTML_CACHE_MAX = 64
 
-_STOPWORDS = frozenset({
-    "and", "or", "the", "of", "in", "to", "for", "from", "net", "total",
-    "other", "assets", "liabilities", "current", "noncurrent", "us", "gaap",
-    "custom", "deferred", "accrued", "expenses", "income", "loss",
-})
+_STOPWORDS = frozenset(
+    {
+        "and",
+        "or",
+        "the",
+        "of",
+        "in",
+        "to",
+        "for",
+        "from",
+        "net",
+        "total",
+        "other",
+        "assets",
+        "liabilities",
+        "current",
+        "noncurrent",
+        "us",
+        "gaap",
+        "custom",
+        "deferred",
+        "accrued",
+        "expenses",
+        "income",
+        "loss",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -176,6 +203,7 @@ class RevisionEvidence:
 
 # ── SEC Document Fetching & HTML Helpers ────────────────────────────────────
 
+
 def _sec_headers() -> Dict[str, str]:
     ua = os.getenv("SEC_USER_AGENT") or "statements@colab.net"
     return {"User-Agent": ua, "Accept-Encoding": "gzip, deflate"}
@@ -184,6 +212,7 @@ def _sec_headers() -> Dict[str, str]:
 def _rate_limited_get(url: str, timeout: int = 20) -> Optional[requests.Response]:
     try:
         from utilities.sec_rate_limiter import _global_rate_limiter
+
         _global_rate_limiter.acquire()
     except Exception:
         pass
@@ -229,7 +258,8 @@ def fetch_sec_filing_html(
             try:
                 items = (idx_resp.json().get("directory") or {}).get("item") or []
                 htm_candidates = [
-                    it for it in items
+                    it
+                    for it in items
                     if isinstance(it, dict)
                     and str(it.get("name") or "").lower().endswith((".htm", ".html"))
                     and "index" not in str(it.get("name") or "").lower()
@@ -283,7 +313,7 @@ def extract_item_402_excerpt(html: Optional[str], max_chars: int = 6000) -> str:
     m = re.search(r"item\s+4\.02\b", joined, re.IGNORECASE)
     if m:
         start = max(0, m.start() - 120)
-        return joined[start:start + max_chars]
+        return joined[start : start + max_chars]
     return joined[:max_chars]
 
 
@@ -332,13 +362,15 @@ def extract_item_402_filings(submissions_filings: Any) -> List[Dict[str, str]]:
         items_col = recent.get("items") or []
         pdocs = recent.get("primaryDocument") or []
         for idx, form in enumerate(forms):
-            records.append({
-                "form": form,
-                "accessionNumber": accs[idx] if idx < len(accs) else "",
-                "filingDate": fds[idx] if idx < len(fds) else "",
-                "items": items_col[idx] if idx < len(items_col) else [],
-                "primaryDocument": pdocs[idx] if idx < len(pdocs) else "",
-            })
+            records.append(
+                {
+                    "form": form,
+                    "accessionNumber": accs[idx] if idx < len(accs) else "",
+                    "filingDate": fds[idx] if idx < len(fds) else "",
+                    "items": items_col[idx] if idx < len(items_col) else [],
+                    "primaryDocument": pdocs[idx] if idx < len(pdocs) else "",
+                }
+            )
     elif isinstance(submissions_filings, (list, tuple)):
         records = [f for f in submissions_filings if isinstance(f, dict)]
 
@@ -355,9 +387,13 @@ def extract_item_402_filings(submissions_filings: Any) -> List[Dict[str, str]]:
         else:
             items_list = []
         if any(it == "4.02" or it.startswith("4.02") for it in items_list):
-            acc = str(f.get("accessionNumber") or f.get("accession_number") or "").strip()
+            acc = str(
+                f.get("accessionNumber") or f.get("accession_number") or ""
+            ).strip()
             fd = str(f.get("filingDate") or f.get("filing_date") or "").strip()[:10]
-            pdoc = str(f.get("primaryDocument") or f.get("primary_document") or "").strip()
+            pdoc = str(
+                f.get("primaryDocument") or f.get("primary_document") or ""
+            ).strip()
             if acc:
                 entry = {"accession_number": acc, "filing_date": fd, "form_type": form}
                 if pdoc:
@@ -367,6 +403,7 @@ def extract_item_402_filings(submissions_filings: Any) -> List[Dict[str, str]]:
 
 
 # ── Numeric & Table Matchers ────────────────────────────────────────────────
+
 
 def _format_candidate_displays(value: Optional[float]) -> List[str]:
     """Return likely printed numeric strings (raw, thousands, millions) for table matching."""
@@ -476,26 +513,35 @@ def _find_matching_adjustment_table(
         rows = tbl.get("rows") or []
         if len(rows) < 2:
             continue
-        header_blob = " ".join(
-            " ".join(str(c or "") for c in row)
-            for row in rows[:5]
-        )
+        header_blob = " ".join(" ".join(str(c or "") for c in row) for row in rows[:5])
         title = str(tbl.get("title") or "")
         hdr_full = f"{title} {header_blob}"
-        if not (_PREV_REPORTED_HDR_RX.search(hdr_full) and _REVISED_HDR_RX.search(hdr_full)):
+        if not (
+            _PREV_REPORTED_HDR_RX.search(hdr_full) and _REVISED_HDR_RX.search(hdr_full)
+        ):
             continue
         matched_row_text: Optional[str] = None
         for row in rows:
-            row_txt = " | ".join(str(c or "").strip() for c in row if str(c or "").strip())
+            row_txt = " | ".join(
+                str(c or "").strip() for c in row if str(c or "").strip()
+            )
             if not row_txt:
                 continue
             has_orig = any(s in row_txt for s in orig_strs) if orig_strs else False
-            has_latest = any(s in row_txt for s in latest_strs) if latest_strs else False
+            has_latest = (
+                any(s in row_txt for s in latest_strs) if latest_strs else False
+            )
             if has_orig and has_latest:
                 matched_row_text = row_txt
                 break
-        kind = "restatement" if re.search(r"\brestated\b", hdr_full, re.IGNORECASE) else (
-            "reclassification" if re.search(r"\breclassif", hdr_full, re.IGNORECASE) else "revision"
+        kind = (
+            "restatement"
+            if re.search(r"\brestated\b", hdr_full, re.IGNORECASE)
+            else (
+                "reclassification"
+                if re.search(r"\breclassif", hdr_full, re.IGNORECASE)
+                else "revision"
+            )
         )
         if matched_row_text:
             snippet = f"{title + ': ' if title else ''}{matched_row_text}"[:320]
@@ -529,6 +575,7 @@ def _find_matching_line(lines: Sequence[str], rx: re.Pattern[str]) -> Optional[s
 
 
 # ── Targeted LLM Line-Item Verification ─────────────────────────────────────
+
 
 def _gather_candidate_excerpts(
     visible_lines: Sequence[str],
@@ -630,14 +677,21 @@ def _gather_candidate_excerpts(
             " ".join(str(c or "") for c in r) for r in rows[:3]
         )
         hdr_low = hdr_blob.lower()
-        is_adj = bool(_PREV_REPORTED_HDR_RX.search(hdr_blob) or _REVISED_HDR_RX.search(hdr_blob))
-        is_item_tbl = bool(tokens and sum(1 for tok in tokens if tok in hdr_low) >= min(2, len(tokens)))
+        is_adj = bool(
+            _PREV_REPORTED_HDR_RX.search(hdr_blob) or _REVISED_HDR_RX.search(hdr_blob)
+        )
+        is_item_tbl = bool(
+            tokens and sum(1 for tok in tokens if tok in hdr_low) >= min(2, len(tokens))
+        )
         if is_adj or is_item_tbl:
             preview_rows = [
                 " | ".join(str(c or "").strip() for c in r if str(c or "").strip())
                 for r in rows[:8]
             ]
-            _add("Filing Table", f"{title}: " + " ; ".join(r for r in preview_rows if r)[:800])
+            _add(
+                "Filing Table",
+                f"{title}: " + " ; ".join(r for r in preview_rows if r)[:800],
+            )
 
     return "\n\n".join(chunks)
 
@@ -675,6 +729,7 @@ def verify_revision_with_llm(
             return None
         try:
             from filings_agent.llm import build_llm
+
             llm_client = build_llm(format_json=True)
         except Exception as exc:
             logger.debug("LLM unavailable for restatement verification: %s", exc)
@@ -693,13 +748,13 @@ def verify_revision_with_llm(
         "Filing excerpts:\n"
         f"{excerpts}\n\n"
         "Return ONLY valid JSON with these exact keys:\n"
-        '{\n'
+        "{\n"
         '  "revision_type": "FORMAL_RESTATEMENT" | "PRIOR_PERIOD_ERROR_REVISION" | '
         '"RECLASSIFICATION" | "COMPARATIVE_CHANGE_UNCONFIRMED",\n'
         '  "verification_status": "CONFIRMED" | "PROBABLE" | "UNVERIFIED",\n'
         '  "evidence_text": "exact short quote (<=300 chars) from the excerpts supporting the '
         'classification, or null if excerpts do not explain this line item"\n'
-        '}\n'
+        "}\n"
         "Rules:\n"
         "- Use CONFIRMED only if the excerpts explicitly mention this line item, statement, or "
         "error/restatement covering this period.\n"
@@ -723,7 +778,10 @@ def verify_revision_with_llm(
         rtype = str(parsed.get("revision_type") or "").strip().upper()
         vstatus = str(parsed.get("verification_status") or "").strip().upper()
         etext = parsed.get("evidence_text")
-        if rtype not in _VALID_REVISION_TYPES or vstatus not in _VALID_VERIFICATION_STATUSES:
+        if (
+            rtype not in _VALID_REVISION_TYPES
+            or vstatus not in _VALID_VERIFICATION_STATUSES
+        ):
             return None
         if rtype == NO_CHANGE or rtype == XBRL_MAPPING_DIFFERENCE:
             return None
@@ -743,17 +801,25 @@ def verify_revision_with_llm(
                     else EVIDENCE_LLM_VERIFIED
                 )
             ),
-            evidence_accession=deterministic_fallback.evidence_accession or revising_accession,
-            evidence_filing_date=deterministic_fallback.evidence_filing_date or revising_filing_date,
-            evidence_text=clean_text if rtype != COMPARATIVE_CHANGE_UNCONFIRMED else None,
+            evidence_accession=deterministic_fallback.evidence_accession
+            or revising_accession,
+            evidence_filing_date=deterministic_fallback.evidence_filing_date
+            or revising_filing_date,
+            evidence_text=clean_text
+            if rtype != COMPARATIVE_CHANGE_UNCONFIRMED
+            else None,
             llm_verified=True,
         )
     except Exception as exc:
-        logger.debug("LLM restatement verification failed (using deterministic fallback): %s", exc)
+        logger.debug(
+            "LLM restatement verification failed (using deterministic fallback): %s",
+            exc,
+        )
         return None
 
 
 # ── Main Evidence Waterfall ─────────────────────────────────────────────────
+
 
 def classify_revision(
     *,
@@ -773,7 +839,9 @@ def classify_revision(
     period_end: Optional[str] = None,
     fiscal_year: Optional[int] = None,
     fetch_8k_body: bool = True,
-    sec_html_fetcher: Optional[Callable[[str, str, Optional[str]], Optional[str]]] = None,
+    sec_html_fetcher: Optional[
+        Callable[[str, str, Optional[str]], Optional[str]]
+    ] = None,
     enable_llm: bool = False,
     llm_client: Any = None,
 ) -> RevisionEvidence:
@@ -823,10 +891,9 @@ def classify_revision(
 
         item_402_excerpt = body_text or None
         body_lines = body_text.splitlines() if body_text else ()
-        quote = (
-            _find_matching_line(body_lines, _FORMAL_RESTATEMENT_RX)
-            or _find_matching_line(visible_lines, _FORMAL_RESTATEMENT_RX)
-        )
+        quote = _find_matching_line(
+            body_lines, _FORMAL_RESTATEMENT_RX
+        ) or _find_matching_line(visible_lines, _FORMAL_RESTATEMENT_RX)
         return RevisionEvidence(
             revision_type=FORMAL_RESTATEMENT,
             verification_status=CONFIRMED,
@@ -836,8 +903,8 @@ def classify_revision(
             evidence_text=(
                 quote
                 or f"Company filed Form {f402.get('form_type', '8-K')} Item 4.02 "
-                   f"(Non-Reliance on Previously Issued Financial Statements) on "
-                   f"{f402.get('filing_date') or 'record'}."
+                f"(Non-Reliance on Previously Issued Financial Statements) on "
+                f"{f402.get('filing_date') or 'record'}."
             ),
         )
 
@@ -847,8 +914,12 @@ def classify_revision(
 
     if is_amendment:
         formal_quote = _find_matching_line(visible_lines, _FORMAL_RESTATEMENT_RX)
-        err_quote = formal_quote or _find_matching_line(visible_lines, _ERROR_REVISION_RX)
-        adj_tbl = _find_matching_adjustment_table(rendered_tables, original_value, latest_value)
+        err_quote = formal_quote or _find_matching_line(
+            visible_lines, _ERROR_REVISION_RX
+        )
+        adj_tbl = _find_matching_adjustment_table(
+            rendered_tables, original_value, latest_value
+        )
         if adj_tbl and adj_tbl["matched_exact_row"] == "yes":
             exact_table_matched = True
         if err_quote or exact_table_matched:
@@ -875,7 +946,9 @@ def classify_revision(
 
     # ── Source C: Notes to Financial Statements & Adjustment Tables ──
     if deterministic is None:
-        adj_tbl = _find_matching_adjustment_table(rendered_tables, original_value, latest_value)
+        adj_tbl = _find_matching_adjustment_table(
+            rendered_tables, original_value, latest_value
+        )
         formal_quote = _find_matching_line(visible_lines, _FORMAL_RESTATEMENT_RX)
         error_quote = _find_matching_line(visible_lines, _ERROR_REVISION_RX)
         reclass_quote = _find_matching_line(visible_lines, _RECLASSIFICATION_RX)
@@ -930,7 +1003,9 @@ def classify_revision(
 
     # ── Source D: 10-K Cover-Page Error Correction Checkbox ──
     if deterministic is None:
-        cover_blob = raw_html_snippet or " ".join(str(x or "") for x in (visible_lines or [])[:80])
+        cover_blob = raw_html_snippet or " ".join(
+            str(x or "") for x in (visible_lines or [])[:80]
+        )
         if cover_blob and _COVER_PAGE_ERROR_FLAG_RX.search(cover_blob):
             if re.search(
                 r"(?:[☑☒]|ErrorCorrectionFlag[^>]*>\s*true\b)",

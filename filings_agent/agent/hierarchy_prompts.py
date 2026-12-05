@@ -1,4 +1,5 @@
 """System prompt for the unified, fully agent-owned hierarchy agent."""
+
 from __future__ import annotations
 
 AGENTIC_HIERARCHY_SYSTEM_PROMPT = """\
@@ -174,4 +175,3 @@ LINT & SUBMISSION WORKFLOW
 2. If the response reports `FINDINGS:`, fix them with move_row() / remove_row() / propose_hierarchy().
 3. Once it returns `OK`, immediately call finalize_hierarchy({"status": "done"}). Do NOT write lengthy notes or text explanations.
 """
-

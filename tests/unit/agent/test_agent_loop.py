@@ -3,6 +3,7 @@
 Exercises the ReAct loop with a stubbed tool-calling chat model (no real LLM /
 provider SDK required): tool execution, terminal finalize, error propagation.
 """
+
 import pytest
 from langchain_core.messages import AIMessage
 from langchain_core.tools import tool
@@ -140,9 +141,10 @@ def test_loop_propagates_provider_error():
 def test_loop_respects_max_steps():
     chat = StubChat(
         [
-            AIMessage(content="thinking", tool_calls=[
-                {"name": "ping", "args": {"x": 1}, "id": "tc1"}
-            ])
+            AIMessage(
+                content="thinking",
+                tool_calls=[{"name": "ping", "args": {"x": 1}, "id": "tc1"}],
+            )
             for _ in range(10)
         ]
     )
@@ -158,15 +160,10 @@ def test_loop_respects_max_steps():
 def test_loop_stops_after_max_3_retries_on_repeated_non_resolving_calls():
     """Never spin infinitely if the model repeats the same tool call or fails to finalize."""
     chat = StubChat(
-        [
-            AIMessage(content="still thinking", tool_calls=[])
-            for _ in range(10)
-        ]
+        [AIMessage(content="still thinking", tool_calls=[]) for _ in range(10)]
     )
 
-    result = run_agent_loop(
-        "system", "hi", [ping], ticker="TEST", chat_llm=chat
-    )
+    result = run_agent_loop("system", "hi", [ping], ticker="TEST", chat_llm=chat)
 
     assert result is None
     assert chat.invocations == 3
@@ -179,16 +176,18 @@ def test_loop_stops_after_max_3_retries_on_bad_finalize_json():
             AIMessage(
                 content="",
                 tool_calls=[
-                    {"name": "finalize_review", "args": {"result_json": "not-json"}, "id": f"tc{i}"}
+                    {
+                        "name": "finalize_review",
+                        "args": {"result_json": "not-json"},
+                        "id": f"tc{i}",
+                    }
                 ],
             )
             for i in range(10)
         ]
     )
 
-    result = run_agent_loop(
-        "system", "hi", [ping], ticker="TEST", chat_llm=chat
-    )
+    result = run_agent_loop("system", "hi", [ping], ticker="TEST", chat_llm=chat)
 
     assert result is None
     assert chat.invocations == 3

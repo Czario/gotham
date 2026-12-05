@@ -5,6 +5,7 @@ runtime; ``mongodb_save_node`` reads the knob lazily from the config module so
 the override is honored.  The USD-only currency gate is a hard invariant and
 must NOT be bypassable by relaxed accuracy.
 """
+
 from __future__ import annotations
 
 import unittest
@@ -22,8 +23,11 @@ def _state(**overrides):
         "company_name": "Test Co",
         "status": "extracted",
         "findings": [
-            {"type": "incomplete_document", "severity": "high",
-             "message": "Exhibit incomplete"},
+            {
+                "type": "incomplete_document",
+                "severity": "high",
+                "message": "Exhibit incomplete",
+            },
         ],
         "currency_metadata": {"currency": "USD"},
         "cik": "000123",
@@ -64,17 +68,23 @@ class TestSaveGate(unittest.TestCase):
         # values WERE found are still correct and get persisted.
         _config.STRICT_ACCURACY = True
         cases = [
-            {"type": "missing_concept", "severity": "medium",
-             "message": "Agent could not locate concept: [x]"},
+            {
+                "type": "missing_concept",
+                "severity": "medium",
+                "message": "Agent could not locate concept: [x]",
+            },
         ]
         for finding in cases:
             with self.subTest(type=finding["type"]):
-                with patch(
-                    "earnings_agents.nodes.save.require_detected_period",
-                    return_value=self._period(),
-                ), patch(
-                    "earnings_agents.integrations.normalize.upsert_concept_values",
-                    return_value=1,
+                with (
+                    patch(
+                        "earnings_agents.nodes.save.require_detected_period",
+                        return_value=self._period(),
+                    ),
+                    patch(
+                        "earnings_agents.integrations.normalize.upsert_concept_values",
+                        return_value=1,
+                    ),
                 ):
                     out = mongodb_save_node(_state(findings=[finding]))
                 self.assertEqual(out["status"], "saved")
@@ -84,22 +94,32 @@ class TestSaveGate(unittest.TestCase):
         # still block — the gate protects data that WOULD be written, not
         # metrics that are absent.
         _config.STRICT_ACCURACY = True
-        out = mongodb_save_node(_state(findings=[
-            {"type": "incomplete_document", "severity": "high",
-             "message": "Exhibit incomplete: EX-99.1"},
-        ]))
+        out = mongodb_save_node(
+            _state(
+                findings=[
+                    {
+                        "type": "incomplete_document",
+                        "severity": "high",
+                        "message": "Exhibit incomplete: EX-99.1",
+                    },
+                ]
+            )
+        )
         self.assertEqual(out["status"], "failed")
 
     def test_allow_inconsistent_bypasses_strict_gate(self):
         # Simulates the CLI flag: config.STRICT_ACCURACY = False at runtime.
         _config.STRICT_ACCURACY = False
-        with patch(
-            "earnings_agents.nodes.save.require_detected_period",
-            return_value=self._period(),
-        ), patch(
-            "earnings_agents.integrations.normalize.upsert_concept_values",
-            return_value=1,
-        ) as upsert:
+        with (
+            patch(
+                "earnings_agents.nodes.save.require_detected_period",
+                return_value=self._period(),
+            ),
+            patch(
+                "earnings_agents.integrations.normalize.upsert_concept_values",
+                return_value=1,
+            ) as upsert,
+        ):
             out = mongodb_save_node(_state())
         self.assertEqual(out["status"], "saved")
         upsert.assert_called_once()
@@ -108,21 +128,26 @@ class TestSaveGate(unittest.TestCase):
         # Phase 3: a foreign reporting currency is persisted as-is (no FX
         # conversion, no relabeling) — the run succeeds.
         _config.STRICT_ACCURACY = False
-        with patch(
-            "earnings_agents.nodes.save.require_detected_period",
-            return_value=self._period(),
-        ), patch(
-            "earnings_agents.integrations.normalize.upsert_concept_values",
-            return_value=1,
-        ) as upsert:
-            out = mongodb_save_node(_state(
-                findings=[],
-                currency_metadata={"currency": "EUR"},
-                concept_metrics={"5072e8e0c9d3f4a1b2c3d4e5": 1.0},
-                value_metadata_by_id={
-                    "5072e8e0c9d3f4a1b2c3d4e5": {"currency": "EUR"},
-                },
-            ))
+        with (
+            patch(
+                "earnings_agents.nodes.save.require_detected_period",
+                return_value=self._period(),
+            ),
+            patch(
+                "earnings_agents.integrations.normalize.upsert_concept_values",
+                return_value=1,
+            ) as upsert,
+        ):
+            out = mongodb_save_node(
+                _state(
+                    findings=[],
+                    currency_metadata={"currency": "EUR"},
+                    concept_metrics={"5072e8e0c9d3f4a1b2c3d4e5": 1.0},
+                    value_metadata_by_id={
+                        "5072e8e0c9d3f4a1b2c3d4e5": {"currency": "EUR"},
+                    },
+                )
+            )
         self.assertEqual(out["status"], "saved")
         saved_meta = upsert.call_args.kwargs["value_metadata_by_id"]
         self.assertEqual(saved_meta["5072e8e0c9d3f4a1b2c3d4e5"]["currency"], "EUR")
@@ -131,21 +156,26 @@ class TestSaveGate(unittest.TestCase):
         # No FX conversion and USD is never assumed: an unconfirmed currency
         # removes the value (the rest of the filing still saves).
         _config.STRICT_ACCURACY = False
-        with patch(
-            "earnings_agents.nodes.save.require_detected_period",
-            return_value=self._period(),
-        ), patch(
-            "earnings_agents.integrations.normalize.upsert_concept_values",
-            return_value=0,
-        ) as upsert:
-            out = mongodb_save_node(_state(
-                findings=[],
-                currency_metadata={"currency": "unknown"},
-                concept_metrics={"5072e8e0c9d3f4a1b2c3d4e5": 1.0},
-                value_metadata_by_id={
-                    "5072e8e0c9d3f4a1b2c3d4e5": {"currency": "unknown"},
-                },
-            ))
+        with (
+            patch(
+                "earnings_agents.nodes.save.require_detected_period",
+                return_value=self._period(),
+            ),
+            patch(
+                "earnings_agents.integrations.normalize.upsert_concept_values",
+                return_value=0,
+            ) as upsert,
+        ):
+            out = mongodb_save_node(
+                _state(
+                    findings=[],
+                    currency_metadata={"currency": "unknown"},
+                    concept_metrics={"5072e8e0c9d3f4a1b2c3d4e5": 1.0},
+                    value_metadata_by_id={
+                        "5072e8e0c9d3f4a1b2c3d4e5": {"currency": "unknown"},
+                    },
+                )
+            )
         self.assertEqual(out["status"], "saved")
         # The value was dropped before the write; nothing is persisted as USD.
         self.assertEqual(out["concept_metrics"], {})
@@ -153,12 +183,15 @@ class TestSaveGate(unittest.TestCase):
 
     def test_usd_currency_gate_passes_with_no_findings(self):
         _config.STRICT_ACCURACY = True
-        with patch(
-            "earnings_agents.nodes.save.require_detected_period",
-            return_value=self._period(),
-        ), patch(
-            "earnings_agents.integrations.normalize.upsert_concept_values",
-            return_value=1,
+        with (
+            patch(
+                "earnings_agents.nodes.save.require_detected_period",
+                return_value=self._period(),
+            ),
+            patch(
+                "earnings_agents.integrations.normalize.upsert_concept_values",
+                return_value=1,
+            ),
         ):
             out = mongodb_save_node(_state(findings=[]))
         self.assertEqual(out["status"], "saved")

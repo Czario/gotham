@@ -14,6 +14,7 @@ Usage::
     MONGODB_URI=mongodb://localhost:27017/ DATABASE_NAME=normalize_data \
         python normalization/scripts/prune_disclosure_dimensions.py [--apply] [--cik CIK]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -45,7 +46,11 @@ def prune(db, *, cik: Optional[str] = None, apply: bool = False) -> dict:
     cik_filter = {"cik": cik} if cik else {}
 
     for ccoll, vcoll in COLLECTIONS:
-        query = {**cik_filter, "dimension_concept": True, "concept": {"$in": list(DISCLOSURE_MEMBERS)}}
+        query = {
+            **cik_filter,
+            "dimension_concept": True,
+            "concept": {"$in": list(DISCLOSURE_MEMBERS)},
+        }
         for doc in db[ccoll].find(query):
             n_values = db[vcoll].count_documents({"concept_id": doc["_id"]})
             stats["concepts_deleted"] += 1
@@ -62,7 +67,9 @@ def prune(db, *, cik: Optional[str] = None, apply: bool = False) -> dict:
 
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apply", action="store_true", help="delete (default: dry-run)")
+    parser.add_argument(
+        "--apply", action="store_true", help="delete (default: dry-run)"
+    )
     parser.add_argument("--cik", default=None, help="limit to one CIK")
     args = parser.parse_args(argv)
 
@@ -70,7 +77,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     db_name = os.getenv("DATABASE_NAME", "normalize_data")
     db = MongoClient(uri, serverSelectionTimeoutMS=5000)[db_name]
 
-    print(f"{'APPLYING' if args.apply else 'DRY-RUN'} disclosure-dimension prune on {db_name}")
+    print(
+        f"{'APPLYING' if args.apply else 'DRY-RUN'} disclosure-dimension prune on {db_name}"
+    )
     stats = prune(db, cik=args.cik, apply=args.apply)
     print("\nSummary:")
     for key in sorted(stats):

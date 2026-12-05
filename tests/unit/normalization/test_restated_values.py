@@ -1,4 +1,5 @@
 """Unit tests for Original (As-Reported) vs. Restated values design & backfill."""
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -8,7 +9,11 @@ import pytest
 from bson import ObjectId
 
 from core.processors.q4_calculator import auto_calculate_q4_for_fiscal_year
-from data_normalization_service.core.models import Filing, FinancialStatement, StatementBundle
+from data_normalization_service.core.models import (
+    Filing,
+    FinancialStatement,
+    StatementBundle,
+)
 from data_normalization_service.services.comparative_extractor import (
     extract_comparative_period_slices,
 )
@@ -75,7 +80,10 @@ def test_chronological_comparative_restatement_preserves_as_reported_and_revisio
     assert res2["restated_info"]["delta"] == -3_293_000_000.0
     assert res2["restated_info"]["restatement_type"] == "comparative_period"
     assert len(res2["revisions"]) == 2
-    assert [r["role"] for r in res2["revisions"]] == ["original_primary", "comparative_restatement"]
+    assert [r["role"] for r in res2["revisions"]] == [
+        "original_primary",
+        "comparative_restatement",
+    ]
 
 
 def test_out_of_order_backfill_older_filing_does_not_overwrite_newer_restated():
@@ -87,14 +95,16 @@ def test_out_of_order_backfill_older_filing_does_not_overwrite_newer_restated():
         "form_type": "10-K",
         "filing_date": "2026-10-30",
         "is_restated": True,
-        "revisions": [{
-            "value": 391_035_000_000.0,
-            "accession_number": "0000320193-26-000050",
-            "form_type": "10-K",
-            "filing_date": "2026-10-30",
-            "decimals": "-6",
-            "role": "comparative_restatement",
-        }],
+        "revisions": [
+            {
+                "value": 391_035_000_000.0,
+                "accession_number": "0000320193-26-000050",
+                "form_type": "10-K",
+                "filing_date": "2026-10-30",
+                "decimals": "-6",
+                "role": "comparative_restatement",
+            }
+        ],
     }
     # Now someone backfills the older FY2025 10-K (394,328M, filed 2025-11-01)
     res = merge_value_observation(
@@ -125,15 +135,21 @@ def test_same_accession_reload_idempotency():
         "accession_number": "0000320193-26-000020",
         "form_type": "10-Q",
         "filing_date": "2026-07-31",
-        "as_reported": {"value": 1000.0, "accession_number": "0000320193-26-000020", "form_type": "10-Q"},
-        "is_restated": False,
-        "revisions": [{
+        "as_reported": {
             "value": 1000.0,
             "accession_number": "0000320193-26-000020",
             "form_type": "10-Q",
-            "filing_date": "2026-07-31",
-            "role": "original_primary",
-        }],
+        },
+        "is_restated": False,
+        "revisions": [
+            {
+                "value": 1000.0,
+                "accession_number": "0000320193-26-000020",
+                "form_type": "10-Q",
+                "filing_date": "2026-07-31",
+                "role": "original_primary",
+            }
+        ],
     }
     res = merge_value_observation(
         doc,
@@ -149,9 +165,15 @@ def test_same_accession_reload_idempotency():
 def test_decimals_rounding_guard_blocks_false_restatement_and_keeps_precision():
     # Prior 10-Q reported in thousands (-3): $143,000,412,000
     # Later 10-K comparative reported in millions (-6): $143,000,000,000 (diff = $412k <= $550k half-million)
-    assert is_within_rounding_tolerance(143_000_412_000.0, 143_000_000_000.0, "-3", "-6") is True
+    assert (
+        is_within_rounding_tolerance(143_000_412_000.0, 143_000_000_000.0, "-3", "-6")
+        is True
+    )
     # Genuine $2M change exceeds $550k rounding tolerance:
-    assert is_within_rounding_tolerance(143_000_412_000.0, 141_000_000_000.0, "-3", "-6") is False
+    assert (
+        is_within_rounding_tolerance(143_000_412_000.0, 141_000_000_000.0, "-3", "-6")
+        is False
+    )
 
     existing = {
         "_id": ObjectId(),
@@ -160,7 +182,11 @@ def test_decimals_rounding_guard_blocks_false_restatement_and_keeps_precision():
         "form_type": "10-Q",
         "filing_date": "2025-05-02",
         "decimals": "-3",
-        "as_reported": {"value": 143_000_412_000.0, "accession_number": "0000320193-25-000010", "decimals": "-3"},
+        "as_reported": {
+            "value": 143_000_412_000.0,
+            "accession_number": "0000320193-25-000010",
+            "decimals": "-3",
+        },
         "is_restated": False,
     }
     res = merge_value_observation(
@@ -200,7 +226,10 @@ def test_8k_preliminary_to_10q_primary_locks_as_reported_without_restatement():
     assert res["as_reported"]["form_type"] == "10-Q"
     assert res["is_restated"] is False
     assert len(res["revisions"]) == 2
-    assert [r["role"] for r in res["revisions"]] == ["preliminary_earnings", "original_primary"]
+    assert [r["role"] for r in res["revisions"]] == [
+        "preliminary_earnings",
+        "original_primary",
+    ]
 
 
 def test_comparative_extractor_routes_10q_bs_to_annual_and_income_to_quarterly():
@@ -209,32 +238,38 @@ def test_comparative_extractor_routes_10q_bs_to_annual_and_income_to_quarterly()
     # - Income has 3M comparative ended 2025-06-28 (Q3 FY2025) + 9M YTD comparative (ignored on income)
     # - Balance Sheet has instant comparative as of 2025-09-27 (FY2025 Annual end!)
     inc_slices = extract_comparative_period_slices(
-        [{
-            "concept": "us-gaap:Revenues",
-            "label": "Net sales",
-            "value": 90_000.0,
-            "comparative_facts": [
-                {
-                    "concept": "us-gaap:Revenues",
-                    "value": 85_777.0,
-                    "period_type": "duration",
-                    "start_date": "2025-03-30",
-                    "end_date": "2025-06-28",
-                    "decimals": "-6",
-                },
-                {
-                    "concept": "us-gaap:Revenues",
-                    "value": 296_000.0,
-                    "period_type": "duration",
-                    "start_date": "2024-09-29",
-                    "end_date": "2025-06-28",
-                    "decimals": "-6",
-                },
-            ],
-        }],
+        [
+            {
+                "concept": "us-gaap:Revenues",
+                "label": "Net sales",
+                "value": 90_000.0,
+                "comparative_facts": [
+                    {
+                        "concept": "us-gaap:Revenues",
+                        "value": 85_777.0,
+                        "period_type": "duration",
+                        "start_date": "2025-03-30",
+                        "end_date": "2025-06-28",
+                        "decimals": "-6",
+                    },
+                    {
+                        "concept": "us-gaap:Revenues",
+                        "value": 296_000.0,
+                        "period_type": "duration",
+                        "start_date": "2024-09-29",
+                        "end_date": "2025-06-28",
+                        "decimals": "-6",
+                    },
+                ],
+            }
+        ],
         statement_type="income",
         form_type="10-Q",
-        primary_reporting_period={"fiscal_year": 2026, "quarter": 3, "period_date": "2026-06-27"},
+        primary_reporting_period={
+            "fiscal_year": 2026,
+            "quarter": 3,
+            "period_date": "2026-06-27",
+        },
         company_doc=company_doc,
     )
     assert len(inc_slices) == 1
@@ -245,21 +280,29 @@ def test_comparative_extractor_routes_10q_bs_to_annual_and_income_to_quarterly()
     assert inc_slices[0]["concepts"][0]["value"] == 85_777.0
 
     bs_slices = extract_comparative_period_slices(
-        [{
-            "concept": "us-gaap:Assets",
-            "label": "Total assets",
-            "value": 350_000.0,
-            "comparative_facts": [{
+        [
+            {
                 "concept": "us-gaap:Assets",
-                "value": 364_980.0,
-                "period_type": "instant",
-                "end_date": "2025-09-27",
-                "decimals": "-6",
-            }],
-        }],
+                "label": "Total assets",
+                "value": 350_000.0,
+                "comparative_facts": [
+                    {
+                        "concept": "us-gaap:Assets",
+                        "value": 364_980.0,
+                        "period_type": "instant",
+                        "end_date": "2025-09-27",
+                        "decimals": "-6",
+                    }
+                ],
+            }
+        ],
         statement_type="balancesheet",
         form_type="10-Q",
-        primary_reporting_period={"fiscal_year": 2026, "quarter": 3, "period_date": "2026-06-27"},
+        primary_reporting_period={
+            "fiscal_year": 2026,
+            "quarter": 3,
+            "period_date": "2026-06-27",
+        },
         company_doc=company_doc,
     )
     assert len(bs_slices) == 1
@@ -277,16 +320,21 @@ def test_comparative_validation_drops_imbalanced_comparative_bs():
         created_at=datetime.now(timezone.utc),
         statement_id=ObjectId(),
         filing_id=ObjectId(),
-        comparative_periods=[{
-            "target_form_type": "10-K",
-            "period_kind": "annual",
-            "reporting_period": {"fiscal_year": 2025, "period_date": "2025-09-27"},
-            "concepts": [
-                {"concept": "us-gaap:Assets", "value": 1000.0},
-                {"concept": "us-gaap:LiabilitiesAndStockholdersEquity", "value": 500.0},
-            ],
-            "dimensional_facts": [],
-        }],
+        comparative_periods=[
+            {
+                "target_form_type": "10-K",
+                "period_kind": "annual",
+                "reporting_period": {"fiscal_year": 2025, "period_date": "2025-09-27"},
+                "concepts": [
+                    {"concept": "us-gaap:Assets", "value": 1000.0},
+                    {
+                        "concept": "us-gaap:LiabilitiesAndStockholdersEquity",
+                        "value": 500.0,
+                    },
+                ],
+                "dimensional_facts": [],
+            }
+        ],
     )
     warnings = filter_valid_comparative_slices([b])
     assert len(warnings) == 1
@@ -297,35 +345,61 @@ def test_fill_restated_mode_only_writes_genuinely_restated_existing_rows():
     rev_cid = ObjectId()
     cost_cid = ObjectId()
     stored_concepts = {
-        "us-gaap:Revenues": {"_id": rev_cid, "concept": "us-gaap:Revenues", "path": "001", "order_key": "a"},
-        "us-gaap:CostOfRevenue": {"_id": cost_cid, "concept": "us-gaap:CostOfRevenue", "path": "002", "order_key": "b"},
+        "us-gaap:Revenues": {
+            "_id": rev_cid,
+            "concept": "us-gaap:Revenues",
+            "path": "001",
+            "order_key": "a",
+        },
+        "us-gaap:CostOfRevenue": {
+            "_id": cost_cid,
+            "concept": "us-gaap:CostOfRevenue",
+            "path": "002",
+            "order_key": "b",
+        },
     }
     # Existing FY2025 stored values: Revenue=1000 (will be restated to 950), Cost=600 (unchanged!)
     stored_fy25_values = {
         rev_cid: {
-            "_id": ObjectId(), "cik": "0000320193", "concept_id": rev_cid,
-            "value": 1000.0, "accession_number": "0000320193-25-000079",
-            "form_type": "10-K", "filing_date": "2025-11-01",
+            "_id": ObjectId(),
+            "cik": "0000320193",
+            "concept_id": rev_cid,
+            "value": 1000.0,
+            "accession_number": "0000320193-25-000079",
+            "form_type": "10-K",
+            "filing_date": "2025-11-01",
             "reporting_period": {"fiscal_year": 2025, "period_date": "2025-09-27"},
         },
         cost_cid: {
-            "_id": ObjectId(), "cik": "0000320193", "concept_id": cost_cid,
-            "value": 600.0, "accession_number": "0000320193-25-000079",
-            "form_type": "10-K", "filing_date": "2025-11-01",
+            "_id": ObjectId(),
+            "cik": "0000320193",
+            "concept_id": cost_cid,
+            "value": 600.0,
+            "accession_number": "0000320193-25-000079",
+            "form_type": "10-K",
+            "filing_date": "2025-11-01",
             "reporting_period": {"fiscal_year": 2025, "period_date": "2025-09-27"},
         },
     }
     stored_fy26_values = {
         rev_cid: {
-            "_id": ObjectId(), "cik": "0000320193", "concept_id": rev_cid,
-            "value": 1100.0, "accession_number": "0000320193-26-000050",
-            "form_type": "10-K", "filing_date": "2026-10-30",
+            "_id": ObjectId(),
+            "cik": "0000320193",
+            "concept_id": rev_cid,
+            "value": 1100.0,
+            "accession_number": "0000320193-26-000050",
+            "form_type": "10-K",
+            "filing_date": "2026-10-30",
             "reporting_period": {"fiscal_year": 2026, "period_date": "2026-09-26"},
         },
         cost_cid: {
-            "_id": ObjectId(), "cik": "0000320193", "concept_id": cost_cid,
-            "value": 650.0, "accession_number": "0000320193-26-000050",
-            "form_type": "10-K", "filing_date": "2026-10-30",
+            "_id": ObjectId(),
+            "cik": "0000320193",
+            "concept_id": cost_cid,
+            "value": 650.0,
+            "accession_number": "0000320193-26-000050",
+            "form_type": "10-K",
+            "filing_date": "2026-10-30",
             "reporting_period": {"fiscal_year": 2026, "period_date": "2026-09-26"},
         },
     }
@@ -336,14 +410,22 @@ def test_fill_restated_mode_only_writes_genuinely_restated_existing_rows():
     service.last_restatements = []
     service._ensure_company_in_target_from_dict = MagicMock()
     service._resolve_concept_alias = MagicMock(return_value=None)
-    service._create_concept = MagicMock(side_effect=AssertionError("must never create concepts"))
+    service._create_concept = MagicMock(
+        side_effect=AssertionError("must never create concepts")
+    )
 
     concept_repo = MagicMock()
-    concept_repo.find_existing.side_effect = lambda cik, st, c, **kw: stored_concepts.get(c)
-    concept_repo.find_by_id.side_effect = lambda oid: next((v for v in stored_concepts.values() if v["_id"] == oid), None)
+    concept_repo.find_existing.side_effect = lambda cik, st, c, **kw: (
+        stored_concepts.get(c)
+    )
+    concept_repo.find_by_id.side_effect = lambda oid: next(
+        (v for v in stored_concepts.values() if v["_id"] == oid), None
+    )
 
     value_repo = MagicMock()
-    value_repo.collection.find_one.return_value = {"_id": ObjectId()}  # FY2025 already loaded
+    value_repo.collection.find_one.return_value = {
+        "_id": ObjectId()
+    }  # FY2025 already loaded
 
     def _find_val(cid, rp, **kw):
         fy = rp.get("fiscal_year")
@@ -368,20 +450,57 @@ def test_fill_restated_mode_only_writes_genuinely_restated_existing_rows():
         statement_id=ObjectId(),
         filing_id=ObjectId(),
         concepts=[
-            {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 1100.0, "period": "2026-09-26", "fact_id": "f1", "context_id": "c26"},
-            {"concept": "us-gaap:CostOfRevenue", "label": "Cost", "value": 650.0, "period": "2026-09-26", "fact_id": "f2", "context_id": "c26"},
-            {"concept": "us-gaap:BrandNewLine", "label": "Brand New", "value": 50.0, "period": "2026-09-26", "fact_id": "f3", "context_id": "c26"},
+            {
+                "concept": "us-gaap:Revenues",
+                "label": "Revenues",
+                "value": 1100.0,
+                "period": "2026-09-26",
+                "fact_id": "f1",
+                "context_id": "c26",
+            },
+            {
+                "concept": "us-gaap:CostOfRevenue",
+                "label": "Cost",
+                "value": 650.0,
+                "period": "2026-09-26",
+                "fact_id": "f2",
+                "context_id": "c26",
+            },
+            {
+                "concept": "us-gaap:BrandNewLine",
+                "label": "Brand New",
+                "value": 50.0,
+                "period": "2026-09-26",
+                "fact_id": "f3",
+                "context_id": "c26",
+            },
         ],
-        comparative_periods=[{
-            "target_form_type": "10-K",
-            "period_kind": "annual",
-            "reporting_period": {"fiscal_year": 2025, "period_date": "2025-09-27"},
-            "concepts": [
-                {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 950.0, "period": "2025-09-27", "fact_id": "f4", "context_id": "c25"},
-                {"concept": "us-gaap:CostOfRevenue", "label": "Cost", "value": 600.0, "period": "2025-09-27", "fact_id": "f5", "context_id": "c25"},
-            ],
-            "dimensional_facts": [],
-        }],
+        comparative_periods=[
+            {
+                "target_form_type": "10-K",
+                "period_kind": "annual",
+                "reporting_period": {"fiscal_year": 2025, "period_date": "2025-09-27"},
+                "concepts": [
+                    {
+                        "concept": "us-gaap:Revenues",
+                        "label": "Revenues",
+                        "value": 950.0,
+                        "period": "2025-09-27",
+                        "fact_id": "f4",
+                        "context_id": "c25",
+                    },
+                    {
+                        "concept": "us-gaap:CostOfRevenue",
+                        "label": "Cost",
+                        "value": 600.0,
+                        "period": "2025-09-27",
+                        "fact_id": "f5",
+                        "context_id": "c25",
+                    },
+                ],
+                "dimensional_facts": [],
+            }
+        ],
     )
 
     source_html = """
@@ -419,10 +538,17 @@ def test_fill_restated_mode_only_writes_genuinely_restated_existing_rows():
 
 
 def test_backfill_service_skips_uninserted_company_and_expands_amendments():
-    assert expand_forms_with_amendments(["10-K", "10-Q"]) == ["10-K", "10-K/A", "10-Q", "10-Q/A"]
+    assert expand_forms_with_amendments(["10-K", "10-Q"]) == [
+        "10-K",
+        "10-K/A",
+        "10-Q",
+        "10-Q/A",
+    ]
 
     fake_db = {
-        "normalized_concepts_quarterly": MagicMock(find_one=MagicMock(return_value=None)),
+        "normalized_concepts_quarterly": MagicMock(
+            find_one=MagicMock(return_value=None)
+        ),
         "normalized_concepts_annual": MagicMock(find_one=MagicMock(return_value=None)),
     }
     fake_app = MagicMock()
@@ -440,32 +566,76 @@ def test_q4_calculator_propagates_restated_and_preserves_as_reported():
     inserted_docs = []
     qv_col = MagicMock()
     qv_col.find.return_value = [
-        {"concept_id": q_cid, "reporting_period": {"quarter": 1}, "value": 200.0, "as_reported": {"value": 200.0}},
-        {"concept_id": q_cid, "reporting_period": {"quarter": 2}, "value": 250.0, "as_reported": {"value": 250.0}},
-        {"concept_id": q_cid, "reporting_period": {"quarter": 3}, "value": 300.0, "as_reported": {"value": 300.0}},
+        {
+            "concept_id": q_cid,
+            "reporting_period": {"quarter": 1},
+            "value": 200.0,
+            "as_reported": {"value": 200.0},
+        },
+        {
+            "concept_id": q_cid,
+            "reporting_period": {"quarter": 2},
+            "value": 250.0,
+            "as_reported": {"value": 250.0},
+        },
+        {
+            "concept_id": q_cid,
+            "reporting_period": {"quarter": 3},
+            "value": 300.0,
+            "as_reported": {"value": 300.0},
+        },
     ]
     qv_col.find_one.return_value = None
     qv_col.insert_one.side_effect = lambda d: inserted_docs.append(d)
 
     db = {
-        "normalized_concepts_annual": MagicMock(find=MagicMock(return_value=[
-            {"_id": a_cid, "concept": "us-gaap:Revenues", "abstract": False}
-        ])),
-        "concept_values_annual": MagicMock(find=MagicMock(side_effect=lambda q=None, *a, **kw: [{
-            "concept_id": a_cid,
-            "cik": "0000320193",
-            "statement_type": "income",
-            "form_type": "10-K",
-            "accession_number": "0000320193-26-000050",
-            "reporting_period": {"fiscal_year": 2025, "period_date": "2025-09-27"},
-            # Restated FY25 = 1100 vs As-Reported FY25 = 1150 => Restated Q4 = 350 vs As-Reported Q4 = 400!
-            "value": 1100.0,
-            "is_restated": True,
-            "as_reported": {"value": 1150.0, "accession_number": "0000320193-25-000079", "form_type": "10-K"},
-        }] if (q or {}).get("statement_type") == "income" else [])),
-        "normalized_concepts_quarterly": MagicMock(find=MagicMock(return_value=[
-            {"_id": q_cid, "concept": "us-gaap:Revenues", "dimension_concept": False}
-        ])),
+        "normalized_concepts_annual": MagicMock(
+            find=MagicMock(
+                return_value=[
+                    {"_id": a_cid, "concept": "us-gaap:Revenues", "abstract": False}
+                ]
+            )
+        ),
+        "concept_values_annual": MagicMock(
+            find=MagicMock(
+                side_effect=lambda q=None, *a, **kw: (
+                    [
+                        {
+                            "concept_id": a_cid,
+                            "cik": "0000320193",
+                            "statement_type": "income",
+                            "form_type": "10-K",
+                            "accession_number": "0000320193-26-000050",
+                            "reporting_period": {
+                                "fiscal_year": 2025,
+                                "period_date": "2025-09-27",
+                            },
+                            # Restated FY25 = 1100 vs As-Reported FY25 = 1150 => Restated Q4 = 350 vs As-Reported Q4 = 400!
+                            "value": 1100.0,
+                            "is_restated": True,
+                            "as_reported": {
+                                "value": 1150.0,
+                                "accession_number": "0000320193-25-000079",
+                                "form_type": "10-K",
+                            },
+                        }
+                    ]
+                    if (q or {}).get("statement_type") == "income"
+                    else []
+                )
+            )
+        ),
+        "normalized_concepts_quarterly": MagicMock(
+            find=MagicMock(
+                return_value=[
+                    {
+                        "_id": q_cid,
+                        "concept": "us-gaap:Revenues",
+                        "dimension_concept": False,
+                    }
+                ]
+            )
+        ),
         "concept_values_quarterly": qv_col,
     }
 
@@ -478,13 +648,17 @@ def test_q4_calculator_propagates_restated_and_preserves_as_reported():
 
 
 def test_legacy_doc_hydrates_original_filing_date_never_borrows_comparative_date():
-    from data_normalization_service.services.normalization_service import FinancialNormalizationService
+    from data_normalization_service.services.normalization_service import (
+        FinancialNormalizationService,
+    )
 
     svc = FinancialNormalizationService.__new__(FinancialNormalizationService)
-    svc.register_filing_dates({
-        "0001652044-26-000018": "2026-02-05",
-        "0001652044-26-000048": "2026-04-30",
-    })
+    svc.register_filing_dates(
+        {
+            "0001652044-26-000018": "2026-02-05",
+            "0001652044-26-000048": "2026-04-30",
+        }
+    )
     legacy_doc = {
         "_id": ObjectId(),
         "value": 100.0,
@@ -524,36 +698,97 @@ def test_q4_balancesheet_preserves_filing_dates_and_revisions():
     qv_col.insert_one = MagicMock(side_effect=lambda doc: inserted_docs.append(doc))
 
     revs = [
-        {"value": 133_312_000.0, "accession_number": "0001321655-23-000011", "form_type": "10-K", "filing_date": "2023-02-20", "role": "original_primary"},
-        {"value": 149_556_000.0, "accession_number": "0001321655-23-000090", "form_type": "10-Q", "filing_date": "2023-08-07", "role": "comparative_restatement"},
+        {
+            "value": 133_312_000.0,
+            "accession_number": "0001321655-23-000011",
+            "form_type": "10-K",
+            "filing_date": "2023-02-20",
+            "role": "original_primary",
+        },
+        {
+            "value": 149_556_000.0,
+            "accession_number": "0001321655-23-000090",
+            "form_type": "10-Q",
+            "filing_date": "2023-08-07",
+            "role": "comparative_restatement",
+        },
     ]
     db = {
-        "normalized_concepts_annual": MagicMock(find=MagicMock(return_value=[
-            {"_id": a_cid, "concept": "us-gaap:PrepaidExpenseAndOtherAssetsCurrent", "abstract": False}
-        ])),
-        "concept_values_annual": MagicMock(find=MagicMock(side_effect=lambda q=None: [{
-            "_id": ObjectId(),
-            "concept_id": a_cid,
-            "cik": "0001321655",
-            "statement_type": "balancesheet",
-            "form_type": "10-K",
-            "accession_number": "0001321655-23-000090",
-            "filing_date": "2023-08-07",
-            "reporting_period": {"fiscal_year": 2022, "period_date": "2022-12-31"},
-            "value": 149_556_000.0,
-            "is_restated": True,
-            "as_reported": {"value": 133_312_000.0, "accession_number": "0001321655-23-000011", "form_type": "10-K", "filing_date": "2023-02-20"},
-            "restated_info": {"previous_value": 133_312_000.0, "delta": 16_244_000.0, "delta_pct": 0.121849, "restated_by_accession": "0001321655-23-000090", "restated_by_form": "10-Q", "restated_filing_date": "2023-08-07", "restatement_type": "comparative_period"},
-            "revisions": revs,
-            "sec_html_sign": {"fact_id": "f-10", "context_id": "c-1", "concept": "us-gaap:PrepaidExpenseAndOtherAssetsCurrent", "displayed_text": "149,556"},
-        }] if (q or {}).get("statement_type") == "balancesheet" else [])),
-        "normalized_concepts_quarterly": MagicMock(find=MagicMock(return_value=[
-            {"_id": q_cid, "concept": "us-gaap:PrepaidExpenseAndOtherAssetsCurrent", "dimension_concept": False}
-        ])),
+        "normalized_concepts_annual": MagicMock(
+            find=MagicMock(
+                return_value=[
+                    {
+                        "_id": a_cid,
+                        "concept": "us-gaap:PrepaidExpenseAndOtherAssetsCurrent",
+                        "abstract": False,
+                    }
+                ]
+            )
+        ),
+        "concept_values_annual": MagicMock(
+            find=MagicMock(
+                side_effect=lambda q=None: (
+                    [
+                        {
+                            "_id": ObjectId(),
+                            "concept_id": a_cid,
+                            "cik": "0001321655",
+                            "statement_type": "balancesheet",
+                            "form_type": "10-K",
+                            "accession_number": "0001321655-23-000090",
+                            "filing_date": "2023-08-07",
+                            "reporting_period": {
+                                "fiscal_year": 2022,
+                                "period_date": "2022-12-31",
+                            },
+                            "value": 149_556_000.0,
+                            "is_restated": True,
+                            "as_reported": {
+                                "value": 133_312_000.0,
+                                "accession_number": "0001321655-23-000011",
+                                "form_type": "10-K",
+                                "filing_date": "2023-02-20",
+                            },
+                            "restated_info": {
+                                "previous_value": 133_312_000.0,
+                                "delta": 16_244_000.0,
+                                "delta_pct": 0.121849,
+                                "restated_by_accession": "0001321655-23-000090",
+                                "restated_by_form": "10-Q",
+                                "restated_filing_date": "2023-08-07",
+                                "restatement_type": "comparative_period",
+                            },
+                            "revisions": revs,
+                            "sec_html_sign": {
+                                "fact_id": "f-10",
+                                "context_id": "c-1",
+                                "concept": "us-gaap:PrepaidExpenseAndOtherAssetsCurrent",
+                                "displayed_text": "149,556",
+                            },
+                        }
+                    ]
+                    if (q or {}).get("statement_type") == "balancesheet"
+                    else []
+                )
+            )
+        ),
+        "normalized_concepts_quarterly": MagicMock(
+            find=MagicMock(
+                return_value=[
+                    {
+                        "_id": q_cid,
+                        "concept": "us-gaap:PrepaidExpenseAndOtherAssetsCurrent",
+                        "dimension_concept": False,
+                    }
+                ]
+            )
+        ),
         "concept_values_quarterly": qv_col,
     }
 
-    written = auto_calculate_q4_for_fiscal_year(db, "0001321655", 2022, statement_types=["balancesheet"])
+    written = auto_calculate_q4_for_fiscal_year(
+        db, "0001321655", 2022, statement_types=["balancesheet"]
+    )
     assert written == {"balancesheet": 1}
     assert len(inserted_docs) == 1
     doc = inserted_docs[0]

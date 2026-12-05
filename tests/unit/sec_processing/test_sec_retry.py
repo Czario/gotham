@@ -4,6 +4,7 @@ A single ``503 Service Unavailable`` used to be enough to make a filing look
 like it had no XBRL; company-mode never retries a filing, so the loss was
 permanent.  The detector session now mounts a retrying HTTP adapter.
 """
+
 from utilities.sec_url_detector import SECURLDetector
 
 

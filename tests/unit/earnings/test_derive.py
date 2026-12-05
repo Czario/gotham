@@ -1,4 +1,5 @@
 """Unit tests for hierarchy construction and derivation target selection."""
+
 from __future__ import annotations
 
 import unittest
@@ -94,11 +95,14 @@ class TestCalcDerivationBlock(unittest.TestCase):
 
     def _pdd_like(self):
         return [
-            _lc("rev", "Revenue", "001",
-                "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"),
+            _lc(
+                "rev",
+                "Revenue",
+                "001",
+                "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+            ),
             _lc("cor", "Cost of Revenue", "002", "custom:CostOfRevenue"),
-            _lc("gp", "Gross Profit", "003", "system:GrossProfit",
-                calculated=True),
+            _lc("gp", "Gross Profit", "003", "system:GrossProfit", calculated=True),
         ]
 
     def test_gross_profit_teaches_sign_convention(self):
@@ -110,10 +114,20 @@ class TestCalcDerivationBlock(unittest.TestCase):
 
     def test_sum_children_formula_lists_children(self):
         concepts = [
-            _lc("parent", "Operating Expenses", "001", "system:OperatingExpenses",
-                calculated=True),
+            _lc(
+                "parent",
+                "Operating Expenses",
+                "001",
+                "system:OperatingExpenses",
+                calculated=True,
+            ),
             _lc("child1", "Sales and marketing", "001.001", "custom:SalesAndMarketing"),
-            _lc("child2", "Research and development", "001.002", "custom:ResearchAndDevelopment"),
+            _lc(
+                "child2",
+                "Research and development",
+                "001.002",
+                "custom:ResearchAndDevelopment",
+            ),
         ]
         block, _ambiguous = build_calc_derivation_block(concepts)
         self.assertIn("[system:OperatingExpenses]", block)

@@ -7,6 +7,7 @@ into ``concept_values_quarterly``:
   - Income & Cash Flow: Q4 = Annual - (Q1 + Q2 + Q3) for every concept where
     Annual, Q1, Q2, and Q3 are all present (with share counts kept as Annual).
 """
+
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -62,32 +63,41 @@ def auto_calculate_q4_for_fiscal_year(
     written: Dict[str, int] = {}
     saw_unverified = False
 
-    target_stmts = tuple(statement_types) if statement_types else ("income", "balancesheet", "cashflow")
+    target_stmts = (
+        tuple(statement_types)
+        if statement_types
+        else ("income", "balancesheet", "cashflow")
+    )
     for stmt_type in target_stmts:
         annual_vals = list(
-            av_col.find({
-                "cik": cik,
-                "statement_type": stmt_type,
-                "reporting_period.fiscal_year": fiscal_year,
-                "dimension_value": {"$ne": True},
-            })
+            av_col.find(
+                {
+                    "cik": cik,
+                    "statement_type": stmt_type,
+                    "reporting_period.fiscal_year": fiscal_year,
+                    "dimension_value": {"$ne": True},
+                }
+            )
         )
         if not annual_vals:
             continue
 
         # Map annual concept_id -> annual concept doc
-        a_concept_ids = {v.get("concept_id") for v in annual_vals if v.get("concept_id")}
+        a_concept_ids = {
+            v.get("concept_id") for v in annual_vals if v.get("concept_id")
+        }
         a_concept_map = {
-            d["_id"]: d
-            for d in ac_col.find({"_id": {"$in": list(a_concept_ids)}})
+            d["_id"]: d for d in ac_col.find({"_id": {"$in": list(a_concept_ids)}})
         }
 
         q_concepts = list(
-            qc_col.find({
-                "cik": cik,
-                "statement_type": stmt_type,
-                "dimension_concept": {"$ne": True},
-            })
+            qc_col.find(
+                {
+                    "cik": cik,
+                    "statement_type": stmt_type,
+                    "dimension_concept": {"$ne": True},
+                }
+            )
         )
         q_lookup = _build_quarterly_concept_lookup(q_concepts)
         if not q_lookup:
@@ -98,27 +108,37 @@ def auto_calculate_q4_for_fiscal_year(
         q_orig_by_cid: dict[Any, dict[int, float]] = {}
         q_restated_by_cid: dict[Any, bool] = {}
         if stmt_type != "balancesheet":
-            for qv in qv_col.find({
-                "cik": cik,
-                "statement_type": stmt_type,
-                "reporting_period.fiscal_year": fiscal_year,
-                "reporting_period.quarter": {"$in": [1, 2, 3]},
-                "dimension_value": {"$ne": True},
-            }):
+            for qv in qv_col.find(
+                {
+                    "cik": cik,
+                    "statement_type": stmt_type,
+                    "reporting_period.fiscal_year": fiscal_year,
+                    "reporting_period.quarter": {"$in": [1, 2, 3]},
+                    "dimension_value": {"$ne": True},
+                }
+            ):
                 cid = qv.get("concept_id")
                 q_num = (qv.get("reporting_period") or {}).get("quarter")
                 val = qv.get("value")
                 if cid and q_num in (1, 2, 3) and isinstance(val, (int, float)):
                     q_vals_by_cid.setdefault(cid, {})[q_num] = float(val)
                     as_rep = qv.get("as_reported")
-                    orig_v = as_rep.get("value") if isinstance(as_rep, dict) and isinstance(as_rep.get("value"), (int, float)) else float(val)
+                    orig_v = (
+                        as_rep.get("value")
+                        if isinstance(as_rep, dict)
+                        and isinstance(as_rep.get("value"), (int, float))
+                        else float(val)
+                    )
                     q_orig_by_cid.setdefault(cid, {})[q_num] = float(orig_v)
                     if qv.get("is_restated"):
                         q_restated_by_cid[cid] = True
 
         count = 0
         for av in annual_vals:
-            if only_annual_concept_ids is not None and str(av.get("concept_id")) not in only_annual_concept_ids:
+            if (
+                only_annual_concept_ids is not None
+                and str(av.get("concept_id")) not in only_annual_concept_ids
+            ):
                 continue
             a_val = av.get("value")
             if not isinstance(a_val, (int, float)):
@@ -141,10 +161,13 @@ def auto_calculate_q4_for_fiscal_year(
             av_as_rep = av.get("as_reported")
             a_orig_val = (
                 float(av_as_rep["value"])
-                if isinstance(av_as_rep, dict) and isinstance(av_as_rep.get("value"), (int, float))
+                if isinstance(av_as_rep, dict)
+                and isinstance(av_as_rep.get("value"), (int, float))
                 else float(a_val)
             )
-            any_input_restated = bool(av.get("is_restated")) or bool(q_restated_by_cid.get(q_cid))
+            any_input_restated = bool(av.get("is_restated")) or bool(
+                q_restated_by_cid.get(q_cid)
+            )
 
             if stmt_type == "balancesheet":
                 q4_val = float(a_val)
@@ -159,12 +182,32 @@ def auto_calculate_q4_for_fiscal_year(
                     q4_orig_val = a_orig_val
                 else:
                     q4_val = round(float(a_val) - (q_map[1] + q_map[2] + q_map[3]), 6)
-                    q4_orig_val = round(a_orig_val - (q_orig.get(1, q_map[1]) + q_orig.get(2, q_map[2]) + q_orig.get(3, q_map[3])), 6)
+                    q4_orig_val = round(
+                        a_orig_val
+                        - (
+                            q_orig.get(1, q_map[1])
+                            + q_orig.get(2, q_map[2])
+                            + q_orig.get(3, q_map[3])
+                        ),
+                        6,
+                    )
 
-            q4_is_restated = any_input_restated and abs(q4_val - q4_orig_val) > max(abs(q4_val) * 1e-6, 1.0)
-            orig_acc = (av_as_rep.get("accession_number") if isinstance(av_as_rep, dict) else None) or av.get("accession_number")
-            orig_fd = (av_as_rep.get("filing_date") if isinstance(av_as_rep, dict) else None) or av.get("filing_date")
-            orig_form = (av_as_rep.get("form_type") if isinstance(av_as_rep, dict) else None) or av.get("form_type") or "10-K"
+            q4_is_restated = any_input_restated and abs(q4_val - q4_orig_val) > max(
+                abs(q4_val) * 1e-6, 1.0
+            )
+            orig_acc = (
+                av_as_rep.get("accession_number")
+                if isinstance(av_as_rep, dict)
+                else None
+            ) or av.get("accession_number")
+            orig_fd = (
+                av_as_rep.get("filing_date") if isinstance(av_as_rep, dict) else None
+            ) or av.get("filing_date")
+            orig_form = (
+                (av_as_rep.get("form_type") if isinstance(av_as_rep, dict) else None)
+                or av.get("form_type")
+                or "10-K"
+            )
             q4_as_reported: dict[str, Any] = {
                 "value": q4_orig_val,
                 "accession_number": orig_acc,
@@ -174,29 +217,48 @@ def auto_calculate_q4_for_fiscal_year(
             if orig_fd:
                 q4_as_reported["filing_date"] = orig_fd
 
-            av_restated = av.get("restated_info") if isinstance(av.get("restated_info"), dict) else None
+            av_restated = (
+                av.get("restated_info")
+                if isinstance(av.get("restated_info"), dict)
+                else None
+            )
             q4_restated_info = None
             if q4_is_restated:
                 if stmt_type == "balancesheet" and av_restated:
                     q4_restated_info = dict(av_restated)
-                    if not q4_restated_info.get("restated_filing_date") and av.get("filing_date"):
+                    if not q4_restated_info.get("restated_filing_date") and av.get(
+                        "filing_date"
+                    ):
                         q4_restated_info["restated_filing_date"] = av.get("filing_date")
                 else:
                     delta = round(q4_val - q4_orig_val, 6)
                     q4_restated_info = {
                         "previous_value": q4_orig_val,
                         "delta": delta,
-                        "delta_pct": round(delta / abs(q4_orig_val), 6) if q4_orig_val != 0 else None,
-                        "restated_by_accession": (av_restated or {}).get("restated_by_accession") or av.get("accession_number"),
-                        "restated_by_form": (av_restated or {}).get("restated_by_form") or av.get("form_type") or "10-K",
+                        "delta_pct": round(delta / abs(q4_orig_val), 6)
+                        if q4_orig_val != 0
+                        else None,
+                        "restated_by_accession": (av_restated or {}).get(
+                            "restated_by_accession"
+                        )
+                        or av.get("accession_number"),
+                        "restated_by_form": (av_restated or {}).get("restated_by_form")
+                        or av.get("form_type")
+                        or "10-K",
                         "restatement_type": "derived_from_restated",
                     }
-                    restated_fd = (av_restated or {}).get("restated_filing_date") or av.get("filing_date")
+                    restated_fd = (av_restated or {}).get(
+                        "restated_filing_date"
+                    ) or av.get("filing_date")
                     if restated_fd:
                         q4_restated_info["restated_filing_date"] = restated_fd
 
             q4_revisions: list[dict[str, Any]] | None = None
-            if stmt_type == "balancesheet" and isinstance(av.get("revisions"), list) and av["revisions"]:
+            if (
+                stmt_type == "balancesheet"
+                and isinstance(av.get("revisions"), list)
+                and av["revisions"]
+            ):
                 q4_revisions = [dict(r) for r in av["revisions"] if isinstance(r, dict)]
             else:
                 base_rev: dict[str, Any] = {
@@ -212,11 +274,17 @@ def auto_calculate_q4_for_fiscal_year(
                 if q4_is_restated:
                     rev2: dict[str, Any] = {
                         "value": q4_val,
-                        "accession_number": (q4_restated_info or {}).get("restated_by_accession") or av.get("accession_number"),
-                        "form_type": (q4_restated_info or {}).get("restated_by_form") or av.get("form_type") or "10-K",
+                        "accession_number": (q4_restated_info or {}).get(
+                            "restated_by_accession"
+                        )
+                        or av.get("accession_number"),
+                        "form_type": (q4_restated_info or {}).get("restated_by_form")
+                        or av.get("form_type")
+                        or "10-K",
                         "role": (
                             "amendment"
-                            if (q4_restated_info or {}).get("restatement_type") == "amendment"
+                            if (q4_restated_info or {}).get("restatement_type")
+                            == "amendment"
                             else "comparative_restatement"
                         ),
                         "source": "auto_q4_from_annual",
@@ -233,20 +301,30 @@ def auto_calculate_q4_for_fiscal_year(
                 "quarter": 4,
             }
 
-            existing = qv_col.find_one({
-                "cik": cik,
-                "concept_id": q_cid,
-                "reporting_period.fiscal_year": fiscal_year,
-                "reporting_period.quarter": 4,
-                "dimension_value": {"$ne": True},
-            })
-            av_sign = av.get("sec_html_sign") if isinstance(av.get("sec_html_sign"), dict) else None
+            existing = qv_col.find_one(
+                {
+                    "cik": cik,
+                    "concept_id": q_cid,
+                    "reporting_period.fiscal_year": fiscal_year,
+                    "reporting_period.quarter": 4,
+                    "dimension_value": {"$ne": True},
+                }
+            )
+            av_sign = (
+                av.get("sec_html_sign")
+                if isinstance(av.get("sec_html_sign"), dict)
+                else None
+            )
             if stmt_type != "balancesheet" or not av_sign:
                 saw_unverified = True
                 continue
             if existing:
                 existing_as_rep = existing.get("as_reported")
-                if isinstance(existing_as_rep, dict) and orig_fd and not existing_as_rep.get("filing_date"):
+                if (
+                    isinstance(existing_as_rep, dict)
+                    and orig_fd
+                    and not existing_as_rep.get("filing_date")
+                ):
                     existing_as_rep = {**existing_as_rep, "filing_date": orig_fd}
                 set_doc: dict[str, Any] = {
                     "value": q4_val,
@@ -297,6 +375,7 @@ def auto_calculate_q4_for_fiscal_year(
 
     if not written and saw_unverified:
         from shared.sec_html_sign import reject_unverified_value
+
         reject_unverified_value("Derived Q4 value")
 
     return written

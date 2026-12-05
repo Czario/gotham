@@ -1,11 +1,16 @@
 """Classify and group comparative prior-period XBRL facts from a statement."""
+
 from __future__ import annotations
 
 import logging
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
-from utilities.helpers.period_utils import FiscalYearCalculator, PeriodParser, is_annual_form
+from utilities.helpers.period_utils import (
+    FiscalYearCalculator,
+    PeriodParser,
+    is_annual_form,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +54,9 @@ def _resolve_fye_params(
         else:
             fye_code = "1231"
 
-    weekday = corp.get("fiscal_year_end_weekday") or (company_doc or {}).get("fiscal_year_end_weekday")
+    weekday = corp.get("fiscal_year_end_weekday") or (company_doc or {}).get(
+        "fiscal_year_end_weekday"
+    )
     conv = str(
         corp.get("fiscal_year_convention")
         or (company_doc or {}).get("fiscal_year_convention")
@@ -73,8 +80,12 @@ def classify_comparative_fact_period(
     """
     period_str = str(fact.get("period") or "")
     p_type = fact.get("period_type")
-    start_dt = _parse_ymd(fact.get("start_date")) or PeriodParser.extract_start_date_from_period_string(period_str)
-    end_dt = _parse_ymd(fact.get("end_date")) or PeriodParser.extract_end_date_from_period_string(period_str)
+    start_dt = _parse_ymd(
+        fact.get("start_date")
+    ) or PeriodParser.extract_start_date_from_period_string(period_str)
+    end_dt = _parse_ymd(
+        fact.get("end_date")
+    ) or PeriodParser.extract_end_date_from_period_string(period_str)
     if end_dt is None:
         return None
     end_str = end_dt.strftime("%Y-%m-%d")
@@ -87,7 +98,9 @@ def classify_comparative_fact_period(
         return None
 
     if is_instant:
-        fye_dt = FiscalYearCalculator._fiscal_year_end_date(fy, fye_code, weekday, fy_convention)
+        fye_dt = FiscalYearCalculator._fiscal_year_end_date(
+            fy, fye_code, weekday, fy_convention
+        )
         if fye_dt is not None and abs((end_dt - fye_dt).days) <= 12:
             return (
                 "10-K",
@@ -101,7 +114,12 @@ def classify_comparative_fact_period(
             return (
                 "10-Q",
                 "quarterly",
-                {"fiscal_year": fy, "quarter": q, "period_date": end_str, "end_date": end_dt},
+                {
+                    "fiscal_year": fy,
+                    "quarter": q,
+                    "period_date": end_str,
+                    "end_date": end_dt,
+                },
             )
         return None
 
@@ -122,7 +140,12 @@ def classify_comparative_fact_period(
             return (
                 "10-Q",
                 "quarterly",
-                {"fiscal_year": fy, "quarter": q, "period_date": end_str, "end_date": end_dt},
+                {
+                    "fiscal_year": fy,
+                    "quarter": q,
+                    "period_date": end_str,
+                    "end_date": end_dt,
+                },
             )
         return None
     if statement_type == "cashflow":
@@ -130,13 +153,23 @@ def classify_comparative_fact_period(
             return (
                 "10-Q",
                 "ytd_6m",
-                {"fiscal_year": fy, "quarter": 2, "period_date": end_str, "end_date": end_dt},
+                {
+                    "fiscal_year": fy,
+                    "quarter": 2,
+                    "period_date": end_str,
+                    "end_date": end_dt,
+                },
             )
         if 258 <= days <= 290:
             return (
                 "10-Q",
                 "ytd_9m",
-                {"fiscal_year": fy, "quarter": 3, "period_date": end_str, "end_date": end_dt},
+                {
+                    "fiscal_year": fy,
+                    "quarter": 3,
+                    "period_date": end_str,
+                    "end_date": end_dt,
+                },
             )
     return None
 
@@ -157,7 +190,11 @@ def extract_comparative_period_slices(
         company_doc, primary_reporting_period, form_type
     )
     primary_fy = (primary_reporting_period or {}).get("fiscal_year")
-    primary_q = None if is_annual_form(form_type) else (primary_reporting_period or {}).get("quarter")
+    primary_q = (
+        None
+        if is_annual_form(form_type)
+        else (primary_reporting_period or {}).get("quarter")
+    )
     primary_end = _parse_ymd(
         (primary_reporting_period or {}).get("period_date")
         or (primary_reporting_period or {}).get("end_date")
@@ -171,17 +208,28 @@ def extract_comparative_period_slices(
         q = rp.get("quarter")
         if period_kind == "annual" and is_annual_form(form_type) and fy == primary_fy:
             return True
-        if period_kind == "quarterly" and not is_annual_form(form_type) and fy == primary_fy and q == primary_q:
+        if (
+            period_kind == "quarterly"
+            and not is_annual_form(form_type)
+            and fy == primary_fy
+            and q == primary_q
+        ):
             return True
         if period_kind in ("ytd_6m", "ytd_9m") and fy == primary_fy and q == primary_q:
             return True
         # Never treat a future period after the primary period as a comparative prior period
         end_dt = rp.get("end_date")
-        if primary_end and isinstance(end_dt, datetime) and (end_dt - primary_end).days > 10:
+        if (
+            primary_end
+            and isinstance(end_dt, datetime)
+            and (end_dt - primary_end).days > 10
+        ):
             return True
         return False
 
-    def _ensure_slice(target_ft: str, p_kind: str, rp: Dict[str, Any]) -> Dict[str, Any]:
+    def _ensure_slice(
+        target_ft: str, p_kind: str, rp: Dict[str, Any]
+    ) -> Dict[str, Any]:
         key = (p_kind, int(rp["fiscal_year"]), rp.get("quarter"))
         if key not in slices:
             slices[key] = {
@@ -226,19 +274,23 @@ def extract_comparative_period_slices(
                 fval = float(cf["value"])
             except (TypeError, ValueError):
                 continue
-            sl["concepts"].append({
-                "concept": c_name,
-                "label": cf.get("label") or item.get("label"),
-                "value": fval,
-                "period": cf.get("period") or rp["period_date"],
-                "fact_id": cf.get("fact_id"),
-                "context_id": cf.get("context_id"),
-                "source_concept": cf.get("concept") or c_name,
-                "decimals": cf.get("decimals") if cf.get("decimals") is not None else item.get("decimals"),
-                "unit": cf.get("unit") or item.get("unit"),
-                "calculated": is_calc,
-                "source": "comparative_xbrl",
-            })
+            sl["concepts"].append(
+                {
+                    "concept": c_name,
+                    "label": cf.get("label") or item.get("label"),
+                    "value": fval,
+                    "period": cf.get("period") or rp["period_date"],
+                    "fact_id": cf.get("fact_id"),
+                    "context_id": cf.get("context_id"),
+                    "source_concept": cf.get("concept") or c_name,
+                    "decimals": cf.get("decimals")
+                    if cf.get("decimals") is not None
+                    else item.get("decimals"),
+                    "unit": cf.get("unit") or item.get("unit"),
+                    "calculated": is_calc,
+                    "source": "comparative_xbrl",
+                }
+            )
 
         for cdf in item.get("comparative_dimensional_facts") or []:
             if not isinstance(cdf, dict) or cdf.get("value") is None:
@@ -263,10 +315,12 @@ def extract_comparative_period_slices(
             dim_copy = dict(cdf)
             dim_copy["value"] = dval
             dim_copy.setdefault("concept_name", c_name)
-            sl["dimensional_facts"].append({
-                "parent_concept": c_name,
-                "dimension_data": dim_copy,
-            })
+            sl["dimensional_facts"].append(
+                {
+                    "parent_concept": c_name,
+                    "dimension_data": dim_copy,
+                }
+            )
 
     ordered = sorted(
         slices.values(),

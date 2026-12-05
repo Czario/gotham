@@ -1,4 +1,5 @@
 """Unit tests for concept-list rendering and calculated-concept exclusion."""
+
 from __future__ import annotations
 
 import unittest
@@ -66,9 +67,11 @@ class TestGarbageConceptFilter(unittest.TestCase):
     def test_real_labels_are_kept(self):
         self.assertFalse(_is_garbage_concept({"label": "Revenue"}))
         self.assertFalse(_is_garbage_concept({"label": "Basic"}))
-        self.assertFalse(_is_garbage_concept(
-            {"label": "Earnings per ADS (4 ordinary shares equal 1 ADS)"}
-        ))
+        self.assertFalse(
+            _is_garbage_concept(
+                {"label": "Earnings per ADS (4 ordinary shares equal 1 ADS)"}
+            )
+        )
 
 
 class TestPollutedPathFilter(unittest.TestCase):

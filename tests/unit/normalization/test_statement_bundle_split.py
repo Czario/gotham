@@ -5,6 +5,7 @@ Verifies that normalization was split into a pure compute phase
 (``persist_statement_bundle`` — the only writer), with the legacy
 ``normalize_statement_in_memory`` retained as a compute+persist wrapper.
 """
+
 from unittest.mock import Mock, MagicMock
 from datetime import datetime
 
@@ -36,7 +37,11 @@ def _statement_doc(statement_type: str = "income") -> dict:
     return {
         "cik": "0000320193",
         "statement_type": statement_type,
-        "reporting_period": {"end_date": "2024-03-31", "fiscal_year": 2024, "quarter": 1},
+        "reporting_period": {
+            "end_date": "2024-03-31",
+            "fiscal_year": 2024,
+            "quarter": 1,
+        },
         "data": [
             {
                 "concept": "us-gaap:IncomeStatementAbstract",
@@ -64,14 +69,20 @@ def _statement_doc(statement_type: str = "income") -> dict:
     }
 
 
-FILING_DOC = {"_id": ObjectId(), "form_type": "10-Q", "accession_number": "0000320193-24-000001"}
+FILING_DOC = {
+    "_id": ObjectId(),
+    "form_type": "10-Q",
+    "accession_number": "0000320193-24-000001",
+}
 COMPANY_DOC = {"cik": "0000320193", "name": "Apple Inc."}
-SOURCE_HTML = ('<xbrli:context id="context-1"><xbrli:period>'
-               '<xbrli:startDate>2024-01-01</xbrli:startDate>'
-               '<xbrli:endDate>2024-03-31</xbrli:endDate>'
-               '</xbrli:period></xbrli:context>'
-               '<table><tr><td><ix:nonFraction id="fact-1" name="us-gaap:Revenues" '
-               'contextRef="context-1">100</ix:nonFraction></td></tr></table>')
+SOURCE_HTML = (
+    '<xbrli:context id="context-1"><xbrli:period>'
+    "<xbrli:startDate>2024-01-01</xbrli:startDate>"
+    "<xbrli:endDate>2024-03-31</xbrli:endDate>"
+    "</xbrli:period></xbrli:context>"
+    '<table><tr><td><ix:nonFraction id="fact-1" name="us-gaap:Revenues" '
+    'contextRef="context-1">100</ix:nonFraction></td></tr></table>'
+)
 
 
 # ── pure compute ────────────────────────────────────────────────────────────
@@ -205,9 +216,7 @@ def test_wrapper_is_compute_then_persist(service):
     service.normalize_statement_to_bundle = Mock(return_value=MagicMock())
     service.persist_statement_bundle = Mock()
 
-    service.normalize_statement_in_memory(
-        _statement_doc(), FILING_DOC, COMPANY_DOC
-    )
+    service.normalize_statement_in_memory(_statement_doc(), FILING_DOC, COMPANY_DOC)
 
     service.normalize_statement_to_bundle.assert_called_once()
     service.persist_statement_bundle.assert_called_once_with(
@@ -257,13 +266,15 @@ def test_persist_records_concept_defect_and_still_writes_the_statement(service):
 
     written = service.persist_statement_bundle(bundle, source_html=SOURCE_HTML)
 
-    assert written is True                       # statement is NOT lost
-    assert service.last_write_failures == [{
-        "concept": "us-gaap:Revenues",
-        "stage": "concept",
-        "error": "Failed to create or find concept us-gaap:Revenues",
-    }]
-    assert "value" not in calls                  # no value written for an unplaced concept
+    assert written is True  # statement is NOT lost
+    assert service.last_write_failures == [
+        {
+            "concept": "us-gaap:Revenues",
+            "stage": "concept",
+            "error": "Failed to create or find concept us-gaap:Revenues",
+        }
+    ]
+    assert "value" not in calls  # no value written for an unplaced concept
 
 
 def test_persist_records_value_defect_and_keeps_the_row(service):

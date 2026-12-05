@@ -172,7 +172,9 @@ See [Logging System Documentation](docs/logging_system.md) for complete details.
 
 ```python
 from data_normalization_service.core.config import AppConfig
-from data_normalization_service.services.normalization_service import FinancialNormalizationService
+from data_normalization_service.services.normalization_service import (
+    FinancialNormalizationService,
+)
 
 # Create configuration
 config = AppConfig.from_env()

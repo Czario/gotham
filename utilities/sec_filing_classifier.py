@@ -3,6 +3,7 @@
 This module deliberately classifies filings without scheduling or processing
 any form. The annual 20-F ingestion path can use this helper in a later phase.
 """
+
 from __future__ import annotations
 
 import html
@@ -83,7 +84,9 @@ def _cover_marks_annual_report(document: str) -> bool:
     text = html.unescape(_TAG_RE.sub(" ", document)).upper()
     text = " ".join(text.split())
 
-    annual_label = r"ANNUAL\s+REPORT\s+PURSUANT\s+TO\s+SECTION\s+13(?:\(A\))?\s+OR\s+15\(D\)"
+    annual_label = (
+        r"ANNUAL\s+REPORT\s+PURSUANT\s+TO\s+SECTION\s+13(?:\(A\))?\s+OR\s+15\(D\)"
+    )
     checked_marker = r"(?:☒|☑|✓|✔|\[\s*X\s*\]|\(\s*X\s*\))"
     return re.search(checked_marker + r"\s*" + annual_label, text) is not None
 
@@ -133,7 +136,11 @@ def is_annual_20f_filing(
             # These cover-page flags must not contradict annual-report status.
             if any(
                 _as_sec_bool(facts.get(key)) is True
-                for key in ("registration_statement", "transition_report", "shell_company_report")
+                for key in (
+                    "registration_statement",
+                    "transition_report",
+                    "shell_company_report",
+                )
             ):
                 return False
             if (

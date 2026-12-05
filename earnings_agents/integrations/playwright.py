@@ -33,7 +33,9 @@ def _launch_sandboxed_chromium(playwright, *, extra_args: list[str] | None = Non
     can_sandbox = not hasattr(os, "geteuid") or os.geteuid() != 0
     if can_sandbox:
         try:
-            browser = playwright.chromium.launch(headless=True, chromium_sandbox=True, args=args)
+            browser = playwright.chromium.launch(
+                headless=True, chromium_sandbox=True, args=args
+            )
             logger.info(
                 "Chromium sandbox started (mode=external_ir, chromium_sandbox=True, uid=%s)",
                 uid,
@@ -62,6 +64,7 @@ def fetch_page_js(url: str) -> str:
     """
     try:
         from shared.sec_html_sign import close_thread_playwright
+
         close_thread_playwright()
         with sync_playwright() as playwright:
             browser = _launch_sandboxed_chromium(playwright)
@@ -104,6 +107,7 @@ def fetch_binary(url: str, *, referer: str | None = None) -> bytes:
     """
     try:
         from shared.sec_html_sign import close_thread_playwright
+
         close_thread_playwright()
         with sync_playwright() as playwright:
             browser = _launch_sandboxed_chromium(playwright, extra_args=[])

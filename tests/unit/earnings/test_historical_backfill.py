@@ -1,4 +1,5 @@
 """Phase 5 — historical earnings backfill (manifest + resumable runner)."""
+
 from __future__ import annotations
 
 import unittest
@@ -14,6 +15,7 @@ from earnings_agents.integrations.edgar import (
 
 
 # ── EDGAR historical submissions ────────────────────────────────────────────
+
 
 def _page(forms, dates, accessions=None, items=None, report_dates=None):
     n = len(forms)
@@ -65,7 +67,8 @@ class TestHistoricalSubmissions(unittest.TestCase):
         }
         filings = self._run(submissions, pages, forms=("8-K",))
         self.assertEqual(
-            [f["filing_date"] for f in filings], ["2026-02-01", "2022-05-01", "2020-05-01"]
+            [f["filing_date"] for f in filings],
+            ["2026-02-01", "2022-05-01", "2020-05-01"],
         )
 
     def test_year_range_filters_and_skips_old_pages_without_fetching(self):
@@ -85,16 +88,19 @@ class TestHistoricalSubmissions(unittest.TestCase):
             return _Resp(submissions)
 
         with patch("earnings_agents.integrations.edgar._edgar_get", side_effect=_get):
-            filings = get_company_filings(
-                "0000000001", forms=("8-K",), start_year=2025
-            )
+            filings = get_company_filings("0000000001", forms=("8-K",), start_year=2025)
         self.assertEqual([f["filing_date"] for f in filings], ["2026-02-01"])
         # The entirely-too-old page was skipped without an HTTP request.
         self.assertEqual(fetched, [])
 
     def test_form_filter(self):
-        submissions = {"filings": {"recent": _page(["10-Q", "8-K", "6-K"],
-                                                    ["2026-01-01", "2026-02-01", "2026-03-01"])}}
+        submissions = {
+            "filings": {
+                "recent": _page(
+                    ["10-Q", "8-K", "6-K"], ["2026-01-01", "2026-02-01", "2026-03-01"]
+                )
+            }
+        }
         filings = self._run(submissions, {}, forms=("6-K",))
         self.assertEqual([f["form"] for f in filings], ["6-K"])
 
@@ -122,18 +128,22 @@ class TestBuildEarningsManifest(unittest.TestCase):
         ``exhibits`` maps accession → EX-99 exhibit list; ``primary`` maps
         accession → primary-document dict (for the 6-K body-only case).
         """
+
         def _index(_cik_int, acc, _acc_nodash):
             return (
                 list((exhibits or {}).get(acc, [])),
                 (primary or {}).get(acc),
             )
 
-        with patch(
-            "earnings_agents.integrations.edgar.get_company_filings",
-            return_value=filings,
-        ), patch(
-            "earnings_agents.integrations.edgar._parse_filing_index",
-            side_effect=_index,
+        with (
+            patch(
+                "earnings_agents.integrations.edgar.get_company_filings",
+                return_value=filings,
+            ),
+            patch(
+                "earnings_agents.integrations.edgar._parse_filing_index",
+                side_effect=_index,
+            ),
         ):
             return build_earnings_manifest("0000000001", **kwargs)
 
@@ -141,12 +151,30 @@ class TestBuildEarningsManifest(unittest.TestCase):
         # FY2024 report filed in 2025 must be EXCLUDED from --from-year 2025.
         # get_company_filings returns newest-first (mirrored here).
         filings = [
-            {"form": "8-K", "accession": "FY25-Q4", "filing_date": "2026-01-28",
-             "report_date": "2025-12-31", "items": "2.02", "primary_document": ""},
-            {"form": "8-K", "accession": "FY25-Q1", "filing_date": "2025-04-16",
-             "report_date": "2025-03-30", "items": "2.02", "primary_document": ""},
-            {"form": "8-K", "accession": "FY24", "filing_date": "2025-01-29",
-             "report_date": "2024-12-31", "items": "2.02", "primary_document": ""},
+            {
+                "form": "8-K",
+                "accession": "FY25-Q4",
+                "filing_date": "2026-01-28",
+                "report_date": "2025-12-31",
+                "items": "2.02",
+                "primary_document": "",
+            },
+            {
+                "form": "8-K",
+                "accession": "FY25-Q1",
+                "filing_date": "2025-04-16",
+                "report_date": "2025-03-30",
+                "items": "2.02",
+                "primary_document": "",
+            },
+            {
+                "form": "8-K",
+                "accession": "FY24",
+                "filing_date": "2025-01-29",
+                "report_date": "2024-12-31",
+                "items": "2.02",
+                "primary_document": "",
+            },
         ]
         manifest = self._manifest(filings, start_year=2025, end_year=2025)
         self.assertEqual([m["accession"] for m in manifest], ["FY25-Q4", "FY25-Q1"])
@@ -154,10 +182,22 @@ class TestBuildEarningsManifest(unittest.TestCase):
 
     def test_entry_carries_fiscal_year_and_stays_newest_first(self):
         filings = [
-            {"form": "8-K", "accession": "NEW", "filing_date": "2026-07-20",
-             "report_date": "2026-06-30", "items": "2.02", "primary_document": ""},
-            {"form": "8-K", "accession": "OLD", "filing_date": "2026-04-20",
-             "report_date": "2026-03-31", "items": "2.02", "primary_document": ""},
+            {
+                "form": "8-K",
+                "accession": "NEW",
+                "filing_date": "2026-07-20",
+                "report_date": "2026-06-30",
+                "items": "2.02",
+                "primary_document": "",
+            },
+            {
+                "form": "8-K",
+                "accession": "OLD",
+                "filing_date": "2026-04-20",
+                "report_date": "2026-03-31",
+                "items": "2.02",
+                "primary_document": "",
+            },
         ]
         manifest = self._manifest(filings, start_year=2026)
         self.assertEqual([m["accession"] for m in manifest], ["NEW", "OLD"])
@@ -165,10 +205,22 @@ class TestBuildEarningsManifest(unittest.TestCase):
 
     def test_8k_item_202_is_high_confidence(self):
         filings = [
-            {"form": "8-K", "accession": "A1", "filing_date": "2026-01-01",
-             "report_date": "", "items": "2.02,9.01", "primary_document": ""},
-            {"form": "8-K", "accession": "A2", "filing_date": "2025-12-01",
-             "report_date": "", "items": "5.02", "primary_document": ""},
+            {
+                "form": "8-K",
+                "accession": "A1",
+                "filing_date": "2026-01-01",
+                "report_date": "",
+                "items": "2.02,9.01",
+                "primary_document": "",
+            },
+            {
+                "form": "8-K",
+                "accession": "A2",
+                "filing_date": "2025-12-01",
+                "report_date": "",
+                "items": "5.02",
+                "primary_document": "",
+            },
         ]
         manifest = self._manifest(filings)
         self.assertEqual([m["accession"] for m in manifest], ["A1"])
@@ -177,8 +229,14 @@ class TestBuildEarningsManifest(unittest.TestCase):
 
     def test_low_confidence_8k_only_with_flag(self):
         filings = [
-            {"form": "8-K", "accession": "A2", "filing_date": "2025-12-01",
-             "report_date": "", "items": "5.02", "primary_document": ""},
+            {
+                "form": "8-K",
+                "accession": "A2",
+                "filing_date": "2025-12-01",
+                "report_date": "",
+                "items": "5.02",
+                "primary_document": "",
+            },
         ]
         self.assertEqual(self._manifest(filings), [])
         manifest = self._manifest(filings, include_low_confidence=True)
@@ -187,18 +245,46 @@ class TestBuildEarningsManifest(unittest.TestCase):
 
     def test_6k_requires_earnings_like_exhibit_metadata(self):
         filings = [
-            {"form": "6-K", "accession": "E1", "filing_date": "2026-01-01",
-             "report_date": "2025-12-31", "items": "", "primary_document": ""},
-            {"form": "6-K", "accession": "X1", "filing_date": "2025-11-01",
-             "report_date": "", "items": "", "primary_document": ""},
-            {"form": "6-K", "accession": "X2", "filing_date": "2025-10-01",
-             "report_date": "", "items": "", "primary_document": ""},
+            {
+                "form": "6-K",
+                "accession": "E1",
+                "filing_date": "2026-01-01",
+                "report_date": "2025-12-31",
+                "items": "",
+                "primary_document": "",
+            },
+            {
+                "form": "6-K",
+                "accession": "X1",
+                "filing_date": "2025-11-01",
+                "report_date": "",
+                "items": "",
+                "primary_document": "",
+            },
+            {
+                "form": "6-K",
+                "accession": "X2",
+                "filing_date": "2025-10-01",
+                "report_date": "",
+                "items": "",
+                "primary_document": "",
+            },
         ]
         exhibits = {
-            "E1": [{"exhibit": "EX-99.1", "description": "EX-99.1",
-                    "url": "https://x/pressreleasefinancialresul.htm"}],
-            "X1": [{"exhibit": "EX-99.1", "description": "EX-99.1",
-                    "url": "https://x/noticeannualgeneralmeeti.htm"}],
+            "E1": [
+                {
+                    "exhibit": "EX-99.1",
+                    "description": "EX-99.1",
+                    "url": "https://x/pressreleasefinancialresul.htm",
+                }
+            ],
+            "X1": [
+                {
+                    "exhibit": "EX-99.1",
+                    "description": "EX-99.1",
+                    "url": "https://x/noticeannualgeneralmeeti.htm",
+                }
+            ],
             "X2": [],
         }
         manifest = self._manifest(filings, exhibits=exhibits, forms=("6-K",))
@@ -207,16 +293,38 @@ class TestBuildEarningsManifest(unittest.TestCase):
 
     def test_6k_with_opaque_metadata_resolves_via_exhibit_content(self):
         filings = [
-            {"form": "6-K", "accession": "SE-Q2", "filing_date": "2026-08-11",
-             "report_date": "2026-08-11", "items": "", "primary_document": "d6k.htm"},
-            {"form": "6-K", "accession": "SE-AGM", "filing_date": "2026-08-25",
-             "report_date": "2026-08-25", "items": "", "primary_document": "d6k.htm"},
+            {
+                "form": "6-K",
+                "accession": "SE-Q2",
+                "filing_date": "2026-08-11",
+                "report_date": "2026-08-11",
+                "items": "",
+                "primary_document": "d6k.htm",
+            },
+            {
+                "form": "6-K",
+                "accession": "SE-AGM",
+                "filing_date": "2026-08-25",
+                "report_date": "2026-08-25",
+                "items": "",
+                "primary_document": "d6k.htm",
+            },
         ]
         exhibits = {
-            "SE-Q2": [{"exhibit": "EX-99.1", "description": "EXHIBIT 99.1",
-                       "url": "https://www.sec.gov/Archives/edgar/data/1/SE-Q2/d1.htm"}],
-            "SE-AGM": [{"exhibit": "EX-99.1", "description": "EXHIBIT 99.1",
-                        "url": "https://www.sec.gov/Archives/edgar/data/1/SE-AGM/d2.htm"}],
+            "SE-Q2": [
+                {
+                    "exhibit": "EX-99.1",
+                    "description": "EXHIBIT 99.1",
+                    "url": "https://www.sec.gov/Archives/edgar/data/1/SE-Q2/d1.htm",
+                }
+            ],
+            "SE-AGM": [
+                {
+                    "exhibit": "EX-99.1",
+                    "description": "EXHIBIT 99.1",
+                    "url": "https://www.sec.gov/Archives/edgar/data/1/SE-AGM/d2.htm",
+                }
+            ],
         }
         content_map = {
             "https://www.sec.gov/Archives/edgar/data/1/SE-Q2/d1.htm": (
@@ -226,10 +334,13 @@ class TestBuildEarningsManifest(unittest.TestCase):
                 b"<html><body><h1>Sea Limited to Hold Annual General Meeting</h1></body></html>"
             ),
         }
+
         def _mock_get(url, **kw):
             return MagicMock(status_code=200, content=content_map.get(url, b""))
 
-        with patch("earnings_agents.integrations.edgar._edgar_get", side_effect=_mock_get):
+        with patch(
+            "earnings_agents.integrations.edgar._edgar_get", side_effect=_mock_get
+        ):
             manifest = self._manifest(filings, exhibits=exhibits, forms=("6-K",))
         self.assertEqual([m["accession"] for m in manifest], ["SE-Q2"])
         self.assertEqual(manifest[0]["confidence"], "high")
@@ -242,13 +353,25 @@ class TestBuildEarningsManifest(unittest.TestCase):
         surface the candidate with NO accession and NO --include-unverified.
         """
         filings = [
-            {"form": "6-K", "accession": "BIG", "filing_date": "2026-04-17",
-             "report_date": "2026-04-17", "items": "", "primary_document": "d6k.htm",
-             "size": 3_418_000},
+            {
+                "form": "6-K",
+                "accession": "BIG",
+                "filing_date": "2026-04-17",
+                "report_date": "2026-04-17",
+                "items": "",
+                "primary_document": "d6k.htm",
+                "size": 3_418_000,
+            },
             # Weekly notice 6-K must NOT be offered.
-            {"form": "6-K", "accession": "SMALL", "filing_date": "2026-04-10",
-             "report_date": "2026-04-10", "items": "", "primary_document": "n6k.htm",
-             "size": 49_000},
+            {
+                "form": "6-K",
+                "accession": "SMALL",
+                "filing_date": "2026-04-10",
+                "report_date": "2026-04-10",
+                "items": "",
+                "primary_document": "n6k.htm",
+                "size": 49_000,
+            },
         ]
         manifest = self._manifest(filings, forms=("6-K",))
         self.assertEqual([m["accession"] for m in manifest], ["BIG"])
@@ -258,17 +381,28 @@ class TestBuildEarningsManifest(unittest.TestCase):
     def test_primary_document_only_6k_is_low_confidence_and_opt_in(self):
         """Ericsson puts the report in the 6-K body with no EX-99 exhibit."""
         filings = [
-            {"form": "6-K", "accession": "P1", "filing_date": "2026-04-17",
-             "report_date": "2026-04-17", "items": "", "primary_document": "d6k.htm"},
+            {
+                "form": "6-K",
+                "accession": "P1",
+                "filing_date": "2026-04-17",
+                "report_date": "2026-04-17",
+                "items": "",
+                "primary_document": "d6k.htm",
+            },
         ]
-        primary = {"P1": {"exhibit": "6-K", "description": "6-K", "url": "https://x/d6k.htm"}}
+        primary = {
+            "P1": {"exhibit": "6-K", "description": "6-K", "url": "https://x/d6k.htm"}
+        }
 
         # Safe by default: no earnings metadata signal → not offered.
         self.assertEqual(self._manifest(filings, primary=primary, forms=("6-K",)), [])
 
         # Explicitly opted in → offered as LOW confidence for review.
         manifest = self._manifest(
-            filings, primary=primary, forms=("6-K",), include_low_confidence=True,
+            filings,
+            primary=primary,
+            forms=("6-K",),
+            include_low_confidence=True,
         )
         self.assertEqual([m["accession"] for m in manifest], ["P1"])
         self.assertEqual(manifest[0]["confidence"], "low")
@@ -276,18 +410,36 @@ class TestBuildEarningsManifest(unittest.TestCase):
 
     def test_fiscal_year_and_quarter_filter_is_report_date_based(self):
         filings = [
-            {"form": "8-K", "accession": "Q1", "filing_date": "2026-04-20",
-             "report_date": "2026-03-31", "items": "2.02", "primary_document": ""},
-            {"form": "8-K", "accession": "Q2", "filing_date": "2026-07-20",
-             "report_date": "2026-06-30", "items": "2.02", "primary_document": ""},
+            {
+                "form": "8-K",
+                "accession": "Q1",
+                "filing_date": "2026-04-20",
+                "report_date": "2026-03-31",
+                "items": "2.02",
+                "primary_document": "",
+            },
+            {
+                "form": "8-K",
+                "accession": "Q2",
+                "filing_date": "2026-07-20",
+                "report_date": "2026-06-30",
+                "items": "2.02",
+                "primary_document": "",
+            },
         ]
         manifest = self._manifest(filings, fiscal_year=2026, fiscal_quarter=2)
         self.assertEqual([m["accession"] for m in manifest], ["Q2"])
 
     def test_limit_caps_the_manifest(self):
         filings = [
-            {"form": "8-K", "accession": f"A{i}", "filing_date": f"2026-0{i}-01",
-             "report_date": "", "items": "2.02", "primary_document": ""}
+            {
+                "form": "8-K",
+                "accession": f"A{i}",
+                "filing_date": f"2026-0{i}-01",
+                "report_date": "",
+                "items": "2.02",
+                "primary_document": "",
+            }
             for i in range(1, 5)
         ]
         manifest = self._manifest(filings, limit=2)
@@ -296,6 +448,7 @@ class TestBuildEarningsManifest(unittest.TestCase):
 
 # ── Resumable runner ────────────────────────────────────────────────────────
 
+
 class _FakeValues:
     """Stand-in for concept_values_{quarterly,annual} — the resume source."""
 
@@ -303,10 +456,13 @@ class _FakeValues:
         self.docs = [{"cik": cik, "accession_number": a} for a in (accessions or [])]
 
     def distinct(self, field, query):  # noqa: ARG002
-        return sorted({
-            d.get(field) for d in self.docs
-            if all(d.get(k) == v for k, v in query.items()) and d.get(field)
-        })
+        return sorted(
+            {
+                d.get(field)
+                for d in self.docs
+                if all(d.get(k) == v for k, v in query.items()) and d.get(field)
+            }
+        )
 
     def find(self, query, projection=None):  # noqa: ARG002
         return [d for d in self.docs if all(d.get(k) == v for k, v in query.items())]
@@ -332,27 +488,43 @@ class _Graph:
 
 def _candidates(*accessions):
     return [
-        {"form": "8-K", "accession": acc, "filing_date": "2026-01-01",
-         "confidence": "high", "reason": "item_2.02"}
+        {
+            "form": "8-K",
+            "accession": acc,
+            "filing_date": "2026-01-01",
+            "confidence": "high",
+            "reason": "item_2.02",
+        }
         for acc in accessions
     ]
 
 
 def _builder(info, printer=None, accession=None, source_form_type=None, **kw):  # noqa: ARG001
-    return {"status": "discovered", "accession_number": accession,
-            "source_form_type": source_form_type, "cik": info["cik"],
-            "ticker": info["ticker"]}
+    return {
+        "status": "discovered",
+        "accession_number": accession,
+        "source_form_type": source_form_type,
+        "cik": info["cik"],
+        "ticker": info["ticker"],
+    }
 
 
 class TestRunBackfill(unittest.TestCase):
     def _run(self, graph, candidates, values=None, **kwargs):
         db = values if values is not None else _value_db()
-        with patch("earnings_agents.integrations.normalize._get_client",
-                   return_value={"normalize_data": db}):
+        with patch(
+            "earnings_agents.integrations.normalize._get_client",
+            return_value={"normalize_data": db},
+        ):
             return run_backfill(
-                graph=graph, cik="0001", ticker="T", company_name="Test Co",
-                candidates=candidates, printer=lambda *_: None,
-                state_builder=_builder, **kwargs,
+                graph=graph,
+                cik="0001",
+                ticker="T",
+                company_name="Test Co",
+                candidates=candidates,
+                printer=lambda *_: None,
+                state_builder=_builder,
+                **kwargs,
             )
 
     def test_processes_each_candidate_and_values_become_the_resume_record(self):
@@ -367,7 +539,9 @@ class TestRunBackfill(unittest.TestCase):
     def test_resume_skips_accessions_already_saved_in_value_collections(self):
         graph = _Graph([{"status": "saved"}])
         summary = self._run(
-            graph, _candidates("A1", "A2"), _value_db(["A1"]),
+            graph,
+            _candidates("A1", "A2"),
+            _value_db(["A1"]),
         )
         self.assertEqual(summary["resumed"], 1)
         self.assertEqual(summary["saved"], 1)
@@ -385,15 +559,20 @@ class TestRunBackfill(unittest.TestCase):
     def test_processed_accessions_reads_both_value_collections(self):
         db = _value_db(["A1"])
         db["concept_values_annual"] = _FakeValues(["A9"])
-        with patch("earnings_agents.integrations.normalize._get_client",
-                   return_value={"normalize_data": db}):
+        with patch(
+            "earnings_agents.integrations.normalize._get_client",
+            return_value={"normalize_data": db},
+        ):
             found = processed_accessions("0001")
         self.assertEqual(found, {"A1", "A9"})
 
     def test_reload_reprocesses_already_saved_accessions(self):
         graph = _Graph([{"status": "saved"}, {"status": "saved"}])
         summary = self._run(
-            graph, _candidates("A1", "A2"), _value_db(["A1"]), reload=True,
+            graph,
+            _candidates("A1", "A2"),
+            _value_db(["A1"]),
+            reload=True,
         )
         self.assertEqual(summary["saved"], 2)
         self.assertEqual(summary["resumed"], 0)
@@ -406,10 +585,12 @@ class TestRunBackfill(unittest.TestCase):
         self.assertEqual(summary["skipped"], 1)
 
     def test_failed_filing_writes_nothing_so_resume_retries_it(self):
-        graph = _Graph([
-            {"status": "failed", "error": "period agent failed"},
-            {"status": "saved"},
-        ])
+        graph = _Graph(
+            [
+                {"status": "failed", "error": "period agent failed"},
+                {"status": "saved"},
+            ]
+        )
         summary = self._run(graph, _candidates("A1", "A2"))
         self.assertEqual(summary["failed"], 1)
         self.assertEqual(summary["saved"], 1)
@@ -434,11 +615,17 @@ class TestRunBackfill(unittest.TestCase):
         def _bad_builder(info, **kw):  # noqa: ARG001
             raise RuntimeError("no documents")
 
-        with patch("earnings_agents.integrations.normalize._get_client",
-                   return_value={"normalize_data": _value_db()}):
+        with patch(
+            "earnings_agents.integrations.normalize._get_client",
+            return_value={"normalize_data": _value_db()},
+        ):
             summary = run_backfill(
-                graph=graph, cik="0001", ticker="T", company_name="Test Co",
-                candidates=_candidates("A1"), printer=lambda *_: None,
+                graph=graph,
+                cik="0001",
+                ticker="T",
+                company_name="Test Co",
+                candidates=_candidates("A1"),
+                printer=lambda *_: None,
                 state_builder=_bad_builder,
             )
         self.assertEqual(summary["failed"], 1)
@@ -507,8 +694,10 @@ class TestRunBackfill(unittest.TestCase):
             ended.append(f"{cand['accession']}:{result.get('status')}")
 
         self._run(
-            graph, _candidates("A1", "A2"),
-            on_filing_start=_start, on_filing_end=_end,
+            graph,
+            _candidates("A1", "A2"),
+            on_filing_start=_start,
+            on_filing_end=_end,
         )
         self.assertEqual(started, ["A1", "A2"])
         self.assertEqual(ended, ["A1:failed", "A2:saved"])
@@ -522,11 +711,17 @@ class TestRunBackfill(unittest.TestCase):
 
     def test_resume_survives_database_read_failure(self):
         graph = _Graph([{"status": "saved"}])
-        with patch("earnings_agents.backfill._value_collections",
-                   side_effect=RuntimeError("mongo down")):
+        with patch(
+            "earnings_agents.backfill._value_collections",
+            side_effect=RuntimeError("mongo down"),
+        ):
             summary = run_backfill(
-                graph=graph, cik="0001", ticker="T", company_name="Test Co",
-                candidates=_candidates("A1"), printer=lambda *_: None,
+                graph=graph,
+                cik="0001",
+                ticker="T",
+                company_name="Test Co",
+                candidates=_candidates("A1"),
+                printer=lambda *_: None,
                 state_builder=_builder,
             )
         # DB unavailable → nothing is considered processed → the filing runs.

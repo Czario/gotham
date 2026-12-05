@@ -1,6 +1,7 @@
 """Unit tests for Google ADK orchestration, built-in tools, SEC presentation diff,
 comparative historical period backfill, and complete-stock audit.
 """
+
 from __future__ import annotations
 
 import json
@@ -36,7 +37,9 @@ from filings_agent.validation.sec_presentation_diff import check_sec_presentatio
 def test_adk_builtin_tools_priority_and_loop_exit():
     """Verify ADK built-in tools (load_artifacts, load_memory, exit_loop, transfer_to_agent)."""
     artifact_svc = InMemoryArtifactService()
-    artifact_svc.save_artifact("sec_presentation", {"role": "IncomeStatement"}, session_id="s1")
+    artifact_svc.save_artifact(
+        "sec_presentation", {"role": "IncomeStatement"}, session_id="s1"
+    )
 
     memory_svc = InMemoryMemoryService()
     memory_svc.add_memory(
@@ -52,14 +55,18 @@ def test_adk_builtin_tools_priority_and_loop_exit():
     transfer_tool = build_adk_transfer_to_agent_tool(actions_sink)
 
     assert "sec_presentation" in load_art_tool.invoke({"artifact_names": ""})
-    assert "IncomeStatement" in load_art_tool.invoke({"artifact_names": "sec_presentation"})
+    assert "IncomeStatement" in load_art_tool.invoke(
+        {"artifact_names": "sec_presentation"}
+    )
     assert "SalesRevenueNet" in load_mem_tool.invoke({"query": "SalesRevenueNet"})
 
     exit_res = json.loads(exit_tool.invoke({"reason": "0 lint errors"}))
     assert exit_res["escalate"] is True
     assert actions_sink["escalate"] is True
 
-    tr_res = json.loads(transfer_tool.invoke({"agent_name": "hierarchy_agent", "reason": "needs tree"}))
+    tr_res = json.loads(
+        transfer_tool.invoke({"agent_name": "hierarchy_agent", "reason": "needs tree"})
+    )
     assert tr_res["transferred_to"] == "hierarchy_agent"
 
 
@@ -80,7 +87,11 @@ def test_sec_presentation_snapshot_and_diff_validator():
                     "order": 1.0,
                     "abstract": False,
                     "dimensional_facts": [
-                        {"member": "aapl:IPhoneMember", "label": "iPhone", "value": 201183000000.0}
+                        {
+                            "member": "aapl:IPhoneMember",
+                            "label": "iPhone",
+                            "value": 201183000000.0,
+                        }
                     ],
                     "comparative_facts": [
                         {
@@ -231,7 +242,9 @@ def test_complete_stock_audit_detects_hierarchy_continuity_and_scale_issues():
 
 def test_human_visible_html_signs_and_hierarchy_match():
     """Verify rendered HTML statement table signs ((12,500) -> -12500) and section hierarchy match exactly."""
-    from core.extractors.sec_presentation_extractor import parse_rendered_sec_html_tables
+    from core.extractors.sec_presentation_extractor import (
+        parse_rendered_sec_html_tables,
+    )
 
     html_sample = """
     <html><body>
@@ -256,13 +269,30 @@ def test_human_visible_html_signs_and_hierarchy_match():
 
     inc_by_c = {r["concept"]: r for r in tables["income"]}
     # R&D and SG&A under 'Operating expenses:' automatically attach to 'us-gaap:OperatingExpenses' ('Total operating expenses')
-    assert inc_by_c["us-gaap:ResearchAndDevelopmentExpense"]["parent_concept"] == "us-gaap:OperatingExpenses"
-    assert inc_by_c["us-gaap:SellingGeneralAndAdministrativeExpense"]["parent_concept"] == "us-gaap:OperatingExpenses"
+    assert (
+        inc_by_c["us-gaap:ResearchAndDevelopmentExpense"]["parent_concept"]
+        == "us-gaap:OperatingExpenses"
+    )
+    assert (
+        inc_by_c["us-gaap:SellingGeneralAndAdministrativeExpense"]["parent_concept"]
+        == "us-gaap:OperatingExpenses"
+    )
 
     cf_by_c = {r["concept"]: r for r in tables["cashflow"]}
     # Cash outflows in parentheses `(12,500)` have negative value and display_sign == -1
-    assert cf_by_c["us-gaap:PaymentsToAcquirePropertyPlantAndEquipment"]["value"] == -12500.0
-    assert cf_by_c["us-gaap:PaymentsToAcquirePropertyPlantAndEquipment"]["display_sign"] == -1
-    assert cf_by_c["us-gaap:NetCashProvidedByUsedInInvestingActivities"]["value"] == -12500.0
-    assert cf_by_c["us-gaap:NetCashProvidedByUsedInInvestingActivities"]["display_sign"] == -1
-
+    assert (
+        cf_by_c["us-gaap:PaymentsToAcquirePropertyPlantAndEquipment"]["value"]
+        == -12500.0
+    )
+    assert (
+        cf_by_c["us-gaap:PaymentsToAcquirePropertyPlantAndEquipment"]["display_sign"]
+        == -1
+    )
+    assert (
+        cf_by_c["us-gaap:NetCashProvidedByUsedInInvestingActivities"]["value"]
+        == -12500.0
+    )
+    assert (
+        cf_by_c["us-gaap:NetCashProvidedByUsedInInvestingActivities"]["display_sign"]
+        == -1
+    )

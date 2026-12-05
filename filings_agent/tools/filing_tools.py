@@ -3,6 +3,7 @@
 These tools allow the filing agent to check if a filing exists, fetch filing
 indexes, and download raw documents without hardcoded scraper loops.
 """
+
 from __future__ import annotations
 
 import logging
@@ -25,6 +26,7 @@ def check_filing_exists_in_db(
     if db_collections is None:
         try:
             from database.config.mongodb_config import DatabaseConfig
+
             db = DatabaseConfig().get_database()
             if db is not None:
                 db_collections = (
@@ -72,8 +74,11 @@ def fetch_company_filings(
     """Fetch recent submissions and filing metadata for a company CIK."""
     try:
         from api.sec_client import SECAPIClient
+
         client = SECAPIClient()
-        submissions, _ = client.get_company_submissions(cik, start_year=start_year, end_year=end_year)
+        submissions, _ = client.get_company_submissions(
+            cik, start_year=start_year, end_year=end_year
+        )
         filings = (submissions or {}).get("filings", {}).get("recent", {})
         forms = filings.get("form", [])
         return f"Found {len(forms)} filings for CIK {cik}."
@@ -91,8 +96,15 @@ def download_html_filing(
     """Download HTML filing for a given CIK and accession number."""
     try:
         from api.sec_client import SECAPIClient
+
         client = SECAPIClient()
-        success = client.download_html_filing(cik, accession_number, filing_date, target_dir)
-        return f"HTML filing saved to {target_dir}" if success else "Failed to download HTML filing"
+        success = client.download_html_filing(
+            cik, accession_number, filing_date, target_dir
+        )
+        return (
+            f"HTML filing saved to {target_dir}"
+            if success
+            else "Failed to download HTML filing"
+        )
     except Exception as exc:
         return f"Error downloading HTML filing: {exc}"

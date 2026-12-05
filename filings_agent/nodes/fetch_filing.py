@@ -3,6 +3,7 @@
 Discovers filings from SEC submissions or checks if the targeted filing
 already exists in the database to prevent redundant extraction runs.
 """
+
 from __future__ import annotations
 
 import logging
@@ -32,7 +33,11 @@ def make_fetch_filing_node(
                 db_collections=db_collections,
             )
             if already_stored:
-                logger.info("fetch_filing: CIK %s accession %s already stored; skipping", cik, accession_number)
+                logger.info(
+                    "fetch_filing: CIK %s accession %s already stored; skipping",
+                    cik,
+                    accession_number,
+                )
                 return {
                     **state,
                     "status": "skipped",

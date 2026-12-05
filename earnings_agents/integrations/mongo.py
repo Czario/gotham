@@ -63,10 +63,14 @@ def upsert_earnings(doc: dict) -> None:
         except Exception as exc:  # noqa: BLE001
             if attempt == _MONGO_MAX_RETRIES:
                 raise
-            delay = _MONGO_RETRY_BASE_DELAY * (2 ** attempt)
+            delay = _MONGO_RETRY_BASE_DELAY * (2**attempt)
             logger.warning(
                 "MongoDB upsert failed for %s (attempt %d/%d): %s; retrying in %.1f s",
-                doc["_id"], attempt + 1, _MONGO_MAX_RETRIES + 1, exc, delay,
+                doc["_id"],
+                attempt + 1,
+                _MONGO_MAX_RETRIES + 1,
+                exc,
+                delay,
             )
             time.sleep(delay)
 

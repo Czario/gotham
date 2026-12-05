@@ -24,6 +24,7 @@ This mirrors (and complements) the post-save Q4 derivation
 (``integrations/q4.py``: ``Q4 = Annual − (Q1+Q2+Q3)``), but it runs IN-LOOP via
 the extraction agent's ``deaccumulate_cashflow`` tool.
 """
+
 from __future__ import annotations
 
 import logging
@@ -130,8 +131,11 @@ _PERIOD_BASIS_PATTERNS: list[tuple[re.Pattern, str, int]] = [
     (re.compile(r"six\s+months\s+ended", re.I), "ytd_6m", 6),
     (re.compile(r"nine\s+months\s+ended", re.I), "ytd_9m", 9),
     (
-        re.compile(r"(?:twelve\s+months\s+ended|fiscal\s+year\s+ended|year\s+ended)", re.I),
-        "annual", 12,
+        re.compile(
+            r"(?:twelve\s+months\s+ended|fiscal\s+year\s+ended|year\s+ended)", re.I
+        ),
+        "annual",
+        12,
     ),
 ]
 
@@ -173,7 +177,7 @@ def detect_cashflow_statement_basis(document_text: str) -> dict | None:
     m = _CF_HEADER_RX.search(document_text or "")
     if not m:
         return None
-    window = document_text[m.end(): m.end() + 600]
+    window = document_text[m.end() : m.end() + 600]
     best: dict | None = None
     best_pos: int | None = None
     for pat, basis, months in _PERIOD_BASIS_PATTERNS:
@@ -198,7 +202,8 @@ def resolve_cashflow_concept(
     key = (concept_key or "").strip().strip("[]")
     key_lower = key.lower()
     cf_concepts = [
-        c for c in (target_concepts or [])
+        c
+        for c in (target_concepts or [])
         if (c.get("statement_type") or "").strip().lower() == "cashflow"
     ]
     if not cf_concepts:
@@ -211,7 +216,12 @@ def resolve_cashflow_concept(
     for c in cf_concepts:
         concept_name = (c.get("concept") or "").strip().lower()
         base_tkey = (c.get("taxonomy_key") or "").split("|")[0].strip().lower()
-        if key_lower in (concept_name, base_tkey, f"{concept_name}|cf", f"{base_tkey}|cf"):
+        if key_lower in (
+            concept_name,
+            base_tkey,
+            f"{concept_name}|cf",
+            f"{base_tkey}|cf",
+        ):
             return c
     for c in cf_concepts:
         if _norm_label(c.get("label") or "") == _norm_label(concept_key):
@@ -237,7 +247,11 @@ def load_prior_quarter_values(
     if not concept_id or not cik:
         return {}
     try:
-        oid = concept_id if isinstance(concept_id, ObjectId) else ObjectId(str(concept_id))
+        oid = (
+            concept_id
+            if isinstance(concept_id, ObjectId)
+            else ObjectId(str(concept_id))
+        )
     except Exception:
         oid = concept_id
     db = _get_client()[_NORMALIZE_DB]
@@ -299,18 +313,38 @@ def load_prior_quarter_ending_cash(
                     {
                         "cik": cik,
                         "$or": [
-                            {"concept": re.compile(r"CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", re.I)},
-                            {"taxonomy_key": re.compile(r"CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", re.I)},
-                            {"concept": re.compile(r"CashAndCashEquivalentsAtCarryingValue", re.I)},
+                            {
+                                "concept": re.compile(
+                                    r"CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+                                    re.I,
+                                )
+                            },
+                            {
+                                "taxonomy_key": re.compile(
+                                    r"CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+                                    re.I,
+                                )
+                            },
+                            {
+                                "concept": re.compile(
+                                    r"CashAndCashEquivalentsAtCarryingValue", re.I
+                                )
+                            },
                         ],
                     },
                     {"_id": 1, "statement_type": 1},
                 )
             )
-            docs.sort(key=lambda d: 0 if (d.get("statement_type") or "").lower() == "cashflow" else 1)
+            docs.sort(
+                key=lambda d: (
+                    0 if (d.get("statement_type") or "").lower() == "cashflow" else 1
+                )
+            )
             ending_cids = [d["_id"] for d in docs if d.get("_id")]
         except Exception as exc:
-            logger.warning("load_prior_quarter_ending_cash: concept lookup failed (%s)", exc)
+            logger.warning(
+                "load_prior_quarter_ending_cash: concept lookup failed (%s)", exc
+            )
 
     if ending_cids:
         try:
@@ -318,7 +352,9 @@ def load_prior_quarter_ending_cash(
             oids = []
             for cid in ending_cids:
                 try:
-                    oids.append(cid if isinstance(cid, ObjectId) else ObjectId(str(cid)))
+                    oids.append(
+                        cid if isinstance(cid, ObjectId) else ObjectId(str(cid))
+                    )
                 except Exception:
                     oids.append(cid)
             rows = list(
@@ -332,12 +368,20 @@ def load_prior_quarter_ending_cash(
                 )
             )
             if rows:
-                rows.sort(key=lambda r: 0 if (r.get("statement_type") or "").lower() == "cashflow" else 1)
+                rows.sort(
+                    key=lambda r: (
+                        0
+                        if (r.get("statement_type") or "").lower() == "cashflow"
+                        else 1
+                    )
+                )
                 val = rows[0].get("value")
                 if isinstance(val, (int, float)):
                     return float(val)
         except Exception as exc:
-            logger.warning("load_prior_quarter_ending_cash: value query failed (%s)", exc)
+            logger.warning(
+                "load_prior_quarter_ending_cash: value query failed (%s)", exc
+            )
 
     return None
 
@@ -459,7 +503,11 @@ def deaccumulate_cashflow_value(
         )
 
     cid = concept.get("_id")
-    priors = load_prior_quarter_values(cik, cid, stmt, fiscal_year, quarter) if cid is not None else {}
+    priors = (
+        load_prior_quarter_values(cik, cid, stmt, fiscal_year, quarter)
+        if cid is not None
+        else {}
+    )
     missing = [q for q in range(1, quarter) if q not in priors]
     if missing:
         if value == 0:

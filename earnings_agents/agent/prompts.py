@@ -1,4 +1,5 @@
 """Agent prompts — pi-style system prompt for raw document navigation."""
+
 from __future__ import annotations
 
 
@@ -246,17 +247,17 @@ to every source: EDGAR HTML, PDF shareholder letters, presentations):
 
 FINALIZE_DESCRIPTION = (
     "Call this when you have extracted ALL metrics.  Pass a JSON string with:\n"
-    "  - __scale__: \"millions\", \"thousands\", \"billions\", or \"as-is\"\n"
-    "  - __currency__: the currency you extracted — \"USD\" when the filing's\n"
+    '  - __scale__: "millions", "thousands", "billions", or "as-is"\n'
+    '  - __currency__: the currency you extracted — "USD" when the filing\'s\n'
     "    USD presentation was used, otherwise the reported ISO code (EUR, TWD,\n"
     "    ...). No conversion is ever performed; values are stored as reported.\n"
     "  - __company_name__: the company name as printed in the document you\n"
     "    extracted from (verified semantically against the target company/ticker)\n"
     "  - __evidence__: a JSON object mapping each metric key to its source\n"
-    "    evidence: {\"lines\": [start, end]} — the line range you read the\n"
+    '    evidence: {"lines": [start, end]} — the line range you read the\n'
     "    value from (omit lines for values you computed).  Do NOT include\n"
-    "    scale per value — __scale__ covers it.  DO include \"currency\":\n"
-    "    \"<ISO>\" for each value when the document mixes currencies (e.g. a\n"
+    '    scale per value — __scale__ covers it.  DO include "currency":\n'
+    '    "<ISO>" for each value when the document mixes currencies (e.g. a\n'
     "    USD translation alongside the EUR statements)\n"
     "  - __missing__: a comma-separated list of bracketed keys or labels you\n"
     "    searched for but could not locate in the document (omit if none)\n"
@@ -265,8 +266,8 @@ FINALIZE_DESCRIPTION = (
     "    (omit if none)\n"
     "  - __cashflow_basis__: REQUIRED when cashflow is being extracted — the\n"
     "    cash-flow statement's column basis you observed via\n"
-    "    detect_cashflow_period_basis(), one of: \"quarterly\", \"ytd_6m\",\n"
-    "    \"ytd_9m\", or \"annual\".  If it is ytd_6m/ytd_9m, every cash-flow\n"
+    '    detect_cashflow_period_basis(), one of: "quarterly", "ytd_6m",\n'
+    '    "ytd_9m", or "annual".  If it is ytd_6m/ytd_9m, every cash-flow\n'
     "    FLOW row you report MUST be de-accumulated (listed in __derived__)\n"
     "    or it will be omitted from the quarterly save.\n"
     "  - __guidance__: OPTIONAL list of forward-looking Guidance/Outlook numbers\n"
@@ -278,7 +279,7 @@ FINALIZE_DESCRIPTION = (
     "    from the concept list (never invent or alter a taxonomy key).\n"
     'Negative amounts ("(1,234)" in the filing) must carry the minus sign: -1234.\n'
     "If the document is semantically for a completely different company, set "
-    '\"__company_mismatch__\": true and return NO metric values (never set this for abbreviations or name variations like "ABC CO" vs "ABC Company").\n'
+    '"__company_mismatch__": true and return NO metric values (never set this for abbreviations or name variations like "ABC CO" vs "ABC Company").\n'
     "OMIT any concept you cannot find."
 )
 
@@ -479,8 +480,9 @@ def build_concept_list(
     *recent_concept_ids* / *calculated_concepts* are kept for API compatibility.
     """
     prompt_concepts = [
-        c for c in target_concepts
-        if not ((c.get("concept") or c.get("taxonomy_key") or "")).startswith("system:")
+        c
+        for c in target_concepts
+        if not (c.get("concept") or c.get("taxonomy_key") or "").startswith("system:")
         and not c.get("calculated")
     ]
 
@@ -523,10 +525,9 @@ def build_concept_list(
             tag_str = f"  [{' | '.join(tags)}]" if tags else ""
 
             if taxonomy_key:
-                lines.append(f"  • [{taxonomy_key}]  — \"{label}\"{tag_str}")
+                lines.append(f'  • [{taxonomy_key}]  — "{label}"{tag_str}')
             else:
-                lines.append(f"  • \"{label}\"  (no taxonomy key){tag_str}")
+                lines.append(f'  • "{label}"  (no taxonomy key){tag_str}')
         section_blocks.append("\n".join(lines))
 
     return "\n\n".join(section_blocks)
-

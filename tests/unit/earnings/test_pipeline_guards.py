@@ -1,4 +1,5 @@
 """Unit tests for agent-driven completeness findings and pipeline guards."""
+
 from __future__ import annotations
 
 import unittest
@@ -41,7 +42,14 @@ class TestCompletenessFindings(unittest.TestCase):
         self.assertTrue(any(f["type"] == "incomplete_document" for f in findings))
 
     def test_image_skip_is_not_incomplete(self):
-        dm = [{"exhibit": "logo", "url": "x", "skipped": True, "reason": "non-text exhibit"}]
+        dm = [
+            {
+                "exhibit": "logo",
+                "url": "x",
+                "skipped": True,
+                "reason": "non-text exhibit",
+            }
+        ]
         findings = _build_completeness_findings({"currency": "USD"}, dm, None)
         self.assertFalse(any(f["type"] == "incomplete_document" for f in findings))
 
@@ -53,7 +61,8 @@ class TestStatementCurrencyResolutionInPipeline(unittest.TestCase):
         from earnings_agents.agent.currency import resolve_statement_currencies
 
         result = resolve_statement_currencies(
-            {"a": "income", "b": "income"}, {"a": "USD", "b": "EUR"},
+            {"a": "income", "b": "income"},
+            {"a": "USD", "b": "EUR"},
         )
         self.assertEqual(result["currency_by_concept"], {"a": "USD"})
         self.assertEqual(result["dropped"]["income"], ["b"])
@@ -61,12 +70,16 @@ class TestStatementCurrencyResolutionInPipeline(unittest.TestCase):
 
 class TestCompanyIdentity(unittest.TestCase):
     def test_same_company_matches(self):
-        self.assertTrue(check_company_identity("Oracle Corporation", "Oracle Corporation"))
+        self.assertTrue(
+            check_company_identity("Oracle Corporation", "Oracle Corporation")
+        )
 
     def test_suffix_variant_matches(self):
         # "Pdd Holdings Inc." vs "PDD Holdings Inc." must not fail on a
         # casing/token-subset difference.
-        self.assertTrue(check_company_identity("Pdd Holdings Inc.", "PDD Holdings Inc."))
+        self.assertTrue(
+            check_company_identity("Pdd Holdings Inc.", "PDD Holdings Inc.")
+        )
 
     def test_abbreviation_variant_matches(self):
         self.assertTrue(check_company_identity("NVIDIA Corporation", "NVIDIA Corp"))
@@ -91,7 +104,9 @@ class TestCompanyIdentity(unittest.TestCase):
             )
 
         fake_llm_mismatch = MagicMock()
-        fake_llm_mismatch.invoke.return_value = '{"same_company": false, "confidence": "high"}'
+        fake_llm_mismatch.invoke.return_value = (
+            '{"same_company": false, "confidence": "high"}'
+        )
         with patch("earnings_agents.llm.build_llm", return_value=fake_llm_mismatch):
             self.assertFalse(
                 check_company_identity(

@@ -1,4 +1,5 @@
 """Shared Redis queue helpers for the 8-K worker."""
+
 from __future__ import annotations
 
 import json

@@ -3,6 +3,7 @@
 Calls the XBRL parser and transformer to produce statement documents on state.
 Supports fallback extraction and handles empty or failed statements gracefully.
 """
+
 from __future__ import annotations
 
 import logging
@@ -28,8 +29,13 @@ def make_xbrl_extract_node(
             sec_pres = state.get("sec_presentation")
             if not sec_pres:
                 try:
-                    from core.extractors.sec_presentation_extractor import build_sec_presentation_snapshot
-                    built = build_sec_presentation_snapshot(statement_docs=state.get("statement_docs"))
+                    from core.extractors.sec_presentation_extractor import (
+                        build_sec_presentation_snapshot,
+                    )
+
+                    built = build_sec_presentation_snapshot(
+                        statement_docs=state.get("statement_docs")
+                    )
                     if (built or {}).get("statements"):
                         sec_pres = built
                 except Exception:
@@ -74,13 +80,18 @@ def make_xbrl_extract_node(
                     import os
                     from pathlib import Path
                     from filings_agent.mda import find_local_html, read_html_file
+
                     local_html = find_local_html(
                         str(accession_number or ""),
                         ticker=str(state.get("ticker") or ""),
                         html_dir=(
                             state.get("html_dir")
                             or os.getenv("SEC_HTML_DOWNLOAD_PATH")
-                            or (None if os.getenv("SEC_NO_DOWNLOAD_HTML", "") else str(Path.home() / "sec_html_filings"))
+                            or (
+                                None
+                                if os.getenv("SEC_NO_DOWNLOAD_HTML", "")
+                                else str(Path.home() / "sec_html_filings")
+                            )
                         ),
                     )
                     if local_html:
@@ -90,7 +101,10 @@ def make_xbrl_extract_node(
 
             if html_text:
                 try:
-                    from filings_agent.nodes.html_extract_agent import extract_statements_from_html_agent
+                    from filings_agent.nodes.html_extract_agent import (
+                        extract_statements_from_html_agent,
+                    )
+
                     agent_tables = extract_statements_from_html_agent(
                         html_text=html_text,
                         accession_number=str(accession_number or ""),
@@ -105,10 +119,16 @@ def make_xbrl_extract_node(
                         )
                         statements = agent_tables
                 except Exception as exc:
-                    logger.warning("xbrl_extract_node: HTML extraction agent failed (%s); falling back to parser", exc)
+                    logger.warning(
+                        "xbrl_extract_node: HTML extraction agent failed (%s); falling back to parser",
+                        exc,
+                    )
 
                 if not statements:
-                    from core.extractors.sec_presentation_extractor import parse_rendered_sec_html_tables
+                    from core.extractors.sec_presentation_extractor import (
+                        parse_rendered_sec_html_tables,
+                    )
+
                     html_tables = parse_rendered_sec_html_tables(html_text)
                     if html_tables:
                         logger.info(
@@ -145,9 +165,14 @@ def make_xbrl_extract_node(
                     line_items = statement_data
 
                 # Check classification
-                cls_check = validate_statement_classification_logic(statement_type, line_items)
+                cls_check = validate_statement_classification_logic(
+                    statement_type, line_items
+                )
                 if not cls_check.get("valid", True):
-                    logger.warning("Statement classification check warning: %s", cls_check.get("reason"))
+                    logger.warning(
+                        "Statement classification check warning: %s",
+                        cls_check.get("reason"),
+                    )
 
                 try:
                     doc = financial_transformer.transform_statement_data(
@@ -167,7 +192,10 @@ def make_xbrl_extract_node(
                 statement_docs.append({"statement_type": st_type, "data": st_data})
 
         try:
-            from core.extractors.sec_presentation_extractor import build_sec_presentation_snapshot
+            from core.extractors.sec_presentation_extractor import (
+                build_sec_presentation_snapshot,
+            )
+
             sec_presentation = build_sec_presentation_snapshot(
                 extracted_xbrl=extracted,
                 statement_docs=statement_docs,

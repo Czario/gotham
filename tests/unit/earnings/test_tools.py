@@ -1,4 +1,5 @@
 """Unit tests for the in-loop agent tools (map_concept/compute/detect_*)."""
+
 from __future__ import annotations
 
 import unittest
@@ -71,7 +72,9 @@ class TestMultiDocumentNavigation(unittest.TestCase):
             {"exhibit": "EX-99.2", "line_start": 5, "line_end": 8},
         ]
         self.tools = build_pi_tools(
-            text, {}, document_map=self.document_map,
+            text,
+            {},
+            document_map=self.document_map,
         )
 
     def test_get_document_info_lists_exhibit_previews(self):
@@ -135,7 +138,9 @@ class TestGetPriorValue(unittest.TestCase):
         pvs = {"Weighted Average Number of Shares Outstanding, Basic": 15000000.0}
         tools = build_pi_tools("doc text", {}, prior_values=pvs)
         out = _tool(tools, "get_prior_value").invoke(
-            {"metric_description": "Weighted Average Number of Shares Outstanding, Basic"}
+            {
+                "metric_description": "Weighted Average Number of Shares Outstanding, Basic"
+            }
         )
         self.assertIn("15,000,000", out)
 

@@ -3,6 +3,7 @@
 Every tool exposed to LangGraph agents is defined here as a small,
 focused module adhering to DRY principles.
 """
+
 from __future__ import annotations
 
 from filings_agent.tools.filing_tools import (

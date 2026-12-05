@@ -4,6 +4,7 @@ These are deliberately conservative (medium/low severity) so they surface data
 problems without blocking otherwise-fine filings.  Only ``high`` findings refuse
 persistence, and nothing here is high.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -16,20 +17,22 @@ from .findings import LOW, MEDIUM, Finding
 _IMPLAUSIBLE_ABS = 1e15
 
 # Concepts that can never legitimately be negative.
-_NON_NEGATIVE_LOCALS = frozenset({
-    "Assets",
-    "AssetsCurrent",
-    "AssetsNoncurrent",
-    "Liabilities",
-    "LiabilitiesCurrent",
-    "Revenues",
-    "RevenueFromContractWithCustomerExcludingAssessedTax",
-    "RevenueFromContractWithCustomerIncludingAssessedTax",
-    "SalesRevenueNet",
-    "SalesRevenueGoodsNet",
-    "CostOfRevenue",
-    "CostOfGoodsAndServicesSold",
-})
+_NON_NEGATIVE_LOCALS = frozenset(
+    {
+        "Assets",
+        "AssetsCurrent",
+        "AssetsNoncurrent",
+        "Liabilities",
+        "LiabilitiesCurrent",
+        "Revenues",
+        "RevenueFromContractWithCustomerExcludingAssessedTax",
+        "RevenueFromContractWithCustomerIncludingAssessedTax",
+        "SalesRevenueNet",
+        "SalesRevenueGoodsNet",
+        "CostOfRevenue",
+        "CostOfGoodsAndServicesSold",
+    }
+)
 
 
 def check_plausibility(bundle: Any) -> list[Finding]:

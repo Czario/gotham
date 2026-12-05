@@ -1,4 +1,5 @@
 """Unit tests for the LLM-backed section locator (agent/indexer.py + find_sections tool)."""
+
 from __future__ import annotations
 
 import unittest
@@ -23,7 +24,9 @@ class _FakeLLM:
 
 class TestParseIndexJson(unittest.TestCase):
     def test_strips_fences_flat_form(self):
-        out = _parse_index_json('```json\n{"coverage": "full", "income_statement": [285, 474]}\n```')
+        out = _parse_index_json(
+            '```json\n{"coverage": "full", "income_statement": [285, 474]}\n```'
+        )
         self.assertEqual(out["coverage"], "full")
         self.assertEqual(out["sections"][0]["name"], "income_statement")
         self.assertEqual(out["sections"][0]["lines"], [285, 474])
@@ -131,7 +134,9 @@ class TestFindSectionsTool(unittest.TestCase):
             }, 0.01
 
         store = {}
-        tools = build_pi_tools("a\nb", {}, section_store=store, section_builder=_builder)
+        tools = build_pi_tools(
+            "a\nb", {}, section_store=store, section_builder=_builder
+        )
         tool = next(t for t in tools if t.name == "find_sections")
         out1 = tool.invoke({})
         out2 = tool.invoke({"query": "where is EPS?"})
@@ -163,12 +168,10 @@ class TestIndexerProviderRouting(unittest.TestCase):
                 raise ValueError("LLM_PROVIDER=gemini but GEMINI_API_KEY is not set")
             return _FakeLLM('{"coverage": "full"}')
 
-        with mock.patch(
-            "earnings_agents.llm.build_llm", side_effect=_fake_build_llm
-        ), mock.patch(
-            "earnings_agents.config.INDEX_LLM_PROVIDER", "gemini"
-        ), mock.patch(
-            "earnings_agents.config.INDEX_LLM_MODEL", "gemini-2.5-flash"
+        with (
+            mock.patch("earnings_agents.llm.build_llm", side_effect=_fake_build_llm),
+            mock.patch("earnings_agents.config.INDEX_LLM_PROVIDER", "gemini"),
+            mock.patch("earnings_agents.config.INDEX_LLM_MODEL", "gemini-2.5-flash"),
         ):
             index, _ = build_section_index("a\nb")
 

@@ -82,7 +82,9 @@ class InMemoryCollection:
                     and erp.get("fiscal_year") == rp.get("fiscal_year")
                     and erp.get("quarter") == rp.get("quarter")
                 ):
-                    raise DuplicateKeyError("E11000 duplicate key error idx_unique_value")
+                    raise DuplicateKeyError(
+                        "E11000 duplicate key error idx_unique_value"
+                    )
         new_doc = dict(doc)
         new_doc.setdefault("_id", ObjectId())
         self.docs.append(new_doc)
@@ -103,29 +105,33 @@ class InMemoryCollection:
 
 @pytest.fixture
 def qcom_setup(mocker):
-    mocker.patch("data_normalization_service.services.quarterly_service.DatabaseConnection")
+    mocker.patch(
+        "data_normalization_service.services.quarterly_service.DatabaseConnection"
+    )
     config = Mock(spec=AppConfig)
     config.database = Mock()
     service = PeriodBasedFinancialCalculationService(config, None)
 
     op_cf_id = ObjectId()
     capex_id = ObjectId()
-    concepts_col = InMemoryCollection([
-        {
-            "_id": op_cf_id,
-            "cik": "0000804328",
-            "statement_type": "cashflow",
-            "concept": "us-gaap:NetCashProvidedByUsedInOperatingActivities",
-            "form_type": "10-Q",
-        },
-        {
-            "_id": capex_id,
-            "cik": "0000804328",
-            "statement_type": "cashflow",
-            "concept": "us-gaap:PaymentsToAcquireProductiveAssets",
-            "form_type": "10-Q",
-        },
-    ])
+    concepts_col = InMemoryCollection(
+        [
+            {
+                "_id": op_cf_id,
+                "cik": "0000804328",
+                "statement_type": "cashflow",
+                "concept": "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+                "form_type": "10-Q",
+            },
+            {
+                "_id": capex_id,
+                "cik": "0000804328",
+                "statement_type": "cashflow",
+                "concept": "us-gaap:PaymentsToAcquireProductiveAssets",
+                "form_type": "10-Q",
+            },
+        ]
+    )
     values_col = InMemoryCollection([], enforce_unique=True)
 
     service.quarterly_concept_repo = Mock(collection=concepts_col)
@@ -135,7 +141,9 @@ def qcom_setup(mocker):
     return service, values_col, op_cf_id, capex_id
 
 
-def _make_cf_stmt(cik, fy, quarter, period_date, op_cf_val, capex_val, statement_type="cashflow"):
+def _make_cf_stmt(
+    cik, fy, quarter, period_date, op_cf_val, capex_val, statement_type="cashflow"
+):
     return {
         "_id": ObjectId(),
         "cik": cik,
@@ -167,24 +175,28 @@ def _make_cf_stmt(cik, fy, quarter, period_date, op_cf_val, capex_val, statement
     }
 
 
-def _seed_db_row(values_col, cik, concept_id, fy, quarter, period_date, value, calculated=False):
-    values_col.docs.append({
-        "_id": ObjectId(),
-        "cik": cik,
-        "concept_id": concept_id,
-        "statement_type": "cashflow",
-        "form_type": "10-Q",
-        "dimension_value": False,
-        "reporting_period": {
-            "fiscal_year": fy,
-            "quarter": quarter,
-            "period_date": period_date,
-            "end_date": datetime.strptime(period_date, "%Y-%m-%d"),
-        },
-        "value": float(value),
-        "calculated": calculated,
-        "accession_number": f"0000804328-26-00000{quarter}",
-    })
+def _seed_db_row(
+    values_col, cik, concept_id, fy, quarter, period_date, value, calculated=False
+):
+    values_col.docs.append(
+        {
+            "_id": ObjectId(),
+            "cik": cik,
+            "concept_id": concept_id,
+            "statement_type": "cashflow",
+            "form_type": "10-Q",
+            "dimension_value": False,
+            "reporting_period": {
+                "fiscal_year": fy,
+                "quarter": quarter,
+                "period_date": period_date,
+                "end_date": datetime.strptime(period_date, "%Y-%m-%d"),
+            },
+            "value": float(value),
+            "calculated": calculated,
+            "accession_number": f"0000804328-26-00000{quarter}",
+        }
+    )
 
 
 def test_full_year_deaccumulation_updates_existing_ytd_rows_in_place(qcom_setup):
@@ -194,12 +206,24 @@ def test_full_year_deaccumulation_updates_existing_ytd_rows_in_place(qcom_setup)
     cik = "0000804328"
 
     # Pre-seed raw YTD values as persist_statement_bundle does before company stage runs
-    _seed_db_row(values_col, cik, op_cf_id, 2026, 1, "2025-12-28", 4965000000, calculated=False)
-    _seed_db_row(values_col, cik, op_cf_id, 2026, 2, "2026-03-29", 7414000000, calculated=False)
-    _seed_db_row(values_col, cik, op_cf_id, 2026, 3, "2026-06-28", 8405000000, calculated=False)
-    _seed_db_row(values_col, cik, capex_id, 2026, 1, "2025-12-28", -549000000, calculated=False)
-    _seed_db_row(values_col, cik, capex_id, 2026, 2, "2026-03-29", -1082000000, calculated=False)
-    _seed_db_row(values_col, cik, capex_id, 2026, 3, "2026-06-28", -1578000000, calculated=False)
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 1, "2025-12-28", 4965000000, calculated=False
+    )
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 2, "2026-03-29", 7414000000, calculated=False
+    )
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 3, "2026-06-28", 8405000000, calculated=False
+    )
+    _seed_db_row(
+        values_col, cik, capex_id, 2026, 1, "2025-12-28", -549000000, calculated=False
+    )
+    _seed_db_row(
+        values_col, cik, capex_id, 2026, 2, "2026-03-29", -1082000000, calculated=False
+    )
+    _seed_db_row(
+        values_col, cik, capex_id, 2026, 3, "2026-06-28", -1578000000, calculated=False
+    )
 
     stmts = [
         _make_cf_stmt(cik, 2026, 1, "2025-12-28", 4965000000, -549000000),
@@ -216,33 +240,63 @@ def test_full_year_deaccumulation_updates_existing_ytd_rows_in_place(qcom_setup)
     assert q2_op["value"] == 2449000000.0 and q2_op["calculated"] is True
     assert q3_op["value"] == 991000000.0 and q3_op["calculated"] is True
 
-    q1_cap = values_col.find_one({"concept_id": capex_id, "reporting_period.quarter": 1})
-    q2_cap = values_col.find_one({"concept_id": capex_id, "reporting_period.quarter": 2})
-    q3_cap = values_col.find_one({"concept_id": capex_id, "reporting_period.quarter": 3})
+    q1_cap = values_col.find_one(
+        {"concept_id": capex_id, "reporting_period.quarter": 1}
+    )
+    q2_cap = values_col.find_one(
+        {"concept_id": capex_id, "reporting_period.quarter": 2}
+    )
+    q3_cap = values_col.find_one(
+        {"concept_id": capex_id, "reporting_period.quarter": 3}
+    )
 
     assert q1_cap["value"] == -549000000.0 and q1_cap["calculated"] is True
     assert q2_cap["value"] == -533000000.0 and q2_cap["calculated"] is True
     assert q3_cap["value"] == -496000000.0 and q3_cap["calculated"] is True
 
 
-def test_single_quarter_q3_deaccumulates_using_already_calculated_db_quarters(qcom_setup):
+def test_single_quarter_q3_deaccumulates_using_already_calculated_db_quarters(
+    qcom_setup,
+):
     """Extracting Q3 cashflow alone when Q1 and Q2 in DB already have calculated=True (3M values)
     must subtract (Q1_3m + Q2_3m) from Q3_9m without double-subtracting Q1 from Q2."""
     service, values_col, op_cf_id, capex_id = qcom_setup
     cik = "0000804328"
 
     # Q1 and Q2 in DB are already deaccumulated (3M values, calculated=True)
-    _seed_db_row(values_col, cik, op_cf_id, 2026, 1, "2025-12-28", 4965000000, calculated=True)
-    _seed_db_row(values_col, cik, op_cf_id, 2026, 2, "2026-03-29", 2449000000, calculated=True)
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 1, "2025-12-28", 4965000000, calculated=True
+    )
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 2, "2026-03-29", 2449000000, calculated=True
+    )
     # Q3 was just persisted by persist_statement_bundle as raw 9M YTD (calculated=False)
-    _seed_db_row(values_col, cik, op_cf_id, 2026, 3, "2026-06-28", 8405000000, calculated=False)
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 3, "2026-06-28", 8405000000, calculated=False
+    )
 
-    _seed_db_row(values_col, cik, capex_id, 2026, 1, "2025-12-28", -549000000, calculated=True)
-    _seed_db_row(values_col, cik, capex_id, 2026, 2, "2026-03-29", -533000000, calculated=True)
-    _seed_db_row(values_col, cik, capex_id, 2026, 3, "2026-06-28", -1578000000, calculated=False)
+    _seed_db_row(
+        values_col, cik, capex_id, 2026, 1, "2025-12-28", -549000000, calculated=True
+    )
+    _seed_db_row(
+        values_col, cik, capex_id, 2026, 2, "2026-03-29", -533000000, calculated=True
+    )
+    _seed_db_row(
+        values_col, cik, capex_id, 2026, 3, "2026-06-28", -1578000000, calculated=False
+    )
 
     # Only Q3 is in the in-memory accumulator (single-quarter cashflow-only run)
-    stmts = [_make_cf_stmt(cik, 2026, 3, "2026-06-28", 8405000000, -1578000000, statement_type="cash_flow")]
+    stmts = [
+        _make_cf_stmt(
+            cik,
+            2026,
+            3,
+            "2026-06-28",
+            8405000000,
+            -1578000000,
+            statement_type="cash_flow",
+        )
+    ]
     service.process_company_from_statements(cik, stmts)
 
     q2_op = values_col.find_one({"concept_id": op_cf_id, "reporting_period.quarter": 2})
@@ -250,7 +304,9 @@ def test_single_quarter_q3_deaccumulates_using_already_calculated_db_quarters(qc
     assert q2_op["value"] == 2449000000.0 and q2_op["calculated"] is True
     assert q3_op["value"] == 991000000.0 and q3_op["calculated"] is True
 
-    q3_cap = values_col.find_one({"concept_id": capex_id, "reporting_period.quarter": 3})
+    q3_cap = values_col.find_one(
+        {"concept_id": capex_id, "reporting_period.quarter": 3}
+    )
     assert q3_cap["value"] == -496000000.0 and q3_cap["calculated"] is True
 
 
@@ -260,13 +316,25 @@ def test_single_quarter_q3_deaccumulates_when_db_q2_is_still_cumulative(qcom_set
     service, values_col, op_cf_id, capex_id = qcom_setup
     cik = "0000804328"
 
-    _seed_db_row(values_col, cik, op_cf_id, 2026, 1, "2025-12-28", 4965000000, calculated=False)
-    _seed_db_row(values_col, cik, op_cf_id, 2026, 2, "2026-03-29", 7414000000, calculated=False)
-    _seed_db_row(values_col, cik, op_cf_id, 2026, 3, "2026-06-28", 8405000000, calculated=False)
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 1, "2025-12-28", 4965000000, calculated=False
+    )
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 2, "2026-03-29", 7414000000, calculated=False
+    )
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 3, "2026-06-28", 8405000000, calculated=False
+    )
 
-    _seed_db_row(values_col, cik, capex_id, 2026, 1, "2025-12-28", -549000000, calculated=False)
-    _seed_db_row(values_col, cik, capex_id, 2026, 2, "2026-03-29", -1082000000, calculated=False)
-    _seed_db_row(values_col, cik, capex_id, 2026, 3, "2026-06-28", -1578000000, calculated=False)
+    _seed_db_row(
+        values_col, cik, capex_id, 2026, 1, "2025-12-28", -549000000, calculated=False
+    )
+    _seed_db_row(
+        values_col, cik, capex_id, 2026, 2, "2026-03-29", -1082000000, calculated=False
+    )
+    _seed_db_row(
+        values_col, cik, capex_id, 2026, 3, "2026-06-28", -1578000000, calculated=False
+    )
 
     stmts = [_make_cf_stmt(cik, 2026, 3, "2026-06-28", 8405000000, -1578000000)]
     service.process_company_from_statements(cik, stmts)
@@ -285,16 +353,26 @@ def test_single_quarter_q2_deaccumulates_using_db_q1(qcom_setup):
     service, values_col, op_cf_id, capex_id = qcom_setup
     cik = "0000804328"
 
-    _seed_db_row(values_col, cik, op_cf_id, 2026, 1, "2025-12-28", 4965000000, calculated=True)
-    _seed_db_row(values_col, cik, op_cf_id, 2026, 2, "2026-03-29", 7414000000, calculated=False)
-    _seed_db_row(values_col, cik, capex_id, 2026, 1, "2025-12-28", -549000000, calculated=True)
-    _seed_db_row(values_col, cik, capex_id, 2026, 2, "2026-03-29", -1082000000, calculated=False)
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 1, "2025-12-28", 4965000000, calculated=True
+    )
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 2, "2026-03-29", 7414000000, calculated=False
+    )
+    _seed_db_row(
+        values_col, cik, capex_id, 2026, 1, "2025-12-28", -549000000, calculated=True
+    )
+    _seed_db_row(
+        values_col, cik, capex_id, 2026, 2, "2026-03-29", -1082000000, calculated=False
+    )
 
     stmts = [_make_cf_stmt(cik, 2026, 2, "2026-03-29", 7414000000, -1082000000)]
     service.process_company_from_statements(cik, stmts)
 
     q2_op = values_col.find_one({"concept_id": op_cf_id, "reporting_period.quarter": 2})
-    q2_cap = values_col.find_one({"concept_id": capex_id, "reporting_period.quarter": 2})
+    q2_cap = values_col.find_one(
+        {"concept_id": capex_id, "reporting_period.quarter": 2}
+    )
     assert q2_op["value"] == 2449000000.0 and q2_op["calculated"] is True
     assert q2_cap["value"] == -533000000.0 and q2_cap["calculated"] is True
 
@@ -304,9 +382,15 @@ def test_deaccumulate_company_cashflow_in_db_repairs_existing_company(qcom_setup
     service, values_col, op_cf_id, capex_id = qcom_setup
     cik = "0000804328"
 
-    _seed_db_row(values_col, cik, op_cf_id, 2026, 1, "2025-12-28", 4965000000, calculated=False)
-    _seed_db_row(values_col, cik, op_cf_id, 2026, 2, "2026-03-29", 7414000000, calculated=False)
-    _seed_db_row(values_col, cik, op_cf_id, 2026, 3, "2026-06-28", 8405000000, calculated=False)
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 1, "2025-12-28", 4965000000, calculated=False
+    )
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 2, "2026-03-29", 7414000000, calculated=False
+    )
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 3, "2026-06-28", 8405000000, calculated=False
+    )
 
     years = service.deaccumulate_company_cashflow_in_db(cik)
     assert years == 1
@@ -344,7 +428,9 @@ def test_ensure_prior_quarters_for_cashflow_prepends_when_db_missing():
         {"form": "10-Q", "accessionNumber": "acc-q2", "reportDate": "2026-03-29"},
         {"form": "10-Q", "accessionNumber": "acc-q1", "reportDate": "2025-12-28"},
     ]
-    filtered = [{"form": "10-Q", "accessionNumber": "acc-q3", "reportDate": "2026-06-28"}]
+    filtered = [
+        {"form": "10-Q", "accessionNumber": "acc-q3", "reportDate": "2026-06-28"}
+    ]
 
     result = app._ensure_prior_quarters_for_cashflow(
         "0000804328", filtered, all_filings, {"cik": "0000804328"}
@@ -375,13 +461,48 @@ def test_sort_filings_by_fy_desc_quarter_asc_orders_q1_q2_q3_then_annual():
     app._fy_convention_cache = {}
 
     edgar_filings = [
-        {"form": "10-Q", "accessionNumber": "26-q3", "reportDate": "2026-06-28", "filingDate": "2026-07-30"},
-        {"form": "10-Q", "accessionNumber": "26-q2", "reportDate": "2026-03-29", "filingDate": "2026-04-30"},
-        {"form": "10-Q", "accessionNumber": "26-q1", "reportDate": "2025-12-28", "filingDate": "2026-01-30"},
-        {"form": "10-K", "accessionNumber": "25-10k", "reportDate": "2025-09-28", "filingDate": "2025-11-05"},
-        {"form": "10-Q", "accessionNumber": "25-q3", "reportDate": "2025-06-29", "filingDate": "2025-07-30"},
-        {"form": "10-Q", "accessionNumber": "25-q2", "reportDate": "2025-03-30", "filingDate": "2025-04-30"},
-        {"form": "10-Q", "accessionNumber": "25-q1", "reportDate": "2024-12-29", "filingDate": "2025-02-05"},
+        {
+            "form": "10-Q",
+            "accessionNumber": "26-q3",
+            "reportDate": "2026-06-28",
+            "filingDate": "2026-07-30",
+        },
+        {
+            "form": "10-Q",
+            "accessionNumber": "26-q2",
+            "reportDate": "2026-03-29",
+            "filingDate": "2026-04-30",
+        },
+        {
+            "form": "10-Q",
+            "accessionNumber": "26-q1",
+            "reportDate": "2025-12-28",
+            "filingDate": "2026-01-30",
+        },
+        {
+            "form": "10-K",
+            "accessionNumber": "25-10k",
+            "reportDate": "2025-09-28",
+            "filingDate": "2025-11-05",
+        },
+        {
+            "form": "10-Q",
+            "accessionNumber": "25-q3",
+            "reportDate": "2025-06-29",
+            "filingDate": "2025-07-30",
+        },
+        {
+            "form": "10-Q",
+            "accessionNumber": "25-q2",
+            "reportDate": "2025-03-30",
+            "filingDate": "2025-04-30",
+        },
+        {
+            "form": "10-Q",
+            "accessionNumber": "25-q1",
+            "reportDate": "2024-12-29",
+            "filingDate": "2025-02-05",
+        },
     ]
 
     sorted_filings = app._sort_filings_by_fy_desc_quarter_asc(
@@ -412,7 +533,9 @@ def test_immediate_per_quarter_deaccumulation_during_q1_q2_q3_reload(qcom_setup)
     app._cashflow_fy_accumulator = {}
 
     # 1. Persist & accumulate Q1 -> immediately calculated=True (3M)
-    _seed_db_row(values_col, cik, op_cf_id, 2026, 1, "2025-12-28", 3619000000, calculated=False)
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 1, "2025-12-28", 3619000000, calculated=False
+    )
     q1_stmt = _make_cf_stmt(cik, 2026, 1, "2025-12-28", 3619000000, -319000000)
     app._accumulate_for_quarterly(cik, q1_stmt, q1_stmt["_filing_doc"])
 
@@ -420,7 +543,9 @@ def test_immediate_per_quarter_deaccumulation_during_q1_q2_q3_reload(qcom_setup)
     assert q1_op["value"] == 3619000000.0 and q1_op["calculated"] is True
 
     # 2. Persist & accumulate Q2 -> immediately deaccumulated (7,414M - 3,619M = 3,795M) BEFORE Q3 runs
-    _seed_db_row(values_col, cik, op_cf_id, 2026, 2, "2026-03-29", 7414000000, calculated=False)
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 2, "2026-03-29", 7414000000, calculated=False
+    )
     q2_stmt = _make_cf_stmt(cik, 2026, 2, "2026-03-29", 7414000000, -540000000)
     app._accumulate_for_quarterly(cik, q2_stmt, q2_stmt["_filing_doc"])
 
@@ -428,7 +553,9 @@ def test_immediate_per_quarter_deaccumulation_during_q1_q2_q3_reload(qcom_setup)
     assert q2_op["value"] == 3795000000.0 and q2_op["calculated"] is True
 
     # 3. Persist & accumulate Q3 -> immediately deaccumulated (11,227M - (3,619M + 3,795M) = 3,813M)
-    _seed_db_row(values_col, cik, op_cf_id, 2026, 3, "2026-06-28", 11227000000, calculated=False)
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 3, "2026-06-28", 11227000000, calculated=False
+    )
     q3_stmt = _make_cf_stmt(cik, 2026, 3, "2026-06-28", 11227000000, -792000000)
     app._accumulate_for_quarterly(cik, q3_stmt, q3_stmt["_filing_doc"])
 

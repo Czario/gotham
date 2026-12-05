@@ -9,6 +9,7 @@ set, an LLM judge is consulted for the ambiguous middle only — there are
 blocking findings *and* something is still permitted — and may narrow the write
 or opt into a partial write.  It can never widen the validation ceiling.
 """
+
 from __future__ import annotations
 
 import logging
@@ -51,7 +52,10 @@ def _ask_decision_agent(
 ) -> Any:
     """Ask the LLM judge for a write plan (returns a dict or None)."""
     from filings_agent.agent.loop import run_agent_loop
-    from filings_agent.agent.prompts import DECISION_FINALIZE_DESCRIPTION, decision_system_prompt_TEMPLATE
+    from filings_agent.agent.prompts import (
+        DECISION_FINALIZE_DESCRIPTION,
+        decision_system_prompt_TEMPLATE,
+    )
     from filings_agent.tools.review_tools import build_review_tools
 
     tools = build_review_tools(state.get("bundles") or [])
@@ -103,8 +107,12 @@ def make_decide_node(
             from filings_agent.decision import ACTION_SKIP, ACTION_WRITE_PARTIAL
 
             new_permitted = [s for s in decision.permitted if s not in unresolved_stmts]
-            new_statements = [s for s in decision.statements if s not in unresolved_stmts]
-            new_blocked = list(dict.fromkeys(list(decision.blocked) + sorted(unresolved_stmts)))
+            new_statements = [
+                s for s in decision.statements if s not in unresolved_stmts
+            ]
+            new_blocked = list(
+                dict.fromkeys(list(decision.blocked) + sorted(unresolved_stmts))
+            )
             new_action = (
                 ACTION_SKIP
                 if not new_statements
@@ -136,7 +144,8 @@ def make_decide_node(
             except Exception as exc:  # noqa: BLE001 — fall back to the policy
                 logger.warning(
                     "decision agent unavailable for %s; keeping policy decision: %s",
-                    state.get("cik"), exc,
+                    state.get("cik"),
+                    exc,
                 )
 
         payload = decision.to_dict()

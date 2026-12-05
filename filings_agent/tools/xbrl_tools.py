@@ -3,6 +3,7 @@
 These tools allow LangGraph agent nodes to drive XBRL extraction
 dynamically instead of relying on deterministic procedural scripts.
 """
+
 from __future__ import annotations
 
 import logging
@@ -45,15 +46,12 @@ def validate_statement_classification_logic(
 ) -> dict[str, Any]:
     """Inspect concepts in line_items to confirm proper statement classification."""
     concepts = {
-        item.get("concept", "")
-        for item in line_items
-        if item.get("value") is not None
+        item.get("concept", "") for item in line_items if item.get("value") is not None
     }
 
     if statement_type == "income":
         has_revenue = any(
-            any(marker in c for marker in REVENUE_MARKERS)
-            for c in concepts
+            any(marker in c for marker in REVENUE_MARKERS) for c in concepts
         )
         if not has_revenue and len(line_items) < 25:
             return {
@@ -67,8 +65,7 @@ def validate_statement_classification_logic(
             }
     elif statement_type in ("balance", "balance_sheet"):
         has_bs = any(
-            any(marker in c for marker in BALANCE_SHEET_MARKERS)
-            for c in concepts
+            any(marker in c for marker in BALANCE_SHEET_MARKERS) for c in concepts
         )
         if not has_bs and len(line_items) < 25:
             return {
@@ -78,10 +75,7 @@ def validate_statement_classification_logic(
                 "reason": "Missing standard balance sheet markers (Assets/Liabilities/Equity).",
             }
     elif statement_type in ("cash_flow", "cashflow"):
-        has_cf = any(
-            any(marker in c for marker in CASH_FLOW_MARKERS)
-            for c in concepts
-        )
+        has_cf = any(any(marker in c for marker in CASH_FLOW_MARKERS) for c in concepts)
         if not has_cf and len(line_items) < 25:
             return {
                 "valid": False,
@@ -90,7 +84,11 @@ def validate_statement_classification_logic(
                 "reason": "Missing standard operating/investing/financing cash flow markers.",
             }
 
-    return {"valid": True, "statement_type": statement_type, "concept_count": len(line_items)}
+    return {
+        "valid": True,
+        "statement_type": statement_type,
+        "concept_count": len(line_items),
+    }
 
 
 @tool
@@ -115,7 +113,10 @@ def execute_xbrl_extraction(
     """
     if financial_processor is None:
         try:
-            from core.processors.statement_processor import EnhancedFinancialStatementProcessor
+            from core.processors.statement_processor import (
+                EnhancedFinancialStatementProcessor,
+            )
+
             financial_processor = EnhancedFinancialStatementProcessor()
         except ImportError:
             logger.error("Could not import EnhancedFinancialStatementProcessor")

@@ -17,6 +17,7 @@ Never fails the run: Q4 derivation is best-effort.  The summary lands in
 ``state["q4_calculation"]`` (observability) and every event is surfaced via
 ``[q4]`` report lines.
 """
+
 from __future__ import annotations
 
 import logging
@@ -103,7 +104,7 @@ def calculate_q4_node(state: EarningsAgentState) -> EarningsAgentState:
     report_call(
         f"  [q4]  ✓ {result['calculated']} flow + {result['point_in_time']} "
         f"point-in-time Q4 value(s) inserted{breakdown_str}; {result['skipped']} skipped"
-        f"{f'; {len(result['errors'])} error(s)' if result['errors'] else ''}"
+        f"{f'; {len(result["errors"])} error(s)' if result['errors'] else ''}"
     )
     for reason, n in sorted(result["skipped_reasons"].items()):
         report_call(f"  [q4]    · skipped {n}: {reason}")
@@ -112,8 +113,11 @@ def calculate_q4_node(state: EarningsAgentState) -> EarningsAgentState:
     logger.info(
         "calculate_q4_node: CIK %s FY%d — %d calculated, %d point-in-time, "
         "%d skipped (%s)",
-        cik, period.fiscal_year,
-        result["calculated"], result["point_in_time"], result["skipped"],
+        cik,
+        period.fiscal_year,
+        result["calculated"],
+        result["point_in_time"],
+        result["skipped"],
         "; ".join(f"{k}={v}" for k, v in sorted(result["skipped_reasons"].items())),
     )
     return {**state, "q4_calculation": result}

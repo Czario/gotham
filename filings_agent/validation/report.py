@@ -5,6 +5,7 @@ and persisted to the ``validation_reports`` collection by the validate node (see
 ``filings_agent/reports.py``).  Reports are written even when persistence of the
 statement data is refused, so a rejected filing is always traceable.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

@@ -19,6 +19,7 @@ Q4 = Annual − (Q1 + Q2 + Q3) and inserts the quarterly values into
 ``concept_values_quarterly`` (see ``nodes/q4.py`` / ``integrations/q4.py``).
 It runs only after a successful save and never fails the run.
 """
+
 from __future__ import annotations
 
 import logging

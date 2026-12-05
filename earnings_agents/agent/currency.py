@@ -19,6 +19,7 @@ This module provides deterministic, source-agnostic currency detection plus the
 statement-level currency resolution used by the extraction pipeline, the save
 gate, Q4 derivation, and guidance persistence.
 """
+
 from __future__ import annotations
 
 import re
@@ -27,28 +28,59 @@ from typing import Any, Iterable
 # (pattern, iso_code, human name).  Word-bounded so "CAD" does not match
 # "arcade".  Multi-word forms precede their single-token abbreviations.
 _CURRENCY_PATTERNS: list[tuple[re.Pattern[str], str, str]] = [
-    (re.compile(r"\b(?:U\.?S\.?\s+dollars?|US\s*dollars?|United States dollars?|USD)\b", re.I), "USD", "US dollars"),
+    (
+        re.compile(
+            r"\b(?:U\.?S\.?\s+dollars?|US\s*dollars?|United States dollars?|USD)\b",
+            re.I,
+        ),
+        "USD",
+        "US dollars",
+    ),
     (re.compile(r"\b(?:euros?|EUR)\b", re.I), "EUR", "euros"),
-    (re.compile(r"\b(?:pounds?\s+sterling|British pounds?|GBP)\b", re.I), "GBP", "pounds sterling"),
+    (
+        re.compile(r"\b(?:pounds?\s+sterling|British pounds?|GBP)\b", re.I),
+        "GBP",
+        "pounds sterling",
+    ),
     (re.compile(r"\b(?:Canadian dollars?|CAD)\b", re.I), "CAD", "Canadian dollars"),
     (re.compile(r"\b(?:Australian dollars?|AUD)\b", re.I), "AUD", "Australian dollars"),
-    (re.compile(r"\b(?:New Zealand dollars?|NZD)\b", re.I), "NZD", "New Zealand dollars"),
+    (
+        re.compile(r"\b(?:New Zealand dollars?|NZD)\b", re.I),
+        "NZD",
+        "New Zealand dollars",
+    ),
     (re.compile(r"\b(?:Swiss francs?|CHF)\b", re.I), "CHF", "Swiss francs"),
     (re.compile(r"\b(?:Japanese yen|JPY)\b", re.I), "JPY", "Japanese yen"),
-    (re.compile(r"\b(?:New Taiwan dollars?|Taiwan dollars?|NT\$|TWD)\b", re.I), "TWD", "New Taiwan dollars"),
+    (
+        re.compile(r"\b(?:New Taiwan dollars?|Taiwan dollars?|NT\$|TWD)\b", re.I),
+        "TWD",
+        "New Taiwan dollars",
+    ),
     (re.compile(r"\b(?:Hong Kong dollars?|HKD)\b", re.I), "HKD", "Hong Kong dollars"),
     (re.compile(r"\b(?:Singapore dollars?|SGD)\b", re.I), "SGD", "Singapore dollars"),
     (re.compile(r"\b(?:Korean won|KRW)\b", re.I), "KRW", "Korean won"),
     (re.compile(r"\b(?:Indian rupees?|INR)\b", re.I), "INR", "Indian rupees"),
     (re.compile(r"\b(?:Chinese yuan|renminbi|RMB|CNY)\b", re.I), "CNY", "Chinese yuan"),
-    (re.compile(r"\b(?:Brazilian reais|Brazilian real|BRL)\b", re.I), "BRL", "Brazilian reais"),
+    (
+        re.compile(r"\b(?:Brazilian reais|Brazilian real|BRL)\b", re.I),
+        "BRL",
+        "Brazilian reais",
+    ),
     (re.compile(r"\b(?:Mexican pesos?|MXN)\b", re.I), "MXN", "Mexican pesos"),
     (re.compile(r"\b(?:Swedish kron(?:a|or)|SEK)\b", re.I), "SEK", "Swedish kronor"),
-    (re.compile(r"\b(?:Norwegian kron(?:e|er)|NOK)\b", re.I), "NOK", "Norwegian kroner"),
+    (
+        re.compile(r"\b(?:Norwegian kron(?:e|er)|NOK)\b", re.I),
+        "NOK",
+        "Norwegian kroner",
+    ),
     (re.compile(r"\b(?:Danish kron(?:e|er)|DKK)\b", re.I), "DKK", "Danish kroner"),
     (re.compile(r"\b(?:South African rand|ZAR)\b", re.I), "ZAR", "South African rand"),
     (re.compile(r"\b(?:Polish zlot(?:y|ych)|PLN)\b", re.I), "PLN", "Polish zloty"),
-    (re.compile(r"\b(?:Israeli new shekels?|ILS)\b", re.I), "ILS", "Israeli new shekels"),
+    (
+        re.compile(r"\b(?:Israeli new shekels?|ILS)\b", re.I),
+        "ILS",
+        "Israeli new shekels",
+    ),
     (re.compile(r"\b(?:Turkish lira|TRY)\b", re.I), "TRY", "Turkish lira"),
 ]
 
@@ -66,10 +98,22 @@ _SYMBOL_AMOUNT_RX: dict[str, re.Pattern[str]] = {
 # currency.  The special/non-currency ISO codes (no currency, testing, metals)
 # and the pipeline's own sentinels are rejected.
 _ISO_CODE_RX = re.compile(r"^[A-Z]{3}$")
-_NON_CURRENCY_CODES = frozenset({
-    "XXX", "XTS", "XAU", "XAG", "XPT", "XPD", "XBA", "XBB", "XBC", "XBD",
-    "UNK", "MIX",
-})
+_NON_CURRENCY_CODES = frozenset(
+    {
+        "XXX",
+        "XTS",
+        "XAU",
+        "XAG",
+        "XPT",
+        "XPD",
+        "XBA",
+        "XBB",
+        "XBC",
+        "XBD",
+        "UNK",
+        "MIX",
+    }
+)
 
 
 def is_currency_code(currency: str | None) -> bool:
@@ -170,7 +214,10 @@ def usd_metadata(text: str) -> dict[str, Any]:
 
 # ── Statement-level currency resolution (USD preferred) ──────────────────────
 
-def choose_statement_currency(candidate_codes: Iterable[str | None]) -> tuple[str | None, str]:
+
+def choose_statement_currency(
+    candidate_codes: Iterable[str | None],
+) -> tuple[str | None, str]:
     """Choose ONE confirmed currency for a statement's values.
 
     USD wins when the filing presents USD for that statement; otherwise the
@@ -185,7 +232,10 @@ def choose_statement_currency(candidate_codes: Iterable[str | None]) -> tuple[st
         return "USD", "USD presentation preferred"
     if len(unique) == 1:
         return unique[0], "single reported currency"
-    return None, f"mixed statement currencies ({', '.join(unique)}) — no conversion performed"
+    return (
+        None,
+        f"mixed statement currencies ({', '.join(unique)}) — no conversion performed",
+    )
 
 
 def resolve_statement_currencies(
@@ -238,7 +288,9 @@ def resolve_statement_currencies(
 
 def document_currency(chosen_by_statement: dict[str, str | None]) -> str:
     """Collapse per-statement currencies into a document-level label."""
-    codes = sorted({c for c in (chosen_by_statement or {}).values() if is_currency_code(c)})
+    codes = sorted(
+        {c for c in (chosen_by_statement or {}).values() if is_currency_code(c)}
+    )
     if not codes:
         return "unknown"
     if len(codes) == 1:
@@ -246,7 +298,9 @@ def document_currency(chosen_by_statement: dict[str, str | None]) -> str:
     return "mixed"
 
 
-def validate_currency_metadata(metadata: dict[str, Any] | None) -> tuple[bool, str | None]:
+def validate_currency_metadata(
+    metadata: dict[str, Any] | None,
+) -> tuple[bool, str | None]:
     """Validate a document-level currency record.
 
     Returns ``(ok, error_message)``.  ``ok`` is True when the record names a

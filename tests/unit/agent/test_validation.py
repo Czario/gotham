@@ -3,6 +3,7 @@
 Covers each validator (structure / math / periods / plausibility), the report
 status derivation, and the validate node's report persistence.
 """
+
 from datetime import datetime, timezone
 
 import pytest
@@ -115,7 +116,12 @@ def test_balance_sheet_identity_mismatch_is_high():
 def test_assets_equal_liabilities_and_equity():
     items = [
         _item("us-gaap:Assets", 5_000_000, path="001", order_key="a"),
-        _item("us-gaap:LiabilitiesAndStockholdersEquity", 5_000_000, path="002", order_key="b"),
+        _item(
+            "us-gaap:LiabilitiesAndStockholdersEquity",
+            5_000_000,
+            path="002",
+            order_key="b",
+        ),
     ]
     assert check_math(_bundle("balancesheet", items)) == []
 
@@ -146,10 +152,20 @@ def test_duplicate_concept_is_medium():
 def test_same_concept_different_periods_is_not_a_duplicate():
     """Beginning/end-of-period balances (e.g. cash) are legitimate."""
     items = [
-        _item("us-gaap:CashAndCashEquivalentsAtCarryingValue", 1, path="001", order_key="a",
-              period="2023-09-30 00:00:00 to 2023-09-30 00:00:00"),
-        _item("us-gaap:CashAndCashEquivalentsAtCarryingValue", 2, path="002", order_key="b",
-              period="2024-09-28 00:00:00 to 2024-09-28 00:00:00"),
+        _item(
+            "us-gaap:CashAndCashEquivalentsAtCarryingValue",
+            1,
+            path="001",
+            order_key="a",
+            period="2023-09-30 00:00:00 to 2023-09-30 00:00:00",
+        ),
+        _item(
+            "us-gaap:CashAndCashEquivalentsAtCarryingValue",
+            2,
+            path="002",
+            order_key="b",
+            period="2024-09-28 00:00:00 to 2024-09-28 00:00:00",
+        ),
     ]
     findings = check_structure(_bundle(items=items))
     assert not [f for f in findings if f.type == "duplicate_concept"]
@@ -174,28 +190,43 @@ def test_empty_statement_is_non_blocking():
 
 def test_missing_period_end_is_medium():
     findings = check_periods(_bundle(items=_income_items(), reporting_period={}))
-    assert any(f.type == "missing_period_end" and f.severity == MEDIUM for f in findings)
+    assert any(
+        f.type == "missing_period_end" and f.severity == MEDIUM for f in findings
+    )
 
 
 def test_period_type_form_mismatch_is_medium():
     findings = check_periods(
         _bundle(
             items=_income_items(),
-            reporting_period={"end_date": "2024-12-31", "fiscal_year": 2024, "period_type": "quarterly"},
+            reporting_period={
+                "end_date": "2024-12-31",
+                "fiscal_year": 2024,
+                "period_type": "quarterly",
+            },
         )
     )
     assert any(f.type == "period_type_form_mismatch" for f in findings)
 
 
 def test_unusual_duration_is_low():
-    items = [_item("us-gaap:Revenues", 1, period="2024-12-30 00:00:00 to 2024-12-31 00:00:00")]
+    items = [
+        _item(
+            "us-gaap:Revenues", 1, period="2024-12-30 00:00:00 to 2024-12-31 00:00:00"
+        )
+    ]
     findings = check_periods(_bundle(items=items))
-    assert any(f.type == "unusual_period_duration" and f.severity == LOW for f in findings)
+    assert any(
+        f.type == "unusual_period_duration" and f.severity == LOW for f in findings
+    )
 
 
 def test_instant_period_has_no_duration_finding():
     items = [_item("us-gaap:Assets", 1, period="2024-12-31")]
-    assert not any(f.type == "unusual_period_duration" for f in check_periods(_bundle("balancesheet", items)))
+    assert not any(
+        f.type == "unusual_period_duration"
+        for f in check_periods(_bundle("balancesheet", items))
+    )
 
 
 # ── plausibility ────────────────────────────────────────────────────────────
@@ -203,7 +234,9 @@ def test_instant_period_has_no_duration_finding():
 
 def test_implausible_magnitude_is_medium():
     findings = check_plausibility(_bundle(items=[_item("us-gaap:Assets", 1e16)]))
-    assert any(f.type == "implausible_magnitude" and f.severity == MEDIUM for f in findings)
+    assert any(
+        f.type == "implausible_magnitude" and f.severity == MEDIUM for f in findings
+    )
 
 
 def test_unexpected_negative_value_is_medium():
@@ -230,7 +263,9 @@ def test_negative_equity_is_tolerated():
 
 
 def test_report_status_pass():
-    report = validate_bundles([_bundle(items=_income_items())], cik="1", form_type="10-K")
+    report = validate_bundles(
+        [_bundle(items=_income_items())], cik="1", form_type="10-K"
+    )
     assert report.status == "pass"
     assert report.blocking == []
 
@@ -330,12 +365,18 @@ def test_validate_node_without_store():
 
 
 def test_blocking_findings_exempts_absence_only_types():
-    assert blocking_findings(
-        [{"type": "missing_concept", "severity": HIGH, "message": "x"}]
-    ) == []
+    assert (
+        blocking_findings(
+            [{"type": "missing_concept", "severity": HIGH, "message": "x"}]
+        )
+        == []
+    )
     assert blocking_findings(
         [{"type": "math_mismatch", "severity": HIGH, "message": "x"}]
     )
-    assert blocking_findings(
-        [{"type": "duplicate_concept", "severity": MEDIUM, "message": "x"}]
-    ) == []
+    assert (
+        blocking_findings(
+            [{"type": "duplicate_concept", "severity": MEDIUM, "message": "x"}]
+        )
+        == []
+    )

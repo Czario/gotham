@@ -1,4 +1,5 @@
 """Unit tests for --guidance-only / --guidence-only mode."""
+
 from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
@@ -32,12 +33,24 @@ def test_build_guidance_only_graph_runs_only_guidance_even_when_disabled(monkeyp
 
     upsert_mock = MagicMock(return_value={"n_records": 1, "upserted": 1, "demoted": 0})
     score_mock = MagicMock(return_value={"scored": 0})
-    mda_provider = MagicMock(return_value="Item 2. Management's Discussion and Analysis. Outlook: Revenue $100M-$110M.")
+    mda_provider = MagicMock(
+        return_value="Item 2. Management's Discussion and Analysis. Outlook: Revenue $100M-$110M."
+    )
 
-    with patch("filings_agent.agent.loop.run_agent_loop", return_value={"guidance": [fake_record]}), \
-         patch("filings_agent.agent.guidance.normalize_guidance_records", return_value=([fake_record], [])), \
-         patch("filings_agent.integrations.guidance.upsert_guidance_records", upsert_mock), \
-         patch("filings_agent.integrations.guidance.score_guidance_for_cik", score_mock):
+    with (
+        patch(
+            "filings_agent.agent.loop.run_agent_loop",
+            return_value={"guidance": [fake_record]},
+        ),
+        patch(
+            "filings_agent.agent.guidance.normalize_guidance_records",
+            return_value=([fake_record], []),
+        ),
+        patch(
+            "filings_agent.integrations.guidance.upsert_guidance_records", upsert_mock
+        ),
+        patch("filings_agent.integrations.guidance.score_guidance_for_cik", score_mock),
+    ):
         graph = build_guidance_only_graph(mda_provider=mda_provider)
         state = new_state(
             cik="0000320193",
@@ -74,9 +87,24 @@ def test_sec_scraper_cli_accepts_both_guidance_only_spellings():
             app = app_cls.return_value
             app.setup_database.return_value = True
             app.process_multiple_companies.return_value = {
-                "0000320193": {"ticker": "AAPL", "processed": 1, "skipped": 0, "failed": 0, "success": True}
+                "0000320193": {
+                    "ticker": "AAPL",
+                    "processed": 1,
+                    "skipped": 0,
+                    "failed": 0,
+                    "success": True,
+                }
             }
-            sec_scraper_cli.main(["--companies", "0000320193", "--form", "10k-10q", flag, "--no-download-html-filings"])
+            sec_scraper_cli.main(
+                [
+                    "--companies",
+                    "0000320193",
+                    "--form",
+                    "10k-10q",
+                    flag,
+                    "--no-download-html-filings",
+                ]
+            )
             _, kwargs = app_cls.call_args
             assert kwargs["guidance_only"] is True
 
@@ -86,11 +114,29 @@ def test_sec_scraper_cli_rejects_conflicting_flags_with_guidance_only():
     import sec_scraper_cli
 
     with pytest.raises(SystemExit) as exc1:
-        sec_scraper_cli.main(["--companies", "0000320193", "--form", "10k-10q", "--guidence-only", "--only-download-files"])
+        sec_scraper_cli.main(
+            [
+                "--companies",
+                "0000320193",
+                "--form",
+                "10k-10q",
+                "--guidence-only",
+                "--only-download-files",
+            ]
+        )
     assert exc1.value.code == 1
 
     with pytest.raises(SystemExit) as exc2:
-        sec_scraper_cli.main(["--companies", "0000320193", "--form", "10k-10q", "--guidence-only", "--fix-hierarchy"])
+        sec_scraper_cli.main(
+            [
+                "--companies",
+                "0000320193",
+                "--form",
+                "10k-10q",
+                "--guidence-only",
+                "--fix-hierarchy",
+            ]
+        )
     assert exc2.value.code == 1
 
 
@@ -114,14 +160,27 @@ def test_process_company_guidance_only_skips_statements_and_company_stage():
     app.progress.label.return_value = "AAPL"
     app.progress.filing_bar.return_value = MagicMock()
     app.company_transformer = MagicMock()
-    app.company_transformer.transform_company_data.return_value = {"cik": "0000320193", "name": "Apple Inc."}
+    app.company_transformer.transform_company_data.return_value = {
+        "cik": "0000320193",
+        "name": "Apple Inc.",
+    }
     app.sec_client = MagicMock()
     app.sec_client.get_ticker_from_cik.return_value = "AAPL"
     app.sec_client.get_company_submissions.return_value = (
         {"name": "Apple Inc.", "cik": "0000320193"},
         [
-            {"accessionNumber": "0000320193-26-000001", "form": "10-Q", "filingDate": "2026-05-01", "reportDate": "2026-03-31"},
-            {"accessionNumber": "0000320193-25-000099", "form": "10-K", "filingDate": "2025-11-01", "reportDate": "2025-09-27"},
+            {
+                "accessionNumber": "0000320193-26-000001",
+                "form": "10-Q",
+                "filingDate": "2026-05-01",
+                "reportDate": "2026-03-31",
+            },
+            {
+                "accessionNumber": "0000320193-25-000099",
+                "form": "10-K",
+                "filingDate": "2025-11-01",
+                "reportDate": "2025-09-27",
+            },
         ],
     )
 
@@ -131,9 +190,13 @@ def test_process_company_guidance_only_skips_statements_and_company_stage():
     app._format_filing_period = MagicMock(return_value="FY2026 Q1")
     app._record_filing_session = MagicMock()
     # Financial statement dedup would return True, but MUST NOT be consulted in guidance_only mode!
-    app._find_existing_filing = MagicMock(return_value={"_id": "already-has-statements"})
+    app._find_existing_filing = MagicMock(
+        return_value={"_id": "already-has-statements"}
+    )
     # Guidance already exists only for the second filing
-    app._find_existing_guidance = MagicMock(side_effect=lambda cik, acc: acc == "0000320193-25-000099")
+    app._find_existing_guidance = MagicMock(
+        side_effect=lambda cik, acc: acc == "0000320193-25-000099"
+    )
     app.process_filing_with_full_data = MagicMock(return_value=True)
     app.process_filing_guidance_only = MagicMock(return_value=True)
     app._run_company_agent_stage = MagicMock()
@@ -145,7 +208,10 @@ def test_process_company_guidance_only_skips_statements_and_company_stage():
     assert result["skipped"] == 1
     assert result["failed"] == 0
     app.process_filing_guidance_only.assert_called_once()
-    assert app.process_filing_guidance_only.call_args[0][1]["accessionNumber"] == "0000320193-26-000001"
+    assert (
+        app.process_filing_guidance_only.call_args[0][1]["accessionNumber"]
+        == "0000320193-26-000001"
+    )
     app.process_filing_with_full_data.assert_not_called()
     app._find_existing_filing.assert_not_called()
     app._run_company_agent_stage.assert_not_called()
@@ -284,13 +350,21 @@ def test_upsert_guidance_never_duplicates_across_reruns_and_variants(monkeypatch
 
     # Run 1: unpadded CIK + -xbrl accession suffix
     guidance_int.upsert_guidance_records(
-        "320193", [rec_v1], accession_number="0000320193-26-000001-xbrl", form_type="10-Q", filing_period=fp
+        "320193",
+        [rec_v1],
+        accession_number="0000320193-26-000001-xbrl",
+        form_type="10-Q",
+        filing_period=fp,
     )
     assert len(col.docs) == 1
 
     # Run 2: padded CIK + clean accession + drifted period.period_type + duplicate same-concept record in batch
     guidance_int.upsert_guidance_records(
-        "0000320193", [rec_v2, rec_same_concept], accession_number="0000320193-26-000001", form_type="10-Q", filing_period=fp
+        "0000320193",
+        [rec_v2, rec_same_concept],
+        accession_number="0000320193-26-000001",
+        form_type="10-Q",
+        filing_period=fp,
     )
     assert len(col.docs) == 1
     assert col.docs[0]["value"] == 106e9
@@ -299,25 +373,30 @@ def test_upsert_guidance_never_duplicates_across_reruns_and_variants(monkeypatch
 
     # Run 3: pre-existing duplicate LLM doc injected + manual doc for another metric
     col.docs.append({**col.docs[0], "_id": 999})
-    col.docs.append({
-        "_id": 1000,
-        "cik": "0000320193",
-        "accession_number": "0000320193-26-000001",
-        "metric": "capex",
-        "basis": "gaap",
-        "period": {"fiscal_year": 2026, "quarter": 2, "period_type": "quarterly"},
-        "period_type": "quarterly",
-        "source": "manual",
-        "value": 5e9,
-    })
+    col.docs.append(
+        {
+            "_id": 1000,
+            "cik": "0000320193",
+            "accession_number": "0000320193-26-000001",
+            "metric": "capex",
+            "basis": "gaap",
+            "period": {"fiscal_year": 2026, "quarter": 2, "period_type": "quarterly"},
+            "period_type": "quarterly",
+            "source": "manual",
+            "value": 5e9,
+        }
+    )
     assert len(col.docs) == 3
 
     guidance_int.upsert_guidance_records(
-        "0000320193", [rec_v2], accession_number="0000320193-26-000001", form_type="10-Q", filing_period=fp
+        "0000320193",
+        [rec_v2],
+        accession_number="0000320193-26-000001",
+        form_type="10-Q",
+        filing_period=fp,
     )
     # Exactly 1 LLM doc + 1 untouched manual doc
     llm_docs = [d for d in col.docs if d["source"] == "llm"]
     manual_docs = [d for d in col.docs if d["source"] == "manual"]
     assert len(llm_docs) == 1
     assert len(manual_docs) == 1
-

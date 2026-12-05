@@ -1,4 +1,5 @@
 """The earnings agent loop must stop even if the model never finalizes."""
+
 from __future__ import annotations
 
 import pytest

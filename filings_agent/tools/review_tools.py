@@ -2,6 +2,7 @@
 
 Tools inspect in-memory values and never modify them.
 """
+
 from __future__ import annotations
 
 import ast
@@ -17,17 +18,19 @@ def _concept_rows(bundles: list[Any]) -> list[dict[str, Any]]:
         for item in getattr(bundle, "concepts", None) or []:
             if not isinstance(item, dict):
                 continue
-            rows.append({
-                "statement_type": getattr(bundle, "statement_type", ""),
-                "concept": item.get("concept"),
-                "label": item.get("label"),
-                "value": item.get("value"),
-                "period": item.get("period"),
-                "path": item.get("path"),
-                "order_key": item.get("order_key"),
-                "unit": item.get("unit"),
-                "fact_id": item.get("fact_id"),
-            })
+            rows.append(
+                {
+                    "statement_type": getattr(bundle, "statement_type", ""),
+                    "concept": item.get("concept"),
+                    "label": item.get("label"),
+                    "value": item.get("value"),
+                    "period": item.get("period"),
+                    "path": item.get("path"),
+                    "order_key": item.get("order_key"),
+                    "unit": item.get("unit"),
+                    "fact_id": item.get("fact_id"),
+                }
+            )
     return rows
 
 

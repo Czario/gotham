@@ -13,9 +13,9 @@ class EarningsAgentState(TypedDict):
     # they must never go through HTTP/curl/Playwright URL fetching.
     local_filing_path: NotRequired[Optional[str]]
     supplemental_file_urls: NotRequired[Optional[list[str]]]
-    file_type: Optional[str]   # "pdf" | "html"
+    file_type: Optional[str]  # "pdf" | "html"
     raw_text: Optional[str]
-    metrics: Optional[dict]    # serialised EarningsMetrics
+    metrics: Optional[dict]  # serialised EarningsMetrics
     error: Optional[str]
     # pending → discovered → fetched → text_extracted → extracted → saved | failed
     status: str
@@ -30,19 +30,31 @@ class EarningsAgentState(TypedDict):
     # Empty list (not None) means the node ran but the company was not found,
     # triggering the generic extraction path.
     cik: NotRequired[Optional[str]]
-    company_industry: NotRequired[Optional[dict]]  # {sic_code, sic_description} from normalize_data.companies
+    company_industry: NotRequired[
+        Optional[dict]
+    ]  # {sic_code, sic_description} from normalize_data.companies
     # Statements targeted for extraction: ["income", "balancesheet", "cashflow"]
     target_statements: NotRequired[Optional[list[str]]]
-    target_concepts: NotRequired[Optional[list]]    # concept dicts from normalized_concepts_quarterly
+    target_concepts: NotRequired[
+        Optional[list]
+    ]  # concept dicts from normalized_concepts_quarterly
     # concept_id strings (subset of target_concepts) that had a value in the
     # last N stored periods. Used to prune the extraction prompt to concepts the
     # company actually reports. Empty/None means no pruning (bootstrap / disabled).
     recent_concept_ids: NotRequired[Optional[list[str]]]
-    calculated_concepts: NotRequired[Optional[list]]  # system:/calculated concept dicts for derivation
-    concept_metrics: NotRequired[Optional[dict]]    # concept_id → float for normalize_data upsert
-    derived_concept_ids: NotRequired[Optional[list[str]]]  # concept_ids filled by Tier-3 derivation
+    calculated_concepts: NotRequired[
+        Optional[list]
+    ]  # system:/calculated concept dicts for derivation
+    concept_metrics: NotRequired[
+        Optional[dict]
+    ]  # concept_id → float for normalize_data upsert
+    derived_concept_ids: NotRequired[
+        Optional[list[str]]
+    ]  # concept_ids filled by Tier-3 derivation
     fiscal_year_end_month: NotRequired[Optional[int]]
-    fiscal_year_end_code: NotRequired[Optional[str]]  # raw MMDD string, e.g. "0130" or "1231"
+    fiscal_year_end_code: NotRequired[
+        Optional[str]
+    ]  # raw MMDD string, e.g. "0130" or "1231"
     # ── Agent-detected reporting period (agent/period.py) ──────────────────
     # The reporting period is decided ONLY by the period agent reading the
     # filing document (Q4 == annual).  This is the sole period state record;
@@ -54,8 +66,8 @@ class EarningsAgentState(TypedDict):
     mapped_metric_keys: NotRequired[Optional[list[str]]]
     # Labels of target_concepts that had no value mapped after all tiers.
     # Stored by agent pipeline; consumed by the save/completeness gate.
-    missing_concept_labels: NotRequired[Optional[list[str]]]   # all unmapped
-    missing_segment_labels: NotRequired[Optional[list[str]]]   # dimensional only
+    missing_concept_labels: NotRequired[Optional[list[str]]]  # all unmapped
+    missing_segment_labels: NotRequired[Optional[list[str]]]  # dimensional only
     missing_toplevel_labels: NotRequired[Optional[list[str]]]  # non-dimensional only
     # Canonical currency metadata.  The extraction agent is the authority
     # (reports __currency__ per table via detect_currency); the deterministic
@@ -75,7 +87,9 @@ class EarningsAgentState(TypedDict):
     # mongodb_save_node performs the replace ATOMICALLY inside
     # upsert_concept_values (write-first + stale sweep) — this flag only
     # drives messaging ("replacing X") and triggers Q4 recalculation.
-    _pending_replace: NotRequired[Optional[dict]]  # {"cik"}; period is canonical detected_period
+    _pending_replace: NotRequired[
+        Optional[dict]
+    ]  # {"cik"}; period is canonical detected_period
     _replace_period_label: NotRequired[Optional[str]]  # human-readable period label
     # ── Post-save Q4 derivation (income statement only) ───────────────────
     # Summary of the Q4 calculation that runs after an ANNUAL save:

@@ -5,6 +5,7 @@ It must detect all three statements (income, balance sheet, cash flow) — not
 just the income statement — so multi-statement runs skip the expensive LLM
 indexer only when the routed exhibit actually holds everything requested.
 """
+
 from __future__ import annotations
 
 import unittest
@@ -53,11 +54,13 @@ Increase/(decrease) in cash, cash equivalents and restricted cash
 
 
 def _doc_map_for(text: str, exhibit: str) -> list[dict]:
-    return [{
-        "exhibit": exhibit,
-        "line_start": 1,
-        "line_end": text.count("\n") + 1,
-    }]
+    return [
+        {
+            "exhibit": exhibit,
+            "line_start": 1,
+            "line_end": text.count("\n") + 1,
+        }
+    ]
 
 
 class TestPrescanStatements(unittest.TestCase):
@@ -91,19 +94,26 @@ class TestPrescanStatements(unittest.TestCase):
         income_exhibit = _IS_ONLY
         full_exhibit = _IS_ONLY + "\n" + _BS_CF
         combined = (
-            "=== EX-99.1 (income only) ===\n" + income_exhibit
-            + "\n=== EX-99.2 (all three) ===\n" + full_exhibit
+            "=== EX-99.1 (income only) ===\n"
+            + income_exhibit
+            + "\n=== EX-99.2 (all three) ===\n"
+            + full_exhibit
         )
         lines = combined.split("\n")
         doc_map = [
             {
                 "exhibit": "EX-99.1",
                 "line_start": 1,
-                "line_end": len(("=== EX-99.1 (income only) ===\n" + income_exhibit).split("\n")),
+                "line_end": len(
+                    ("=== EX-99.1 (income only) ===\n" + income_exhibit).split("\n")
+                ),
             },
             {
                 "exhibit": "EX-99.2",
-                "line_start": len(("=== EX-99.1 (income only) ===\n" + income_exhibit).split("\n")) + 1,
+                "line_start": len(
+                    ("=== EX-99.1 (income only) ===\n" + income_exhibit).split("\n")
+                )
+                + 1,
                 "line_end": len(lines),
             },
         ]
@@ -118,24 +128,34 @@ class TestHintCoversTargets(unittest.TestCase):
         return {"income": income, "balance_sheet": bs, "cash_flow": cf}
 
     def test_all_three_targets_require_all_three_statements(self):
-        self.assertTrue(_hint_covers_targets(self._hint(), ["income", "balancesheet", "cashflow"]))
-        self.assertFalse(
-            _hint_covers_targets(self._hint(cf=False), ["income", "balancesheet", "cashflow"])
+        self.assertTrue(
+            _hint_covers_targets(self._hint(), ["income", "balancesheet", "cashflow"])
         )
         self.assertFalse(
-            _hint_covers_targets(self._hint(bs=False), ["income", "balancesheet", "cashflow"])
+            _hint_covers_targets(
+                self._hint(cf=False), ["income", "balancesheet", "cashflow"]
+            )
+        )
+        self.assertFalse(
+            _hint_covers_targets(
+                self._hint(bs=False), ["income", "balancesheet", "cashflow"]
+            )
         )
 
     def test_income_only_target(self):
         self.assertTrue(_hint_covers_targets(self._hint(), ["income"]))
-        self.assertTrue(_hint_covers_targets(self._hint(bs=False, cf=False), ["income"]))
+        self.assertTrue(
+            _hint_covers_targets(self._hint(bs=False, cf=False), ["income"])
+        )
 
     def test_balancesheet_and_cashflow_target(self):
         self.assertTrue(
             _hint_covers_targets(self._hint(income=False), ["balancesheet", "cashflow"])
         )
         self.assertFalse(
-            _hint_covers_targets(self._hint(income=False, cf=False), ["balancesheet", "cashflow"])
+            _hint_covers_targets(
+                self._hint(income=False, cf=False), ["balancesheet", "cashflow"]
+            )
         )
 
 

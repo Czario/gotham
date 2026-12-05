@@ -14,6 +14,7 @@ The mapping is deterministic and based on documented FASB standard transitions â
 no inference or LLM involved. Concepts not in any equivalence class map to
 themselves (identity), so this is always safe to apply.
 """
+
 from typing import Dict
 
 # Each tuple is an equivalence class of us-gaap concepts that represent the same

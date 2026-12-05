@@ -25,6 +25,7 @@ and writes ``result {actual_value, actual_accession_number, delta_abs,
 delta_pct, outcome}`` back onto the doc.  Non-GAAP metrics with no mapping
 stay ``result=None`` (enrichment shows outcome=``pending``).
 """
+
 from __future__ import annotations
 
 import logging
@@ -118,11 +119,15 @@ def _resolve_concept(db: Any, guidance_doc: dict[str, Any]) -> dict[str, Any] | 
             return None
         variants = _label_variants(label)
         mapping = db["concepts_standard_mapping"]
-        docs = list(mapping.find({
-            "standard_label": {"$in": variants},
-            "statement_type": statement_type,
-            "isActive": {"$ne": False},
-        }))
+        docs = list(
+            mapping.find(
+                {
+                    "standard_label": {"$in": variants},
+                    "statement_type": statement_type,
+                    "isActive": {"$ne": False},
+                }
+            )
+        )
         for d in docs:
             for n in d.get("concepts") or []:
                 if n and n not in names:
@@ -135,21 +140,29 @@ def _resolve_concept(db: Any, guidance_doc: dict[str, Any]) -> dict[str, Any] | 
             # GAAP labels the mapping vocabulary lacks.
             norm_label = _norm_label(label)
             for col_name in col_order:
-                for row in db[col_name].find({
-                    "cik": cik, "statement_type": statement_type,
-                }):
+                for row in db[col_name].find(
+                    {
+                        "cik": cik,
+                        "statement_type": statement_type,
+                    }
+                ):
                     row_label = (row.get("label") or "").strip()
-                    if row_label and _norm_label(row_label) == norm_label \
-                            and row.get("concept"):
+                    if (
+                        row_label
+                        and _norm_label(row_label) == norm_label
+                        and row.get("concept")
+                    ):
                         return {"name": row["concept"], "_id": row["_id"]}
             return None
 
     for col_name in col_order:
-        row = db[col_name].find_one({
-            "cik": cik,
-            "concept": {"$in": names},
-            "statement_type": statement_type,
-        })
+        row = db[col_name].find_one(
+            {
+                "cik": cik,
+                "concept": {"$in": names},
+                "statement_type": statement_type,
+            }
+        )
         if row is not None and row.get("concept"):
             return {"name": row["concept"], "_id": row["_id"]}
     return None
@@ -162,7 +175,10 @@ def _resolve_concept_id(db: Any, guidance_doc: dict[str, Any]) -> Any | None:
 
 
 def _find_actual(
-    db: Any, cik: str, concept_id: Any, covered_period: dict[str, Any],
+    db: Any,
+    cik: str,
+    concept_id: Any,
+    covered_period: dict[str, Any],
 ) -> dict[str, Any] | None:
     """Read the stored actual for a covered period from concept_values_*."""
     fy = covered_period.get("fiscal_year")
@@ -170,22 +186,28 @@ def _find_actual(
         return None
     q = covered_period.get("quarter")
     try:
-        oid = concept_id  # ObjectId when real Mongo, str in tests — both work as filters
+        oid = (
+            concept_id  # ObjectId when real Mongo, str in tests — both work as filters
+        )
     except Exception:  # noqa: BLE001
         oid = concept_id
     if q is not None:
-        doc = db["concept_values_quarterly"].find_one({
-            "cik": cik,
-            "concept_id": oid,
-            "reporting_period.fiscal_year": fy,
-            "reporting_period.quarter": q,
-        })
+        doc = db["concept_values_quarterly"].find_one(
+            {
+                "cik": cik,
+                "concept_id": oid,
+                "reporting_period.fiscal_year": fy,
+                "reporting_period.quarter": q,
+            }
+        )
     else:
-        doc = db["concept_values_annual"].find_one({
-            "cik": cik,
-            "concept_id": oid,
-            "reporting_period.fiscal_year": fy,
-        })
+        doc = db["concept_values_annual"].find_one(
+            {
+                "cik": cik,
+                "concept_id": oid,
+                "reporting_period.fiscal_year": fy,
+            }
+        )
     if doc is None:
         return None
     return {
@@ -323,7 +345,10 @@ def upsert_guidance_records(
             logger.info(
                 "guidance: skipping LLM write for CIK %s metric=%s FY%s Q%s — "
                 "source=manual exists",
-                cik_norm, metric, fy, q,
+                cik_norm,
+                metric,
+                fy,
+                q,
             )
             summary["skipped_manual"] += 1
             continue
@@ -352,19 +377,21 @@ def upsert_guidance_records(
         event_type = rec.get("event_type") or "initial"
         if supersedes and event_type == "initial":
             event_type = "updated"  # a replacement, even when the filing said initial
-        doc.update({
-            "cik": cik_norm,
-            "accession_number": acc_norm,
-            "form_type": form_type,
-            "filing_period": filing_period_doc,
-            "supersedes": supersedes,
-            "is_current": True,
-            "event_type": event_type,
-            "source": "llm",
-            "edited_by": None,
-            "edited_at": None,
-            "updated_at": now,
-        })
+        doc.update(
+            {
+                "cik": cik_norm,
+                "accession_number": acc_norm,
+                "form_type": form_type,
+                "filing_period": filing_period_doc,
+                "supersedes": supersedes,
+                "is_current": True,
+                "event_type": event_type,
+                "source": "llm",
+                "edited_by": None,
+                "edited_at": None,
+                "updated_at": now,
+            }
+        )
 
         # concept must never stay null when the company HAS a matching concept
         # row — resolve the standard_label via the existing mapping vocabulary
@@ -416,7 +443,8 @@ def upsert_guidance_records(
         if hasattr(col, "find"):
             try:
                 existing_docs = [
-                    d for d in col.find(existing_query, {"_id": 1})
+                    d
+                    for d in col.find(existing_query, {"_id": 1})
                     if isinstance(d, dict) and d.get("_id") is not None
                 ]
             except Exception:  # noqa: BLE001
@@ -435,7 +463,9 @@ def upsert_guidance_records(
             extra_ids = [d["_id"] for d in existing_docs[1:] if d["_id"] != target_id]
             if extra_ids and hasattr(col, "delete_many"):
                 try:
-                    del_dup = col.delete_many({"_id": {"$in": extra_ids}, "source": "llm"})
+                    del_dup = col.delete_many(
+                        {"_id": {"$in": extra_ids}, "source": "llm"}
+                    )
                     summary["swept"] += getattr(del_dup, "deleted_count", 0)
                 except Exception as exc:  # noqa: BLE001
                     logger.debug("guidance duplicate collapse skipped: %s", exc)
@@ -472,18 +502,22 @@ def upsert_guidance_records(
     # duplicate guidance rows in guidance_values.  Manual entries are untouched.
     if acc_vars and written_ids and hasattr(col, "delete_many"):
         try:
-            del_res = col.delete_many({
-                "cik": {"$in": cik_vars},
-                "accession_number": {"$in": acc_vars},
-                "source": "llm",
-                "_id": {"$nin": written_ids},
-            })
+            del_res = col.delete_many(
+                {
+                    "cik": {"$in": cik_vars},
+                    "accession_number": {"$in": acc_vars},
+                    "source": "llm",
+                    "_id": {"$nin": written_ids},
+                }
+            )
             swept = getattr(del_res, "deleted_count", 0)
             summary["swept"] += swept
             if swept:
                 logger.info(
                     "guidance: swept %d stale/duplicate LLM doc(s) for CIK %s %s",
-                    swept, cik_norm, acc_norm,
+                    swept,
+                    cik_norm,
+                    acc_norm,
                 )
         except Exception as exc:  # noqa: BLE001
             logger.debug("guidance stale sweep skipped: %s", exc)
@@ -502,7 +536,10 @@ def score_guidance_for_cik(
     col = _guidance_col(db)
     now = datetime.now(tz=timezone.utc)
     summary: dict[str, Any] = {
-        "checked": 0, "scored": 0, "unresolved": 0, "errors": 0,
+        "checked": 0,
+        "scored": 0,
+        "unresolved": 0,
+        "errors": 0,
         "currency_mismatch": 0,
     }
 

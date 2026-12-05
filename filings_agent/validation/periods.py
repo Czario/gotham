@@ -4,6 +4,7 @@ The period is produced upstream (SEC metadata + the fiscal-year calculator), so
 these checks are mostly a sanity net: is there a usable period end, does the
 declared period type match the form, and is any value's duration absurd?
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -80,7 +81,7 @@ def check_periods(bundle: Any) -> list[Finding]:
 
     # Duration sanity — report at most one finding per bundle.
     odd: list[dict] = []
-    for item in (getattr(bundle, "concepts", None) or []):
+    for item in getattr(bundle, "concepts", None) or []:
         if not isinstance(item, dict):
             continue
         days = duration_days(item.get("period"))

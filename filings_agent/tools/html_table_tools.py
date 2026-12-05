@@ -5,6 +5,7 @@ so any agent node (extraction, hierarchy, review) can inspect the human-visible
 SEC ``.htm`` filing tables directly instead of relying solely on brittle
 deterministic parsers.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -17,7 +18,9 @@ from typing import Any, Optional
 from langchain_core.tools import StructuredTool
 
 _HTML_INDEX_LOCK = threading.Lock()
-_HTML_INDEX_CACHE: OrderedDict[str, tuple[list[dict[str, Any]], list[str]]] = OrderedDict()
+_HTML_INDEX_CACHE: OrderedDict[str, tuple[list[dict[str, Any]], list[str]]] = (
+    OrderedDict()
+)
 _HTML_INDEX_MAX = 16
 
 
@@ -40,7 +43,11 @@ def load_filing_html(
         resolved_dir = (
             html_dir
             or os.getenv("SEC_HTML_DOWNLOAD_PATH")
-            or (None if os.getenv("SEC_NO_DOWNLOAD_HTML", "") else str(Path.home() / "sec_html_filings"))
+            or (
+                None
+                if os.getenv("SEC_NO_DOWNLOAD_HTML", "")
+                else str(Path.home() / "sec_html_filings")
+            )
         )
         path = find_local_html(
             str(accession_number),
@@ -69,7 +76,9 @@ def _table_context_title(table_tag: Any) -> str:
 
     prev = table_tag
     for _ in range(12):
-        prev = prev.find_previous(["h1", "h2", "h3", "h4", "p", "div", "b", "strong", "font"])
+        prev = prev.find_previous(
+            ["h1", "h2", "h3", "h4", "p", "div", "b", "strong", "font"]
+        )
         if prev is None:
             break
         txt = _clean_cell(prev.get_text(" ", strip=True))
@@ -78,9 +87,17 @@ def _table_context_title(table_tag: Any) -> str:
         if any(
             kw in txt.lower()
             for kw in (
-                "consolidated", "statement", "balance sheet", "operations",
-                "income", "cash flow", "earnings", "financial position",
-                "in thousands", "in millions", "unaudited",
+                "consolidated",
+                "statement",
+                "balance sheet",
+                "operations",
+                "income",
+                "cash flow",
+                "earnings",
+                "financial position",
+                "in thousands",
+                "in millions",
+                "unaudited",
             )
         ):
             parts.insert(0, txt[:160])
@@ -94,7 +111,11 @@ def _format_table_row(tbl: dict[str, Any], r_idx: int) -> str:
     rows = tbl.get("rows") or []
     row = rows[r_idx] if 0 <= r_idx < len(rows) else []
     styles = tbl.get("row_styles") or []
-    st = styles[r_idx] if 0 <= r_idx < len(styles) and isinstance(styles[r_idx], dict) else {}
+    st = (
+        styles[r_idx]
+        if 0 <= r_idx < len(styles) and isinstance(styles[r_idx], dict)
+        else {}
+    )
     tags: list[str] = []
     indent_lvl = int(st.get("indent_level") or 0)
     if indent_lvl > 0:
@@ -125,27 +146,34 @@ def _index_html_tables(html_text: str) -> tuple[list[dict[str, Any]], list[str]]
 
     warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
     soup = BeautifulSoup(html_text, "lxml")
-    for hidden_tag in soup.find_all(lambda t: t.name and (t.name.lower() == "ix:hidden" or t.has_attr("hidden"))):
+    for hidden_tag in soup.find_all(
+        lambda t: t.name and (t.name.lower() == "ix:hidden" or t.has_attr("hidden"))
+    ):
         hidden_tag.decompose()
     tables: list[dict[str, Any]] = []
     for idx, tbl in enumerate(soup.find_all("table")):
         rows: list[list[str]] = []
         for tr in tbl.find_all("tr"):
-            cells = [_clean_cell(td.get_text(" ", strip=True)) for td in tr.find_all(["th", "td"])]
+            cells = [
+                _clean_cell(td.get_text(" ", strip=True))
+                for td in tr.find_all(["th", "td"])
+            ]
             non_empty = [c for c in cells if c and c != "$"]
             if non_empty:
                 rows.append(non_empty)
         if len(rows) < 3:
             continue
         title = _table_context_title(tbl)
-        tables.append({
-            "table_id": len(tables),
-            "dom_index": idx,
-            "title": title,
-            "row_count": len(rows),
-            "rows": rows,
-            "row_styles": [],
-        })
+        tables.append(
+            {
+                "table_id": len(tables),
+                "dom_index": idx,
+                "title": title,
+                "row_count": len(rows),
+                "rows": rows,
+                "row_styles": [],
+            }
+        )
 
     full_text = soup.get_text("\n")
     lines = [_clean_cell(ln) for ln in full_text.splitlines()]
@@ -171,7 +199,11 @@ def build_html_table_tools(
         cache_key = (
             f"acc:{accession_number}"
             if accession_number
-            else (f"sha:{hashlib.sha256(html_text.encode('utf-8', errors='ignore')).hexdigest()[:24]}" if html_text else None)
+            else (
+                f"sha:{hashlib.sha256(html_text.encode('utf-8', errors='ignore')).hexdigest()[:24]}"
+                if html_text
+                else None
+            )
         )
         if cache_key:
             with _HTML_INDEX_LOCK:
@@ -214,22 +246,44 @@ def build_html_table_tools(
         hint = (statement_hint or "").strip().lower()
         scored: list[tuple[int, dict[str, Any]]] = []
         for t in tables:
-            blob = (t["title"] + " " + " ".join(" ".join(r) for r in t["rows"][:4])).lower()
+            blob = (
+                t["title"] + " " + " ".join(" ".join(r) for r in t["rows"][:4])
+            ).lower()
             score = 0
             if hint:
                 if "income" in hint or "oper" in hint:
-                    for kw in ("operations", "income", "earnings", "revenue", "sales", "gross profit"):
+                    for kw in (
+                        "operations",
+                        "income",
+                        "earnings",
+                        "revenue",
+                        "sales",
+                        "gross profit",
+                    ):
                         if kw in blob:
                             score += 3
                 elif "balance" in hint:
-                    for kw in ("balance sheet", "financial position", "assets", "liabilities", "stockholders"):
+                    for kw in (
+                        "balance sheet",
+                        "financial position",
+                        "assets",
+                        "liabilities",
+                        "stockholders",
+                    ):
                         if kw in blob:
                             score += 3
                 elif "cash" in hint:
-                    for kw in ("cash flows", "operating activities", "investing activities", "financing activities"):
+                    for kw in (
+                        "cash flows",
+                        "operating activities",
+                        "investing activities",
+                        "financing activities",
+                    ):
                         if kw in blob:
                             score += 3
-            if any(kw in blob for kw in ("consolidated", "in millions", "in thousands")):
+            if any(
+                kw in blob for kw in ("consolidated", "in millions", "in thousands")
+            ):
                 score += 1
             scored.append((score, t))
 
@@ -330,14 +384,24 @@ def build_html_table_tools(
         if not tokens:
             return "Pass a non-empty numeric value to search."
         raw_s = str(value).strip()
-        want_neg = raw_s.startswith("-") or (raw_s.startswith("(") and raw_s.endswith(")"))
-        hint_words = [w for w in re.split(r"[^a-z0-9]+", (label_hint or "").lower()) if len(w) >= 3]
+        want_neg = raw_s.startswith("-") or (
+            raw_s.startswith("(") and raw_s.endswith(")")
+        )
+        hint_words = [
+            w
+            for w in re.split(r"[^a-z0-9]+", (label_hint or "").lower())
+            if len(w) >= 3
+        ]
         tables = cache["tables"]
-        hits: list[tuple[int, int, int, str]] = []  # (-prio, table_id, row_idx, matched_tok)
+        hits: list[
+            tuple[int, int, int, str]
+        ] = []  # (-prio, table_id, row_idx, matched_tok)
         seen_table_rows: set[tuple[int, int]] = set()
         for tbl in tables:
             tid = tbl["table_id"]
-            hdr_blob = (tbl["title"] + " " + " ".join(" ".join(r) for r in tbl["rows"][:3])).lower()
+            hdr_blob = (
+                tbl["title"] + " " + " ".join(" ".join(r) for r in tbl["rows"][:3])
+            ).lower()
             for r_idx, row in enumerate(tbl["rows"]):
                 if (tid, r_idx) in seen_table_rows:
                     continue
@@ -351,7 +415,11 @@ def build_html_table_tools(
                     cell_is_neg = "(" in cell or cell.strip().startswith("-")
                     for tok, prio in tokens:
                         tok_plain = tok.replace(",", "")
-                        if norm_cell == tok or norm_cell == tok_plain or cell.strip("() $") == tok:
+                        if (
+                            norm_cell == tok
+                            or norm_cell == tok_plain
+                            or cell.strip("() $") == tok
+                        ):
                             score = prio
                             if want_neg and cell_is_neg:
                                 score += 10

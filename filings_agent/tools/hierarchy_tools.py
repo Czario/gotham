@@ -5,6 +5,7 @@ is advisory; the agent chooses whether to act on it. For an approved concept
 alias, ``decide_mapping`` enforces the newest-observed-period rule for choosing
 the surviving tag.
 """
+
 from __future__ import annotations
 
 import json
@@ -20,7 +21,22 @@ def _concept_tokens(concept: Optional[str], label: Optional[str] = None) -> set[
     """Tokenize a concept name (and optional label) for heuristic similarity."""
     text = f"{concept or ''} {label or ''}"
     words = re.findall(r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|\d|\W|$)|\d+", text)
-    stopwords = {"us", "gaap", "custom", "and", "or", "of", "in", "the", "for", "with", "member", "axis", "line", "items"}
+    stopwords = {
+        "us",
+        "gaap",
+        "custom",
+        "and",
+        "or",
+        "of",
+        "in",
+        "the",
+        "for",
+        "with",
+        "member",
+        "axis",
+        "line",
+        "items",
+    }
     return {w.lower() for w in words if len(w) > 2 and w.lower() not in stopwords}
 
 
@@ -34,9 +50,13 @@ def fmt_row(row: dict) -> str:
         flags.append("dim")
     if row.get("parent_concept"):
         flags.append(f"parent={row['parent_concept']}")
-    if row.get("sec_parent_concept") and row.get("sec_parent_concept") != row.get("parent_concept"):
+    if row.get("sec_parent_concept") and row.get("sec_parent_concept") != row.get(
+        "parent_concept"
+    ):
         flags.append(f"sec_parent={row['sec_parent_concept']}")
-    if row.get("calc_parent_concept") and row.get("calc_parent_concept") != row.get("parent_concept"):
+    if row.get("calc_parent_concept") and row.get("calc_parent_concept") != row.get(
+        "parent_concept"
+    ):
         flags.append(f"calc_parent={row['calc_parent_concept']}")
     if row.get("parent_header"):
         flags.append(f"parent_header={row['parent_header']}")
@@ -47,7 +67,7 @@ def fmt_row(row: dict) -> str:
     flag = f"  [{','.join(flags)}]" if flags else ""
     return (
         f"{str(row.get('path') or '-'):<14} {str(row.get('order_key') or '-'):<4} "
-        f"{row.get('concept','?')}"
+        f"{row.get('concept', '?')}"
         + (f" ({row.get('label')})" if row.get("label") else "")
         + flag
     )
@@ -120,11 +140,17 @@ def _sanitize_proposed_rows(
     if not rows:
         return rows
     st = str(statement_type or "").lower().replace("-", "_").replace(" ", "_")
-    row_by_c = {str(r.get("concept") or ""): r for r in rows if isinstance(r, dict) and r.get("concept")}
+    row_by_c = {
+        str(r.get("concept") or ""): r
+        for r in rows
+        if isinstance(r, dict) and r.get("concept")
+    }
     filing_by_c = {
         str(fr.get("concept") or ""): fr
         for fr in (filing_rows or [])
-        if isinstance(fr, dict) and fr.get("concept") and not fr.get("dimension_concept")
+        if isinstance(fr, dict)
+        and fr.get("concept")
+        and not fr.get("dimension_concept")
     }
     any_modified = False
 
@@ -139,18 +165,27 @@ def _sanitize_proposed_rows(
         if not c_name or not cur_p or cur_p not in filing_by_c:
             continue
         parent_filing_row = filing_by_c[cur_p]
-        parent_true_calc_p = parent_filing_row.get("calc_parent_concept") or parent_filing_row.get("parent_concept")
+        parent_true_calc_p = parent_filing_row.get(
+            "calc_parent_concept"
+        ) or parent_filing_row.get("parent_concept")
         if parent_true_calc_p == c_name:
             my_filing_row = filing_by_c.get(c_name) or {}
-            true_upper_p = my_filing_row.get("parent_concept") or my_filing_row.get("calc_parent_concept")
+            true_upper_p = my_filing_row.get("parent_concept") or my_filing_row.get(
+                "calc_parent_concept"
+            )
             if true_upper_p == cur_p:
                 true_upper_p = None
-            r["parent"] = true_upper_p if (true_upper_p and true_upper_p in row_by_c) else None
+            r["parent"] = (
+                true_upper_p if (true_upper_p and true_upper_p in row_by_c) else None
+            )
             r.pop("parent_concept", None)
             for other in rows:
                 if other.get("_is_stored") or other.get("concept") == c_name:
                     continue
-                if other.get("concept") == cur_p or (other.get("parent") or other.get("parent_concept")) == cur_p:
+                if (
+                    other.get("concept") == cur_p
+                    or (other.get("parent") or other.get("parent_concept")) == cur_p
+                ):
                     other["parent"] = c_name
                     other.pop("parent_concept", None)
             any_modified = True
@@ -158,7 +193,8 @@ def _sanitize_proposed_rows(
     if "income" in st:
         opex_parent = next(
             (
-                c for c in (
+                c
+                for c in (
                     "us-gaap:OperatingExpenses",
                     "system:TotalOperatingExpenses",
                     "us-gaap:NoninterestExpense",
@@ -168,7 +204,11 @@ def _sanitize_proposed_rows(
             ),
             None,
         )
-        nonop_parent = "us-gaap:NonoperatingIncomeExpense" if "us-gaap:NonoperatingIncomeExpense" in row_by_c else None
+        nonop_parent = (
+            "us-gaap:NonoperatingIncomeExpense"
+            if "us-gaap:NonoperatingIncomeExpense" in row_by_c
+            else None
+        )
 
         for r in rows:
             if r.get("_is_stored"):
@@ -187,7 +227,11 @@ def _sanitize_proposed_rows(
                     r["parent"] = opex_parent
                     r.pop("parent_concept", None)
                     any_modified = True
-                elif not opex_parent and cur_p is not None and not str(cur_p).startswith("custom:"):
+                elif (
+                    not opex_parent
+                    and cur_p is not None
+                    and not str(cur_p).startswith("custom:")
+                ):
                     r["parent"] = None
                     r.pop("parent_concept", None)
                     any_modified = True
@@ -202,14 +246,25 @@ def _sanitize_proposed_rows(
                     any_modified = True
 
     elif "balance" in st:
-        liab_root = "us-gaap:Liabilities" if "us-gaap:Liabilities" in row_by_c else (
-            "ifrs-full:Liabilities" if "ifrs-full:Liabilities" in row_by_c else None
+        liab_root = (
+            "us-gaap:Liabilities"
+            if "us-gaap:Liabilities" in row_by_c
+            else (
+                "ifrs-full:Liabilities" if "ifrs-full:Liabilities" in row_by_c else None
+            )
         )
         if liab_root:
-            for child_c in ("us-gaap:LiabilitiesCurrent", "ifrs-full:CurrentLiabilities",
-                            "us-gaap:LiabilitiesNoncurrent", "ifrs-full:NoncurrentLiabilities"):
+            for child_c in (
+                "us-gaap:LiabilitiesCurrent",
+                "ifrs-full:CurrentLiabilities",
+                "us-gaap:LiabilitiesNoncurrent",
+                "ifrs-full:NoncurrentLiabilities",
+            ):
                 if child_c in row_by_c and not row_by_c[child_c].get("_is_stored"):
-                    if (row_by_c[child_c].get("parent") or row_by_c[child_c].get("parent_concept")) != liab_root:
+                    if (
+                        row_by_c[child_c].get("parent")
+                        or row_by_c[child_c].get("parent_concept")
+                    ) != liab_root:
                         row_by_c[child_c]["parent"] = liab_root
                         row_by_c[child_c].pop("parent_concept", None)
                         any_modified = True
@@ -217,15 +272,26 @@ def _sanitize_proposed_rows(
         ppe_gross = "us-gaap:PropertyPlantAndEquipmentGross"
         if ppe_net in row_by_c and ppe_gross in row_by_c:
             net_row = row_by_c[ppe_net]
-            if not net_row.get("_is_stored") and (net_row.get("parent") or net_row.get("parent_concept")) == ppe_gross:
-                assets_parent = "us-gaap:AssetsNoncurrent" if "us-gaap:AssetsNoncurrent" in row_by_c else "us-gaap:Assets"
+            if (
+                not net_row.get("_is_stored")
+                and (net_row.get("parent") or net_row.get("parent_concept"))
+                == ppe_gross
+            ):
+                assets_parent = (
+                    "us-gaap:AssetsNoncurrent"
+                    if "us-gaap:AssetsNoncurrent" in row_by_c
+                    else "us-gaap:Assets"
+                )
                 net_row["parent"] = assets_parent if assets_parent in row_by_c else None
                 net_row.pop("parent_concept", None)
                 any_modified = True
                 for r in rows:
                     if r.get("_is_stored") or r.get("concept") == ppe_net:
                         continue
-                    if r.get("concept") == ppe_gross or (r.get("parent") or r.get("parent_concept")) == ppe_gross:
+                    if (
+                        r.get("concept") == ppe_gross
+                        or (r.get("parent") or r.get("parent_concept")) == ppe_gross
+                    ):
                         r["parent"] = ppe_net
                         r.pop("parent_concept", None)
                         any_modified = True
@@ -238,16 +304,24 @@ def _sanitize_proposed_rows(
             local = c.split(":")[-1]
             cur_p = str(r.get("parent") or r.get("parent_concept") or "")
             cur_p_local = cur_p.split(":")[-1]
-            if local.startswith((
-                "CashCashEquivalentsRestrictedCash",
-                "CashAndCashEquivalentsPeriodIncreaseDecrease",
-                "CashAndCashEquivalentsAtCarryingValue",
-                "EffectOfExchangeRateOnCash",
-            )) and cur_p:
+            if (
+                local.startswith(
+                    (
+                        "CashCashEquivalentsRestrictedCash",
+                        "CashAndCashEquivalentsPeriodIncreaseDecrease",
+                        "CashAndCashEquivalentsAtCarryingValue",
+                        "EffectOfExchangeRateOnCash",
+                    )
+                )
+                and cur_p
+            ):
                 r["parent"] = None
                 r.pop("parent_concept", None)
                 any_modified = True
-            elif c == "custom:SupplementalCashFlowInformation" and "PeriodIncreaseDecrease" in cur_p_local:
+            elif (
+                c == "custom:SupplementalCashFlowInformation"
+                and "PeriodIncreaseDecrease" in cur_p_local
+            ):
                 r["parent"] = None
                 r.pop("parent_concept", None)
                 any_modified = True
@@ -295,35 +369,46 @@ def build_unified_hierarchy_tools(
     filing_names = {r.get("concept") for r in filing_rows if r.get("concept")}
     stored_period_by_concept = {
         str(r.get("concept")): r.get("_latest_period_rank")
-        for r in stored_rows if r.get("concept")
+        for r in stored_rows
+        if r.get("concept")
     }
     filing_period_by_concept = {
         str(r.get("concept")): r.get("_latest_period_rank")
-        for r in filing_rows if r.get("concept")
+        for r in filing_rows
+        if r.get("concept")
     }
     known_names = stored_names | filing_names
 
     cadence = "Annual (10-K/20-F)" if is_annual_form(form_type) else "Quarterly (10-Q)"
-    scope_banner = f"[{company_cik or '?'} | {statement_type.upper() or 'STATEMENT'} | {cadence}]"
+    scope_banner = (
+        f"[{company_cik or '?'} | {statement_type.upper() or 'STATEMENT'} | {cadence}]"
+    )
 
     def _format_filing_hierarchy() -> str:
-        from filings_agent.nodes.hierarchy_agent import build_parent_specific_segmentation_header
+        from filings_agent.nodes.hierarchy_agent import (
+            build_parent_specific_segmentation_header,
+        )
 
         main = [r for r in filing_rows if not r.get("dimension_concept")]
         dims = [r for r in filing_rows if r.get("dimension_concept")]
-        main_lbl_by_c = {str(r.get("concept") or ""): str(r.get("label") or "") for r in main}
+        main_lbl_by_c = {
+            str(r.get("concept") or ""): str(r.get("label") or "") for r in main
+        }
 
         def fmt_dim(d: dict) -> str:
             base = fmt_row(d)
             pc = str(d.get("parent_concept") or "")
             seg = d.get("segment_type")
             if pc:
-                sug_c, sug_lbl = build_parent_specific_segmentation_header(pc, main_lbl_by_c.get(pc), seg)
+                sug_c, sug_lbl = build_parent_specific_segmentation_header(
+                    pc, main_lbl_by_c.get(pc), seg
+                )
                 return f"{base}  [suggested parent_header={sug_c!r} label={sug_lbl!r}]"
             return base
 
         out = (
-            f"FILING LINE ITEMS {scope_banner} ({len(main)}):\n" + "\n".join(fmt_row(r) for r in main)
+            f"FILING LINE ITEMS {scope_banner} ({len(main)}):\n"
+            + "\n".join(fmt_row(r) for r in main)
             + f"\n\nFILING DIMENSIONAL MEMBERS ({len(dims)}):\n"
             + "\n".join(fmt_dim(r) for r in dims)
         )
@@ -332,7 +417,10 @@ def build_unified_hierarchy_tools(
     def _format_sec_presentation_tree() -> str:
         if not sec_presentation:
             return ""
-        from core.extractors.sec_presentation_extractor import format_sec_presentation_tree
+        from core.extractors.sec_presentation_extractor import (
+            format_sec_presentation_tree,
+        )
+
         sec_str = format_sec_presentation_tree(sec_presentation, statement_type)
         return "" if sec_str.startswith("No raw SEC") else sec_str
 
@@ -350,33 +438,56 @@ def build_unified_hierarchy_tools(
             for r in stored_rows
             if r.get("dimension_concept") and r.get("concept") and r.get("path")
         }
-        stored_headers = [r for r in stored_rows if str(r.get("concept", "")).startswith("custom:")]
+        stored_headers = [
+            r for r in stored_rows if str(r.get("concept", "")).startswith("custom:")
+        ]
 
         stored_main_sorted = sorted(
-            (r for r in stored_rows if not r.get("dimension_concept") and r.get("concept")),
+            (
+                r
+                for r in stored_rows
+                if not r.get("dimension_concept") and r.get("concept")
+            ),
             key=lambda r: (str(r.get("path") or ""), str(r.get("order_key") or "")),
         )
         stored_dims_sorted = sorted(
             (r for r in stored_rows if r.get("dimension_concept") and r.get("concept")),
-            key=lambda r: (str(r.get("parent_concept") or ""), str(r.get("order_key") or "")),
+            key=lambda r: (
+                str(r.get("parent_concept") or ""),
+                str(r.get("order_key") or ""),
+            ),
         )
 
-        filing_main = [r for r in filing_rows if not r.get("dimension_concept") and r.get("concept")]
-        filing_dims = [r for r in filing_rows if r.get("dimension_concept") and r.get("concept")]
+        filing_main = [
+            r
+            for r in filing_rows
+            if not r.get("dimension_concept") and r.get("concept")
+        ]
+        filing_dims = [
+            r for r in filing_rows if r.get("dimension_concept") and r.get("concept")
+        ]
 
         matched_main = [r for r in filing_main if r["concept"] in stored_main_map]
         matched_dims = [
-            r for r in filing_dims
-            if (r.get("parent_concept") or r.get("parent"), r["concept"]) in stored_dims_map
+            r
+            for r in filing_dims
+            if (r.get("parent_concept") or r.get("parent"), r["concept"])
+            in stored_dims_map
         ]
         new_main = [r for r in filing_main if r["concept"] not in stored_main_map]
         new_dims = [
-            r for r in filing_dims
-            if (r.get("parent_concept") or r.get("parent"), r["concept"]) not in stored_dims_map
+            r
+            for r in filing_dims
+            if (r.get("parent_concept") or r.get("parent"), r["concept"])
+            not in stored_dims_map
         ]
 
-        all_filing_concepts = {r.get("concept") for r in filing_rows if r.get("concept")}
-        stored_absent = [r for r in stored_rows if r.get("concept") not in all_filing_concepts]
+        all_filing_concepts = {
+            r.get("concept") for r in filing_rows if r.get("concept")
+        }
+        stored_absent = [
+            r for r in stored_rows if r.get("concept") not in all_filing_concepts
+        ]
 
         lines = [
             f"=== HIERARCHY DELTA {scope_banner} ===",
@@ -387,12 +498,22 @@ def build_unified_hierarchy_tools(
 
         if new_main or new_dims:
             lines.append("=" * 60)
-            lines.append(f"NEW INCOMING CONCEPTS ({len(new_main) + len(new_dims)}) — REQUIRE DECISION (merge or insert):")
+            lines.append(
+                f"NEW INCOMING CONCEPTS ({len(new_main) + len(new_dims)}) — REQUIRE DECISION (merge or insert):"
+            )
             lines.append("Rules for incremental adjustment:")
-            lines.append("  1. If alias/rename: decide_mapping({'concept': '...', 'same_as': '...'}); the newer observed period determines which tag survives.")
-            lines.append("  2. If new line item: propose_hierarchy(rows_json=[...]) passing ONLY the new concept(s)")
-            lines.append("     Specify 'parent' and 'position' among siblings. Stored rows are kept automatically.")
-            lines.append("  3. If new dim member: propose_hierarchy(dims_json=[...]) passing ONLY the new member(s)")
+            lines.append(
+                "  1. If alias/rename: decide_mapping({'concept': '...', 'same_as': '...'}); the newer observed period determines which tag survives."
+            )
+            lines.append(
+                "  2. If new line item: propose_hierarchy(rows_json=[...]) passing ONLY the new concept(s)"
+            )
+            lines.append(
+                "     Specify 'parent' and 'position' among siblings. Stored rows are kept automatically."
+            )
+            lines.append(
+                "  3. If new dim member: propose_hierarchy(dims_json=[...]) passing ONLY the new member(s)"
+            )
             lines.append("-" * 60)
 
             for r in new_main:
@@ -410,15 +531,19 @@ def build_unified_hierarchy_tools(
                     sr_label = sr.get("label") or ""
                     sr_tokens = _concept_tokens(sr_concept, sr_label)
                     overlap = c_tokens & sr_tokens
-                    exact_label_match = bool(lbl and sr_label and lbl.strip().lower() == sr_label.strip().lower())
+                    exact_label_match = bool(
+                        lbl
+                        and sr_label
+                        and lbl.strip().lower() == sr_label.strip().lower()
+                    )
                     is_absent = sr in stored_absent
-                    
+
                     score = len(overlap)
                     if exact_label_match:
                         score += 5
                     if is_absent:
                         score += 2
-                    
+
                     if score >= 2 or exact_label_match or (overlap and is_absent):
                         reasons = []
                         if exact_label_match:
@@ -426,16 +551,21 @@ def build_unified_hierarchy_tools(
                         if overlap:
                             reasons.append(f"shared keywords: {list(overlap)[:3]}")
                         if is_absent:
-                            reasons.append("previously reported but absent in this filing")
+                            reasons.append(
+                                "previously reported but absent in this filing"
+                            )
                         reason_desc = f" ({', '.join(reasons)})" if reasons else ""
-                        candidate_matches.append((
-                            score,
-                            f"{sr_concept}{reason_desc}"
-                        ))
+                        candidate_matches.append((score, f"{sr_concept}{reason_desc}"))
                 candidate_matches.sort(key=lambda x: x[0], reverse=True)
                 top_cands = [item[1] for item in candidate_matches[:3]]
-                cand_str = f" | High-Probability Alias Candidates to merge with: {top_cands}" if top_cands else ""
-                incoming_period = f"; incoming latest_period={r.get('latest_period') or 'unknown'}"
+                cand_str = (
+                    f" | High-Probability Alias Candidates to merge with: {top_cands}"
+                    if top_cands
+                    else ""
+                )
+                incoming_period = (
+                    f"; incoming latest_period={r.get('latest_period') or 'unknown'}"
+                )
 
                 parent_info = ""
                 siblings_info = []
@@ -444,7 +574,8 @@ def build_unified_hierarchy_tools(
                     if stored_p:
                         parent_info = f"Stored Parent: {p} (Label: '{stored_p.get('label')}', Path: {stored_p.get('path')})"
                         siblings = [
-                            s for s in stored_main_sorted
+                            s
+                            for s in stored_main_sorted
                             if s.get("parent_concept") == p or s.get("parent") == p
                         ]
                         if siblings:
@@ -452,15 +583,25 @@ def build_unified_hierarchy_tools(
                                 f"{s.get('concept')} (Order key: {s.get('order_key') or '-'})"
                                 for s in siblings[:5]
                             ]
-                            siblings_info.append(f"Existing siblings under parent ({len(siblings)}): {', '.join(siblings_desc)}")
-                            siblings_info.append(f"Suggested position to append after siblings: position={len(siblings) + 1}")
+                            siblings_info.append(
+                                f"Existing siblings under parent ({len(siblings)}): {', '.join(siblings_desc)}"
+                            )
+                            siblings_info.append(
+                                f"Suggested position to append after siblings: position={len(siblings) + 1}"
+                            )
                     else:
                         parent_info = f"Filing Parent: {p} (NOTE: this parent is not in stored DB — choose stored parent from universal blueprint)"
                 else:
-                    parent_info = "Filing Parent: None (reported as root in filing linkbase)"
+                    parent_info = (
+                        "Filing Parent: None (reported as root in filing linkbase)"
+                    )
 
-                val_str = f" | value={r.get('value')}" if r.get("value") is not None else ""
-                lines.append(f"  * [NEW LINE ITEM] {c} (\"{lbl}\"){val_str}{incoming_period}")
+                val_str = (
+                    f" | value={r.get('value')}" if r.get("value") is not None else ""
+                )
+                lines.append(
+                    f'  * [NEW LINE ITEM] {c} ("{lbl}"){val_str}{incoming_period}'
+                )
                 lines.append(f"      {parent_info}{cand_str}")
                 for s_line in siblings_info:
                     lines.append(f"      {s_line}")
@@ -479,9 +620,13 @@ def build_unified_hierarchy_tools(
                     sd_lbl = sd.get("label") or ""
                     sd_tokens = _concept_tokens(sd_c, sd_lbl)
                     overlap = d_tokens & sd_tokens
-                    exact_lbl = bool(lbl and sd_lbl and lbl.strip().lower() == sd_lbl.strip().lower())
+                    exact_lbl = bool(
+                        lbl and sd_lbl and lbl.strip().lower() == sd_lbl.strip().lower()
+                    )
                     is_absent = sd in stored_absent
-                    score = len(overlap) + (5 if exact_lbl else 0) + (2 if is_absent else 0)
+                    score = (
+                        len(overlap) + (5 if exact_lbl else 0) + (2 if is_absent else 0)
+                    )
                     if score >= 1 and (overlap or exact_lbl):
                         reasons = []
                         if exact_lbl:
@@ -495,25 +640,43 @@ def build_unified_hierarchy_tools(
                 extra = []
                 if parent_c:
                     stored_p = stored_main_map.get(parent_c)
-                    parent_desc = f"parent line: {parent_c}" + (f" (Path: {stored_p.get('path')})" if stored_p else "")
+                    parent_desc = f"parent line: {parent_c}" + (
+                        f" (Path: {stored_p.get('path')})" if stored_p else ""
+                    )
                     extra.append(parent_desc)
                     matching_headers = [
-                        sh.get("concept") for sh in stored_headers
-                        if (sh.get("parent_concept") == parent_c or sh.get("parent") == parent_c)
+                        sh.get("concept")
+                        for sh in stored_headers
+                        if (
+                            sh.get("parent_concept") == parent_c
+                            or sh.get("parent") == parent_c
+                        )
                     ]
                     if matching_headers:
-                        extra.append(f"existing headers under parent: {matching_headers}")
+                        extra.append(
+                            f"existing headers under parent: {matching_headers}"
+                        )
                     dim_siblings = [
-                        sd for sd in stored_dims_sorted
-                        if (sd.get("parent_concept") == parent_c or sd.get("parent") == parent_c)
+                        sd
+                        for sd in stored_dims_sorted
+                        if (
+                            sd.get("parent_concept") == parent_c
+                            or sd.get("parent") == parent_c
+                        )
                     ]
                     if dim_siblings:
-                        extra.append(f"existing member siblings ({len(dim_siblings)}): {[ds.get('concept') for ds in dim_siblings[:4]]}")
+                        extra.append(
+                            f"existing member siblings ({len(dim_siblings)}): {[ds.get('concept') for ds in dim_siblings[:4]]}"
+                        )
                 if dim_cands:
-                    extra.append(f"High-Probability Alias Candidates to merge via decide_mapping: {[dc[1] for dc in dim_cands[:3]]}")
+                    extra.append(
+                        f"High-Probability Alias Candidates to merge via decide_mapping: {[dc[1] for dc in dim_cands[:3]]}"
+                    )
                 extra_str = f"\n      ({'; '.join(extra)})" if extra else ""
-                val_str = f" | value={r.get('value')}" if r.get("value") is not None else ""
-                lines.append(f"  * [NEW DIM MEMBER] {c} (\"{lbl}\"){val_str}{extra_str}")
+                val_str = (
+                    f" | value={r.get('value')}" if r.get("value") is not None else ""
+                )
+                lines.append(f'  * [NEW DIM MEMBER] {c} ("{lbl}"){val_str}{extra_str}')
                 lines.append("")
             lines.append("=" * 60)
             lines.append("")
@@ -524,7 +687,9 @@ def build_unified_hierarchy_tools(
                 lines.append(f"  {fmt_row(h)}")
             lines.append("")
 
-        lines.append(f"MATCHED CONCEPTS ({len(matched_main) + len(matched_dims)}) — ALREADY IN STORED HIERARCHY:")
+        lines.append(
+            f"MATCHED CONCEPTS ({len(matched_main) + len(matched_dims)}) — ALREADY IN STORED HIERARCHY:"
+        )
         filing_main_names = {r["concept"] for r in filing_main}
         filing_dims_names = {r["concept"] for r in filing_dims}
         for stored_r in stored_main_sorted:
@@ -536,12 +701,13 @@ def build_unified_hierarchy_tools(
 
         if stored_absent:
             lines.append("")
-            lines.append(f"STORED CONCEPTS ABSENT FROM THIS FILING ({len(stored_absent)}):")
+            lines.append(
+                f"STORED CONCEPTS ABSENT FROM THIS FILING ({len(stored_absent)}):"
+            )
             for r in stored_absent:
                 lines.append(f"  {fmt_row(r)}")
 
         return "\n".join(lines)
-
 
     @tool
     def decide_mapping(concept_json: str) -> str:
@@ -565,8 +731,12 @@ def build_unified_hierarchy_tools(
                 )
             c_loc = concept.split(":")[-1]
             s_loc = same_as.split(":")[-1]
-            if (c_loc in ("CostsAndExpenses", "TotalCostsAndExpenses") and s_loc in ("OperatingExpenses", "TotalOperatingExpenses")) or (
-                s_loc in ("CostsAndExpenses", "TotalCostsAndExpenses") and c_loc in ("OperatingExpenses", "TotalOperatingExpenses")
+            if (
+                c_loc in ("CostsAndExpenses", "TotalCostsAndExpenses")
+                and s_loc in ("OperatingExpenses", "TotalOperatingExpenses")
+            ) or (
+                s_loc in ("CostsAndExpenses", "TotalCostsAndExpenses")
+                and c_loc in ("OperatingExpenses", "TotalOperatingExpenses")
             ):
                 return (
                     f"Error: '{concept}' (total costs + operating expenses) is NOT equivalent to "
@@ -590,7 +760,9 @@ def build_unified_hierarchy_tools(
         # rename/promote stored concept tags, always keep the stored tag and path.
         if no_new_concept:
             keep_tag = "stored"
-            period_decision = "Stored concept locked (--no-new-concept); attaching values only."
+            period_decision = (
+                "Stored concept locked (--no-new-concept); attaching values only."
+            )
         elif (
             incoming_period is not None
             and stored_period is not None
@@ -751,7 +923,9 @@ def build_unified_hierarchy_tools(
             final_rows = effective_rows
         else:
             # Incremental: retain stored, apply overrides, append new concepts
-            overrides = {r.get("concept"): r for r in effective_rows if r.get("concept")}
+            overrides = {
+                r.get("concept"): r for r in effective_rows if r.get("concept")
+            }
             merged = []
             for s in stored_main:
                 c = s["concept"]
@@ -772,7 +946,9 @@ def build_unified_hierarchy_tools(
         # 2. Base dimensional members from stored
         stored_dims = []
         for s in stored_rows:
-            if not s.get("dimension_concept") or not (s.get("concept") or s.get("member")):
+            if not s.get("dimension_concept") or not (
+                s.get("concept") or s.get("member")
+            ):
                 continue
             orig_concept = s.get("concept") or s.get("member")
             orig_parent = s.get("parent_concept") or s.get("parent")
@@ -811,7 +987,10 @@ def build_unified_hierarchy_tools(
             final_dims = effective_dims
         else:
             dim_overrides = {
-                (d.get("parent_concept") or d.get("parent"), d.get("concept") or d.get("member")): d
+                (
+                    d.get("parent_concept") or d.get("parent"),
+                    d.get("concept") or d.get("member"),
+                ): d
                 for d in effective_dims
             }
             merged_dims = []
@@ -828,7 +1007,9 @@ def build_unified_hierarchy_tools(
                 c = pd.get("concept") or pd.get("member")
                 parent_c = pd.get("parent_concept") or pd.get("parent")
                 key = (parent_c, c)
-                if key not in {(d.get("parent_concept"), d.get("concept")) for d in merged_dims}:
+                if key not in {
+                    (d.get("parent_concept"), d.get("concept")) for d in merged_dims
+                }:
                     norm_dim = dict(pd)
                     if "member" in norm_dim and "concept" not in norm_dim:
                         norm_dim["concept"] = norm_dim.pop("member")
@@ -864,22 +1045,34 @@ def build_unified_hierarchy_tools(
 
         # Enforce parent-specific segmentation header concept names and labels when
         # running on SEC filings (or when generic 'custom:SegmentSegmentation' is proposed)
-        from filings_agent.nodes.hierarchy_agent import build_parent_specific_segmentation_header
+        from filings_agent.nodes.hierarchy_agent import (
+            build_parent_specific_segmentation_header,
+        )
 
         filing_main_lbl = {
             str(fr.get("concept") or ""): str(fr.get("label") or "")
             for fr in filing_rows
-            if isinstance(fr, dict) and fr.get("concept") and not fr.get("dimension_concept")
+            if isinstance(fr, dict)
+            and fr.get("concept")
+            and not fr.get("dimension_concept")
         }
         filing_dim_seg = {
-            (str(fr.get("parent_concept") or ""), str(fr.get("concept") or "")): fr.get("segment_type")
+            (str(fr.get("parent_concept") or ""), str(fr.get("concept") or "")): fr.get(
+                "segment_type"
+            )
             for fr in filing_rows
-            if isinstance(fr, dict) and fr.get("concept") and fr.get("dimension_concept")
+            if isinstance(fr, dict)
+            and fr.get("concept")
+            and fr.get("dimension_concept")
         }
         stored_header_pairs = {
-            (str(sr.get("parent_concept") or sr.get("parent") or ""), str(sr.get("concept") or ""))
+            (
+                str(sr.get("parent_concept") or sr.get("parent") or ""),
+                str(sr.get("concept") or ""),
+            )
             for sr in stored_rows
-            if isinstance(sr, dict) and str(sr.get("concept") or "").startswith("custom:")
+            if isinstance(sr, dict)
+            and str(sr.get("concept") or "").startswith("custom:")
         }
         header_rename_map: dict[tuple[str, str], tuple[str, str]] = {}
         for r in parsed_rows:
@@ -894,7 +1087,9 @@ def build_unified_hierarchy_tools(
                     "custom:CostSegmentSegmentation",
                     "custom:SGASegmentSegmentation",
                 ):
-                    new_c, new_lbl = build_parent_specific_segmentation_header(p, p_lbl, c)
+                    new_c, new_lbl = build_parent_specific_segmentation_header(
+                        p, p_lbl, c
+                    )
                     header_rename_map[(p, c)] = (new_c, new_lbl)
                     r["concept"] = new_c
                     r["label"] = new_lbl
@@ -910,12 +1105,22 @@ def build_unified_hierarchy_tools(
             ph = str(d.get("parent_header") or "")
             if pc and ph and (pc, ph) in header_rename_map:
                 d["parent_header"] = header_rename_map[(pc, ph)][0]
-            elif pc and ph and ph.startswith("custom:") and (pc, ph) not in stored_header_pairs and sec_presentation is not None:
-                new_c, _ = build_parent_specific_segmentation_header(pc, filing_main_lbl.get(pc), ph)
+            elif (
+                pc
+                and ph
+                and ph.startswith("custom:")
+                and (pc, ph) not in stored_header_pairs
+                and sec_presentation is not None
+            ):
+                new_c, _ = build_parent_specific_segmentation_header(
+                    pc, filing_main_lbl.get(pc), ph
+                )
                 d["parent_header"] = new_c
             elif pc and not ph and sec_presentation is not None:
                 seg_t = d.get("segment_type") or filing_dim_seg.get((pc, dc))
-                new_c, new_lbl = build_parent_specific_segmentation_header(pc, filing_main_lbl.get(pc), seg_t)
+                new_c, new_lbl = build_parent_specific_segmentation_header(
+                    pc, filing_main_lbl.get(pc), seg_t
+                )
                 d["parent_header"] = new_c
 
         # Accumulate rows across calls (revision-safe).  An explicit removal
@@ -933,8 +1138,12 @@ def build_unified_hierarchy_tools(
                     return True
             return False
 
-        cur_rows = [dict(r) for r in (proposal.get("rows") or []) if isinstance(r, dict)]
-        row_index = {(r.get("parent"), r.get("concept")): i for i, r in enumerate(cur_rows)}
+        cur_rows = [
+            dict(r) for r in (proposal.get("rows") or []) if isinstance(r, dict)
+        ]
+        row_index = {
+            (r.get("parent"), r.get("concept")): i for i, r in enumerate(cur_rows)
+        }
         for r in parsed_rows:
             if not isinstance(r, dict) or not r.get("concept"):
                 continue
@@ -949,9 +1158,14 @@ def build_unified_hierarchy_tools(
         proposal["rows"] = cur_rows
 
         # Accumulate dims across calls (revision-safe).
-        cur_dims = [dict(d) for d in (proposal.get("dims") or []) if isinstance(d, dict)]
+        cur_dims = [
+            dict(d) for d in (proposal.get("dims") or []) if isinstance(d, dict)
+        ]
         dim_index = {
-            (d.get("parent_concept") or d.get("parent"), d.get("concept") or d.get("member")): i
+            (
+                d.get("parent_concept") or d.get("parent"),
+                d.get("concept") or d.get("member"),
+            ): i
             for i, d in enumerate(cur_dims)
         }
         for d in parsed_dims:
@@ -974,12 +1188,20 @@ def build_unified_hierarchy_tools(
         proposal["_preview_checked"] = True
         lint_report = _run_linter()
 
-        row_concepts = {r.get("concept") for r in proposal["rows"] if isinstance(r, dict)}
-        unknown = [c for c in row_concepts if c not in known_names and not str(c).startswith("custom:")]
-        status_note = f" (note: unknown concepts {sorted(str(c) for c in unknown if c is not None)[:10]})" if unknown else ""
-        summary_line = (
-            f"Recorded and materialized {len(proposal['rows'])} row(s) and {len(proposal['dims'])} dim(s){status_note}."
+        row_concepts = {
+            r.get("concept") for r in proposal["rows"] if isinstance(r, dict)
+        }
+        unknown = [
+            c
+            for c in row_concepts
+            if c not in known_names and not str(c).startswith("custom:")
+        ]
+        status_note = (
+            f" (note: unknown concepts {sorted(str(c) for c in unknown if c is not None)[:10]})"
+            if unknown
+            else ""
         )
+        summary_line = f"Recorded and materialized {len(proposal['rows'])} row(s) and {len(proposal['dims'])} dim(s){status_note}."
         if lint_report.startswith("FINDINGS:"):
             return (
                 f"{summary_line}\n{lint_report}\n"
@@ -1017,7 +1239,7 @@ def build_unified_hierarchy_tools(
         ]
         # If this concept is STORED under a different parent, exclude that stored
         # entry from the merge — this is a MOVE, not an extra copy.
-        for s in (stored_rows or []):
+        for s in stored_rows or []:
             if (s.get("concept") or s.get("member")) != concept:
                 continue
             old_parent = s.get("parent_concept") or s.get("parent")
@@ -1028,7 +1250,9 @@ def build_unified_hierarchy_tools(
 
         spec = {k: v for k, v in parsed.items() if k != "member"}
         is_dim = bool(
-            parsed.get("dimension") or parsed.get("parent_concept") or parsed.get("parent_header")
+            parsed.get("dimension")
+            or parsed.get("parent_concept")
+            or parsed.get("parent_header")
         )
         where = "dimensional members" if is_dim else "rows"
         (proposal["dims"] if is_dim else proposal["rows"]).append(spec)
@@ -1070,16 +1294,22 @@ def build_unified_hierarchy_tools(
         proposal["dims"] = [d for d in (proposal.get("dims") or []) if _keep(d)]
         after = len(proposal.get("rows") or []) + len(proposal.get("dims") or [])
         proposal.setdefault("removed", []).append(
-            {"concept": concept} if parent is None else {"concept": concept, "parent": parent}
+            {"concept": concept}
+            if parent is None
+            else {"concept": concept, "parent": parent}
         )
         _build_preview()
         proposal["_preview_checked"] = True
         lint_report = _run_linter()
         if lint_report.startswith("FINDINGS:"):
-            return f"Removed {before - after} entr(y/ies) for '{concept}'.\n{lint_report}"
+            return (
+                f"Removed {before - after} entr(y/ies) for '{concept}'.\n{lint_report}"
+            )
         return f"OK — removed {before - after} entr(y/ies) for '{concept}'. Structural check clean."
 
-    def _structural_findings(rows: list[dict], dims: list[dict], materialized: bool = True) -> list[str]:
+    def _structural_findings(
+        rows: list[dict], dims: list[dict], materialized: bool = True
+    ) -> list[str]:
         """Structural critic.  Path-based checks run only when the rows carry
         materialised paths (``materialized``); path-free checks always run."""
         problems: list[str] = []
@@ -1095,7 +1325,9 @@ def build_unified_hierarchy_tools(
         for p, names in by_path.items():
             u = sorted(set(names))
             if len(u) > 1:
-                problems.append(f"path {p} is shared by {u} — move one of them with move_row()")
+                problems.append(
+                    f"path {p} is shared by {u} — move one of them with move_row()"
+                )
 
         # 2. (path, order_key) collisions within a dimension class.
         by_pok: dict[tuple, list[str]] = defaultdict(list)
@@ -1115,15 +1347,20 @@ def build_unified_hierarchy_tools(
         for r in rows:
             par = r.get("parent")
             if par and par not in row_names and par not in known_names:
-                problems.append(f"{r.get('concept')}: parent '{par}' is not in the tree")
+                problems.append(
+                    f"{r.get('concept')}: parent '{par}' is not in the tree"
+                )
 
         # 4. Whole-statement wrapper headers must not exist.
         for r in rows:
             c = str(r.get("concept") or "")
             if c.startswith("custom:") and any(
-                w in c for w in ("ActivitiesSection", "Consolidation", "Statement", "CashFlow")
+                w in c
+                for w in ("ActivitiesSection", "Consolidation", "Statement", "CashFlow")
             ):
-                problems.append(f"{c}: whole-statement wrapper header — remove it with remove_row()")
+                problems.append(
+                    f"{c}: whole-statement wrapper header — remove it with remove_row()"
+                )
 
         # 5. A grouping header must hang under a real parent.
         for r in rows:
@@ -1154,19 +1391,25 @@ def build_unified_hierarchy_tools(
                 dp[pc].append(d)
         for pc, ds in dp.items():
             if len(ds) >= 3 and not any(d.get("parent_header") for d in ds):
-                problems.append(f"{pc}: {len(ds)} dim members are flat — group them under one header")
+                problems.append(
+                    f"{pc}: {len(ds)} dim members are flat — group them under one header"
+                )
 
         # 8. A dim's parent_header must exist as a row.
         for d in dims:
             h = d.get("parent_header")
             if h and h not in row_names and h not in known_names:
-                problems.append(f"{d.get('concept')}: parent_header '{h}' is not in the tree")
+                problems.append(
+                    f"{d.get('concept')}: parent_header '{h}' is not in the tree"
+                )
 
         # 9. Unplaced rows/dims (only meaningful once paths are materialised).
         if materialized:
             for kind, it in all_items:
                 if not it.get("path"):
-                    problems.append(f"{it.get('concept')} [{kind}]: has no path (not placed)")
+                    problems.append(
+                        f"{it.get('concept')} [{kind}]: has no path (not placed)"
+                    )
 
         # 10. Non-sequential order keys per parent.
         def _rk(ok: Any) -> int:
@@ -1174,6 +1417,7 @@ def build_unified_hierarchy_tools(
             for ch in str(ok or ""):
                 r = r * 26 + (ord(ch) - 96)
             return r - 1
+
         bp: dict[Any, list[dict]] = defaultdict(list)
         for r in rows:
             if r.get("path") and str(r.get("path")) != "555":
@@ -1204,7 +1448,13 @@ def build_unified_hierarchy_tools(
             p = str(r.get("path") or "")
             # Only income/balance-sheet primaries must be roots; in the cash-flow
             # statement NetIncomeLoss etc. legitimately nest under the activities.
-            if statement_type in ("income", "balancesheet") and p and p != "555" and "." in p and looks_primary(c):
+            if (
+                statement_type in ("income", "balancesheet")
+                and p
+                and p != "555"
+                and "." in p
+                and looks_primary(c)
+            ):
                 problems.append(f"{c}: primary line seems nested at path '{p}'")
             parent = str(r.get("parent") or "")
             if parent == "us-gaap:NetIncomeLoss" and (
@@ -1215,14 +1465,19 @@ def build_unified_hierarchy_tools(
                     "us-gaap:NetCashProvidedByUsedInOperatingActivities, not NetIncomeLoss"
                 )
         stored_headers = {
-            str(r.get("concept")) for r in stored_rows
+            str(r.get("concept"))
+            for r in stored_rows
             if str(r.get("concept", "")).startswith("custom:")
         }
         for r in rows:
             c = str(r.get("concept", ""))
             if c.startswith("custom:") and stored_headers and c not in stored_headers:
                 q = c.split(":")[-1].lower()
-                similar = [sh for sh in stored_headers if q[:5] in sh.lower() or sh.lower()[:5] in q]
+                similar = [
+                    sh
+                    for sh in stored_headers
+                    if q[:5] in sh.lower() or sh.lower()[:5] in q
+                ]
                 if similar:
                     problems.append(
                         f"{c}: stored hierarchy already has '{similar[0]}'. Reuse existing header name to prevent duplicate grouping rows."
@@ -1275,7 +1530,9 @@ def build_unified_hierarchy_tools(
         wrap_custom_function_tool,
     )
 
-    proposal["_context_dump"] = _format_hierarchy_diff() if stored_rows else _format_filing_hierarchy()
+    proposal["_context_dump"] = (
+        _format_hierarchy_diff() if stored_rows else _format_filing_hierarchy()
+    )
     proposal["_sec_pres_dump"] = _format_sec_presentation_tree()
 
     adk_exit_loop = build_adk_exit_loop_tool(proposal)
@@ -1304,11 +1561,23 @@ def build_unified_hierarchy_tools(
 
 
 PRIMARY_PREFIXES = (
-    "Revenue", "Sales", "CostOf", "CostsAndExpenses", "GrossProfit",
-    "OperatingExpenses", "OperatingIncomeLoss", "NonoperatingIncomeExpense",
-    "IncomeLossFromContinuingOperations", "IncomeTaxExpenseBenefit",
-    "NetIncomeLoss", "EarningsPerShare", "WeightedAverageNumberOf",
-    "Assets", "Liabilities", "StockholdersEquity", "NetCashProvidedByUsedIn",
+    "Revenue",
+    "Sales",
+    "CostOf",
+    "CostsAndExpenses",
+    "GrossProfit",
+    "OperatingExpenses",
+    "OperatingIncomeLoss",
+    "NonoperatingIncomeExpense",
+    "IncomeLossFromContinuingOperations",
+    "IncomeTaxExpenseBenefit",
+    "NetIncomeLoss",
+    "EarningsPerShare",
+    "WeightedAverageNumberOf",
+    "Assets",
+    "Liabilities",
+    "StockholdersEquity",
+    "NetCashProvidedByUsedIn",
 )
 _PRIMARY_PREFIXES = PRIMARY_PREFIXES
 

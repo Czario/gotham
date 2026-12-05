@@ -30,6 +30,7 @@ consulted for the ambiguous middle — there are blocking findings *and*
 something is still permitted — and may narrow further or opt into the partial
 write.  It can never widen the ceiling.
 """
+
 from __future__ import annotations
 
 from collections import defaultdict
@@ -130,15 +131,25 @@ def policy_decision(
 
     if not bundle_list:
         return WriteDecision(
-            ACTION_SKIP, [], drops,
-            "no statement bundles to write", "policy", permitted, blocked,
+            ACTION_SKIP,
+            [],
+            drops,
+            "no statement bundles to write",
+            "policy",
+            permitted,
+            blocked,
         )
 
     blocking = blocking_findings(findings or [])
     if not blocking:
         return WriteDecision(
-            ACTION_WRITE, all_types, drops,
-            "validation passed", "policy", permitted, blocked,
+            ACTION_WRITE,
+            all_types,
+            drops,
+            "validation passed",
+            "policy",
+            permitted,
+            blocked,
         )
 
     if not strict_accuracy:
@@ -146,22 +157,34 @@ def policy_decision(
         # proved wrong is still never written (the ceiling), but the rest is.
         if permitted:
             return WriteDecision(
-                ACTION_WRITE, permitted, drops,
+                ACTION_WRITE,
+                permitted,
+                drops,
                 "advisory mode: findings recorded but not enforced",
-                "policy", permitted, blocked,
+                "policy",
+                permitted,
+                blocked,
             )
         return WriteDecision(
-            ACTION_SKIP, [], drops,
+            ACTION_SKIP,
+            [],
+            drops,
             "advisory mode: every statement is blocked by validation",
-            "policy", permitted, blocked,
+            "policy",
+            permitted,
+            blocked,
         )
 
     # Strict: conservative default — write nothing until the decision is made.
     return WriteDecision(
-        ACTION_SKIP, [], drops,
+        ACTION_SKIP,
+        [],
+        drops,
         f"{len(blocking)} unresolved high-severity finding(s); "
         f"{len(permitted)} of {len(all_types)} statement(s) would be writable",
-        "policy", permitted, blocked,
+        "policy",
+        permitted,
+        blocked,
     )
 
 
@@ -207,19 +230,30 @@ def apply_agent_plan(policy: WriteDecision, plan: Any) -> WriteDecision:
 
     if action == ACTION_SKIP or not selected:
         return WriteDecision(
-            ACTION_SKIP, [], drops, reason, "agent",
-            permitted, list(policy.blocked), confidence, notes,
+            ACTION_SKIP,
+            [],
+            drops,
+            reason,
+            "agent",
+            permitted,
+            list(policy.blocked),
+            confidence,
+            notes,
         )
 
     # "write" only when the whole filing is written: every permitted statement,
     # nothing blocked, and no extra concept exclusions beyond the ceiling's.
     wrote_everything = (
-        set(selected) == permitted_set
-        and not policy.blocked
-        and not extra
+        set(selected) == permitted_set and not policy.blocked and not extra
     )
     return WriteDecision(
         ACTION_WRITE if wrote_everything else ACTION_WRITE_PARTIAL,
-        selected, drops, reason, "agent",
-        permitted, list(policy.blocked), confidence, notes,
+        selected,
+        drops,
+        reason,
+        "agent",
+        permitted,
+        list(policy.blocked),
+        confidence,
+        notes,
     )

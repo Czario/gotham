@@ -15,6 +15,7 @@ Every node is best-effort: it records its own status and never raises.  A node
 never downgrades an existing ``failed`` status, so an earlier failure stays
 visible in the company summary.
 """
+
 from __future__ import annotations
 
 import logging
@@ -43,12 +44,15 @@ def make_quarterly_node(quarterly_service: Any) -> Callable[[dict], dict]:
 
         logger.info(
             "quarterly: deaccumulating %d statement(s) for CIK %s",
-            len(statements), cik,
+            len(statements),
+            cik,
         )
         try:
             quarterly_service.process_company_from_statements(str(cik), statements)
         except Exception as exc:  # noqa: BLE001 — derived data, never fatal
-            logger.error("quarterly deaccumulation failed for %s: %s", cik, exc, exc_info=True)
+            logger.error(
+                "quarterly deaccumulation failed for %s: %s", cik, exc, exc_info=True
+            )
             return {
                 **state,
                 "deaccumulation": {
@@ -122,10 +126,16 @@ def make_companyfacts_node(
                 filled += int((stats or {}).get("filled", 0) or 0)
                 withheld += int((stats or {}).get("skipped_unverified", 0) or 0)
         except Exception as exc:  # noqa: BLE001 — backstop only
-            logger.warning("companyfacts reconciliation failed for %s: %s", cik, exc, exc_info=True)
+            logger.warning(
+                "companyfacts reconciliation failed for %s: %s", cik, exc, exc_info=True
+            )
             return {
                 **state,
-                "reconciliation": {"status": "failed", "filled": filled, "error": str(exc)},
+                "reconciliation": {
+                    "status": "failed",
+                    "filled": filled,
+                    "error": str(exc),
+                },
                 "status": "failed",
             }
 
@@ -168,7 +178,11 @@ def make_finalize_reports_node(report_store: Any = None) -> Callable[[dict], dic
             logger.warning("validation-report finalization failed for %s: %s", cik, exc)
             return {
                 **state,
-                "report_finalization": {"status": "failed", "finalized": 0, "error": str(exc)},
+                "report_finalization": {
+                    "status": "failed",
+                    "finalized": 0,
+                    "error": str(exc),
+                },
                 "status": "failed",
             }
         return {

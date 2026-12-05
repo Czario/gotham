@@ -5,6 +5,7 @@ filing replaces its report instead of accumulating duplicates.  Reports are
 written even when statement persistence is refused, so a rejected filing is
 always traceable.
 """
+
 from __future__ import annotations
 
 import logging

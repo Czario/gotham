@@ -11,6 +11,7 @@ records) rather than raw extracted numbers, so the loop only needs to:
 The loop is OPEN-ENDED by default: it runs until the agent calls the terminal
 finalize tool (or a provider error occurs).  Pass ``max_steps`` for a hard cap.
 """
+
 from __future__ import annotations
 
 import json
@@ -163,9 +164,14 @@ def _is_non_resolving_tool_result(tool_name: str, result: Any) -> bool:
     if not isinstance(result, str):
         return False
     text = result.strip()
-    if text.startswith(("Tool error:", "Unknown tool:", "Invalid JSON", "Error:", "Warning:")):
+    if text.startswith(
+        ("Tool error:", "Unknown tool:", "Invalid JSON", "Error:", "Warning:")
+    ):
         return True
-    if tool_name in ("propose_hierarchy", "lint_hierarchy", "check_hierarchy") and "FINDINGS:" in text:
+    if (
+        tool_name in ("propose_hierarchy", "lint_hierarchy", "check_hierarchy")
+        and "FINDINGS:" in text
+    ):
         return True
     if tool_name == "preview_hierarchy" and "CHECK FAILURES" in text:
         return True
@@ -242,7 +248,9 @@ def run_agent_loop(
     )
     effective_max_retries = min(3, max(1, configured_max_retries))
 
-    all_tools = list(tools) + [_build_finalize_tool(finalize_name, finalize_description)]
+    all_tools = list(tools) + [
+        _build_finalize_tool(finalize_name, finalize_description)
+    ]
 
     if chat_llm is None:
         try:
@@ -277,7 +285,9 @@ def run_agent_loop(
         for step in steps:
             provider_str = LLM_PROVIDER or "llm"
             report_detail(f"calling {provider_str}...")
-            _emit(on_event, {"event": "llm_step", "step": step, "provider": LLM_PROVIDER})
+            _emit(
+                on_event, {"event": "llm_step", "step": step, "provider": LLM_PROVIDER}
+            )
 
             try:
                 _t0 = time.perf_counter()
@@ -288,7 +298,9 @@ def run_agent_loop(
                 detail = f"{type(exc).__name__}: {exc}"
                 logger.error(
                     "Agent LLM call failed for %s — %s",
-                    ticker, detail, exc_info=True,
+                    ticker,
+                    detail,
+                    exc_info=True,
                 )
                 report_call(f"    ✗ {provider_str} error: {detail[:300]}")
                 _emit(
@@ -310,7 +322,8 @@ def run_agent_loop(
                 if consecutive_non_resolving >= effective_max_retries:
                     logger.warning(
                         "Agent loop for %s exceeded max retries (%d) without tool calls; exiting",
-                        ticker, effective_max_retries,
+                        ticker,
+                        effective_max_retries,
                     )
                     report_call(
                         f"  [agent]  ⚠ exceeded max retries ({effective_max_retries}) without resolving — exiting"
@@ -339,18 +352,28 @@ def run_agent_loop(
                 tool_args = tc.get("args", {})
                 tool_call_id = tc.get("id", "")
 
-                call_sig = f"{tool_name}:{json.dumps(tool_args, sort_keys=True, default=str)}"
+                call_sig = (
+                    f"{tool_name}:{json.dumps(tool_args, sort_keys=True, default=str)}"
+                )
                 seen_tool_calls[call_sig] = seen_tool_calls.get(call_sig, 0) + 1
                 if seen_tool_calls[call_sig] > 1:
                     step_had_non_resolving = True
-                if tool_name in ("propose_hierarchy", "preview_hierarchy", "check_hierarchy", "lint_hierarchy", "check_signs"):
+                if tool_name in (
+                    "propose_hierarchy",
+                    "preview_hierarchy",
+                    "check_hierarchy",
+                    "lint_hierarchy",
+                    "check_signs",
+                ):
                     tool_name_counts[tool_name] = tool_name_counts.get(tool_name, 0) + 1
                     if tool_name_counts[tool_name] > effective_max_retries:
                         step_had_non_resolving = True
 
                 logger.info(
                     "Agent call for %s → tool: %s(%s)",
-                    ticker, tool_name, str(tool_args)[:120],
+                    ticker,
+                    tool_name,
+                    str(tool_args)[:120],
                 )
                 if tool_name == finalize_name:
                     report_detail("finalizing...")
@@ -358,20 +381,33 @@ def run_agent_loop(
                     report_detail(f"tool: {tool_name}")
                 _emit(
                     on_event,
-                    {"event": "tool_call", "step": step, "tool": tool_name, "args": tool_args},
+                    {
+                        "event": "tool_call",
+                        "step": step,
+                        "tool": tool_name,
+                        "args": tool_args,
+                    },
                 )
 
                 if tool_name == finalize_name:
                     _t_fin = time.perf_counter()
                     raw_result = tool_args.get("result_json", "")
-                    result_str = raw_result if isinstance(raw_result, str) else json.dumps(raw_result)
-                    logger.info("Agent finalize JSON for %s: %s", ticker, result_str[:1000])
+                    result_str = (
+                        raw_result
+                        if isinstance(raw_result, str)
+                        else json.dumps(raw_result)
+                    )
+                    logger.info(
+                        "Agent finalize JSON for %s: %s", ticker, result_str[:1000]
+                    )
 
                     parsed = parse_final_result(result_str)
                     _fin_dur = time.perf_counter() - _t_fin
                     if parsed is None:
                         step_had_non_resolving = True
-                        report_call(f"  [tool]  ✗ {finalize_name} — could not parse result JSON")
+                        report_call(
+                            f"  [tool]  ✗ {finalize_name} — could not parse result JSON"
+                        )
                         tool_messages.append(
                             ToolMessage(
                                 content="Failed to parse result JSON. Ensure it is a valid JSON object.",
@@ -399,7 +435,8 @@ def run_agent_loop(
                             final_result = parsed
                             logger.info(
                                 "Agent finalize for %s: %d key(s)",
-                                ticker, len(final_result),
+                                ticker,
+                                len(final_result),
                             )
                             _emit(
                                 on_event,
@@ -424,7 +461,9 @@ def run_agent_loop(
                     cb_override = before_tool_callback(tool_name, tool_args)
                     if cb_override is not None:
                         tool_messages.append(
-                            ToolMessage(content=str(cb_override), tool_call_id=tool_call_id)
+                            ToolMessage(
+                                content=str(cb_override), tool_call_id=tool_call_id
+                            )
                         )
                         continue
 
@@ -450,13 +489,20 @@ def run_agent_loop(
                     step_had_non_resolving = True
 
                 tool_summary = _summarize_tool_result(tool_name, result, _tool_dur)
-                logger.info("Agent tool result for %s → %s (%.1fs)", ticker, tool_summary, _elapsed)
+                logger.info(
+                    "Agent tool result for %s → %s (%.1fs)",
+                    ticker,
+                    tool_summary,
+                    _elapsed,
+                )
 
                 if isinstance(result, str):
                     cap = _TOOL_RESULT_CAPS.get(tool_name, _DEFAULT_TOOL_RESULT_CAP)
                     if len(result) > cap:
                         result = result[:cap] + "\n... (truncated)"
-                tool_messages.append(ToolMessage(content=str(result), tool_call_id=tool_call_id))
+                tool_messages.append(
+                    ToolMessage(content=str(result), tool_call_id=tool_call_id)
+                )
 
             messages.extend(tool_messages)
             if final_result is not None:
@@ -466,7 +512,8 @@ def run_agent_loop(
                 if consecutive_non_resolving >= effective_max_retries:
                     logger.warning(
                         "Agent loop for %s exceeded max retries (%d) on unresolved tool calls; exiting",
-                        ticker, effective_max_retries,
+                        ticker,
+                        effective_max_retries,
                     )
                     report_call(
                         f"  [agent]  ⚠ exceeded max retries ({effective_max_retries}) without resolving — exiting"

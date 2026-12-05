@@ -11,6 +11,7 @@ such as shareholder letters hosted on Q4CDN/company sites
 (e.g. ``FINAL-Q2-26-Shareholder-Letter.pdf``).  The ``document_map`` in state
 records each exhibit's line range, truncation, and fetch status.
 """
+
 from __future__ import annotations
 
 import logging
@@ -52,6 +53,7 @@ def _base_name(url: str) -> str:
     name = os.path.basename(urlparse(url).path) or url
     return unquote(name)
 
+
 _DOC_HEADER = "═" * 72
 
 
@@ -65,14 +67,19 @@ def _html_to_plain_text(html: str) -> str:
     Mechanical format conversion, not intelligent extraction.
     """
     html = strip_sgml_wrapper(html)
-    _hidden_rx = re.compile(r"(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse))", re.I)
+    _hidden_rx = re.compile(
+        r"(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse))", re.I
+    )
 
     soup = BeautifulSoup(html, "lxml")
     for tag in soup.find_all(
-        lambda t: t.name and (
-            t.name.lower() in {"script", "style", "noscript", "ix:hidden"}
-            or t.has_attr("hidden")
-            or _hidden_rx.search(str(t.get("style") or ""))
+        lambda t: (
+            t.name
+            and (
+                t.name.lower() in {"script", "style", "noscript", "ix:hidden"}
+                or t.has_attr("hidden")
+                or _hidden_rx.search(str(t.get("style") or ""))
+            )
         )
     ):
         tag.decompose()
@@ -157,6 +164,7 @@ def _pdf_to_plain_text(pdf_bytes: bytes) -> str:
         if n_pages > _LARGE_PDF_PAGE_THRESHOLD:
             try:
                 import pypdfium2 as pdfium
+
                 pdfium_doc = pdfium.PdfDocument(pdf_bytes)
                 if len(pdfium_doc) != n_pages:
                     pdfium_doc.close()
@@ -175,7 +183,9 @@ def _pdf_to_plain_text(pdf_bytes: bytes) -> str:
                         textpage.close()
                         pdfium_page.close()
                         if not _page_needs_layout_extraction(fast_text, i):
-                            page_text = fast_text.replace("\r\n", "\n").replace("\r", "\n")
+                            page_text = fast_text.replace("\r\n", "\n").replace(
+                                "\r", "\n"
+                            )
                     except Exception:
                         page_text = None
 
@@ -228,7 +238,11 @@ def fetch_filing_node(state: EarningsAgentState) -> EarningsAgentState:
     url = state.get("discovered_file_url") or ""
     local_filing_path = state.get("local_filing_path") or ""
     if not url and not local_filing_path:
-        return {**state, "status": "failed", "error": "No filing URL or local PDF available"}
+        return {
+            **state,
+            "status": "failed",
+            "error": "No filing URL or local PDF available",
+        }
 
     # ── Assemble the exhibit target list ─────────────────────────────────
     exhibit_meta: list[dict] = state.get("exhibit_meta") or []  # type: ignore[assignment]
@@ -243,11 +257,13 @@ def fetch_filing_node(state: EarningsAgentState) -> EarningsAgentState:
         if not targets or targets[0]["url"] != url:
             targets.insert(0, {"url": url, "meta": {}})
     else:
-        targets.append({
-            "url": url or f"file://{local_filing_path}",
-            "local_path": local_filing_path or None,
-            "meta": {},
-        })
+        targets.append(
+            {
+                "url": url or f"file://{local_filing_path}",
+                "local_path": local_filing_path or None,
+                "meta": {},
+            }
+        )
         for u in state.get("supplemental_file_urls") or []:
             if isinstance(u, str) and u != url:
                 targets.append({"url": u, "meta": {}})
@@ -272,20 +288,32 @@ def fetch_filing_node(state: EarningsAgentState) -> EarningsAgentState:
 
         if ext not in _FETCHABLE_EXTENSIONS:
             report_call(f"  [fetch]  skip non-text exhibit — {label}")
-            document_map.append({
-                "exhibit": label, "url": u,
-                "line_start": None, "line_end": None,
-                "truncated": False, "skipped": True, "reason": "non-text exhibit",
-                "error": None,
-            })
+            document_map.append(
+                {
+                    "exhibit": label,
+                    "url": u,
+                    "line_start": None,
+                    "line_end": None,
+                    "truncated": False,
+                    "skipped": True,
+                    "reason": "non-text exhibit",
+                    "error": None,
+                }
+            )
             continue
         if budget_exhausted:
-            document_map.append({
-                "exhibit": label, "url": u,
-                "line_start": None, "line_end": None,
-                "truncated": False, "skipped": True,
-                "reason": "total size budget exhausted", "error": None,
-            })
+            document_map.append(
+                {
+                    "exhibit": label,
+                    "url": u,
+                    "line_start": None,
+                    "line_end": None,
+                    "truncated": False,
+                    "skipped": True,
+                    "reason": "total size budget exhausted",
+                    "error": None,
+                }
+            )
             continue
 
         if not target.get("local_path"):
@@ -353,24 +381,44 @@ def fetch_filing_node(state: EarningsAgentState) -> EarningsAgentState:
             logger.error("fetch exhibit %s (%s): %s", label, u, exc)
             if index == 0:
                 kind = "PDF" if is_pdf else "HTML"
-                return {**state, "status": "failed", "error": f"{kind} fetch failed: {exc}"}
-            document_map.append({
-                "exhibit": label, "url": u,
-                "line_start": None, "line_end": None,
-                "truncated": False, "skipped": True,
-                "reason": f"fetch failed: {str(exc)[:120]}", "error": str(exc)[:200],
-            })
+                return {
+                    **state,
+                    "status": "failed",
+                    "error": f"{kind} fetch failed: {exc}",
+                }
+            document_map.append(
+                {
+                    "exhibit": label,
+                    "url": u,
+                    "line_start": None,
+                    "line_end": None,
+                    "truncated": False,
+                    "skipped": True,
+                    "reason": f"fetch failed: {str(exc)[:120]}",
+                    "error": str(exc)[:200],
+                }
+            )
             continue
 
         if not text:
             if index == 0:
-                return {**state, "status": "failed", "error": "Empty document after text conversion"}
-            document_map.append({
-                "exhibit": label, "url": u,
-                "line_start": None, "line_end": None,
-                "truncated": False, "skipped": True,
-                "reason": "empty after text conversion", "error": None,
-            })
+                return {
+                    **state,
+                    "status": "failed",
+                    "error": "Empty document after text conversion",
+                }
+            document_map.append(
+                {
+                    "exhibit": label,
+                    "url": u,
+                    "line_start": None,
+                    "line_end": None,
+                    "truncated": False,
+                    "skipped": True,
+                    "reason": "empty after text conversion",
+                    "error": None,
+                }
+            )
             continue
 
         truncated = False
@@ -380,12 +428,18 @@ def fetch_filing_node(state: EarningsAgentState) -> EarningsAgentState:
         remaining_budget = FETCH_TOTAL_MAX_CHARS - total_chars
         if remaining_budget <= 0:
             budget_exhausted = True
-            document_map.append({
-                "exhibit": label, "url": u,
-                "line_start": None, "line_end": None,
-                "truncated": False, "skipped": True,
-                "reason": "total size budget exhausted", "error": None,
-            })
+            document_map.append(
+                {
+                    "exhibit": label,
+                    "url": u,
+                    "line_start": None,
+                    "line_end": None,
+                    "truncated": False,
+                    "skipped": True,
+                    "reason": "total size budget exhausted",
+                    "error": None,
+                }
+            )
             continue
         if len(text) > remaining_budget:
             text = text[:remaining_budget]
@@ -394,28 +448,37 @@ def fetch_filing_node(state: EarningsAgentState) -> EarningsAgentState:
 
         doc_no += 1
         trunc_note = "  [TRUNCATED]" if truncated else ""
-        header = (
-            f"DOCUMENT {doc_no} OF {n_fetchable} — {label}{trunc_note}\n"
-            f"URL: {u}"
-        )
+        header = f"DOCUMENT {doc_no} OF {n_fetchable} — {label}{trunc_note}\nURL: {u}"
         block = f"\n\n{_DOC_HEADER}\n{header}\n{_DOC_HEADER}\n{text}"
 
         line_start = line_counter
         chunks.append(block)
         line_counter += block.count("\n") + 1
 
-        document_map.append({
-            "exhibit": label, "url": u,
-            "line_start": line_start, "line_end": line_counter - 1,
-            "truncated": truncated, "skipped": False, "reason": None,
-            "error": None,
-        })
+        document_map.append(
+            {
+                "exhibit": label,
+                "url": u,
+                "line_start": line_start,
+                "line_end": line_counter - 1,
+                "truncated": truncated,
+                "skipped": False,
+                "reason": None,
+                "error": None,
+            }
+        )
         total_chars += len(text)
-        report_call(f"  [fetch]  {label}: {len(text):,} chars → lines {line_start}-{line_counter - 1}")
+        report_call(
+            f"  [fetch]  {label}: {len(text):,} chars → lines {line_start}-{line_counter - 1}"
+        )
 
     raw_text = "".join(chunks)
     if not raw_text:
-        return {**state, "status": "failed", "error": "No usable exhibit text after fetching"}
+        return {
+            **state,
+            "status": "failed",
+            "error": "No usable exhibit text after fetching",
+        }
 
     report_call(
         f"  [fetch]  {len(raw_text):,} chars, {line_counter - 1:,} lines "

@@ -1,11 +1,16 @@
 """P7 — durable run session (resume + ledger)."""
+
 from filings_agent.session import RunSession, build_run_session, build_session
 
 
 def test_session_records_and_summarizes(tmp_path):
     session = RunSession(tmp_path / "session.jsonl")
-    session.record_filing(cik="1", accession_number="a-1", status="saved", form_type="10-K")
-    session.record_filing(cik="1", accession_number="a-2", status="failed", error="boom")
+    session.record_filing(
+        cik="1", accession_number="a-1", status="saved", form_type="10-K"
+    )
+    session.record_filing(
+        cik="1", accession_number="a-2", status="failed", error="boom"
+    )
     session.record_company(cik="1", ticker="TEST", status="finalized")
 
     summary = session.summary()

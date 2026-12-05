@@ -10,6 +10,7 @@ Only the P2 fields are used today (``statement_docs`` / ``filing_doc`` /
 remaining fields are declared up front so the later phases (validate, repair,
 hierarchy, guidance) can populate them without reshaping the state.
 """
+
 from __future__ import annotations
 
 from typing import Any, Optional
@@ -215,7 +216,9 @@ def state_summary(state: FilingAgentState) -> dict[str, Any]:
         "validation_status": validation_report.get("status"),
         "blocking_findings": validation_report.get("blocking_count"),
         "repaired": (state.get("repair_actions") or {}).get("applied"),
-        "hierarchy_seeded": (state.get("hierarchy_plan") or {}).get("seeded_statement_types"),
+        "hierarchy_seeded": (state.get("hierarchy_plan") or {}).get(
+            "seeded_statement_types"
+        ),
         "guidance_records": len(state.get("guidance_records") or []),
         "guidance_extract": (state.get("guidance_extract") or {}).get("status"),
         "guidance_save": (state.get("guidance_save") or {}).get("status"),

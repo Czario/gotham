@@ -21,6 +21,7 @@ Usage::
     MONGODB_URI=mongodb://localhost:27017/ DATABASE_NAME=normalize_data \
         python normalization/scripts/backfill_parent_linkage.py [--apply] [--cik CIK]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -68,8 +69,10 @@ def backfill(db, *, cik: Optional[str] = None, apply: bool = False) -> dict:
             for path, names in duplicate_paths.items():
                 stats["duplicate_paths"] += 1
                 if stats["duplicate_paths"] <= 10:
-                    print(f"  ! {coll} {row_cik}/{statement_type}: path {path} "
-                          f"claimed by {names[:3]}")
+                    print(
+                        f"  ! {coll} {row_cik}/{statement_type}: path {path} "
+                        f"claimed by {names[:3]}"
+                    )
 
             for doc in group:
                 path = str(doc.get("path") or "")
@@ -80,8 +83,10 @@ def backfill(db, *, cik: Optional[str] = None, apply: bool = False) -> dict:
                 if parent_row is None:
                     stats["orphans"] += 1
                     if stats["orphans"] <= 10:
-                        print(f"  ! {coll} {row_cik}/{statement_type}: ORPHAN "
-                              f"{path} {doc.get('concept')} (no row at {parent_path})")
+                        print(
+                            f"  ! {coll} {row_cik}/{statement_type}: ORPHAN "
+                            f"{path} {doc.get('concept')} (no row at {parent_path})"
+                        )
                     continue
 
                 desired = {

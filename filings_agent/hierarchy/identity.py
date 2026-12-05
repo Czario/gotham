@@ -14,6 +14,7 @@ concept name alone can never identify a row, and the production defects —
 order-reversed composite concepts, Revenue/CostOfRevenue member collisions — that
 motivated it).
 """
+
 from __future__ import annotations
 
 from data_normalization_service.core.row_identity import (  # noqa: F401

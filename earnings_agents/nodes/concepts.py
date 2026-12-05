@@ -17,6 +17,7 @@ Failure is always graceful: if the company is not found or the DB is
 unreachable the node falls back to ``target_concepts=[]`` and lets the
 generic income-statement extraction proceed.  It never sets ``status=failed``.
 """
+
 from __future__ import annotations
 
 import logging
@@ -64,6 +65,7 @@ def load_company_concepts_node(state: EarningsAgentState) -> EarningsAgentState:
 
     def _skip(message: str, **extra: object) -> EarningsAgentState:
         from earnings_agents.hooks import report_call
+
         report_call(f"  [load concepts]  ✗ skipped — {message[:80]}")
         logger.info("load_company_concepts: %s", message)
         skipped = {
@@ -119,7 +121,10 @@ def load_company_concepts_node(state: EarningsAgentState) -> EarningsAgentState:
     logger.info(
         "load_company_concepts: %s (CIK %s) — period_type=%s (from period agent, "
         "period_end=%s)",
-        ticker, cik, period_type, period_end_str,
+        ticker,
+        cik,
+        period_type,
+        period_end_str,
     )
 
     # ── 1. Load the FULL eligible concept universe ─────────────────────────
@@ -175,13 +180,15 @@ def load_company_concepts_node(state: EarningsAgentState) -> EarningsAgentState:
     concepts = [c for c in concepts if not _is_garbage_concept(c)]
     if len(concepts) < n_raw:
         from earnings_agents.hooks import report_call
+
         report_call(
             f"  [load concepts]  dropped {n_raw - len(concepts)} malformed "
             "concept row(s) (numeric/garbage labels — upstream pollution)"
         )
         logger.info(
             "load_company_concepts: dropped %d malformed concept row(s) for %s",
-            n_raw - len(concepts), ticker,
+            n_raw - len(concepts),
+            ticker,
         )
 
     if not concepts:
@@ -205,7 +212,9 @@ def load_company_concepts_node(state: EarningsAgentState) -> EarningsAgentState:
     except Exception as exc:  # noqa: BLE001
         logger.warning(
             "load_company_concepts: recent-value lookup failed for %s (%s) — "
-            "falling back to the full universe", ticker, exc,
+            "falling back to the full universe",
+            ticker,
+            exc,
         )
         recent = set()
     recent_concept_ids: list[str] = sorted(recent)
@@ -222,7 +231,8 @@ def load_company_concepts_node(state: EarningsAgentState) -> EarningsAgentState:
     # When no history exists (bootstrap), use the full universe.
     if recent_concept_ids:
         target = [
-            c for c in concepts
+            c
+            for c in concepts
             if c["_id"] in recent or _is_dimensional(c) or _is_calculated(c)
         ]
     else:
@@ -238,6 +248,7 @@ def load_company_concepts_node(state: EarningsAgentState) -> EarningsAgentState:
         )
 
     from earnings_agents.hooks import report_call
+
     n_recent = sum(1 for c in target if c["_id"] in recent)
     n_discovery = len(target) - n_recent
     report_call(
@@ -248,7 +259,14 @@ def load_company_concepts_node(state: EarningsAgentState) -> EarningsAgentState:
     logger.info(
         "load_company_concepts: targeted %d of %d concept(s) for %s "
         "(CIK %s, %s; %d recent, %d discovery across %s)",
-        len(target), len(concepts), ticker, cik, period_type, n_recent, n_discovery, stmt_desc,
+        len(target),
+        len(concepts),
+        ticker,
+        cik,
+        period_type,
+        n_recent,
+        n_discovery,
+        stmt_desc,
     )
 
     return {

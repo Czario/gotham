@@ -5,6 +5,7 @@ MD&A text: ``get_document_info``, ``read_lines`` and ``search``. The terminal
 ``finalize_guidance`` tool is supplied by the generic agent loop, so these tools
 only read — they never write anything.
 """
+
 from __future__ import annotations
 
 import re
@@ -54,7 +55,10 @@ def build_mda_tools(document_text: str) -> list[Any]:
         out = []
         for i in range(start - 1, min(end, total_lines)):
             out.append(f"{i + 1:5d}: {lines[i][:400]}")
-        return f"Lines {start}-{min(end, total_lines)} of {total_lines:,}:\n" + "\n".join(out)
+        return (
+            f"Lines {start}-{min(end, total_lines)} of {total_lines:,}:\n"
+            + "\n".join(out)
+        )
 
     @tool
     def search(query: str, context_lines: int = 3) -> str:

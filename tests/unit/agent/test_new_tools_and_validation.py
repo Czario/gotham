@@ -6,6 +6,7 @@ Verifies:
 - classification validator validates statement concepts
 - filing & reconciliation tools execute cleanly
 """
+
 from datetime import datetime, timezone
 from bson import ObjectId
 
@@ -34,7 +35,10 @@ def _make_bundle(statement_type, concepts):
 
 def test_coverage_validator_missing_revenue():
     # Bundle with no revenue item
-    bundle = _make_bundle("income", [{"concept": "us-gaap:GeneralAndAdministrativeExpense", "value": 5000}])
+    bundle = _make_bundle(
+        "income",
+        [{"concept": "us-gaap:GeneralAndAdministrativeExpense", "value": 5000}],
+    )
     findings = check_coverage(bundle)
     assert len(findings) == 1
     assert findings[0].type == "missing_mandatory_concept"
@@ -48,23 +52,51 @@ def test_coverage_validator_with_revenue():
 
 
 def test_cross_statement_consistency_matching():
-    inc_bundle = _make_bundle("income", [
-        {"concept": "us-gaap:NetIncomeLoss", "value": 50000, "period": "2024-01-01 to 2024-12-31"}
-    ])
-    cf_bundle = _make_bundle("cash_flow", [
-        {"concept": "us-gaap:NetIncomeLoss", "value": 50000, "period": "2024-01-01 to 2024-12-31"}
-    ])
+    inc_bundle = _make_bundle(
+        "income",
+        [
+            {
+                "concept": "us-gaap:NetIncomeLoss",
+                "value": 50000,
+                "period": "2024-01-01 to 2024-12-31",
+            }
+        ],
+    )
+    cf_bundle = _make_bundle(
+        "cash_flow",
+        [
+            {
+                "concept": "us-gaap:NetIncomeLoss",
+                "value": 50000,
+                "period": "2024-01-01 to 2024-12-31",
+            }
+        ],
+    )
     findings = check_cross_statement_consistency([inc_bundle, cf_bundle])
     assert findings == []
 
 
 def test_cross_statement_consistency_mismatch():
-    inc_bundle = _make_bundle("income", [
-        {"concept": "us-gaap:NetIncomeLoss", "value": 50000, "period": "2024-01-01 to 2024-12-31"}
-    ])
-    cf_bundle = _make_bundle("cash_flow", [
-        {"concept": "us-gaap:NetIncomeLoss", "value": 40000, "period": "2024-01-01 to 2024-12-31"}
-    ])
+    inc_bundle = _make_bundle(
+        "income",
+        [
+            {
+                "concept": "us-gaap:NetIncomeLoss",
+                "value": 50000,
+                "period": "2024-01-01 to 2024-12-31",
+            }
+        ],
+    )
+    cf_bundle = _make_bundle(
+        "cash_flow",
+        [
+            {
+                "concept": "us-gaap:NetIncomeLoss",
+                "value": 40000,
+                "period": "2024-01-01 to 2024-12-31",
+            }
+        ],
+    )
     findings = check_cross_statement_consistency([inc_bundle, cf_bundle])
     assert len(findings) == 1
     assert findings[0].type == "cross_statement_math_mismatch"
@@ -72,19 +104,16 @@ def test_cross_statement_consistency_mismatch():
 
 
 def test_statement_classification_logic():
-    res = validate_statement_classification_logic("income", [
-        {"concept": "us-gaap:Revenues", "value": 1000}
-    ])
+    res = validate_statement_classification_logic(
+        "income", [{"concept": "us-gaap:Revenues", "value": 1000}]
+    )
     assert res["valid"] is True
 
-    bad_res = validate_statement_classification_logic("income", [
-        {"concept": "us-gaap:SomeOtherItem", "value": 1000}
-    ])
+    bad_res = validate_statement_classification_logic(
+        "income", [{"concept": "us-gaap:SomeOtherItem", "value": 1000}]
+    )
     assert bad_res["valid"] is False
     assert "No revenue" in bad_res["reason"]
-
-
-
 
 
 def test_structure_validator_flags_orphan_hierarchy_path():
@@ -92,32 +121,63 @@ def test_structure_validator_flags_orphan_hierarchy_path():
     to ensure database persistence is never halted)."""
     from filings_agent.validation.structure import check_structure
 
-    bundle = _make_bundle("income", [
-        {"concept": "us-gaap:Revenues", "value": 100.0, "path": "001", "order_key": "a"},
-    ])
+    bundle = _make_bundle(
+        "income",
+        [
+            {
+                "concept": "us-gaap:Revenues",
+                "value": 100.0,
+                "path": "001",
+                "order_key": "a",
+            },
+        ],
+    )
     # Member nested under a header path (001.001) that no row owns.
     bundle.dimensional_concepts = [
-        {"concept": "aapl:IPhoneMember", "parent_concept": "us-gaap:Revenues",
-         "path": "001.001.001", "order_key": "a"},
+        {
+            "concept": "aapl:IPhoneMember",
+            "parent_concept": "us-gaap:Revenues",
+            "path": "001.001.001",
+            "order_key": "a",
+        },
     ]
     findings = check_structure(bundle)
     assert any(f.type == "orphan_hierarchy_path" for f in findings)
-    assert not any(f.type == "orphan_hierarchy_path" and f.is_blocking for f in findings)
+    assert not any(
+        f.type == "orphan_hierarchy_path" and f.is_blocking for f in findings
+    )
 
 
 def test_structure_validator_accepts_a_complete_tree():
     from filings_agent.validation.structure import check_structure
 
-    bundle = _make_bundle("income", [
-        {"concept": "us-gaap:Revenues", "value": 100.0, "path": "001", "order_key": "a"},
-    ])
+    bundle = _make_bundle(
+        "income",
+        [
+            {
+                "concept": "us-gaap:Revenues",
+                "value": 100.0,
+                "path": "001",
+                "order_key": "a",
+            },
+        ],
+    )
     bundle.abstract_concepts = [
-        {"concept": "custom:ProductSegmentation", "abstract": True,
-         "parent_concept": "us-gaap:Revenues", "path": "001.001", "order_key": "a"},
+        {
+            "concept": "custom:ProductSegmentation",
+            "abstract": True,
+            "parent_concept": "us-gaap:Revenues",
+            "path": "001.001",
+            "order_key": "a",
+        },
     ]
     bundle.dimensional_concepts = [
-        {"concept": "aapl:IPhoneMember", "parent_concept": "us-gaap:Revenues",
-         "path": "001.001.001", "order_key": "a"},
+        {
+            "concept": "aapl:IPhoneMember",
+            "parent_concept": "us-gaap:Revenues",
+            "path": "001.001.001",
+            "order_key": "a",
+        },
     ]
     findings = check_structure(bundle)
     assert not any(f.type == "orphan_hierarchy_path" for f in findings)

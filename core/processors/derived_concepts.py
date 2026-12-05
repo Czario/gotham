@@ -6,6 +6,7 @@ Non-Current Liabilities) from reported line items using standard accounting
 identities, marks them with ``calculated=True``, and groups their child items
 underneath them.
 """
+
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
@@ -30,24 +31,26 @@ _COST_OF_REVENUE_LOCALS = (
     "CostOfSales",
 )
 
-_OPEX_CHILD_LOCALS = frozenset({
-    "SellingGeneralAndAdministrativeExpense",
-    "SellingAndMarketingExpense",
-    "GeneralAndAdministrativeExpense",
-    "ResearchAndDevelopmentExpense",
-    "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost",
-    "MarketingExpense",
-    "SellingExpense",
-    "DepreciationAndAmortization",
-    "DepreciationDepletionAndAmortization",
-    "RestructuringCharges",
-    "RestructuringSettlementAndImpairmentProvisions",
-    "GoodwillImpairmentLoss",
-    "AssetImpairmentCharges",
-    "PreOpeningCosts",
-    "OtherCostAndExpenseOperating",
-    "OtherOperatingExpenses",
-})
+_OPEX_CHILD_LOCALS = frozenset(
+    {
+        "SellingGeneralAndAdministrativeExpense",
+        "SellingAndMarketingExpense",
+        "GeneralAndAdministrativeExpense",
+        "ResearchAndDevelopmentExpense",
+        "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost",
+        "MarketingExpense",
+        "SellingExpense",
+        "DepreciationAndAmortization",
+        "DepreciationDepletionAndAmortization",
+        "RestructuringCharges",
+        "RestructuringSettlementAndImpairmentProvisions",
+        "GoodwillImpairmentLoss",
+        "AssetImpairmentCharges",
+        "PreOpeningCosts",
+        "OtherCostAndExpenseOperating",
+        "OtherOperatingExpenses",
+    }
+)
 
 _ASSETS_ROOT_LOCALS = ("Assets",)
 _ASSETS_CURRENT_LOCALS = ("AssetsCurrent", "CurrentAssets")
@@ -83,12 +86,17 @@ def _to_float(val: Any) -> Optional[float]:
         return None
 
 
-def _find_first_by_locals(items: List[Dict], locals_seq: tuple[str, ...]) -> tuple[int, Optional[Dict]]:
+def _find_first_by_locals(
+    items: List[Dict], locals_seq: tuple[str, ...]
+) -> tuple[int, Optional[Dict]]:
     for target in locals_seq:
         for idx, item in enumerate(items):
             if item.get("abstract"):
                 continue
-            if _local_name(item.get("concept")) == target and _to_float(item.get("value")) is not None:
+            if (
+                _local_name(item.get("concept")) == target
+                and _to_float(item.get("value")) is not None
+            ):
                 return idx, item
     return -1, None
 
@@ -211,14 +219,18 @@ def _enrich_income(flat_data: List[Dict]) -> List[Dict]:
         # items to group; a single child (e.g. SG&A alone) needs no parent header.
         if len(opex_children_idx) >= 2:
             opex_children = [it for _, it in opex_children_idx]
-            sum_opex = sum(abs(_to_float(it.get("value")) or 0.0) for it in opex_children)
+            sum_opex = sum(
+                abs(_to_float(it.get("value")) or 0.0) for it in opex_children
+            )
             verified = True
             if gp_item is not None and opinc_item is not None:
                 gp_val = _to_float(gp_item.get("value"))
                 opinc_val = _to_float(opinc_item.get("value"))
                 if gp_val is not None and opinc_val is not None:
                     implied_opex = gp_val - opinc_val
-                    if abs(sum_opex - implied_opex) > max(abs(implied_opex) * 0.02, 1.0):
+                    if abs(sum_opex - implied_opex) > max(
+                        abs(implied_opex) * 0.02, 1.0
+                    ):
                         verified = False
             if verified and sum_opex > 0:
                 opex_comp = _derive_comparatives(opex_children, [])
@@ -242,7 +254,11 @@ def _enrich_income(flat_data: List[Dict]) -> List[Dict]:
         gp_idx, gp_item = _find_first_by_locals(items, ("GrossProfit", "GrossMargin"))
         opex_idx, opex_item = _find_first_by_locals(
             items,
-            ("OperatingExpenses", "TotalOperatingExpenses", "SellingGeneralAndAdministrativeExpense"),
+            (
+                "OperatingExpenses",
+                "TotalOperatingExpenses",
+                "SellingGeneralAndAdministrativeExpense",
+            ),
         )
         if gp_item is not None and opex_item is not None:
             gp_val = _to_float(gp_item.get("value"))
@@ -284,7 +300,8 @@ def _enrich_balancesheet(flat_data: List[Dict]) -> List[Dict]:
             lse_val = _to_float(lse_item.get("value"))
             eq_val = _to_float(eq_item.get("value"))
             mezz_items = [
-                it for it in items
+                it
+                for it in items
                 if not it.get("abstract")
                 and _local_name(it.get("concept")) in _MEZZANINE_EQUITY_LOCALS
                 and _to_float(it.get("value")) is not None
@@ -292,8 +309,12 @@ def _enrich_balancesheet(flat_data: List[Dict]) -> List[Dict]:
             mezz_val = sum(_to_float(it.get("value")) or 0.0 for it in mezz_items)
             if lse_val is not None and eq_val is not None:
                 liab_val = lse_val - eq_val - mezz_val
-                _, liab_curr_item = _find_first_by_locals(items, _LIABILITIES_CURRENT_LOCALS)
-                curr_liab_val = _to_float(liab_curr_item.get("value")) if liab_curr_item else None
+                _, liab_curr_item = _find_first_by_locals(
+                    items, _LIABILITIES_CURRENT_LOCALS
+                )
+                curr_liab_val = (
+                    _to_float(liab_curr_item.get("value")) if liab_curr_item else None
+                )
                 if curr_liab_val is None or liab_val >= curr_liab_val - 1.0:
                     liab_comp = _derive_comparatives([lse_item], [eq_item] + mezz_items)
                     lse_concept = lse_item.get("concept")
@@ -311,8 +332,14 @@ def _enrich_balancesheet(flat_data: List[Dict]) -> List[Dict]:
                         level=1 if liab_parent else 0,
                         comparative_facts=liab_comp,
                     )
-                    curr_liab_idx, _ = _find_first_by_locals(items, _LIABILITIES_CURRENT_LOCALS)
-                    insert_at = curr_liab_idx if curr_liab_idx >= 0 else (eq_idx if eq_idx >= 0 else len(items))
+                    curr_liab_idx, _ = _find_first_by_locals(
+                        items, _LIABILITIES_CURRENT_LOCALS
+                    )
+                    insert_at = (
+                        curr_liab_idx
+                        if curr_liab_idx >= 0
+                        else (eq_idx if eq_idx >= 0 else len(items))
+                    )
                     items.insert(insert_at, liab_item)
                     if liab_curr_item is not None:
                         liab_curr_item["parent_concept"] = "us-gaap:Liabilities"
@@ -320,17 +347,28 @@ def _enrich_balancesheet(flat_data: List[Dict]) -> List[Dict]:
     # 2. Total Non-Current Assets = Assets - AssetsCurrent
     if not _has_any_local(items, _ASSETS_NONCURRENT_LOCALS):
         assets_idx, assets_item = _find_first_by_locals(items, _ASSETS_ROOT_LOCALS)
-        curr_assets_idx, curr_assets_item = _find_first_by_locals(items, _ASSETS_CURRENT_LOCALS)
-        if assets_item is not None and curr_assets_item is not None and 0 <= curr_assets_idx < assets_idx:
+        curr_assets_idx, curr_assets_item = _find_first_by_locals(
+            items, _ASSETS_CURRENT_LOCALS
+        )
+        if (
+            assets_item is not None
+            and curr_assets_item is not None
+            and 0 <= curr_assets_idx < assets_idx
+        ):
             assets_val = _to_float(assets_item.get("value"))
             curr_val = _to_float(curr_assets_item.get("value"))
             noncurr_candidates = [
-                it for it in items[curr_assets_idx + 1 : assets_idx]
+                it
+                for it in items[curr_assets_idx + 1 : assets_idx]
                 if not it.get("abstract")
                 and _to_float(it.get("value")) is not None
                 and _local_name(it.get("concept")) not in _ASSETS_ROOT_LOCALS
             ]
-            if assets_val is not None and curr_val is not None and len(noncurr_candidates) >= 2:
+            if (
+                assets_val is not None
+                and curr_val is not None
+                and len(noncurr_candidates) >= 2
+            ):
                 noncurr_val = assets_val - curr_val
                 if noncurr_val >= -1.0:
                     nca_comp = _derive_comparatives([assets_item], [curr_assets_item])
@@ -353,22 +391,33 @@ def _enrich_balancesheet(flat_data: List[Dict]) -> List[Dict]:
     # 3. Total Non-Current Liabilities = Liabilities - LiabilitiesCurrent
     if not _has_any_local(items, _LIABILITIES_NONCURRENT_LOCALS):
         liab_idx, liab_item = _find_first_by_locals(items, _LIABILITIES_ROOT_LOCALS)
-        curr_liab_idx, curr_liab_item = _find_first_by_locals(items, _LIABILITIES_CURRENT_LOCALS)
+        curr_liab_idx, curr_liab_item = _find_first_by_locals(
+            items, _LIABILITIES_CURRENT_LOCALS
+        )
         eq_idx, _ = _find_first_by_locals(items, _EQUITY_LOCALS)
         if liab_item is not None and curr_liab_item is not None:
             liab_val = _to_float(liab_item.get("value"))
             curr_liab_val = _to_float(curr_liab_item.get("value"))
             # Non-current liabilities sit after LiabilitiesCurrent and before Equity (or Liabilities if at bottom)
-            end_idx = eq_idx if eq_idx > curr_liab_idx else (liab_idx if liab_idx > curr_liab_idx else len(items))
+            end_idx = (
+                eq_idx
+                if eq_idx > curr_liab_idx
+                else (liab_idx if liab_idx > curr_liab_idx else len(items))
+            )
             noncurr_liab_candidates = [
-                it for it in items[curr_liab_idx + 1 : end_idx]
+                it
+                for it in items[curr_liab_idx + 1 : end_idx]
                 if not it.get("abstract")
                 and _to_float(it.get("value")) is not None
                 and _local_name(it.get("concept")) not in _LIABILITIES_ROOT_LOCALS
                 and _local_name(it.get("concept")) not in _MEZZANINE_EQUITY_LOCALS
                 and _local_name(it.get("concept")) not in _EQUITY_LOCALS
             ]
-            if liab_val is not None and curr_liab_val is not None and len(noncurr_liab_candidates) >= 2:
+            if (
+                liab_val is not None
+                and curr_liab_val is not None
+                and len(noncurr_liab_candidates) >= 2
+            ):
                 ncl_val = liab_val - curr_liab_val
                 if ncl_val >= -1.0:
                     ncl_comp = _derive_comparatives([liab_item], [curr_liab_item])
@@ -382,7 +431,9 @@ def _enrich_balancesheet(flat_data: List[Dict]) -> List[Dict]:
                         level=2,
                         comparative_facts=ncl_comp,
                     )
-                    lse_concepts = {f"us-gaap:{x}" for x in _LSE_ROOT_LOCALS} | {f"ifrs-full:{x}" for x in _LSE_ROOT_LOCALS}
+                    lse_concepts = {f"us-gaap:{x}" for x in _LSE_ROOT_LOCALS} | {
+                        f"ifrs-full:{x}" for x in _LSE_ROOT_LOCALS
+                    }
                     for cand in noncurr_liab_candidates:
                         cand_p = cand.get("parent_concept")
                         if not cand_p or cand_p == liab_c or cand_p in lse_concepts:

@@ -2,6 +2,7 @@
 
 Canonical implementation lives in ``shared.guidance_store``.
 """
+
 from __future__ import annotations
 
 from typing import Any

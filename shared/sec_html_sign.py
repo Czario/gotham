@@ -1,4 +1,5 @@
 """Verify reported values and extract visual 2D DOM snapshots via headless Chromium."""
+
 from __future__ import annotations
 
 import atexit
@@ -57,20 +58,24 @@ class SignVerificationError(ValueError):
     """The source cell cannot establish the value's displayed sign."""
 
 
-_HTML_RECOVERED_SOURCES = frozenset({
-    "html_breakdown_agent",
-    "html_agent_extraction",
-    "html_extract_agent",
-})
+_HTML_RECOVERED_SOURCES = frozenset(
+    {
+        "html_breakdown_agent",
+        "html_agent_extraction",
+        "html_extract_agent",
+    }
+)
 
-_COST_EXPENSE_CONCEPTS = frozenset({
-    "CostOfRevenue",
-    "CostOfGoodsAndServicesSold",
-    "CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization",
-    "CostOfGoodsSold",
-    "CostOfServices",
-    "DirectOperatingCosts",
-})
+_COST_EXPENSE_CONCEPTS = frozenset(
+    {
+        "CostOfRevenue",
+        "CostOfGoodsAndServicesSold",
+        "CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization",
+        "CostOfGoodsSold",
+        "CostOfServices",
+        "DirectOperatingCosts",
+    }
+)
 
 _SNAPSHOT_CACHE_LOCK = threading.Lock()
 _SNAPSHOT_CACHE: OrderedDict[str, dict[str, Any]] = OrderedDict()
@@ -197,7 +202,9 @@ def _get_warm_unscripted_browser() -> Any:
     return browser
 
 
-def log_chromium_sandbox_status(context: str = "startup", *, keep_warm: bool = False) -> bool:
+def log_chromium_sandbox_status(
+    context: str = "startup", *, keep_warm: bool = False
+) -> bool:
     """Probe headless Chromium OS sandbox availability and log a clear status line.
 
     Returns True if Chromium launched with ``chromium_sandbox=True``, False otherwise.
@@ -615,21 +622,28 @@ def _render_dom_snapshot(
         nonlocal asset_attempts
         request = route.request
         url = request.url
-        if request.method == "GET" and url == document_url and request.resource_type == "document":
+        if (
+            request.method == "GET"
+            and url == document_url
+            and request.resource_type == "document"
+        ):
             route.fulfill(
-                status=200, content_type="text/html; charset=utf-8", body=html,
-                headers={"Content-Security-Policy": (
-                    "default-src 'none'; script-src https://www.sec.gov https://sec.gov; "
-                    "style-src 'unsafe-inline'; img-src https://www.sec.gov https://sec.gov; "
-                    "connect-src 'none'; worker-src 'none'; frame-src 'none'; "
-                    "object-src 'none'; base-uri 'none'; form-action 'none'"
-                )},
+                status=200,
+                content_type="text/html; charset=utf-8",
+                body=html,
+                headers={
+                    "Content-Security-Policy": (
+                        "default-src 'none'; script-src https://www.sec.gov https://sec.gov; "
+                        "style-src 'unsafe-inline'; img-src https://www.sec.gov https://sec.gov; "
+                        "connect-src 'none'; worker-src 'none'; frame-src 'none'; "
+                        "object-src 'none'; base-uri 'none'; form-action 'none'"
+                    )
+                },
             )
             return
-        allowed = (
-            request.method == "GET"
-            and ((request.resource_type == "script" and url in script_urls)
-                 or (request.resource_type == "image" and url in image_urls))
+        allowed = request.method == "GET" and (
+            (request.resource_type == "script" and url in script_urls)
+            or (request.resource_type == "image" and url in image_urls)
         )
         parsed = urlsplit(url)
         try:
@@ -638,8 +652,14 @@ def _render_dom_snapshot(
             failures.append("blocked rendering request: invalid port")
             route.abort()
             return
-        if (not allowed or parsed.scheme != "https" or parsed.hostname not in {"www.sec.gov", "sec.gov"}
-                or parsed.username or parsed.password or port not in (None, 443)):
+        if (
+            not allowed
+            or parsed.scheme != "https"
+            or parsed.hostname not in {"www.sec.gov", "sec.gov"}
+            or parsed.username
+            or parsed.password
+            or port not in (None, 443)
+        ):
             failures.append(
                 f"blocked rendering request: {request.resource_type} {request.method} "
                 f"to {parsed.hostname or '(no host)'}"
@@ -652,28 +672,44 @@ def _render_dom_snapshot(
                 if asset_attempts > 32:
                     raise SignVerificationError("too many SEC rendering assets")
                 from utilities.sec_rate_limiter import _global_rate_limiter
+
                 _global_rate_limiter.acquire()
                 with requests.Session() as session:
                     session.trust_env = False
                     with session.get(
-                        url, headers={"User-Agent": "statements@colab.net"},
-                        timeout=15, allow_redirects=False, stream=True,
+                        url,
+                        headers={"User-Agent": "statements@colab.net"},
+                        timeout=15,
+                        allow_redirects=False,
+                        stream=True,
                     ) as response:
                         if response.status_code != 200:
-                            raise SignVerificationError(f"SEC asset returned HTTP {response.status_code}")
+                            raise SignVerificationError(
+                                f"SEC asset returned HTTP {response.status_code}"
+                            )
                         content_type = response.headers.get("Content-Type", "").lower()
-                        if request.resource_type == "image" and not content_type.startswith("image/"):
-                            raise SignVerificationError("SEC image has an unsupported content type")
-                        if request.resource_type == "script" and not any(
-                            kind in content_type for kind in ("javascript", "ecmascript")
+                        if (
+                            request.resource_type == "image"
+                            and not content_type.startswith("image/")
                         ):
-                            raise SignVerificationError("SEC script has an unsupported content type")
+                            raise SignVerificationError(
+                                "SEC image has an unsupported content type"
+                            )
+                        if request.resource_type == "script" and not any(
+                            kind in content_type
+                            for kind in ("javascript", "ecmascript")
+                        ):
+                            raise SignVerificationError(
+                                "SEC script has an unsupported content type"
+                            )
                         chunks: list[bytes] = []
                         size = 0
                         for chunk in response.iter_content(chunk_size=65536):
                             size += len(chunk)
                             if size > 10_000_000:
-                                raise SignVerificationError("SEC asset exceeds size limit")
+                                raise SignVerificationError(
+                                    "SEC asset exceeds size limit"
+                                )
                             chunks.append(chunk)
                         asset_cache[url] = (
                             b"".join(chunks),
@@ -690,7 +726,9 @@ def _render_dom_snapshot(
             playwright = get_thread_playwright()
             uid = os.geteuid() if hasattr(os, "geteuid") else "n/a"
             try:
-                browser = playwright.chromium.launch(headless=True, chromium_sandbox=True)
+                browser = playwright.chromium.launch(
+                    headless=True, chromium_sandbox=True
+                )
                 logger.info(
                     "Chromium sandbox started (mode=scripted, chromium_sandbox=True, uid=%s)",
                     uid,
@@ -703,12 +741,16 @@ def _render_dom_snapshot(
                 )
                 raise
             try:
-                context = browser.new_context(java_script_enabled=True, service_workers="block")
+                context = browser.new_context(
+                    java_script_enabled=True, service_workers="block"
+                )
                 try:
                     context.route("**/*", handle_request)
+
                     def block_websocket(ws: Any) -> None:
                         failures.append("blocked rendering WebSocket")
                         ws.close()
+
                     context.route_web_socket("**/*", block_websocket)
                     page = context.new_page()
                     page.expose_binding(
@@ -722,7 +764,10 @@ def _render_dom_snapshot(
                             window.__sec_rendering_violation(event.violatedDirective);
                         });
                     })();""")
-                    page.on("pageerror", lambda exc: failures.append(f"rendering script failed: {exc}"))
+                    page.on(
+                        "pageerror",
+                        lambda exc: failures.append(f"rendering script failed: {exc}"),
+                    )
                     page.goto(document_url, wait_until="networkidle", timeout=60_000)
                     if failures:
                         raise SignVerificationError("; ".join(failures[:5]))
@@ -735,11 +780,15 @@ def _render_dom_snapshot(
             for attempt in range(2):
                 try:
                     browser = _get_warm_unscripted_browser()
-                    context = browser.new_context(java_script_enabled=False, service_workers="block")
+                    context = browser.new_context(
+                        java_script_enabled=False, service_workers="block"
+                    )
                     try:
                         context.route("**/*", lambda route: route.abort())
                         page = context.new_page()
-                        page.set_content(html, wait_until="domcontentloaded", timeout=60_000)
+                        page.set_content(
+                            html, wait_until="domcontentloaded", timeout=60_000
+                        )
                         snap = page.evaluate(_DOM_EVALUATE_JS)
                         break
                     finally:
@@ -763,7 +812,11 @@ def _render_dom_snapshot(
 
 
 def _rendered_cells(
-    html: str, *, script_urls: set[str], image_urls: set[str], document_url: str,
+    html: str,
+    *,
+    script_urls: set[str],
+    image_urls: set[str],
+    document_url: str,
 ) -> dict[str, dict[str, Any]]:
     return _render_dom_snapshot(
         html, script_urls=script_urls, image_urls=image_urls, document_url=document_url
@@ -804,18 +857,29 @@ class VerifiedSign:
 class SecHtmlSignVerifier:
     """Match the selected XBRL fact, not a concept or a neighboring period."""
 
-    def __init__(self, html: str | None, *, cik: str | None = None,
-                 accession_number: str | None = None):
+    def __init__(
+        self,
+        html: str | None,
+        *,
+        cik: str | None = None,
+        accession_number: str | None = None,
+    ):
         if not isinstance(html, str) or not html.strip():
             raise SignVerificationError("SEC HTML is unavailable")
         html = strip_sec_cdn_telemetry(html)
         soup = BeautifulSoup(html, "html.parser")
         scripts = soup.find_all("script")
-        if any(not script.get("src") or script.get_text(strip=True) for script in scripts) or soup.find(
-            lambda tag: any(re.fullmatch(r"on[a-z]+", str(attr), re.IGNORECASE)
-                            for attr in tag.attrs)
+        if any(
+            not script.get("src") or script.get_text(strip=True) for script in scripts
+        ) or soup.find(
+            lambda tag: any(
+                re.fullmatch(r"on[a-z]+", str(attr), re.IGNORECASE)
+                for attr in tag.attrs
+            )
         ):
-            raise SignVerificationError("inline scripts or event handlers cannot be verified")
+            raise SignVerificationError(
+                "inline scripts or event handlers cannot be verified"
+            )
         cik_digits = str(cik or "").lstrip("0")
         accession = str(accession_number or "").replace("-", "")
         document_url = "https://www.sec.gov/filing.html"
@@ -840,23 +904,34 @@ class SecHtmlSignVerifier:
                 if not _HIDDEN_STYLE.search(declarations):
                     continue
                 try:
-                    self._hidden_nodes.update(id(node) for node in soup.select(selector.strip()))
+                    self._hidden_nodes.update(
+                        id(node) for node in soup.select(selector.strip())
+                    )
                 except (SelectorSyntaxError, NotImplementedError) as exc:
-                    raise SignVerificationError("hidden CSS selector cannot be verified") from exc
+                    raise SignVerificationError(
+                        "hidden CSS selector cannot be verified"
+                    ) from exc
         self._contexts: dict[str, list[Any]] = {}
-        for context in soup.find_all(lambda tag: tag.name and tag.name.lower() == "xbrli:context"):
+        for context in soup.find_all(
+            lambda tag: tag.name and tag.name.lower() == "xbrli:context"
+        ):
             context_id = context.get("id")
             if context_id:
                 self._contexts.setdefault(str(context_id), []).append(context)
         self._facts: dict[str, list[Any]] = {}
-        for fact in soup.find_all(lambda tag: tag.name and tag.name.lower() == "ix:nonfraction"):
+        for fact in soup.find_all(
+            lambda tag: tag.name and tag.name.lower() == "ix:nonfraction"
+        ):
             fact_id = fact.get("id")
             if fact_id:
                 self._facts.setdefault(str(fact_id), []).append(fact)
         self._dom_tables = soup.find_all("table")
         if self._facts or self._dom_tables:
             snap = _render_dom_snapshot(
-                html, script_urls=script_urls, image_urls=image_urls, document_url=document_url,
+                html,
+                script_urls=script_urls,
+                image_urls=image_urls,
+                document_url=document_url,
             )
             self._rendered = snap["cells"]
             self._tables: list[dict[str, Any]] = snap["tables"]
@@ -867,9 +942,15 @@ class SecHtmlSignVerifier:
             self._visible_lines = []
 
     def verify(
-        self, *, fact_id: str, context_id: str, concept: str, value: float,
+        self,
+        *,
+        fact_id: str,
+        context_id: str,
+        concept: str,
+        value: float,
         reporting_period: dict[str, Any] | None = None,
-        form_type: str | None = None, statement_type: str | None = None,
+        form_type: str | None = None,
+        statement_type: str | None = None,
         dimensions: dict[str, Any] | None = None,
     ) -> VerifiedSign:
         if not fact_id or not context_id or not concept:
@@ -881,13 +962,19 @@ class SecHtmlSignVerifier:
         if fact.get("contextref") != context_id or fact.get("name") != concept:
             raise SignVerificationError("fact identity does not match SEC HTML")
         if reporting_period is not None:
-            self._verify_context(context_id, reporting_period, form_type, statement_type, dimensions)
+            self._verify_context(
+                context_id, reporting_period, form_type, statement_type, dimensions
+            )
         for node in [fact, *fact.parents]:
             if getattr(node, "name", None) is None:
                 continue
             style = str(node.get("style") or "")
-            if (node.has_attr("hidden") or node.name.lower() == "ix:hidden"
-                    or id(node) in self._hidden_nodes or _HIDDEN_STYLE.search(style)):
+            if (
+                node.has_attr("hidden")
+                or node.name.lower() == "ix:hidden"
+                or id(node) in self._hidden_nodes
+                or _HIDDEN_STYLE.search(style)
+            ):
                 raise SignVerificationError("fact is hidden in SEC HTML")
         cell = fact.find_parent(["td", "th"])
         if cell is None or cell.find_parent("table") is None:
@@ -896,40 +983,67 @@ class SecHtmlSignVerifier:
         if not rendered or not rendered.get("visible"):
             raise SignVerificationError("fact is not visible in the rendered SEC HTML")
         if rendered.get("context") != context_id or rendered.get("concept") != concept:
-            raise SignVerificationError("rendered fact identity does not match SEC HTML")
+            raise SignVerificationError(
+                "rendered fact identity does not match SEC HTML"
+            )
         if re.sub(r"\s+", "", str(rendered.get("text") or "")) != re.sub(
             r"\s+", "", cell.get_text("", strip=True)
         ):
             raise SignVerificationError("rendered cell text does not match HTML")
-        if len(cell.find_all(lambda tag: tag.name and tag.name.lower() == "ix:nonfraction")) != 1:
+        if (
+            len(
+                cell.find_all(
+                    lambda tag: tag.name and tag.name.lower() == "ix:nonfraction"
+                )
+            )
+            != 1
+        ):
             raise SignVerificationError("cell contains multiple numeric facts")
         for node in cell.find_all(True):
-            if (node.has_attr("hidden") or id(node) in self._hidden_nodes
-                    or _HIDDEN_STYLE.search(str(node.get("style") or ""))):
+            if (
+                node.has_attr("hidden")
+                or id(node) in self._hidden_nodes
+                or _HIDDEN_STYLE.search(str(node.get("style") or ""))
+            ):
                 raise SignVerificationError("cell contains hidden content")
 
         text = cell.get_text("", strip=True).replace("\xa0", "").strip()
         previous = cell.find_previous_sibling(["td", "th"])
         following = cell.find_next_sibling(["td", "th"])
-        if (re.sub(r"\s+", "", str(rendered.get("previous") or ""))
-                != re.sub(r"\s+", "", previous.get_text("", strip=True) if previous else "")
-                or re.sub(r"\s+", "", str(rendered.get("following") or ""))
-                != re.sub(r"\s+", "", following.get_text("", strip=True) if following else "")):
-            raise SignVerificationError("rendered adjacent cell text does not match HTML")
-        if any(sibling is not None and sibling.get_text("", strip=True) in {"-", "−"}
-               for sibling in (previous, following)):
+        if re.sub(r"\s+", "", str(rendered.get("previous") or "")) != re.sub(
+            r"\s+", "", previous.get_text("", strip=True) if previous else ""
+        ) or re.sub(r"\s+", "", str(rendered.get("following") or "")) != re.sub(
+            r"\s+", "", following.get_text("", strip=True) if following else ""
+        ):
+            raise SignVerificationError(
+                "rendered adjacent cell text does not match HTML"
+            )
+        if any(
+            sibling is not None and sibling.get_text("", strip=True) in {"-", "−"}
+            for sibling in (previous, following)
+        ):
             raise SignVerificationError("standalone adjacent minus sign is ambiguous")
         if previous is not None and previous.get_text("", strip=True) == "(":
-            if any(node.has_attr("hidden") or id(node) in self._hidden_nodes
-                   or _HIDDEN_STYLE.search(str(node.get("style") or ""))
-                   for node in [previous, *previous.find_all(True)]):
-                raise SignVerificationError("opening parenthesis visibility is ambiguous")
+            if any(
+                node.has_attr("hidden")
+                or id(node) in self._hidden_nodes
+                or _HIDDEN_STYLE.search(str(node.get("style") or ""))
+                for node in [previous, *previous.find_all(True)]
+            ):
+                raise SignVerificationError(
+                    "opening parenthesis visibility is ambiguous"
+                )
             text = "(" + text
         if following is not None and following.get_text("", strip=True) == ")":
-            if any(node.has_attr("hidden") or id(node) in self._hidden_nodes
-                   or _HIDDEN_STYLE.search(str(node.get("style") or ""))
-                   for node in [following, *following.find_all(True)]):
-                raise SignVerificationError("closing parenthesis visibility is ambiguous")
+            if any(
+                node.has_attr("hidden")
+                or id(node) in self._hidden_nodes
+                or _HIDDEN_STYLE.search(str(node.get("style") or ""))
+                for node in [following, *following.find_all(True)]
+            ):
+                raise SignVerificationError(
+                    "closing parenthesis visibility is ambiguous"
+                )
             text += ")"
         compact = re.sub(r"[\s$€£¥]", "", text)
         parenthesized = compact.startswith("(") and compact.endswith(")")
@@ -955,19 +1069,27 @@ class SecHtmlSignVerifier:
             displayed = Decimal(compact) * (Decimal(10) ** scale)
             supplied = Decimal(str(value))
         except (InvalidOperation, ValueError, TypeError) as exc:
-            raise SignVerificationError("invalid numeric value or inline-XBRL scale") from exc
+            raise SignVerificationError(
+                "invalid numeric value or inline-XBRL scale"
+            ) from exc
         if not supplied.is_finite() or abs(supplied) != displayed:
             raise SignVerificationError("cell magnitude differs from extracted value")
         signed = -abs(float(value)) if negative else abs(float(value))
         return VerifiedSign(signed, str(fact_id), str(context_id), str(concept), text)
 
     def _verify_context(
-        self, context_id: str, period: dict[str, Any], form_type: str | None,
-        statement_type: str | None, dimensions: dict[str, Any] | None,
+        self,
+        context_id: str,
+        period: dict[str, Any],
+        form_type: str | None,
+        statement_type: str | None,
+        dimensions: dict[str, Any] | None,
     ) -> None:
         contexts = self._contexts.get(context_id, [])
         if len(contexts) != 1:
-            raise SignVerificationError("context ID is missing or ambiguous in SEC HTML")
+            raise SignVerificationError(
+                "context ID is missing or ambiguous in SEC HTML"
+            )
         context = contexts[0]
         period_node = context.find("xbrli:period")
         if period_node is None:
@@ -981,7 +1103,9 @@ class SecHtmlSignVerifier:
                     return value
                 return date.fromisoformat(str(value)[:10])
             except (TypeError, ValueError) as exc:
-                raise SignVerificationError("invalid or missing context period date") from exc
+                raise SignVerificationError(
+                    "invalid or missing context period date"
+                ) from exc
 
         instant = period_node.find("xbrli:instant")
         end = period_node.find("xbrli:enddate")
@@ -994,12 +1118,18 @@ class SecHtmlSignVerifier:
             raise SignVerificationError("context period does not match target period")
         if instant is None:
             if statement_type == "balancesheet":
-                raise SignVerificationError("duration context does not match an instant statement")
+                raise SignVerificationError(
+                    "duration context does not match an instant statement"
+                )
             if start is None:
                 raise SignVerificationError("context duration start is missing")
             context_start = parse_date(start.get_text(strip=True))
-            if period.get("start_date") and context_start != parse_date(period["start_date"]):
-                raise SignVerificationError("context start date does not match target period")
+            if period.get("start_date") and context_start != parse_date(
+                period["start_date"]
+            ):
+                raise SignVerificationError(
+                    "context start date does not match target period"
+                )
             days = (context_end - context_start).days
             form = str(form_type or "").upper()
             if form in {"10-K", "10-K/A", "20-F", "20-F/A"} and not 340 <= days <= 380:
@@ -1007,7 +1137,9 @@ class SecHtmlSignVerifier:
             if form in {"10-Q", "10-Q/A"} and not 75 <= days <= 116:
                 raise SignVerificationError("context is not a quarterly duration")
         elif statement_type in {"income", "cashflow"}:
-            raise SignVerificationError("instant context does not match a duration statement")
+            raise SignVerificationError(
+                "instant context does not match a duration statement"
+            )
 
         def qname(value: Any) -> tuple[str, str]:
             name = str(value).strip()
@@ -1015,7 +1147,11 @@ class SecHtmlSignVerifier:
                 raise SignVerificationError("dimension QName has no namespace prefix")
             prefix, local = name.split(":", 1)
             for node in [context, *context.parents]:
-                namespace = node.get(f"xmlns:{prefix.lower()}") if getattr(node, "name", None) else None
+                namespace = (
+                    node.get(f"xmlns:{prefix.lower()}")
+                    if getattr(node, "name", None)
+                    else None
+                )
                 if namespace and local:
                     return str(namespace), local
             raise SignVerificationError("dimension QName namespace is unavailable")
@@ -1029,15 +1165,25 @@ class SecHtmlSignVerifier:
             actual_dimensions[axis] = value
         if context.find("xbrldi:typedmember"):
             raise SignVerificationError("typed dimensions are not yet verifiable")
-        expected = {qname(axis): qname(member) for axis, member in (dimensions or {}).items()}
+        expected = {
+            qname(axis): qname(member) for axis, member in (dimensions or {}).items()
+        }
         if len(expected) != len(dimensions or {}):
             raise SignVerificationError("ambiguous target dimensions")
         if actual_dimensions != expected:
-            raise SignVerificationError("context dimensions do not match target dimensions")
+            raise SignVerificationError(
+                "context dimensions do not match target dimensions"
+            )
 
     def verify_unique(
-        self, *, concept: str, value: float, reporting_period: dict[str, Any],
-        form_type: str, statement_type: str, dimensions: dict[str, Any],
+        self,
+        *,
+        concept: str,
+        value: float,
+        reporting_period: dict[str, Any],
+        form_type: str,
+        statement_type: str,
+        dimensions: dict[str, Any],
     ) -> VerifiedSign:
         if not concept:
             raise SignVerificationError("missing source concept identity")
@@ -1047,17 +1193,24 @@ class SecHtmlSignVerifier:
                 if fact.get("name") != concept:
                     continue
                 try:
-                    matches.append(self.verify(
-                        fact_id=str(fact.get("id") or ""),
-                        context_id=str(fact.get("contextref") or ""),
-                        concept=concept, value=value,
-                        reporting_period=reporting_period, form_type=form_type,
-                        statement_type=statement_type, dimensions=dimensions,
-                    ))
+                    matches.append(
+                        self.verify(
+                            fact_id=str(fact.get("id") or ""),
+                            context_id=str(fact.get("contextref") or ""),
+                            concept=concept,
+                            value=value,
+                            reporting_period=reporting_period,
+                            form_type=form_type,
+                            statement_type=statement_type,
+                            dimensions=dimensions,
+                        )
+                    )
                 except SignVerificationError:
                     continue
         if len(matches) != 1:
-            raise SignVerificationError("no unique SEC HTML cell matches the value and context")
+            raise SignVerificationError(
+                "no unique SEC HTML cell matches the value and context"
+            )
         return matches[0]
 
     def verify_rendered_table_cell(
@@ -1072,11 +1225,15 @@ class SecHtmlSignVerifier:
     ) -> VerifiedSign:
         """Verify an untagged HTML-recovered fact against a visible rendered Chromium table cell."""
         if not label or not str(label).strip():
-            raise SignVerificationError("missing label for HTML table cell verification")
+            raise SignVerificationError(
+                "missing label for HTML table cell verification"
+            )
         try:
             supplied = Decimal(str(value))
         except (InvalidOperation, ValueError, TypeError) as exc:
-            raise SignVerificationError("invalid numeric value for HTML table cell") from exc
+            raise SignVerificationError(
+                "invalid numeric value for HTML table cell"
+            ) from exc
         if not supplied.is_finite():
             raise SignVerificationError("non-finite numeric value for HTML table cell")
 
@@ -1101,7 +1258,11 @@ class SecHtmlSignVerifier:
                 target_years.add(str(fy))
 
         doc_blob = " ".join(self._visible_lines[:160]).lower()
-        is_per_share = str(unit or "").lower() in {"usd/shares", "per_share", "shares_per"}
+        is_per_share = str(unit or "").lower() in {
+            "usd/shares",
+            "per_share",
+            "shares_per",
+        }
         local_concept = str(concept or "").split(":")[-1]
         is_cost_concept = local_concept in _COST_EXPENSE_CONCEPTS
 
@@ -1116,7 +1277,8 @@ class SecHtmlSignVerifier:
             if isinstance(dom_idx, int) and 0 <= dom_idx < len(self._dom_tables):
                 dom_tbl = self._dom_tables[dom_idx]
                 if any(
-                    getattr(n, "name", None) and (
+                    getattr(n, "name", None)
+                    and (
                         n.has_attr("hidden")
                         or id(n) in self._hidden_nodes
                         or _HIDDEN_STYLE.search(str(n.get("style") or ""))
@@ -1129,7 +1291,11 @@ class SecHtmlSignVerifier:
             if not rows:
                 continue
 
-            hdr_text = (str(tbl.get("title") or "") + " " + " ".join(" ".join(r) for r in rows[:3])).lower()
+            hdr_text = (
+                str(tbl.get("title") or "")
+                + " "
+                + " ".join(" ".join(r) for r in rows[:3])
+            ).lower()
             if is_per_share:
                 scales = (Decimal("1"),)
             elif "in billions" in hdr_text:
@@ -1156,13 +1322,10 @@ class SecHtmlSignVerifier:
                 row_norm, row_tokens = _norm_lbl(row_lbl)
                 if not row_norm:
                     continue
-                label_matches = (
-                    row_norm == target_norm
-                    or (
-                        bool(target_tokens)
-                        and target_tokens <= row_tokens
-                        and len(row_tokens) <= len(target_tokens) + 2
-                    )
+                label_matches = row_norm == target_norm or (
+                    bool(target_tokens)
+                    and target_tokens <= row_tokens
+                    and len(row_tokens) <= len(target_tokens) + 2
                 )
                 if not label_matches:
                     continue
@@ -1174,7 +1337,9 @@ class SecHtmlSignVerifier:
                     # Column-year guard: reject columns explicitly labeled for a different year
                     if target_years:
                         col_hdr = " ".join(
-                            str(hr[c_idx]) for hr in header_rows if c_idx < len(hr) and hr[c_idx]
+                            str(hr[c_idx])
+                            for hr in header_rows
+                            if c_idx < len(hr) and hr[c_idx]
                         )
                         col_years = set(re.findall(r"\b(20\d{2})\b", col_hdr))
                         if col_years and not (col_years & target_years):
@@ -1183,7 +1348,11 @@ class SecHtmlSignVerifier:
                     compact = re.sub(r"[\s$€£¥]", "", raw_cell)
                     parenthesized = compact.startswith("(") and compact.endswith(")")
                     if "(" in compact or ")" in compact:
-                        if not parenthesized or compact.count("(") != 1 or compact.count(")") != 1:
+                        if (
+                            not parenthesized
+                            or compact.count("(") != 1
+                            or compact.count(")") != 1
+                        ):
                             continue
                         compact = compact[1:-1]
                     negative = parenthesized
@@ -1194,7 +1363,9 @@ class SecHtmlSignVerifier:
                         compact = compact[1:]
                     elif compact.startswith("+"):
                         compact = compact[1:]
-                    if not re.fullmatch(r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?", compact):
+                    if not re.fullmatch(
+                        r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?", compact
+                    ):
                         continue
                     num_str = compact.removesuffix("%").replace(",", "")
                     try:
@@ -1207,7 +1378,9 @@ class SecHtmlSignVerifier:
                         # Exact match (or within 0.01% when rounded decimals exist)
                         exact = abs(supplied) == displayed
                         if not exact and "." in num_str and abs(supplied) > 0:
-                            exact = abs(abs(supplied) - displayed) <= Decimal("0.005") * sc
+                            exact = (
+                                abs(abs(supplied) - displayed) <= Decimal("0.005") * sc
+                            )
                         if exact:
                             if negative:
                                 signed = -abs(float(value))
@@ -1215,7 +1388,9 @@ class SecHtmlSignVerifier:
                                 signed = -abs(float(value))
                             else:
                                 signed = abs(float(value))
-                            cell_id = f"html-cell:{tbl.get('table_id', 0)}:{r_idx}:{c_idx}"
+                            cell_id = (
+                                f"html-cell:{tbl.get('table_id', 0)}:{r_idx}:{c_idx}"
+                            )
                             return VerifiedSign(
                                 signed,
                                 cell_id,
@@ -1224,7 +1399,9 @@ class SecHtmlSignVerifier:
                                 raw_cell,
                             )
 
-        raise SignVerificationError("HTML-recovered value has no matching visible rendered table cell")
+        raise SignVerificationError(
+            "HTML-recovered value has no matching visible rendered table cell"
+        )
 
 
 _DERIVED_IDENTITY_OPERANDS: dict[str, tuple[tuple[str, ...], tuple[str, ...], str]] = {
@@ -1286,8 +1463,12 @@ def _verify_derived_item_from_operands(
     if not spec:
         return False
     lhs_locals, rhs_locals, mode = spec
-    lhs = next((verified_by_local[k] for k in lhs_locals if k in verified_by_local), None)
-    rhs = next((verified_by_local[k] for k in rhs_locals if k in verified_by_local), None)
+    lhs = next(
+        (verified_by_local[k] for k in lhs_locals if k in verified_by_local), None
+    )
+    rhs = next(
+        (verified_by_local[k] for k in rhs_locals if k in verified_by_local), None
+    )
     if lhs is None or rhs is None:
         return False
     lhs_concept, lhs_val = lhs
@@ -1310,21 +1491,32 @@ def _verify_derived_item_from_operands(
     return True
 
 
-def verify_statement_bundle(bundle: Any, verifier: SecHtmlSignVerifier) -> dict[str, Any]:
+def verify_statement_bundle(
+    bundle: Any, verifier: SecHtmlSignVerifier
+) -> dict[str, Any]:
     """Withhold unverified values and apply the source-cell sign to verified facts."""
     withheld: list[dict[str, str]] = []
     verified_values: dict[str, float] = {}
     verified_primary_by_local: dict[str, tuple[str, float]] = {}
 
-    def verify_item(item: dict[str, Any], concept: str, period: dict[str, Any],
-                    form_type: str | None) -> bool:
+    def verify_item(
+        item: dict[str, Any],
+        concept: str,
+        period: dict[str, Any],
+        form_type: str | None,
+    ) -> bool:
         value = item.get("value")
         if value is None:
             return False
         try:
             if item.get("calculated") or isinstance(value, bool):
-                raise SignVerificationError("calculated or non-numeric value has no source cell")
-            if not item.get("fact_id") and str(item.get("source") or "") in _HTML_RECOVERED_SOURCES:
+                raise SignVerificationError(
+                    "calculated or non-numeric value has no source cell"
+                )
+            if (
+                not item.get("fact_id")
+                and str(item.get("source") or "") in _HTML_RECOVERED_SOURCES
+            ):
                 lbl = (
                     item.get("label")
                     or item.get("fact_label")
@@ -1341,26 +1533,38 @@ def verify_statement_bundle(bundle: Any, verifier: SecHtmlSignVerifier) -> dict[
                 match = verifier.verify_rendered_table_cell(
                     label=str(lbl or ""),
                     value=value,
-                    concept=item.get("source_concept") or item.get("concept_name") or concept,
+                    concept=item.get("source_concept")
+                    or item.get("concept_name")
+                    or concept,
                     unit=str(item.get("unit") or item.get("unit_id") or "USD"),
                     reporting_period=period,
                     table_id=int(raw_tid) if isinstance(raw_tid, int) else None,
                 )
             else:
-                dimensions = item.get("dimensions") if isinstance(item.get("dimensions"), dict) else {}
+                dimensions = (
+                    item.get("dimensions")
+                    if isinstance(item.get("dimensions"), dict)
+                    else {}
+                )
                 details = item.get("dimension_details")
                 if dimensions and isinstance(details, dict) and details:
                     if set(dimensions) != set(details):
-                        raise SignVerificationError("dimension details do not match target dimensions")
+                        raise SignVerificationError(
+                            "dimension details do not match target dimensions"
+                        )
                     dimensions = {
-                        info.get("axis_qname") or axis:
-                        info.get("member_qname") or info.get("typed_value") or dimensions.get(axis)
-                        for axis, info in details.items() if isinstance(info, dict)
+                        info.get("axis_qname") or axis: info.get("member_qname")
+                        or info.get("typed_value")
+                        or dimensions.get(axis)
+                        for axis, info in details.items()
+                        if isinstance(info, dict)
                     }
                 match = verifier.verify(
                     fact_id=item.get("fact_id") or "",
                     context_id=item.get("context_id") or "",
-                    concept=item.get("source_concept") or item.get("concept_name") or concept,
+                    concept=item.get("source_concept")
+                    or item.get("concept_name")
+                    or concept,
                     value=value,
                     reporting_period=period,
                     form_type=form_type,
@@ -1391,26 +1595,38 @@ def verify_statement_bundle(bundle: Any, verifier: SecHtmlSignVerifier) -> dict[
             if item.get("calculated") and not isinstance(item.get("value"), bool):
                 deferred_calculated.append((item, concept))
             elif verify_item(item, concept, primary_period, primary_form):
-                verified_primary_by_local.setdefault(concept.split(":")[-1], (concept, float(item["value"])))
+                verified_primary_by_local.setdefault(
+                    concept.split(":")[-1], (concept, float(item["value"]))
+                )
             else:
                 item["value"] = None
         facts = item.get("dimensional_facts")
         if isinstance(facts, list):
             item["dimensional_facts"] = [
-                fact for fact in facts
-                if isinstance(fact, dict) and (
-                    fact.get("value") is None or verify_item(fact, concept, primary_period, primary_form)
+                fact
+                for fact in facts
+                if isinstance(fact, dict)
+                and (
+                    fact.get("value") is None
+                    or verify_item(fact, concept, primary_period, primary_form)
                 )
             ]
 
     # Second pass: verify synthetic calculated subtotals strictly from verified SEC HTML operands
     # (evaluate Liabilities before LiabilitiesNoncurrent).
-    deferred_calculated.sort(key=lambda pair: 0 if pair[1].split(":")[-1] == "Liabilities" else 1)
+    deferred_calculated.sort(
+        key=lambda pair: 0 if pair[1].split(":")[-1] == "Liabilities" else 1
+    )
     for item, concept in deferred_calculated:
         if _verify_derived_item_from_operands(item, concept, verified_primary_by_local):
             verified_values[f"derived:{concept}"] = float(item["value"])
         else:
-            withheld.append({"concept": concept, "reason": "calculated or non-numeric value has no source cell"})
+            withheld.append(
+                {
+                    "concept": concept,
+                    "reason": "calculated or non-numeric value has no source cell",
+                }
+            )
             item["value"] = None
 
     primary_withheld = list(withheld)
@@ -1429,21 +1645,45 @@ def verify_statement_bundle(bundle: Any, verifier: SecHtmlSignVerifier) -> dict[
                     continue
                 concept = str(entry.get("concept") or entry.get("parent_concept") or "")
                 if period.get("period_kind") in ("ytd_6m", "ytd_9m"):
-                    withheld.append({"concept": concept, "reason": "derived quarterly value has no source cell"})
-                elif key == "concepts" and fact.get("calculated") and not isinstance(fact.get("value"), bool):
+                    withheld.append(
+                        {
+                            "concept": concept,
+                            "reason": "derived quarterly value has no source cell",
+                        }
+                    )
+                elif (
+                    key == "concepts"
+                    and fact.get("calculated")
+                    and not isinstance(fact.get("value"), bool)
+                ):
                     comp_deferred_calc.append((entry, concept))
-                elif verify_item(fact, concept, period.get("reporting_period") or {},
-                                 period.get("target_form_type")):
+                elif verify_item(
+                    fact,
+                    concept,
+                    period.get("reporting_period") or {},
+                    period.get("target_form_type"),
+                ):
                     if key == "concepts":
-                        comp_verified_by_local.setdefault(concept.split(":")[-1], (concept, float(fact["value"])))
+                        comp_verified_by_local.setdefault(
+                            concept.split(":")[-1], (concept, float(fact["value"]))
+                        )
                     accepted.append(entry)
             if comp_deferred_calc:
-                comp_deferred_calc.sort(key=lambda pair: 0 if pair[1].split(":")[-1] == "Liabilities" else 1)
+                comp_deferred_calc.sort(
+                    key=lambda pair: 0 if pair[1].split(":")[-1] == "Liabilities" else 1
+                )
                 for entry, concept in comp_deferred_calc:
-                    if _verify_derived_item_from_operands(entry, concept, comp_verified_by_local):
+                    if _verify_derived_item_from_operands(
+                        entry, concept, comp_verified_by_local
+                    ):
                         accepted.append(entry)
                     else:
-                        withheld.append({"concept": concept, "reason": "calculated or non-numeric value has no source cell"})
+                        withheld.append(
+                            {
+                                "concept": concept,
+                                "reason": "calculated or non-numeric value has no source cell",
+                            }
+                        )
             period[key] = accepted
 
     values = getattr(bundle, "values", None)
@@ -1454,4 +1694,8 @@ def verify_statement_bundle(bundle: Any, verifier: SecHtmlSignVerifier) -> dict[
                 item["value"] = verified_values[item["fact_id"]]
                 filtered.append(item)
         bundle.values = filtered
-    return {"verified": len(verified_values), "withheld": withheld, "primary_withheld": primary_withheld}
+    return {
+        "verified": len(verified_values),
+        "withheld": withheld,
+        "primary_withheld": primary_withheld,
+    }

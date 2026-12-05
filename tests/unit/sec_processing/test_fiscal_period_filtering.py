@@ -98,27 +98,41 @@ def test_q4_filter_accepts_20f_annual_but_other_quarters_do_not():
 
 def test_20f_period_label_is_annual():
     app = _app_for_period()
-    assert app._format_filing_period(
-        {"form": "20-F", "reportDate": "2023-12-31"}, _company()
-    ) == "FY2023 Annual"
-    assert app._format_filing_period(
-        {"form": "20-F/A", "reportDate": "2023-12-31"}, _company()
-    ) == "FY2023 Annual"
+    assert (
+        app._format_filing_period(
+            {"form": "20-F", "reportDate": "2023-12-31"}, _company()
+        )
+        == "FY2023 Annual"
+    )
+    assert (
+        app._format_filing_period(
+            {"form": "20-F/A", "reportDate": "2023-12-31"}, _company()
+        )
+        == "FY2023 Annual"
+    )
 
 
 def test_filing_period_label_uses_company_fiscal_year():
     # September fiscal year end: a March 31 report date is fiscal Q2.
     app = _app_for_period(fiscal_year_end="0930")
 
-    assert app._format_filing_period(
-        {"form": "10-Q", "reportDate": "2023-03-31"}, _company()
-    ) == "FY2023 Q2"
-    assert app._format_filing_period(
-        {"form": "10-K", "reportDate": "2023-09-30"}, _company()
-    ) == "FY2023 Annual"
+    assert (
+        app._format_filing_period(
+            {"form": "10-Q", "reportDate": "2023-03-31"}, _company()
+        )
+        == "FY2023 Q2"
+    )
+    assert (
+        app._format_filing_period(
+            {"form": "10-K", "reportDate": "2023-09-30"}, _company()
+        )
+        == "FY2023 Annual"
+    )
 
 
-@pytest.mark.parametrize("quarter, accession", [("Q1", "q1"), ("Q2", "q2"), ("Q3", "q3")])
+@pytest.mark.parametrize(
+    "quarter, accession", [("Q1", "q1"), ("Q2", "q2"), ("Q3", "q3")]
+)
 def test_specific_fiscal_quarter_selects_quarterly_filing(quarter, accession):
     selected = _app_for_period(quarter)._filter_filings_by_fiscal_period(
         _filings(), _company()
@@ -295,7 +309,7 @@ def test_reload_delete_is_deferred_to_the_agent_write():
     events = []
     captured = {}
     app = SECDataScraperApp.__new__(SECDataScraperApp)
-    app._audit_checked = True     # narration disabled for this unit test
+    app._audit_checked = True  # narration disabled for this unit test
     app._presenter = None
     app.reload = True
     app.current_company_data = {}
@@ -306,18 +320,23 @@ def test_reload_delete_is_deferred_to_the_agent_write():
         events.append("extract")
         or {"statements": {"income": {"hierarchy": []}}, "reporting_period": {}}
     )
-    app._extract_line_items_from_hierarchy = MagicMock(return_value=[{"concept": "Revenue", "value": 1}])
+    app._extract_line_items_from_hierarchy = MagicMock(
+        return_value=[{"concept": "Revenue", "value": 1}]
+    )
     app._validate_statement_has_data = MagicMock(return_value=True)
     app._extract_primary_period_string = MagicMock(return_value=None)
     app.financial_transformer = MagicMock()
     app.financial_transformer.transform_statement_data.side_effect = lambda *args: (
         events.append("transform") or {"data": []}
     )
-    app._delete_reload_data = MagicMock(side_effect=lambda *args: events.append("delete"))
+    app._delete_reload_data = MagicMock(
+        side_effect=lambda *args: events.append("delete")
+    )
     app.sec_client = MagicMock()
     app.sec_client.get_ticker_from_cik.return_value = "TEST"
     app._build_filing_agent_graph = MagicMock()
     fake_graph = MagicMock()
+
     def _invoke(state):
         events.append("agent")
         captured["hook"] = state.get("pre_write_hook")
@@ -377,9 +396,12 @@ def test_missing_db_company_skips_period_filtering_rather_than_guessing():
     app = _app_for_period(in_db=False)
     selected = app._filter_filings_by_fiscal_period(_filings(), _company())
     assert len(selected) == 4
-    assert app._format_filing_period(
-        {"form": "10-Q", "reportDate": "2023-03-31"}, _company()
-    ) == "FY?"
+    assert (
+        app._format_filing_period(
+            {"form": "10-Q", "reportDate": "2023-03-31"}, _company()
+        )
+        == "FY?"
+    )
 
 
 # ── --reload delete scope must match the write identity ─────────────────────
@@ -396,8 +418,11 @@ def test_latest_reload_filter_is_period_scoped_when_period_is_known():
 
     reload_filter = app._build_reload_filter(
         "0000320193",
-        {"form": "10-Q", "accessionNumber": "0000320193-26-000020",
-         "reportDate": "2026-06-27"},
+        {
+            "form": "10-Q",
+            "accessionNumber": "0000320193-26-000020",
+            "reportDate": "2026-06-27",
+        },
         "10-Q",
     )
 
@@ -430,8 +455,11 @@ def test_latest_reload_falls_back_to_accession_without_a_fiscal_year_end():
 
     reload_filter = app._build_reload_filter(
         "0000320193",
-        {"form": "10-Q", "accessionNumber": "0000320193-26-000020",
-         "reportDate": "2026-06-27"},
+        {
+            "form": "10-Q",
+            "accessionNumber": "0000320193-26-000020",
+            "reportDate": "2026-06-27",
+        },
         "10-Q",
     )
 

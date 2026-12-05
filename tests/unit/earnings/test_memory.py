@@ -1,4 +1,5 @@
 """Unit tests for learned memory (label_alias + layout) with format guards."""
+
 from __future__ import annotations
 
 import unittest
@@ -35,7 +36,8 @@ class TestRememberAlias(unittest.TestCase):
         col = _MemoryCol()
         with mock.patch.object(mem, "_get_db", return_value=_fake_db(col)):
             out = mem._remember_alias(
-                "1", "Fair value adjustment of liabilities",
+                "1",
+                "Fair value adjustment of liabilities",
                 "Change in fair value of liabilities",
             )
             self.assertIn("Remembered", out)
@@ -45,7 +47,8 @@ class TestRememberAlias(unittest.TestCase):
             self.assertEqual(doc["learnings"][0]["type"], "label_alias")
 
             out2 = mem._remember_alias(
-                "1", "Fair value adjustment of liabilities",
+                "1",
+                "Fair value adjustment of liabilities",
                 "Change in fair value of liabilities",
             )
             self.assertIn("Already remembered", out2)
@@ -53,19 +56,23 @@ class TestRememberAlias(unittest.TestCase):
 
     def test_skips_identical_labels(self):
         with mock.patch.object(mem, "_get_db", return_value=_fake_db()):
-            out = mem._remember_alias("1", "United States Revenue", "United States Revenue")
+            out = mem._remember_alias(
+                "1", "United States Revenue", "United States Revenue"
+            )
             self.assertIn("Skipped", out)
             self.assertIn("identical", out)
 
     def test_skips_member_taxonomy_noise(self):
         with mock.patch.object(mem, "_get_db", return_value=_fake_db()):
-            out = mem._remember_alias("1", "United States Revenue (segment → country:US)",
-                                      "United States Revenue")
+            out = mem._remember_alias(
+                "1",
+                "United States Revenue (segment → country:US)",
+                "United States Revenue",
+            )
             self.assertIn("Skipped", out)
             self.assertIn("member", out.lower())
             # taxonomy key inside the label
-            out2 = mem._remember_alias("1", "Revenue [us-gaap:NonUsMember]",
-                                       "Revenue")
+            out2 = mem._remember_alias("1", "Revenue [us-gaap:NonUsMember]", "Revenue")
             self.assertIn("Skipped", out2)
 
     def test_rejects_empty(self):
@@ -107,8 +114,12 @@ class TestRememberLayout(unittest.TestCase):
     def test_different_layout_notes_both_kept(self):
         col = _MemoryCol()
         with mock.patch.object(mem, "_get_db", return_value=_fake_db(col)):
-            mem._remember_layout("1", "Income statement is in Exhibit 99.2 (supplemental).")
-            mem._remember_layout("1", "Financial tables are near the top of the release.")
+            mem._remember_layout(
+                "1", "Income statement is in Exhibit 99.2 (supplemental)."
+            )
+            mem._remember_layout(
+                "1", "Financial tables are near the top of the release."
+            )
             self.assertEqual(len(col._docs["1"]["learnings"]), 2)
 
     def test_rejects_long_rephrased_near_duplicate(self):
@@ -134,11 +145,13 @@ class TestRememberLayout(unittest.TestCase):
         col = _MemoryCol()
         with mock.patch.object(mem, "_get_db", return_value=_fake_db(col)):
             out1 = mem._remember_layout(
-                "1", "Income statement is in EX-99.1, about 30% in after the revenue table."
+                "1",
+                "Income statement is in EX-99.1, about 30% in after the revenue table.",
             )
             self.assertIn("Remembered", out1)
             out2 = mem._remember_layout(
-                "1", "Income statement is in the EX-99.1 press release, roughly 30% in after the revenue breakdown table."
+                "1",
+                "Income statement is in the EX-99.1 press release, roughly 30% in after the revenue breakdown table.",
             )
             self.assertIn("Already remembered (similar)", out2)
             self.assertEqual(len(col._docs["1"]["learnings"]), 1)
@@ -161,15 +174,26 @@ class TestTools(unittest.TestCase):
         with mock.patch.object(mem, "_get_db", return_value=_fake_db()):
             alias_tool = mem.build_remember_alias_tool("1")
             self.assertEqual(alias_tool.name, "remember_alias")
-            self.assertIn("Remembered", alias_tool.invoke({
-                "filing_label": "Net sales", "canonical": "Revenue",
-            }))
+            self.assertIn(
+                "Remembered",
+                alias_tool.invoke(
+                    {
+                        "filing_label": "Net sales",
+                        "canonical": "Revenue",
+                    }
+                ),
+            )
 
             layout_tool = mem.build_remember_layout_tool("1")
             self.assertEqual(layout_tool.name, "remember_layout")
-            self.assertIn("Remembered", layout_tool.invoke({
-                "note": "Income statement is in Exhibit 99.2 (supplemental).",
-            }))
+            self.assertIn(
+                "Remembered",
+                layout_tool.invoke(
+                    {
+                        "note": "Income statement is in Exhibit 99.2 (supplemental).",
+                    }
+                ),
+            )
 
 
 class TestLearningKey(unittest.TestCase):
@@ -242,10 +266,15 @@ class TestDetectorFacts(unittest.TestCase):
 
             per_tool = mem.build_remember_period_tool("1")
             self.assertEqual(per_tool.name, "remember_period")
-            self.assertIn("Remembered", per_tool.invoke({
-                "period_type": "quarterly",
-                "period_label": "Three Months Ended June 30, 2026",
-            }))
+            self.assertIn(
+                "Remembered",
+                per_tool.invoke(
+                    {
+                        "period_type": "quarterly",
+                        "period_label": "Three Months Ended June 30, 2026",
+                    }
+                ),
+            )
 
 
 class TestRecall(unittest.TestCase):
@@ -254,10 +283,16 @@ class TestRecall(unittest.TestCase):
         col._docs["1"] = {
             "cik": "1",
             "learnings": [
-                {"id": "a", "type": "label_alias",
-                 "text": '"Revenue" is labeled "Net sales"'},
-                {"id": "b", "type": "layout",
-                 "text": "Income statement is in Exhibit 99.2."},
+                {
+                    "id": "a",
+                    "type": "label_alias",
+                    "text": '"Revenue" is labeled "Net sales"',
+                },
+                {
+                    "id": "b",
+                    "type": "layout",
+                    "text": "Income statement is in Exhibit 99.2.",
+                },
                 {"id": "c", "type": "currency", "text": "Reports in USD."},
             ],
         }

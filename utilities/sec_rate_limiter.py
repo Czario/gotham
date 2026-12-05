@@ -13,8 +13,8 @@ class RateLimiter:
     """Token-bucket rate limiter.  Thread-safe; all callers share one bucket."""
 
     def __init__(self, rate: float = 8.0) -> None:
-        self._rate = rate          # tokens (requests) refilled per second
-        self._tokens = float(rate) # start full
+        self._rate = rate  # tokens (requests) refilled per second
+        self._tokens = float(rate)  # start full
         self._last = time.monotonic()
         self._lock = threading.Lock()
 

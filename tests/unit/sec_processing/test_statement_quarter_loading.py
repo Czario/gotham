@@ -198,11 +198,16 @@ def test_process_financial_statements_enhanced_filters_statement(tmp_path):
         "reporting_period": {"fiscal_year": 2023, "quarter": 2},
         "html_content": "<html>stale in-memory HTML</html>",
     }
-    app._extract_line_items_from_hierarchy = MagicMock(return_value=[{"concept": "Assets", "value": 100}])
+    app._extract_line_items_from_hierarchy = MagicMock(
+        return_value=[{"concept": "Assets", "value": 100}]
+    )
     app._validate_statement_has_data = MagicMock(return_value=True)
     app._extract_primary_period_string = MagicMock(return_value=None)
     app.financial_transformer = MagicMock()
-    app.financial_transformer.transform_statement_data.return_value = {"statement_type": "balancesheet", "data": []}
+    app.financial_transformer.transform_statement_data.return_value = {
+        "statement_type": "balancesheet",
+        "data": [],
+    }
 
     app.sec_client = MagicMock()
     app.sec_client.get_ticker_from_cik.return_value = "TEST"
@@ -210,10 +215,16 @@ def test_process_financial_statements_enhanced_filters_statement(tmp_path):
     captured_statements = []
     captured_html = []
     fake_graph = MagicMock()
+
     def _invoke(state):
-        captured_statements.extend([doc.get("statement_type") for doc in state.get("statement_docs", [])])
+        captured_statements.extend(
+            [doc.get("statement_type") for doc in state.get("statement_docs", [])]
+        )
         captured_html.append(state.get("html_text"))
-        return {"status": "saved", "persist_receipt": {"statements_written": len(captured_statements)}}
+        return {
+            "status": "saved",
+            "persist_receipt": {"statements_written": len(captured_statements)},
+        }
 
     fake_graph.invoke.side_effect = _invoke
     app._build_filing_agent_graph = MagicMock(return_value=fake_graph)
@@ -238,13 +249,19 @@ def test_process_financial_statements_enhanced_filters_statement(tmp_path):
 
 def test_load_statement_parser():
     parser = create_load_statement_parser()
-    args = parser.parse_args([
-        "--companies", "AAPL",
-        "--fiscal-year", "2023",
-        "--quarter", "Q2",
-        "--statement", "balance_sheet",
-        "--upsert",
-    ])
+    args = parser.parse_args(
+        [
+            "--companies",
+            "AAPL",
+            "--fiscal-year",
+            "2023",
+            "--quarter",
+            "Q2",
+            "--statement",
+            "balance_sheet",
+            "--upsert",
+        ]
+    )
     assert args.companies == ["AAPL"]
     assert args.fiscal_year == 2023
     assert args.quarter == "Q2"
@@ -255,33 +272,52 @@ def test_load_statement_parser():
 def test_load_statement_cli_delegates_to_main():
     with patch("sec_scraper_cli.main") as mock_main:
         mock_main.return_value = 0
-        ret = load_statement_cli([
-            "--company", "AAPL",
-            "--year", "2023",
-            "--quarter", "Q3",
-            "--statement", "income",
-            "--upsert",
-        ])
+        ret = load_statement_cli(
+            [
+                "--company",
+                "AAPL",
+                "--year",
+                "2023",
+                "--quarter",
+                "Q3",
+                "--statement",
+                "income",
+                "--upsert",
+            ]
+        )
         assert ret == 0
-        mock_main.assert_called_once_with([
-            "--companies", "AAPL",
-            "--form", "10k-10q",
-            "--fiscal-year", "2023",
-            "--fiscal-quarter", "Q3",
-            "--statement", "income",
-            "--upsert",
-        ])
+        mock_main.assert_called_once_with(
+            [
+                "--companies",
+                "AAPL",
+                "--form",
+                "10k-10q",
+                "--fiscal-year",
+                "2023",
+                "--fiscal-quarter",
+                "Q3",
+                "--statement",
+                "income",
+                "--upsert",
+            ]
+        )
 
 
 def test_cli_main_statement_command():
     parser = create_cli_main_parser()
-    args = parser.parse_args([
-        "statement",
-        "--ticker", "MSFT",
-        "--fiscal-year", "2024",
-        "--quarter", "Q1",
-        "--statement", "cash_flow",
-    ])
+    args = parser.parse_args(
+        [
+            "statement",
+            "--ticker",
+            "MSFT",
+            "--fiscal-year",
+            "2024",
+            "--quarter",
+            "Q1",
+            "--statement",
+            "cash_flow",
+        ]
+    )
     assert args.command == "statement"
     assert args.ticker == "MSFT"
     assert args.fiscal_year == 2024
@@ -297,13 +333,19 @@ def test_download_html_filing_saves_only_accession_htm(tmp_path):
     client.url_detector.detect_filing_urls.return_value = {
         "html_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019323000077/aapl-20230701.htm"
     }
-    client.url_detector.download_file.return_value = (True, "<html><body>Financial Report</body></html>", None)
+    client.url_detector.download_file.return_value = (
+        True,
+        "<html><body>Financial Report</body></html>",
+        None,
+    )
 
     cik = "0000320193"
     accession = "0000320193-23-000077"
     filing_date = "2023-08-04"
 
-    success = client.download_html_filing(cik, accession, filing_date, str(tmp_path), ticker="AAPL")
+    success = client.download_html_filing(
+        cik, accession, filing_date, str(tmp_path), ticker="AAPL"
+    )
     assert success is True
 
     ticker_folder = tmp_path / "AAPL"
@@ -316,7 +358,10 @@ def test_download_html_filing_saves_only_accession_htm(tmp_path):
     assert not doc_file.exists()
 
     # Check contents
-    assert htm_file.read_text(encoding="utf-8") == "<html><body>Financial Report</body></html>"
+    assert (
+        htm_file.read_text(encoding="utf-8")
+        == "<html><body>Financial Report</body></html>"
+    )
 
 
 def test_download_html_filing_extracts_missing_htm_from_gz_cache(tmp_path):
@@ -339,7 +384,9 @@ def test_download_html_filing_extracts_missing_htm_from_gz_cache(tmp_path):
     htm_file = ticker_folder / f"{accession}.htm"
     assert not htm_file.exists()
 
-    success = client.download_html_filing(cik, accession, filing_date, str(tmp_path), ticker="AAPL", reload=False)
+    success = client.download_html_filing(
+        cik, accession, filing_date, str(tmp_path), ticker="AAPL", reload=False
+    )
     assert success is True
     # Does not call network download because it extracts from cache
     client.url_detector.detect_filing_urls.assert_not_called()
@@ -373,7 +420,11 @@ def test_download_html_filing_reload_overwrites(tmp_path):
     client.url_detector.detect_filing_urls.return_value = {
         "html_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019323000077/aapl-20230701.htm"
     }
-    client.url_detector.download_file.return_value = (True, "<html>Updated Filing</html>", None)
+    client.url_detector.download_file.return_value = (
+        True,
+        "<html>Updated Filing</html>",
+        None,
+    )
 
     cik = "0000320193"
     accession = "0000320193-23-000077"
@@ -384,10 +435,14 @@ def test_download_html_filing_reload_overwrites(tmp_path):
     ticker_folder.mkdir(parents=True)
     (ticker_folder / f"{accession}.htm").write_text("Old", encoding="utf-8")
 
-    success = client.download_html_filing(cik, accession, filing_date, str(tmp_path), ticker="AAPL", reload=True)
+    success = client.download_html_filing(
+        cik, accession, filing_date, str(tmp_path), ticker="AAPL", reload=True
+    )
     assert success is True
     client.url_detector.detect_filing_urls.assert_called_once()
-    assert (ticker_folder / f"{accession}.htm").read_text(encoding="utf-8") == "<html>Updated Filing</html>"
+    assert (ticker_folder / f"{accession}.htm").read_text(
+        encoding="utf-8"
+    ) == "<html>Updated Filing</html>"
 
 
 def test_download_html_filing_preserves_cache_if_replace_fails(tmp_path, mocker):
@@ -395,8 +450,14 @@ def test_download_html_filing_preserves_cache_if_replace_fails(tmp_path, mocker)
 
     client = SECAPIClient.__new__(SECAPIClient)
     client.url_detector = MagicMock()
-    client.url_detector.detect_filing_urls.return_value = {"html_url": "https://www.sec.gov/filing.htm"}
-    client.url_detector.download_file.return_value = (True, "<html>Updated</html>", None)
+    client.url_detector.detect_filing_urls.return_value = {
+        "html_url": "https://www.sec.gov/filing.htm"
+    }
+    client.url_detector.download_file.return_value = (
+        True,
+        "<html>Updated</html>",
+        None,
+    )
     folder = tmp_path / "AAPL"
     folder.mkdir()
     cached = folder / "0000320193-23-000077.htm"
@@ -404,8 +465,12 @@ def test_download_html_filing_preserves_cache_if_replace_fails(tmp_path, mocker)
     mocker.patch("api.sec_client.os.replace", side_effect=OSError("disk error"))
 
     assert not client.download_html_filing(
-        "0000320193", "0000320193-23-000077", "2023-08-04",
-        str(tmp_path), ticker="AAPL", reload=True,
+        "0000320193",
+        "0000320193-23-000077",
+        "2023-08-04",
+        str(tmp_path),
+        ticker="AAPL",
+        reload=True,
     )
     assert cached.read_text(encoding="utf-8") == "<html>Original</html>"
     assert list(folder.iterdir()) == [cached]

@@ -21,6 +21,7 @@ ever missed when XBRL omits or fails to tag a disaggregation/footnote table:
    ``hierarchy_agent``, ``validate``, and ``persist`` place and store them
    automatically.
 """
+
 from __future__ import annotations
 
 import json
@@ -41,33 +42,40 @@ from ..tools.html_table_tools import (
 
 logger = logging.getLogger(__name__)
 
-_REVENUE_CONCEPTS = frozenset({
-    "Revenues",
-    "RevenueFromContractWithCustomerExcludingAssessedTax",
-    "RevenueFromContractWithCustomerIncludingAssessedTax",
-    "SalesRevenueNet",
-    "SalesRevenueGoodsNet",
-    "SalesRevenueServicesNet",
-    "RegulatedAndUnregulatedOperatingRevenue",
-    "RevenueFromContractWithCustomerAndLease",
-    "RealEstateRevenueNet",
-    "HealthcareOrganizationRevenue",
-    "OilAndGasRevenue",
-    "ElectricUtilityRevenue",
-})
+_REVENUE_CONCEPTS = frozenset(
+    {
+        "Revenues",
+        "RevenueFromContractWithCustomerExcludingAssessedTax",
+        "RevenueFromContractWithCustomerIncludingAssessedTax",
+        "SalesRevenueNet",
+        "SalesRevenueGoodsNet",
+        "SalesRevenueServicesNet",
+        "RegulatedAndUnregulatedOperatingRevenue",
+        "RevenueFromContractWithCustomerAndLease",
+        "RealEstateRevenueNet",
+        "HealthcareOrganizationRevenue",
+        "OilAndGasRevenue",
+        "ElectricUtilityRevenue",
+    }
+)
 
-_COST_CONCEPTS = frozenset({
-    "CostOfRevenue",
-    "CostOfGoodsAndServicesSold",
-    "CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization",
-    "CostOfGoodsSold",
-    "CostOfServices",
-    "DirectOperatingCosts",
-})
+_COST_CONCEPTS = frozenset(
+    {
+        "CostOfRevenue",
+        "CostOfGoodsAndServicesSold",
+        "CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization",
+        "CostOfGoodsSold",
+        "CostOfServices",
+        "DirectOperatingCosts",
+    }
+)
 
 _AXIS_BY_SEGMENT_TYPE = {
     "product_service": ("srt:ProductOrServiceAxis", "ProductOrServiceAxis"),
-    "business": ("us-gaap:StatementBusinessSegmentsAxis", "StatementBusinessSegmentsAxis"),
+    "business": (
+        "us-gaap:StatementBusinessSegmentsAxis",
+        "StatementBusinessSegmentsAxis",
+    ),
     "geographic": ("srt:StatementGeographicalAxis", "StatementGeographicalAxis"),
     "customer": ("us-gaap:ConcentrationRiskByTypeAxis", "ConcentrationRiskByTypeAxis"),
     "channel": ("custom:SalesChannelAxis", "SalesChannelAxis"),
@@ -134,9 +142,16 @@ def _find_primary_concept_item(
         score = 0
         if local in target_locals:
             score += 10
-        elif family == "revenue" and ("revenue" in lbl or "net sales" in lbl) and "cost" not in lbl and "deferred" not in lbl:
+        elif (
+            family == "revenue"
+            and ("revenue" in lbl or "net sales" in lbl)
+            and "cost" not in lbl
+            and "deferred" not in lbl
+        ):
             score += 4
-        elif family == "cost_of_revenue" and ("cost of revenue" in lbl or "cost of sales" in lbl or "cost of goods" in lbl):
+        elif family == "cost_of_revenue" and (
+            "cost of revenue" in lbl or "cost of sales" in lbl or "cost of goods" in lbl
+        ):
             score += 4
         if score > 0:
             # Prefer root-level (largest magnitude) total line
@@ -170,11 +185,15 @@ def _load_stored_rev_cost_members(
         if coll is None:
             return rev_stored, cost_stored
 
-        docs = list(coll.find({
-            "cik": cik,
-            "statement_type": "income",
-            "dimension_concept": True,
-        }))
+        docs = list(
+            coll.find(
+                {
+                    "cik": cik,
+                    "statement_type": "income",
+                    "dimension_concept": True,
+                }
+            )
+        )
         for d in docs:
             if not isinstance(d, dict) or is_polluted_path(d.get("path")):
                 continue
@@ -185,7 +204,9 @@ def _load_stored_rev_cost_members(
             elif (cost_concept and parent == cost_concept) or p_local in _COST_CONCEPTS:
                 cost_stored.append(d)
     except Exception as exc:  # noqa: BLE001 — best-effort DB read
-        logger.debug("revenue_cost_breakdowns: could not load stored dim members: %s", exc)
+        logger.debug(
+            "revenue_cost_breakdowns: could not load stored dim members: %s", exc
+        )
     return rev_stored, cost_stored
 
 
@@ -201,7 +222,11 @@ def _extracted_member_keys(
     for d in bundle_dims or []:
         if not isinstance(d, dict):
             continue
-        if p_concept and d.get("parent_concept") != p_concept and d.get("container_concept") != p_concept:
+        if (
+            p_concept
+            and d.get("parent_concept") != p_concept
+            and d.get("container_concept") != p_concept
+        ):
             continue
         c = str(d.get("concept") or "")
         if c:
@@ -219,7 +244,9 @@ def _extracted_member_keys(
                 if mq:
                     qnames.add(mq)
                     locals_set.add(mq.split(":")[-1].lower())
-                ml = _norm_label(det.get("member_label") or det.get("member_local_name"))
+                ml = _norm_label(
+                    det.get("member_label") or det.get("member_local_name")
+                )
                 if ml:
                     labels.add(ml)
     return qnames, locals_set, labels
@@ -236,7 +263,11 @@ def _find_missing_stored_members(
         c = str(d.get("concept") or "")
         aliases = [str(a) for a in (d.get("aliases") or []) if a]
         all_names = [c] + aliases
-        if any(n in ext_qnames or n.split(":")[-1].lower() in ext_locals for n in all_names if n):
+        if any(
+            n in ext_qnames or n.split(":")[-1].lower() in ext_locals
+            for n in all_names
+            if n
+        ):
             continue
         lbl = _norm_label(d.get("label"))
         if lbl and lbl in ext_labels:
@@ -245,7 +276,9 @@ def _find_missing_stored_members(
     return missing
 
 
-def _find_candidate_html_tables(html_text: Optional[str]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+def _find_candidate_html_tables(
+    html_text: Optional[str],
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """Scan HTML tables for Revenue and Cost-of-Revenue breakdown candidates."""
     if not html_text:
         return [], []
@@ -294,8 +327,14 @@ def make_revenue_cost_breakdown_node(
 
         cik = str(state.get("cik") or getattr(income_bundle, "company_cik", "") or "")
         ticker = str(state.get("ticker") or cik or "?")
-        form_type = str(state.get("form_type") or getattr(income_bundle, "form_type", "") or "10-K")
-        accession = str(state.get("accession_number") or getattr(income_bundle, "accession_number", "") or "")
+        form_type = str(
+            state.get("form_type") or getattr(income_bundle, "form_type", "") or "10-K"
+        )
+        accession = str(
+            state.get("accession_number")
+            or getattr(income_bundle, "accession_number", "")
+            or ""
+        )
         no_new_concept = bool(state.get("no_new_concept"))
 
         rev_concept = str(rev_item["concept"]) if rev_item else None
@@ -305,11 +344,19 @@ def make_revenue_cost_breakdown_node(
             norm_service, cik, form_type, rev_concept, cost_concept
         )
 
-        rev_ext_q, rev_ext_l, rev_ext_lbl = _extracted_member_keys(rev_item, bundle_dims)
-        cost_ext_q, cost_ext_l, cost_ext_lbl = _extracted_member_keys(cost_item, bundle_dims)
+        rev_ext_q, rev_ext_l, rev_ext_lbl = _extracted_member_keys(
+            rev_item, bundle_dims
+        )
+        cost_ext_q, cost_ext_l, cost_ext_lbl = _extracted_member_keys(
+            cost_item, bundle_dims
+        )
 
-        missing_rev_stored = _find_missing_stored_members(rev_stored, rev_ext_q, rev_ext_l, rev_ext_lbl)
-        missing_cost_stored = _find_missing_stored_members(cost_stored, cost_ext_q, cost_ext_l, cost_ext_lbl)
+        missing_rev_stored = _find_missing_stored_members(
+            rev_stored, rev_ext_q, rev_ext_l, rev_ext_lbl
+        )
+        missing_cost_stored = _find_missing_stored_members(
+            cost_stored, cost_ext_q, cost_ext_l, cost_ext_lbl
+        )
 
         # Load HTML text (from state or local cache)
         html_text = state.get("html_text")
@@ -348,7 +395,9 @@ def make_revenue_cost_breakdown_node(
             logger.info(
                 "rev_cost_breakdown %s: missing breakdowns detected (rev_missing=%d, cost_missing=%d) "
                 "but no HTML filing text available — skipping HTML agent recovery",
-                ticker, len(missing_rev_stored), len(missing_cost_stored),
+                ticker,
+                len(missing_rev_stored),
+                len(missing_cost_stored),
             )
             return state
 
@@ -358,8 +407,12 @@ def make_revenue_cost_breakdown_node(
             f"missing_stored={len(missing_rev_stored) + len(missing_cost_stored)})"
         )
 
-        stored_allowed_rev = {str(d.get("concept")) for d in rev_stored if d.get("concept")}
-        stored_allowed_cost = {str(d.get("concept")) for d in cost_stored if d.get("concept")}
+        stored_allowed_rev = {
+            str(d.get("concept")) for d in rev_stored if d.get("concept")
+        }
+        stored_allowed_cost = {
+            str(d.get("concept")) for d in cost_stored if d.get("concept")
+        }
         recovered_summary: List[Dict[str, Any]] = []
 
         def submit_breakdown_rows(
@@ -370,14 +423,28 @@ def make_revenue_cost_breakdown_node(
         ) -> str:
             """Submit recovered Revenue or Cost-of-Revenue dimensional breakdown rows."""
             role_key = re.sub(r"[\s\-]+", "_", str(parent_role or "").strip().lower())
-            if role_key in ("revenue", "revenues", "sales", "net_sales", "total_revenue", "total_revenues", "total_net_sales"):
+            if role_key in (
+                "revenue",
+                "revenues",
+                "sales",
+                "net_sales",
+                "total_revenue",
+                "total_revenues",
+                "total_net_sales",
+            ):
                 target_item = rev_item
                 ext_q, ext_l, ext_lbl = rev_ext_q, rev_ext_l, rev_ext_lbl
                 allowed_stored = stored_allowed_rev
                 role_norm = "revenue"
             elif role_key in (
-                "cost_of_revenue", "cost_of_revenues", "cost_of_sales", "cogs", "cost",
-                "total_cost_of_revenue", "total_cost_of_sales", "total_cost",
+                "cost_of_revenue",
+                "cost_of_revenues",
+                "cost_of_sales",
+                "cogs",
+                "cost",
+                "total_cost_of_revenue",
+                "total_cost_of_sales",
+                "total_cost",
             ):
                 target_item = cost_item
                 ext_q, ext_l, ext_lbl = cost_ext_q, cost_ext_l, cost_ext_lbl
@@ -390,7 +457,9 @@ def make_revenue_cost_breakdown_node(
                 return f"Error: no {role_norm} line item exists on this income bundle."
 
             seg = str(segment_type or "product_service").strip().lower()
-            axis_qname, axis_local = _AXIS_BY_SEGMENT_TYPE.get(seg, _AXIS_BY_SEGMENT_TYPE["other"])
+            axis_qname, axis_local = _AXIS_BY_SEGMENT_TYPE.get(
+                seg, _AXIS_BY_SEGMENT_TYPE["other"]
+            )
 
             try:
                 rows = json.loads(rows_json)
@@ -407,7 +476,13 @@ def make_revenue_cost_breakdown_node(
                 return "Error: unit_multiplier must be a positive finite number."
             p_concept = str(target_item["concept"])
             p_val = float(target_item["value"])
-            p_period = target_item.get("period") or (getattr(income_bundle, "reporting_period", None) or {}).get("period_date") or ""
+            p_period = (
+                target_item.get("period")
+                or (getattr(income_bundle, "reporting_period", None) or {}).get(
+                    "period_date"
+                )
+                or ""
+            )
 
             # Pre-commit scale guard: reject double-scaled or impossible rows before mutating bundle
             if p_val != 0:
@@ -444,7 +519,9 @@ def make_revenue_cost_breakdown_node(
             for row in rows:
                 if not isinstance(row, dict):
                     continue
-                lbl = re.sub(r"\s*\(derived:[^)]*\)", "", str(row.get("label") or "")).strip()
+                lbl = re.sub(
+                    r"\s*\(derived:[^)]*\)", "", str(row.get("label") or "")
+                ).strip()
                 raw_v = row.get("value")
                 if not lbl or raw_v is None:
                     continue
@@ -455,7 +532,9 @@ def make_revenue_cost_breakdown_node(
 
                 member_tag = str(row.get("member") or "").strip()
                 if not member_tag:
-                    clean = "".join(w.capitalize() for w in re.split(r"[^a-zA-Z0-9]+", lbl) if w)
+                    clean = "".join(
+                        w.capitalize() for w in re.split(r"[^a-zA-Z0-9]+", lbl) if w
+                    )
                     member_tag = f"custom:{clean}Member"
                 if ":" not in member_tag:
                     member_tag = f"custom:{member_tag}"
@@ -466,7 +545,11 @@ def make_revenue_cost_breakdown_node(
 
                 m_local = member_tag.split(":")[-1]
                 nlbl = _norm_label(lbl)
-                if member_tag in ext_q or m_local.lower() in ext_l or (nlbl and nlbl in ext_lbl):
+                if (
+                    member_tag in ext_q
+                    or m_local.lower() in ext_l
+                    or (nlbl and nlbl in ext_lbl)
+                ):
                     skipped_dup += 1
                     continue
 
@@ -493,28 +576,32 @@ def make_revenue_cost_breakdown_node(
                     "source": "html_breakdown_agent",
                 }
                 target_item["dimensional_facts"].append(dim_fact)
-                income_bundle.dimensional_concepts.append({
-                    "parent_concept": p_concept,
-                    "container_concept": p_concept,
-                    "segment_type": seg,
-                    "concept": member_tag,
-                    "label": lbl,
-                    "dimension_data": dim_fact,
-                })
+                income_bundle.dimensional_concepts.append(
+                    {
+                        "parent_concept": p_concept,
+                        "container_concept": p_concept,
+                        "segment_type": seg,
+                        "concept": member_tag,
+                        "label": lbl,
+                        "dimension_data": dim_fact,
+                    }
+                )
                 ext_q.add(member_tag)
                 ext_l.add(m_local.lower())
                 if nlbl:
                     ext_lbl.add(nlbl)
                 sum_vals += val
                 added_here += 1
-                recovered_summary.append({
-                    "parent_role": role_norm,
-                    "parent_concept": p_concept,
-                    "segment_type": seg,
-                    "member": member_tag,
-                    "label": lbl,
-                    "value": val,
-                })
+                recovered_summary.append(
+                    {
+                        "parent_role": role_norm,
+                        "parent_concept": p_concept,
+                        "segment_type": seg,
+                        "member": member_tag,
+                        "label": lbl,
+                        "value": val,
+                    }
+                )
 
             msg = f"OK — added {added_here} {role_norm}/{seg} breakdown(s)"
             if skipped_dup:
@@ -565,12 +652,18 @@ def make_revenue_cost_breakdown_node(
         if missing_rev_stored:
             prompt_parts.append(
                 "MISSING stored Revenue breakdown members (reuse exact tags if present in HTML):\n"
-                + "\n".join(f"  - {d.get('concept')} | {d.get('label')}" for d in missing_rev_stored[:30])
+                + "\n".join(
+                    f"  - {d.get('concept')} | {d.get('label')}"
+                    for d in missing_rev_stored[:30]
+                )
             )
         if missing_cost_stored:
             prompt_parts.append(
                 "MISSING stored Cost of Revenue breakdown members (reuse exact tags if present in HTML):\n"
-                + "\n".join(f"  - {d.get('concept')} | {d.get('label')}" for d in missing_cost_stored[:30])
+                + "\n".join(
+                    f"  - {d.get('concept')} | {d.get('label')}"
+                    for d in missing_cost_stored[:30]
+                )
             )
         if rev_html_tables:
             prompt_parts.append(
@@ -615,7 +708,8 @@ def make_revenue_cost_breakdown_node(
             )
             logger.info(
                 "rev_cost_breakdown %s: recovered %d breakdown(s) from SEC HTML",
-                ticker, len(recovered_summary),
+                ticker,
+                len(recovered_summary),
             )
 
         return {
