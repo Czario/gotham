@@ -52,13 +52,6 @@ PROMPT_ZONE = ("harness/context/",)
 
 # path relative to src/gotham -> {rule: reason}. Must be empty after Stage 4.
 TEMPORARY_EXCEPTIONS: dict[str, dict[str, str]] = {
-    # S3.10 moves: SystemMessage construction in legacy ReAct loops; C7 removes them.
-    "harness/loop/earnings_loop.py": {
-        "prompt": "S3.10 move; SystemMessage(...) in legacy ReAct loop -> C7"
-    },
-    "harness/loop/filings_loop.py": {
-        "prompt": "S3.10 move; SystemMessage(...) in legacy ReAct loop -> C7"
-    },
     # S3.11 moves: env reads that predate the move; C1/C3 removes them.
     "application/normalization/restatements/backfill.py": {
         "env": "S3.11 move; SEC_HTML_DOWNLOAD_PATH -> C1"

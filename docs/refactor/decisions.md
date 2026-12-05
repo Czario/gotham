@@ -4,6 +4,18 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor Stage 4 C7 (agent loop on ADK)
+
+**D-52. C7a: `harness/context/assembly.py` is the only builder of loop messages.**
+`initial_messages(system, first_user)` and `user_message(text)` replace the
+`SystemMessage`/`HumanMessage` construction in both loops (start of the run
+and the "use your tools" nudges). Prompt *text* is unchanged and still comes
+from each agent (and the nudge wording from each loop); assembly only wraps
+it. Removed the two `TEMPORARY_EXCEPTIONS` "prompt" entries for the loops.
+Splitting agent prompts into `PromptSection`s (static first, per-filing data
+last) reorders prompt text, so it is a behavior change: Stage 5 HAR-13.
+Proof: CTX prompt goldens and the loop contract suite unchanged.
+
 ## 2026-12-05: Refactor Stage 4 C6 (tools)
 
 **D-51. C6d: tool permissions declared, not enforced; `schema.py` deferred to C7.**

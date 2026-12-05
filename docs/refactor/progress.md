@@ -4,6 +4,12 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor Stage 4 C7 (agent loop on ADK), in progress
+
+Owner OK for C7 ("continue with C7").
+- C7a: `harness/context/assembly.py` builds the loops' messages; 2 prompt
+  exceptions removed (D-52).
+
 ## 2026-12-05: Refactor Stage 4 C6 (tools) — STOP (tools/context)
 
 Go-ahead for C6 given by the owner ("complete implementation as planned").

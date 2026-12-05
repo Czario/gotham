@@ -97,6 +97,7 @@
     "src/gotham/domain/periods/selectors.py": 46.6,
     "src/gotham/domain/statements/models.py": 89.8,
     "src/gotham/domain/statements/statement_type.py": 100.0,
+    "src/gotham/harness/context/assembly.py": 100.0,
     "src/gotham/harness/loop/earnings_loop.py": 92.5,
     "src/gotham/harness/loop/filings_loop.py": 93.4,
     "src/gotham/harness/models/__init__.py": 100.0,
