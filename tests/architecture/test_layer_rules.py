@@ -83,6 +83,13 @@ TEMPORARY_EXCEPTIONS: dict[str, dict[str, str]] = {
     "application/normalization/restatements/evidence.py": {
         "env": "S3.11 move; SEC_USER_AGENT / RESTATEMENT_EVIDENCE_LLM -> C1/C3"
     },
+    # S3.12 moves: env reads that predate the move; C1 removes them.
+    "application/filings/steps/xbrl_extract.py": {
+        "env": "S3.12 move; SEC_HTML_DOWNLOAD_PATH / SEC_NO_DOWNLOAD_HTML -> C1"
+    },
+    "application/filings/tools/html_table.py": {
+        "env": "S3.12 move; SEC_HTML_DOWNLOAD_PATH / SEC_NO_DOWNLOAD_HTML -> C1"
+    },
 }
 
 

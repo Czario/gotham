@@ -6,6 +6,21 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 3
 
+**D-34. S3.12 filings pipeline into `application/filings/` and legacy ADK runner into `harness/orchestration/`.**
+29 modules moved byte-identical (except rewritten import lines) with `make move`:
+`adk/{harness,builtin_tools}.py` and `recovery.py` →
+`harness/orchestration/{legacy_runner,legacy_builtin_tools,recovery}.py`;
+`tools/guidance_tools.py` → `harness/tools/documents.py`;
+`{state,graph,company_graph,batch}.py` → `application/filings/{state,pipeline,company_pipeline,batch}.py`;
+`agent/{prompts,guidance,hierarchy_prompts}.py` → `application/filings/agents/{guidance/prompts,guidance/agent,hierarchy/prompts}.py`;
+`nodes/*` → `application/filings/{steps,agents}/*`; and
+`tools/{filing,hierarchy,html_table,review,xbrl}_tools.py` → `application/filings/tools/*`.
+`presenter.py` stays until S3.15 (`interface/cli/`); `agent/number_utils.py`
+stays until S3.16 (DEAD-10). Pre-existing direct infrastructure/prompt edges are
+recorded in `.importlinter` `ignore_imports` and 2 pre-existing env-reading files
+(`steps/xbrl_extract.py`, `tools/html_table.py`) in `TEMPORARY_EXCEPTIONS` (all
+removed in Stage 4).
+
 **D-33. S3.11 normalization services moved into `application/normalization/`.**
 Nine modules moved byte-identical (except rewritten import lines):
 `normalization_service` → `application/normalization/service.py`,

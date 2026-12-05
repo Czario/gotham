@@ -4,6 +4,27 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor S3.12: filings pipeline into application and legacy ADK runner into harness
+
+**Done** (decisions D-34): 29 modules moved byte-identical (except import lines)
+with `make move`:
+- `adk/{harness,builtin_tools}.py`, `recovery.py` →
+  `harness/orchestration/{legacy_runner,legacy_builtin_tools,recovery}.py`
+- `tools/guidance_tools.py` → `harness/tools/documents.py`
+- `{state,graph,company_graph,batch}.py`, `agent/{prompts,guidance,hierarchy_prompts}.py`,
+  `nodes/*`, `tools/{filing,hierarchy,html_table,review,xbrl}_tools.py` →
+  `application/filings/`
+Pre-existing infrastructure/prompt edges and 2 env reads recorded in Stage 3
+ratchets. Kept back: `presenter.py` → S3.15, `agent/number_utils.py` → S3.16.
+
+**`make check`:** OK. 550 files formatted; ruff clean; import contracts 3 kept
+(41 / 35 ignored imports); 34 architecture tests; basedpyright 0 errors;
+`make test` 1492 passed, 3 skipped, 23 xfailed; coverage 57.4% (floor 57.3% →
+raised to 57.4%); integration passed; e2e 18 passed; pip-audit no new advisories;
+semgrep clean; gitleaks passed.
+
+**Next:** S3.13 (earnings pipeline into `application/earnings/`), then STOP 5.
+
 ## 2026-12-05: Refactor S3.11: normalization services into application
 
 **Done** (decisions D-33): 9 modules moved byte-identical (except import lines)

@@ -70,7 +70,7 @@ def _route_after_guidance(state: EarningsAgentState) -> str:
 
 def extract_guidance_only_node(state: EarningsAgentState) -> EarningsAgentState:
     """Extract forward-looking guidance only from fetched 8-K/6-K text (no financial statement extraction)."""
-    from filings_agent.nodes.guidance import make_guidance_extract_node
+    from gotham.application.filings.steps.guidance import make_guidance_extract_node
 
     raw_text = state.get("raw_text") or ""
     if not raw_text.strip():

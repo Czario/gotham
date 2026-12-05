@@ -48,6 +48,28 @@ ignore_imports =
     gotham.application.normalization.service -> gotham.infrastructure.observability.normalization_progress
     gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.normalization_repos
     gotham.application.normalization.service -> gotham.infrastructure.verification.sec_html_gate
+    # S3.12 moves: filings pipeline & legacy ADK runner call infra/application directly -> Stage 4 ports (C1/C4/C6/C7/C8)
+    gotham.harness.loop.filings_loop -> gotham.application.filings.agents.guidance.prompts
+    gotham.harness.orchestration.legacy_runner -> gotham.infrastructure.config.filings
+    gotham.application.filings.agents.breakdowns.agent -> gotham.infrastructure.storage.mongo.normalization_repos
+    gotham.application.filings.agents.html_extract.agent -> gotham.infrastructure.storage.mongo.normalization_repos
+    gotham.application.filings.pipeline -> gotham.infrastructure.config.filings
+    gotham.application.filings.steps.decide -> gotham.infrastructure.config.filings
+    gotham.application.filings.steps.guidance -> gotham.infrastructure.config.filings
+    gotham.application.filings.steps.guidance -> gotham.infrastructure.documents.mda
+    gotham.application.filings.steps.guidance -> gotham.infrastructure.storage.mongo.filings_guidance
+    gotham.application.filings.steps.hierarchy -> gotham.infrastructure.storage.mongo.normalization_repos
+    gotham.application.filings.steps.normalize -> gotham.infrastructure.xbrl.presentation
+    gotham.application.filings.steps.persist -> gotham.infrastructure.config.filings
+    gotham.application.filings.steps.persist -> gotham.infrastructure.verification.sec_html_gate
+    gotham.application.filings.steps.xbrl_extract -> gotham.infrastructure.documents.mda
+    gotham.application.filings.steps.xbrl_extract -> gotham.infrastructure.xbrl.presentation
+    gotham.application.filings.tools.filing -> gotham.infrastructure.config.mongodb
+    gotham.application.filings.tools.filing -> gotham.infrastructure.sec.submissions
+    gotham.application.filings.tools.hierarchy -> gotham.infrastructure.xbrl.presentation
+    gotham.application.filings.tools.html_table -> gotham.infrastructure.documents.mda
+    gotham.application.filings.tools.html_table -> gotham.infrastructure.verification.sec_html_gate
+    gotham.application.filings.tools.xbrl -> gotham.infrastructure.xbrl.statement_processor
 
 [importlinter:contract:domain-is-pure]
 name = Domain does no I/O and uses no agent or LLM framework
@@ -138,3 +160,21 @@ ignore_imports =
     gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.normalization_repos
     gotham.application.normalization.service -> gotham.infrastructure.verification.sec_html_gate
     gotham.application.normalization.service -> pymongo
+    # S3.12 moves: filings pipeline & legacy ADK runner reach infra I/O transitively -> Stage 4 ports (C1/C4/C6/C7/C8)
+    gotham.harness.orchestration.legacy_runner -> gotham.infrastructure.config.filings
+    gotham.application.filings.agents.breakdowns.agent -> gotham.infrastructure.storage.mongo.normalization_repos
+    gotham.application.filings.agents.html_extract.agent -> gotham.infrastructure.storage.mongo.normalization_repos
+    gotham.application.filings.pipeline -> gotham.infrastructure.config.filings
+    gotham.application.filings.steps.decide -> gotham.infrastructure.config.filings
+    gotham.application.filings.steps.guidance -> gotham.infrastructure.config.filings
+    gotham.application.filings.steps.guidance -> gotham.infrastructure.documents.mda
+    gotham.application.filings.steps.guidance -> gotham.infrastructure.storage.mongo.filings_guidance
+    gotham.application.filings.steps.hierarchy -> gotham.infrastructure.storage.mongo.normalization_repos
+    gotham.application.filings.steps.persist -> gotham.infrastructure.config.filings
+    gotham.application.filings.steps.persist -> gotham.infrastructure.verification.sec_html_gate
+    gotham.application.filings.steps.xbrl_extract -> gotham.infrastructure.documents.mda
+    gotham.application.filings.tools.filing -> gotham.infrastructure.config.mongodb
+    gotham.application.filings.tools.filing -> gotham.infrastructure.sec.submissions
+    gotham.application.filings.tools.html_table -> gotham.infrastructure.documents.mda
+    gotham.application.filings.tools.html_table -> gotham.infrastructure.verification.sec_html_gate
+    gotham.application.filings.tools.xbrl -> gotham.infrastructure.xbrl.statement_processor
