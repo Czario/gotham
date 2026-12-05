@@ -78,11 +78,33 @@ def test_sec_http_client_does_not_retry_404(fake_http, monkeypatch) -> None:
     assert sleeps == []
 
 
-def test_edgar_get_uses_shared_limiter_and_retries_429(fake_http, monkeypatch) -> None:
+def test_edgar_keeps_its_own_limiter_paced_by_edgar_rate_limit() -> None:
+    """Before C3 the earnings EDGAR client had its own bucket, rate from
+    EDGAR_RATE_LIMIT (default 8/s), separate from the filings SEC limiter.
+    Merging them changes throughput: a Stage 5 decision, not a refactor."""
+    import os
+    import subprocess
+    import sys
+
     from gotham.infrastructure.sec import edgar
 
-    assert edgar._EDGAR_RATE_LIMITER is _global_rate_limiter
-    monkeypatch.setattr(_global_rate_limiter, "acquire", lambda: None)
+    assert edgar._EDGAR_RATE_LIMITER is not _global_rate_limiter
+    assert edgar._EDGAR_RATE_LIMITER._rate == 8.0
+    probe = (
+        "from gotham.infrastructure.sec import edgar;"
+        "print(edgar._EDGAR_RATE_LIMITER._rate)"
+    )
+    env = {**os.environ, "EDGAR_RATE_LIMIT": "3"}
+    out = subprocess.run(
+        [sys.executable, "-c", probe], env=env, capture_output=True, text=True
+    )
+    assert out.stdout.strip().splitlines()[-1] == "3.0", out.stderr
+
+
+def test_edgar_get_retries_429(fake_http, monkeypatch) -> None:
+    from gotham.infrastructure.sec import edgar
+
+    monkeypatch.setattr(edgar._EDGAR_RATE_LIMITER, "acquire", lambda: None)
     monkeypatch.setattr(edgar._time, "sleep", lambda _s: None)
 
     url = "https://data.sec.gov/submissions/CIK0000320193.json"
