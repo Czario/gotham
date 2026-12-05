@@ -268,3 +268,34 @@ ignore_imports =
     gotham.application.guidance.extraction -> gotham.application.earnings.derive
     gotham.harness.loop.earnings_loop -> gotham.application.earnings.derive
     gotham.harness.loop.earnings_loop -> gotham.application.earnings.prompts
+
+[importlinter:contract:no-legacy-imports]
+name = gotham never imports legacy packages
+type = forbidden
+source_modules =
+    gotham
+forbidden_modules =
+    api
+    cli
+    core
+    data_access
+    database
+    db
+    earnings_agents
+    filings_agent
+    shared
+    utilities
+    workers
+    data_normalization_service
+    normalization
+    main_filing_agent
+    sec_scraper_cli
+    worker_progress
+    worker_10kq
+    redis_queue
+    redis_worker
+ignore_imports =
+    # 5 legacy modules explicitly held back for Stage 4 (D-27, D-28, D-38)
+    gotham.application.normalization.service -> data_normalization_service
+    gotham.interface.cli.earnings -> earnings_agents
+    gotham.interface.workers.earnings_worker -> earnings_agents

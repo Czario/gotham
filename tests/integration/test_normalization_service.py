@@ -3,10 +3,10 @@
 import pytest
 import os
 from unittest.mock import Mock, patch
-from data_normalization_service.services.normalization_service import (
+from gotham.application.normalization.service import (
     FinancialNormalizationService,
 )
-from data_normalization_service.core.config import AppConfig, DatabaseConfig
+from gotham.infrastructure.config.normalization import AppConfig, DatabaseConfig
 
 
 class TestNormalizationServiceIntegration:
@@ -24,10 +24,8 @@ class TestNormalizationServiceIntegration:
             log_level="DEBUG",
         )
 
-    @patch(
-        "data_normalization_service.services.normalization_service.DatabaseConnection"
-    )
-    @patch("data_normalization_service.services.normalization_service.DatabaseTracker")
+    @patch("gotham.application.normalization.service.DatabaseConnection")
+    @patch("gotham.application.normalization.service.DatabaseTracker")
     def test_service_initialization(
         self, mock_tracker, mock_db_connection, mock_config
     ):
@@ -43,13 +41,9 @@ class TestNormalizationServiceIntegration:
         mock_db_connection.assert_called_once()
         mock_tracker.assert_called_once()
 
-    @patch(
-        "data_normalization_service.services.normalization_service.DatabaseConnection"
-    )
-    @patch("data_normalization_service.services.normalization_service.DatabaseTracker")
-    @patch(
-        "data_normalization_service.services.normalization_service.get_taxonomy_manager"
-    )
+    @patch("gotham.application.normalization.service.DatabaseConnection")
+    @patch("gotham.application.normalization.service.DatabaseTracker")
+    @patch("gotham.application.normalization.service.get_taxonomy_manager")
     def test_service_initialization_without_taxonomy(
         self, mock_get_taxonomy, mock_tracker, mock_db_connection, mock_config
     ):
@@ -63,10 +57,8 @@ class TestNormalizationServiceIntegration:
         assert service.taxonomy_manager is None
         mock_get_taxonomy.assert_not_called()
 
-    @patch(
-        "data_normalization_service.services.normalization_service.DatabaseConnection"
-    )
-    @patch("data_normalization_service.services.normalization_service.DatabaseTracker")
+    @patch("gotham.application.normalization.service.DatabaseConnection")
+    @patch("gotham.application.normalization.service.DatabaseTracker")
     def test_get_repo_by_form_type_annual(
         self, mock_tracker, mock_db_connection, mock_config
     ):
@@ -83,10 +75,8 @@ class TestNormalizationServiceIntegration:
         assert annual_concept_repo == service.annual_concept_repo
         assert annual_value_repo == service.annual_value_repo
 
-    @patch(
-        "data_normalization_service.services.normalization_service.DatabaseConnection"
-    )
-    @patch("data_normalization_service.services.normalization_service.DatabaseTracker")
+    @patch("gotham.application.normalization.service.DatabaseConnection")
+    @patch("gotham.application.normalization.service.DatabaseTracker")
     def test_get_repo_by_form_type_quarterly(
         self, mock_tracker, mock_db_connection, mock_config
     ):

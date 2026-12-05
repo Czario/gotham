@@ -32,6 +32,6 @@ def test_canonical_statement_type(raw, expected):
 
 
 def test_old_path_is_the_same_function():
-    from core.extractors import sec_presentation_extractor as old
+    from gotham.infrastructure.xbrl import presentation as old
 
     assert old.canonical_statement_type is canonical_statement_type

@@ -35,7 +35,7 @@ from gotham.application.earnings.steps.q4 import calculate_q4_node
 from gotham.application.earnings.steps.save import mongodb_save_node
 from gotham.application.earnings.steps.save_guidance import save_guidance_node
 from gotham.application.earnings.state import EarningsAgentState
-from earnings_agents.hooks import with_hooks
+from gotham.harness.tracing.hooks import with_hooks
 
 logger = logging.getLogger(__name__)
 

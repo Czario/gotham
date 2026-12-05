@@ -11,11 +11,11 @@ from types import SimpleNamespace
 
 from bson import ObjectId
 
-from data_normalization_service.services.normalization_service import (
+from gotham.application.normalization.service import (
     FinancialNormalizationService,
 )
-from data_normalization_service.utils.hierarchy import HierarchyManager
-from data_normalization_service.utils.label_cleaning import (
+from gotham.domain.concepts.hierarchy import HierarchyManager
+from gotham.domain.concepts.labels import (
     clean_label,
     clean_labels_in_item,
 )

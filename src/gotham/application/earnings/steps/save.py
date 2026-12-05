@@ -31,7 +31,7 @@ _ABSENCE_ONLY_FINDING_TYPES = frozenset(
 
 def mongodb_save_node(state: EarningsAgentState) -> EarningsAgentState:
     """Upsert extracted concept metrics into normalize_data."""
-    from earnings_agents.hooks import report_call
+    from gotham.harness.tracing.hooks import report_call
 
     # Read the flag LAZILY from the config module so a runtime override (the
     # CLI's --allow-inconsistent flag sets config.STRICT_ACCURACY = False)

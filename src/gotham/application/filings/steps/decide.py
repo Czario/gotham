@@ -131,7 +131,7 @@ def make_decide_node(
 
         if needs_agent_decision(policy, enabled=config.AGENT_DECISION_ENABLED):
             try:
-                from filings_agent.hooks import report_call
+                from gotham.harness.tracing.hooks import report_call
 
                 report_call(
                     f"  [decide]  consulting decision judge — "

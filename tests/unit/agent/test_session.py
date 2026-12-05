@@ -1,6 +1,10 @@
 """P7 — durable run session (resume + ledger)."""
 
-from filings_agent.session import RunSession, build_run_session, build_session
+from gotham.infrastructure.observability.session_ledger import (
+    RunSession,
+    build_run_session,
+    build_session,
+)
 
 
 def test_session_records_and_summarizes(tmp_path):

@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from earnings_agents.filelog import RunLogFile
+from gotham.infrastructure.observability.run_log_file import RunLogFile
 from earnings_agents.progress import WorkerProgressPublisher
 
 
@@ -133,8 +133,8 @@ class TestPublisherWritesToFile(unittest.TestCase):
     def test_publish_writes_lines_even_when_redis_unreachable(self):
         with tempfile.TemporaryDirectory() as tmp:
             with (
-                patch("earnings_agents.config.RUN_LOGS_DIR", tmp),
-                patch("earnings_agents.config.RUN_LOGS_ENABLED", True),
+                patch("gotham.infrastructure.config.earnings.RUN_LOGS_DIR", tmp),
+                patch("gotham.infrastructure.config.earnings.RUN_LOGS_ENABLED", True),
             ):
                 pub = WorkerProgressPublisher(
                     "redis://127.0.0.1:1", "PYPL", "req-1"
@@ -159,8 +159,8 @@ class TestPublisherWritesToFile(unittest.TestCase):
     def test_close_with_summary_lands_summary_in_final_line(self):
         with tempfile.TemporaryDirectory() as tmp:
             with (
-                patch("earnings_agents.config.RUN_LOGS_DIR", tmp),
-                patch("earnings_agents.config.RUN_LOGS_ENABLED", True),
+                patch("gotham.infrastructure.config.earnings.RUN_LOGS_DIR", tmp),
+                patch("gotham.infrastructure.config.earnings.RUN_LOGS_ENABLED", True),
             ):
                 pub = WorkerProgressPublisher(
                     "redis://127.0.0.1:1", "HIMS", "req-9"
@@ -185,8 +185,8 @@ class TestPublisherWritesToFile(unittest.TestCase):
     def test_disabled_via_config_writes_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
             with (
-                patch("earnings_agents.config.RUN_LOGS_DIR", tmp),
-                patch("earnings_agents.config.RUN_LOGS_ENABLED", False),
+                patch("gotham.infrastructure.config.earnings.RUN_LOGS_DIR", tmp),
+                patch("gotham.infrastructure.config.earnings.RUN_LOGS_ENABLED", False),
             ):
                 pub = WorkerProgressPublisher("redis://127.0.0.1:1", "PYPL", None)
                 pub.publish("call", "nothing to see")

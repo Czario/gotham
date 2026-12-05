@@ -7,7 +7,7 @@ reads. ``data_normalization_service`` is a one-way dependency of this package,
 so the shared definition has to live there; this module keeps the hierarchy-side
 import path stable::
 
-    from filings_agent.hierarchy.identity import row_key_str, same_parent
+    from gotham.domain.concepts.hierarchy_identity import row_key_str, same_parent
 
 See the implementation module for the rationale (parent-scoped identity, why a
 concept name alone can never identify a row, and the production defects —

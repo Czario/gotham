@@ -1,0 +1,69 @@
+{
+  "CompanyRepository": {
+    "init": "(db_connection: gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection)",
+    "kind": "class",
+    "methods": {
+      "count_target": "(self) -> int",
+      "find_all_source": "(self) -> Iterator[gotham.domain.statements.models.Company]",
+      "find_by_cik_target": "(self, cik: str) -> Optional[gotham.domain.statements.models.Company]",
+      "find_by_ticker_source": "(self, ticker_symbol: str) -> Optional[gotham.domain.statements.models.Company]",
+      "find_by_ticker_target": "(self, ticker_symbol: str) -> Optional[gotham.domain.statements.models.Company]",
+      "insert_target": "(self, company: gotham.domain.statements.models.Company) -> bson.objectid.ObjectId"
+    }
+  },
+  "ConceptRepository": {
+    "init": "(db_connection: gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection, collection_name: str = 'normalized_concepts')",
+    "kind": "class",
+    "methods": {
+      "find_by_concept_id": "(self, concept_id: bson.objectid.ObjectId) -> Iterator[Dict[str, Any]]",
+      "find_by_id": "(self, concept_id: bson.objectid.ObjectId) -> Optional[Dict[str, Any]]",
+      "find_by_path": "(self, company_cik: str, statement_type: str, path: str, dimension_concept: bool = False) -> Optional[Dict[str, Any]]",
+      "find_children": "(self, company_cik: str, statement_type: str, parent_path: str, dimension_concept: bool = False) -> Iterator[Dict[str, Any]]",
+      "find_concept_reference_for_hierarchy": "(self, statement_type: str, concept: str, dimension_concept: bool = False) -> Optional[Dict[str, Any]]",
+      "find_dimensional_by_path": "(self, concept_id: bson.objectid.ObjectId, segment_type: str, path: str) -> Optional[Dict[str, Any]]",
+      "find_dimensional_candidates_by_parent_name": "(self, company_cik: str, statement_type: str, concept: str, parent_concept_name: str, dimension_signature: str, parent_header: Optional[str] = None, label: Optional[str] = None) -> list[typing.Dict[str, typing.Any]]",
+      "find_dimensional_children": "(self, concept_id: bson.objectid.ObjectId, segment_type: str, parent_path: str) -> Iterator[Dict[str, Any]]",
+      "find_dimensional_existing": "(self, company_cik: str, statement_type: str, segment_type: str, concept: str, parent_concept_id: Optional[bson.objectid.ObjectId] = None, context_id: Optional[str] = None, dimension_signature: Optional[str] = None, parent_header: Optional[str] = None, label: Optional[str] = None) -> Optional[Dict[str, Any]]",
+      "find_dimensional_siblings": "(self, concept_id: bson.objectid.ObjectId, segment_type: str, path: str) -> Iterator[Dict[str, Any]]",
+      "find_existing": "(self, company_cik: str, statement_type: str, concept: str, dimension_concept: bool = False, parent_concept: Optional[str] = None, label: Optional[str] = None) -> Optional[Dict[str, Any]]",
+      "find_siblings": "(self, company_cik: str, statement_type: str, path: str, dimension_concept: bool = False) -> Iterator[Dict[str, Any]]",
+      "insert": "(self, concept_doc: gotham.domain.statements.models.ConceptDocument) -> bson.objectid.ObjectId"
+    }
+  },
+  "DatabaseConnection": {
+    "init": "(config: gotham.infrastructure.config.normalization.DatabaseConfig)",
+    "kind": "class",
+    "methods": {
+      "close": "(self)"
+    }
+  },
+  "FilingRepository": {
+    "init": "(db_connection: gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection)",
+    "kind": "class",
+    "methods": {
+      "find_by_id": "(self, filing_id: bson.objectid.ObjectId) -> Optional[gotham.domain.statements.models.Filing]"
+    }
+  },
+  "FinancialStatementRepository": {
+    "init": "(db_connection: gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection)",
+    "kind": "class",
+    "methods": {
+      "find_all": "(self) -> Iterator[gotham.domain.statements.models.FinancialStatement]"
+    }
+  },
+  "ValueRepository": {
+    "init": "(db_connection: gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection, collection_name: str = 'concept_values')",
+    "kind": "class",
+    "methods": {
+      "find_by_concept_id": "(self, concept_id: bson.objectid.ObjectId, dimension_value: bool = False) -> Iterator[Dict[str, Any]]",
+      "find_by_dimensional_concept_id": "(self, dimensional_concept_id: bson.objectid.ObjectId) -> Iterator[Dict[str, Any]]",
+      "find_dimensional_existing_value": "(self, dimensional_concept_id: bson.objectid.ObjectId, reporting_period: Dict[str, Any], company_cik: Optional[str] = None) -> Optional[Dict[str, Any]]",
+      "find_existing_value": "(self, concept_id: bson.objectid.ObjectId, reporting_period: Dict[str, Any], dimension_value: bool = False, dimensional_concept_id: Optional[bson.objectid.ObjectId] = None, company_cik: Optional[str] = None) -> Optional[Dict[str, Any]]",
+      "insert": "(self, value_doc: gotham.domain.statements.models.ValueDocument) -> bson.objectid.ObjectId"
+    }
+  },
+  "is_polluted_path": {
+    "kind": "function",
+    "signature": "(path: Any) -> bool"
+  }
+}

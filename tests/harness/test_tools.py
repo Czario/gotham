@@ -58,7 +58,7 @@ def _schemas(tools) -> dict:
 
 
 def test_earnings_extraction_toolset_schema():
-    from earnings_agents.agent.tools import build_pi_tools
+    from gotham.application.earnings.tools import build_pi_tools
 
     assert_golden_json(
         "tools/earnings_pi_tools.json", _schemas(build_pi_tools(DOC, cik="1"))
@@ -66,7 +66,7 @@ def test_earnings_extraction_toolset_schema():
 
 
 def test_earnings_toolset_without_cashflow_tools():
-    from earnings_agents.agent.tools import build_pi_tools
+    from gotham.application.earnings.tools import build_pi_tools
 
     full = {t.name for t in build_pi_tools(DOC)}
     reduced = {t.name for t in build_pi_tools(DOC, include_cashflow_tools=False)}
@@ -76,7 +76,7 @@ def test_earnings_toolset_without_cashflow_tools():
 
 
 def test_earnings_memory_toolset_schema():
-    from earnings_agents.agent import memory
+    from gotham.application.earnings import memory
 
     tools = [
         memory.build_remember_alias_tool("1"),
@@ -89,7 +89,7 @@ def test_earnings_memory_toolset_schema():
 
 @pytest.mark.parametrize("mode", ["new_company", "existing_company", "no_new_concept"])
 def test_filings_hierarchy_toolset_per_mode(mode):
-    from filings_agent.tools.hierarchy_tools import build_unified_hierarchy_tools
+    from gotham.application.filings.tools.hierarchy import build_unified_hierarchy_tools
 
     stored = (
         []
@@ -117,10 +117,10 @@ def test_filings_hierarchy_toolset_per_mode(mode):
 
 
 def test_filings_document_and_review_toolsets():
-    from filings_agent.tools.guidance_tools import build_mda_tools
-    from filings_agent.tools.html_table_tools import build_html_table_tools
-    from filings_agent.tools.review_tools import build_review_tools
-    from shared.company_profile import build_profile_document_tools
+    from gotham.harness.tools.documents import build_mda_tools
+    from gotham.application.filings.tools.html_table import build_html_table_tools
+    from gotham.application.filings.tools.review import build_review_tools
+    from gotham.application.company_profile.agent import build_profile_document_tools
 
     assert_golden_json(
         "tools/filings_misc_toolsets.json",
@@ -143,7 +143,7 @@ def _tool(name, tools):
 
 
 def test_typed_arguments_are_validated_by_schema():
-    from earnings_agents.agent.tools import build_pi_tools
+    from gotham.application.earnings.tools import build_pi_tools
 
     read_lines = _tool("read_lines", build_pi_tools(DOC))
     with pytest.raises(ValidationError):
@@ -151,7 +151,7 @@ def test_typed_arguments_are_validated_by_schema():
 
 
 def test_out_of_range_read_is_reported_not_raised():
-    from earnings_agents.agent.tools import build_pi_tools
+    from gotham.application.earnings.tools import build_pi_tools
 
     out = _tool("read_lines", build_pi_tools(DOC)).invoke(
         {"start": 10_000, "end": 10_010}
@@ -162,7 +162,7 @@ def test_out_of_range_read_is_reported_not_raised():
 def test_json_string_arguments_bypass_schema_validation():
     """Hierarchy tools take JSON-in-a-string; the schema only says 'string'
     (audit HAR-15), so malformed payloads are caught by hand-parsing."""
-    from filings_agent.tools.hierarchy_tools import build_unified_hierarchy_tools
+    from gotham.application.filings.tools.hierarchy import build_unified_hierarchy_tools
 
     tools = build_unified_hierarchy_tools(
         [], [{"concept": "a", "label": "A"}], {}, statement_type="income"
@@ -187,7 +187,7 @@ def test_json_string_arguments_bypass_schema_validation():
     ],
 )
 def test_calculator_is_sandboxed(expr, expected):
-    from earnings_agents.agent.tools import build_pi_tools
+    from gotham.application.earnings.tools import build_pi_tools
 
     out = _tool("calculate", build_pi_tools(DOC)).invoke({"expression": expr})
     assert expected in out
@@ -196,7 +196,7 @@ def test_calculator_is_sandboxed(expr, expected):
 def test_company_profile_grep_runs_model_supplied_regex():
     """Unlike EA search (substring), the profile tool compiles the model's
     pattern as a regex (audit SEC-4: ReDoS exposure)."""
-    from shared.company_profile import build_profile_document_tools
+    from gotham.application.company_profile.agent import build_profile_document_tools
 
     tools = build_profile_document_tools(DOC)
     grep = next(t for t in tools if t.name == "grep")
@@ -210,8 +210,8 @@ READ_ONLY_EA_TOOLS_NOTE = "every build_pi_tools tool is read-only (no DB writes)
 
 def test_earnings_document_tools_do_not_write(monkeypatch):
     """Run every zero-risk EA tool with plausible args; none touch Mongo."""
-    from earnings_agents.agent import tools as tools_mod
-    from earnings_agents.integrations import normalize
+    from gotham.application.earnings import tools as tools_mod
+    from gotham.infrastructure.storage.mongo import earnings_values as normalize
 
     client = mongomock.MongoClient()
     monkeypatch.setattr(normalize, "_client", client)
@@ -259,7 +259,7 @@ def test_earnings_document_tools_do_not_write(monkeypatch):
 
 def test_memory_tools_write_immediately(monkeypatch):
     """remember_* tools persist mid-run, before any save gate (audit EA-6)."""
-    from earnings_agents.agent import memory
+    from gotham.application.earnings import memory
 
     db = mongomock.MongoClient()["mem"]
     monkeypatch.setattr(memory, "_get_db", lambda: db)
@@ -271,7 +271,7 @@ def test_memory_tools_write_immediately(monkeypatch):
 
 
 def test_memory_alias_text_has_no_length_cap(monkeypatch):
-    from earnings_agents.agent import memory
+    from gotham.application.earnings import memory
 
     db = mongomock.MongoClient()["mem"]
     monkeypatch.setattr(memory, "_get_db", lambda: db)
@@ -287,14 +287,14 @@ def test_memory_alias_text_has_no_length_cap(monkeypatch):
 
 
 def test_earnings_read_lines_truncates_each_line():
-    from earnings_agents.agent.tools import build_pi_tools
+    from gotham.application.earnings.tools import build_pi_tools
 
     out = _tool("read_lines", build_pi_tools(DOC)).invoke({"start": 9, "end": 12})
     assert max(len(line) for line in out.splitlines()) <= 520
 
 
 def test_earnings_search_bounds_result_blocks():
-    from earnings_agents.agent.tools import build_pi_tools
+    from gotham.application.earnings.tools import build_pi_tools
 
     out = _tool("search", build_pi_tools(DOC)).invoke({"query": "filler"})
     assert_golden_json(

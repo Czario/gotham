@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from earnings_agents.cli.worker import _NON_RETRYABLE_MARKERS
+from gotham.interface.workers.earnings_worker import _NON_RETRYABLE_MARKERS
 
 
 def _is_non_retryable(error: str) -> bool:

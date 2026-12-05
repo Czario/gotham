@@ -13,9 +13,9 @@ from __future__ import annotations
 import unittest
 from unittest.mock import MagicMock, patch
 
-from earnings_agents.agent.deaccumulate import resolve_cashflow_concept
-from earnings_agents.agent.derive import map_concepts
-from earnings_agents.integrations.normalize import get_statement_concepts
+from gotham.application.earnings.deaccumulate import resolve_cashflow_concept
+from gotham.application.earnings.derive import map_concepts
+from gotham.infrastructure.storage.mongo.earnings_values import get_statement_concepts
 
 
 def _make_concept(
@@ -40,7 +40,7 @@ def _make_concept(
 
 
 class TestCrossStatementConceptTaxonomyKeys(unittest.TestCase):
-    @patch("earnings_agents.integrations.normalize._get_client")
+    @patch("gotham.infrastructure.storage.mongo.earnings_values._get_client")
     def test_cross_statement_concepts_get_statement_qualified_keys(self, mock_client):
         """When a concept exists in both income and cashflow, taxonomy_key must include |st."""
         db = MagicMock()
@@ -77,7 +77,7 @@ class TestCrossStatementConceptTaxonomyKeys(unittest.TestCase):
         db["normalized_concepts_quarterly"].find.return_value = mock_cursor
 
         from datetime import date
-        from earnings_agents.agent.period import DetectedPeriod
+        from gotham.application.earnings.agents.period import DetectedPeriod
 
         period = DetectedPeriod(
             period_type="quarterly",
@@ -243,7 +243,7 @@ class TestCrossStatementConceptMapping(unittest.TestCase):
 
     def test_map_concept_with_statement_type_filter(self):
         """map_concept tool respects statement_type argument."""
-        from earnings_agents.agent.tools import build_pi_tools
+        from gotham.application.earnings.tools import build_pi_tools
 
         tools = build_pi_tools(
             document_text="line 1\nline 2",

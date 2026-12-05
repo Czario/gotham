@@ -54,8 +54,8 @@ def test_scripted_text_llm():
 
 
 def test_install_chat_llm_patches_both_pipelines(monkeypatch):
-    import earnings_agents.agent.loop as ea_loop
-    import filings_agent.agent.loop as fa_loop
+    import gotham.harness.loop.earnings_loop as ea_loop
+    import gotham.harness.loop.filings_loop as fa_loop
 
     llm = install_chat_llm(monkeypatch, ScriptedChatModel([]))
     assert fa_loop.build_chat_llm(role="x") is llm
@@ -163,7 +163,7 @@ def test_request_key_ignores_tool_call_ids():
 
 def test_committed_cassettes_replay(monkeypatch):
     """The demo cassette in tests/cassettes drives the filings loop offline."""
-    from filings_agent.agent.loop import run_agent_loop
+    from gotham.harness.loop.filings_loop import run_agent_loop
 
     llm = ReplayChatModel("filings_loop_demo")
     out = run_agent_loop("You are a test agent.", "Return ok.", [], chat_llm=llm)

@@ -10,11 +10,11 @@ from unittest.mock import Mock, MagicMock
 from bson import ObjectId
 from datetime import datetime
 
-from data_normalization_service.services.normalization_service import (
+from gotham.application.normalization.service import (
     FinancialNormalizationService,
 )
-from data_normalization_service.core.config import AppConfig
-from data_normalization_service.core.models import FinancialStatement, Filing
+from gotham.infrastructure.config.normalization import AppConfig
+from gotham.domain.statements.models import FinancialStatement, Filing
 
 
 class TestSyncBehavior:
@@ -26,9 +26,7 @@ class TestSyncBehavior:
         it is reused (not recreated) during reprocessing.
         """
         # Setup
-        mocker.patch(
-            "data_normalization_service.services.normalization_service.DatabaseConnection"
-        )
+        mocker.patch("gotham.application.normalization.service.DatabaseConnection")
         config = Mock(spec=AppConfig)
         config.database = Mock()
         service = FinancialNormalizationService(config)
@@ -73,9 +71,7 @@ class TestSyncBehavior:
         it is skipped (not duplicated) during reprocessing.
         """
         # Setup
-        mocker.patch(
-            "data_normalization_service.services.normalization_service.DatabaseConnection"
-        )
+        mocker.patch("gotham.application.normalization.service.DatabaseConnection")
         config = Mock(spec=AppConfig)
         config.database = Mock()
         service = FinancialNormalizationService(config)
@@ -127,9 +123,7 @@ class TestSyncBehavior:
         it is inserted during processing.
         """
         # Setup
-        mocker.patch(
-            "data_normalization_service.services.normalization_service.DatabaseConnection"
-        )
+        mocker.patch("gotham.application.normalization.service.DatabaseConnection")
         config = Mock(spec=AppConfig)
         config.database = Mock()
         service = FinancialNormalizationService(config)
@@ -173,9 +167,7 @@ class TestSyncBehavior:
         Test that dimensional concepts are also reused when they exist.
         """
         # Setup
-        mocker.patch(
-            "data_normalization_service.services.normalization_service.DatabaseConnection"
-        )
+        mocker.patch("gotham.application.normalization.service.DatabaseConnection")
         config = Mock(spec=AppConfig)
         config.database = Mock()
         service = FinancialNormalizationService(config)

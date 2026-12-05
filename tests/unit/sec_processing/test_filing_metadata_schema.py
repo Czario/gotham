@@ -1,10 +1,12 @@
 """Mongo schema migration coverage for foreign annual SEC filing records."""
 
-from database.config.mongodb_config import (
+from gotham.infrastructure.config.mongodb import (
     COLLECTIONS_CONFIG,
     ensure_filing_metadata_collection,
 )
-from database.config.mongodb_dimensional_config import ENHANCED_COLLECTIONS_CONFIG
+from gotham.infrastructure.storage.mongo.dimensional_config import (
+    ENHANCED_COLLECTIONS_CONFIG,
+)
 
 
 class _FakeCollection:

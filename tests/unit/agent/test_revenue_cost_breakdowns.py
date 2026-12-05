@@ -11,10 +11,12 @@ import pytest
 from bson import ObjectId
 from langchain_core.messages import AIMessage
 
-from core.extractors.xbrl_parser import FlexibleXBRLExtractor
-from data_normalization_service.core.models import StatementBundle
-from filings_agent.graph import build_filing_graph
-from filings_agent.nodes.revenue_cost_breakdowns import make_revenue_cost_breakdown_node
+from gotham.infrastructure.xbrl.parser import FlexibleXBRLExtractor
+from gotham.domain.statements.models import StatementBundle
+from gotham.application.filings.pipeline import build_filing_graph
+from gotham.application.filings.agents.breakdowns.agent import (
+    make_revenue_cost_breakdown_node,
+)
 
 
 class _QName:

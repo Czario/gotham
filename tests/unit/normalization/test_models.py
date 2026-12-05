@@ -3,7 +3,7 @@
 import pytest
 from bson import ObjectId
 from datetime import datetime
-from data_normalization_service.core.models import (
+from gotham.domain.statements.models import (
     ConceptKey,
     ConceptDocument,
     ValueDocument,

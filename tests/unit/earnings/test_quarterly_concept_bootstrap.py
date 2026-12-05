@@ -7,10 +7,10 @@ from unittest.mock import patch
 
 from bson import ObjectId
 
-from earnings_agents.integrations.normalize import (
+from gotham.infrastructure.storage.mongo.earnings_values import (
     bootstrap_quarterly_concepts_from_annual,
 )
-from earnings_agents.nodes.concepts import load_company_concepts_node
+from gotham.application.earnings.steps.concepts import load_company_concepts_node
 
 
 class _Collection:
@@ -135,7 +135,7 @@ def _annual_rows(cik):
 class TestQuarterlyConceptBootstrap(unittest.TestCase):
     def _run(self, collections, cik="000123"):
         with patch(
-            "earnings_agents.integrations.normalize._get_client",
+            "gotham.infrastructure.storage.mongo.earnings_values._get_client",
             return_value=_Client(_Database(collections)),
         ):
             return bootstrap_quarterly_concepts_from_annual(cik)
@@ -311,7 +311,7 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
         }
         with (
             patch(
-                "earnings_agents.nodes.concepts.get_company_by_ticker",
+                "gotham.application.earnings.steps.concepts.get_company_by_ticker",
                 return_value={
                     "cik": "000123",
                     "name": "Test Co",
@@ -321,17 +321,17 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
                 },
             ),
             patch(
-                "earnings_agents.nodes.concepts.bootstrap_quarterly_concepts_from_annual",
+                "gotham.application.earnings.steps.concepts.bootstrap_quarterly_concepts_from_annual",
                 side_effect=lambda cik: events.append(("bootstrap", cik)) or 3,
             ),
             patch(
-                "earnings_agents.nodes.concepts.get_statement_concepts",
+                "gotham.application.earnings.steps.concepts.get_statement_concepts",
                 side_effect=lambda *args, **kwargs: (
                     events.append(("load", kwargs["period"].period_type)) or concepts
                 ),
             ),
             patch(
-                "earnings_agents.nodes.concepts.get_recently_valued_concept_ids",
+                "gotham.application.earnings.steps.concepts.get_recently_valued_concept_ids",
                 return_value=set(),
             ),
         ):
@@ -367,7 +367,7 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
         }
         with (
             patch(
-                "earnings_agents.nodes.concepts.get_company_by_ticker",
+                "gotham.application.earnings.steps.concepts.get_company_by_ticker",
                 return_value={
                     "cik": "000123",
                     "name": "Test Co",
@@ -377,15 +377,15 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
                 },
             ),
             patch(
-                "earnings_agents.nodes.concepts.bootstrap_quarterly_concepts_from_annual",
+                "gotham.application.earnings.steps.concepts.bootstrap_quarterly_concepts_from_annual",
                 side_effect=lambda cik: events.append(("bootstrap", cik)),
             ) as bootstrap,
             patch(
-                "earnings_agents.nodes.concepts.get_statement_concepts",
+                "gotham.application.earnings.steps.concepts.get_statement_concepts",
                 side_effect=lambda *args, **kwargs: concepts,
             ),
             patch(
-                "earnings_agents.nodes.concepts.get_recently_valued_concept_ids",
+                "gotham.application.earnings.steps.concepts.get_recently_valued_concept_ids",
                 return_value=set(),
             ),
         ):

@@ -5,7 +5,7 @@ like it had no XBRL; company-mode never retries a filing, so the loss was
 permanent.  The detector session now mounts a retrying HTTP adapter.
 """
 
-from utilities.sec_url_detector import SECURLDetector
+from gotham.infrastructure.sec.url_detector import SECURLDetector
 
 
 def test_detector_session_retries_transient_failures():

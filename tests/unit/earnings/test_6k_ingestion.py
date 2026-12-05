@@ -12,10 +12,10 @@ import unittest
 from datetime import date
 from unittest.mock import MagicMock, patch
 
-from earnings_agents.agent.period import DetectedPeriod
-from earnings_agents.cli.earnings import _build_8k_state, _forms_for_source_form
-from earnings_agents.cli.worker import _SUPPORTED_FORMS, _process_payload
-from earnings_agents.integrations.edgar import (
+from gotham.application.earnings.agents.period import DetectedPeriod
+from gotham.interface.cli.earnings import _build_8k_state, _forms_for_source_form
+from gotham.interface.workers.earnings_worker import _SUPPORTED_FORMS, _process_payload
+from gotham.infrastructure.sec.edgar import (
     EARNINGS_FORMS,
     _looks_like_earnings_6k,
     _parse_filing_index,
@@ -66,11 +66,9 @@ class TestGeneralizedDiscovery(unittest.TestCase):
             return list(exhibits_by_acc.get(acc, []))
 
         with (
+            patch("gotham.infrastructure.sec.edgar._edgar_get", side_effect=_edgar_get),
             patch(
-                "earnings_agents.integrations.edgar._edgar_get", side_effect=_edgar_get
-            ),
-            patch(
-                "earnings_agents.integrations.edgar._find_all_ex_99_exhibits",
+                "gotham.infrastructure.sec.edgar._find_all_ex_99_exhibits",
                 side_effect=_exhibits,
             ),
         ):
@@ -103,11 +101,11 @@ class TestGeneralizedDiscovery(unittest.TestCase):
         subs = _submissions(["6-K"], accessions=["acc-6k"])
         with (
             patch(
-                "earnings_agents.integrations.edgar._edgar_get",
+                "gotham.infrastructure.sec.edgar._edgar_get",
                 side_effect=lambda url, **k: _Resp(subs),
             ),
             patch(
-                "earnings_agents.integrations.edgar._find_all_ex_99_exhibits",
+                "gotham.infrastructure.sec.edgar._find_all_ex_99_exhibits",
                 return_value=[
                     {
                         "exhibit": "EX-99.1",
@@ -220,12 +218,12 @@ class TestEarningsLikeMetadata(unittest.TestCase):
 
 class TestExhibitContentEarningsSignal(unittest.TestCase):
     def test_earnings_headings_match(self):
-        from earnings_agents.integrations.edgar import (
+        from gotham.infrastructure.sec.edgar import (
             _exhibit_content_looks_like_earnings,
         )
 
         html_earnings = "<html><body><h1>Sea Limited Reports Second Quarter 2026 Results</h1></body></html>"
-        with patch("earnings_agents.integrations.edgar._edgar_get") as mock_get:
+        with patch("gotham.infrastructure.sec.edgar._edgar_get") as mock_get:
             mock_get.return_value = MagicMock(
                 status_code=200, content=html_earnings.encode("utf-8")
             )
@@ -236,12 +234,12 @@ class TestExhibitContentEarningsSignal(unittest.TestCase):
             )
 
     def test_non_earnings_headings_do_not_match(self):
-        from earnings_agents.integrations.edgar import (
+        from gotham.infrastructure.sec.edgar import (
             _exhibit_content_looks_like_earnings,
         )
 
         html_agm = "<html><body><h1>Sea Limited to Hold Annual General Meeting on September 16, 2026</h1></body></html>"
-        with patch("earnings_agents.integrations.edgar._edgar_get") as mock_get:
+        with patch("gotham.infrastructure.sec.edgar._edgar_get") as mock_get:
             mock_get.return_value = MagicMock(
                 status_code=200, content=html_agm.encode("utf-8")
             )
@@ -252,11 +250,11 @@ class TestExhibitContentEarningsSignal(unittest.TestCase):
             )
 
     def test_non_earnings_metadata_skips_fetch(self):
-        from earnings_agents.integrations.edgar import (
+        from gotham.infrastructure.sec.edgar import (
             _exhibit_content_looks_like_earnings,
         )
 
-        with patch("earnings_agents.integrations.edgar._edgar_get") as mock_get:
+        with patch("gotham.infrastructure.sec.edgar._edgar_get") as mock_get:
             res = _exhibit_content_looks_like_earnings(
                 "https://www.sec.gov/Archives/edgar/data/1703399/000119312526364238/d416016dex991.htm",
                 haystack="Notice of Annual General Meeting",
@@ -282,14 +280,14 @@ class TestReportBodySizeSignal(unittest.TestCase):
     """
 
     def test_report_sized_payloads_match(self):
-        from earnings_agents.integrations.edgar import _looks_like_report_body_6k
+        from gotham.infrastructure.sec.edgar import _looks_like_report_body_6k
 
         self.assertTrue(_looks_like_report_body_6k(5_086_000))  # Ericsson Q4
         self.assertTrue(_looks_like_report_body_6k(1_861_000))  # Ericsson Q2
         self.assertTrue(_looks_like_report_body_6k(3_418_000))  # Ericsson Q1
 
     def test_notice_sized_payloads_do_not_match(self):
-        from earnings_agents.integrations.edgar import _looks_like_report_body_6k
+        from gotham.infrastructure.sec.edgar import _looks_like_report_body_6k
 
         self.assertFalse(_looks_like_report_body_6k(49_000))  # buyback notice
         self.assertFalse(_looks_like_report_body_6k(19_000))
@@ -299,7 +297,7 @@ class TestReportBodySizeSignal(unittest.TestCase):
 
 class TestPrimaryDocumentResolution(unittest.TestCase):
     def test_6k_primary_document_is_recognized(self):
-        with patch("earnings_agents.integrations.edgar._edgar_get") as get:
+        with patch("gotham.infrastructure.sec.edgar._edgar_get") as get:
             get.return_value = _Resp(1)
             get.return_value.text = _INDEX_6K_PRIMARY_ONLY
             exhibits, primary = _parse_filing_index(
@@ -312,7 +310,7 @@ class TestPrimaryDocumentResolution(unittest.TestCase):
 
     def test_exhibits_for_accession_falls_back_to_6k_primary(self):
         with patch(
-            "earnings_agents.integrations.edgar._parse_filing_index",
+            "gotham.infrastructure.sec.edgar._parse_filing_index",
             return_value=(
                 [],
                 {"exhibit": "6-K", "description": "6-K", "url": "https://x/tsm-6k.htm"},
@@ -352,11 +350,11 @@ class TestBuildStateSourceForm(unittest.TestCase):
         ]
         with (
             patch(
-                "earnings_agents.cli.earnings.get_exhibits_for_accession",
+                "gotham.interface.cli.earnings.get_exhibits_for_accession",
                 return_value=exhibits,
             ),
             patch(
-                "earnings_agents.cli.earnings.get_filing_form_type",
+                "gotham.interface.cli.earnings.get_filing_form_type",
             ) as lookup,
         ):
             state = _build_8k_state(
@@ -384,11 +382,11 @@ class TestBuildStateSourceForm(unittest.TestCase):
         ]
         with (
             patch(
-                "earnings_agents.cli.earnings.get_exhibits_for_accession",
+                "gotham.interface.cli.earnings.get_exhibits_for_accession",
                 return_value=exhibits,
             ),
             patch(
-                "earnings_agents.cli.earnings.get_filing_form_type",
+                "gotham.interface.cli.earnings.get_filing_form_type",
                 return_value="6-K",
             ) as lookup,
         ):
@@ -404,9 +402,9 @@ class TestBuildStateSourceForm(unittest.TestCase):
 
     def test_6k_auto_discovery_uses_generalized_lookup(self):
         with (
-            patch("earnings_agents.cli.earnings.get_latest_earnings_url") as legacy,
+            patch("gotham.interface.cli.earnings.get_latest_earnings_url") as legacy,
             patch(
-                "earnings_agents.cli.earnings.get_latest_filing_url",
+                "gotham.interface.cli.earnings.get_latest_filing_url",
                 return_value=(
                     "https://x/asml6k.htm",
                     [],
@@ -436,7 +434,7 @@ class TestBuildStateSourceForm(unittest.TestCase):
     def test_explicit_8k_keeps_the_legacy_call(self):
         with (
             patch(
-                "earnings_agents.cli.earnings.get_latest_earnings_url",
+                "gotham.interface.cli.earnings.get_latest_earnings_url",
                 return_value=(
                     "https://x/8k.htm",
                     [],
@@ -450,7 +448,7 @@ class TestBuildStateSourceForm(unittest.TestCase):
                     ],
                 ),
             ) as legacy,
-            patch("earnings_agents.cli.earnings.get_latest_filing_url") as generalized,
+            patch("gotham.interface.cli.earnings.get_latest_filing_url") as generalized,
         ):
             state = _build_8k_state(
                 "PYPL",
@@ -466,8 +464,8 @@ class TestBuildStateSourceForm(unittest.TestCase):
     def test_no_form_refuses_edgar_discovery(self):
         # Nothing may be fetched without an explicit form.
         with (
-            patch("earnings_agents.cli.earnings.get_latest_filing_url") as generalized,
-            patch("earnings_agents.cli.earnings.get_latest_earnings_url") as legacy,
+            patch("gotham.interface.cli.earnings.get_latest_filing_url") as generalized,
+            patch("gotham.interface.cli.earnings.get_latest_earnings_url") as legacy,
         ):
             state = _build_8k_state(
                 "ASML",
@@ -483,7 +481,7 @@ class TestBuildStateSourceForm(unittest.TestCase):
     def test_explicit_6k_uses_the_generalized_discovery(self):
         with (
             patch(
-                "earnings_agents.cli.earnings.get_latest_filing_url",
+                "gotham.interface.cli.earnings.get_latest_filing_url",
                 return_value=(
                     "https://x/6k.htm",
                     [],
@@ -498,7 +496,7 @@ class TestBuildStateSourceForm(unittest.TestCase):
                     "6-K",
                 ),
             ) as generalized,
-            patch("earnings_agents.cli.earnings.get_latest_earnings_url") as legacy,
+            patch("gotham.interface.cli.earnings.get_latest_earnings_url") as legacy,
         ):
             state = _build_8k_state(
                 "ASML",
@@ -515,7 +513,7 @@ class TestBuildStateSourceForm(unittest.TestCase):
         """No EDGAR discovery for a manual URL — recover the form from the
         accession embedded in the URL instead of guessing."""
         with patch(
-            "earnings_agents.cli.earnings.get_filing_form_type",
+            "gotham.interface.cli.earnings.get_filing_form_type",
             return_value="6-K",
         ) as lookup:
             state = _build_8k_state(
@@ -533,7 +531,7 @@ class TestBuildStateSourceForm(unittest.TestCase):
         lookup.assert_called_once_with("0000937966", "0001628280-26-048235")
 
     def test_manual_url_without_accession_leaves_form_unset(self):
-        with patch("earnings_agents.cli.earnings.get_filing_form_type") as lookup:
+        with patch("gotham.interface.cli.earnings.get_filing_form_type") as lookup:
             state = _build_8k_state(
                 "ASML",
                 "ASML HOLDING NV",
@@ -546,7 +544,7 @@ class TestBuildStateSourceForm(unittest.TestCase):
 
     def test_local_pdf_with_accession_filename_derives_the_form(self):
         with patch(
-            "earnings_agents.cli.earnings.get_filing_form_type",
+            "gotham.interface.cli.earnings.get_filing_form_type",
             return_value="8-K",
         ) as lookup:
             state = _build_8k_state(
@@ -561,7 +559,7 @@ class TestBuildStateSourceForm(unittest.TestCase):
 
     def test_no_filing_error_names_the_requested_form(self):
         with patch(
-            "earnings_agents.cli.earnings.get_latest_filing_url",
+            "gotham.interface.cli.earnings.get_latest_filing_url",
             return_value=(None, [], None, [], None),
         ):
             state = _build_8k_state(
@@ -602,17 +600,17 @@ class TestWorkerAccepts6K(unittest.TestCase):
             }
         ]
         with (
-            patch("earnings_agents.cli.worker.WorkerProgressPublisher"),
-            patch("earnings_agents.cli.worker.WorkerHeartbeat"),
-            patch("earnings_agents.cli.worker.make_call_callback"),
-            patch("earnings_agents.cli.worker.make_node_callback"),
-            patch("earnings_agents.cli.worker._cleanup_temporary_filing"),
+            patch("gotham.interface.workers.earnings_worker.WorkerProgressPublisher"),
+            patch("gotham.interface.workers.earnings_worker.WorkerHeartbeat"),
+            patch("gotham.interface.workers.earnings_worker.make_call_callback"),
+            patch("gotham.interface.workers.earnings_worker.make_node_callback"),
+            patch("gotham.interface.workers.earnings_worker._cleanup_temporary_filing"),
             patch(
-                "earnings_agents.integrations.normalize.get_company_by_ticker",
+                "gotham.infrastructure.storage.mongo.earnings_values.get_company_by_ticker",
                 return_value={"cik": "0000937966", "name": "ASML HOLDING NV"},
             ),
             patch(
-                "earnings_agents.cli.earnings.get_exhibits_for_accession",
+                "gotham.interface.cli.earnings.get_exhibits_for_accession",
                 return_value=exhibits,
             ),
         ):
@@ -648,7 +646,9 @@ class _Collection:
 
 class TestSourceFormPersistence(unittest.TestCase):
     def test_value_doc_form_type_is_the_real_form_only(self):
-        from earnings_agents.integrations.normalize import upsert_concept_values
+        from gotham.infrastructure.storage.mongo.earnings_values import (
+            upsert_concept_values,
+        )
 
         period = DetectedPeriod(
             period_type="quarterly",
@@ -664,10 +664,11 @@ class TestSourceFormPersistence(unittest.TestCase):
         client = MagicMock()
         client.__getitem__.return_value = db
 
-        import earnings_agents.integrations.normalize as _norm
+        import gotham.infrastructure.storage.mongo.earnings_values as _norm
 
         with patch(
-            "earnings_agents.integrations.normalize._get_client", return_value=client
+            "gotham.infrastructure.storage.mongo.earnings_values._get_client",
+            return_value=client,
         ):
             n = upsert_concept_values(
                 cik="0000937966",
@@ -687,7 +688,7 @@ class TestSourceFormPersistence(unittest.TestCase):
         self.assertEqual(doc["currency"], "EUR")
 
     def test_guidance_uses_source_form(self):
-        from earnings_agents.nodes.save_guidance import save_guidance_node
+        from gotham.application.earnings.steps.save_guidance import save_guidance_node
 
         state = {
             "ticker": "ASML",
@@ -705,7 +706,7 @@ class TestSourceFormPersistence(unittest.TestCase):
         }
         with (
             patch(
-                "earnings_agents.integrations.guidance.upsert_guidance_records",
+                "gotham.infrastructure.storage.mongo.earnings_guidance.upsert_guidance_records",
                 return_value={
                     "n_records": 1,
                     "upserted": 1,
@@ -714,7 +715,7 @@ class TestSourceFormPersistence(unittest.TestCase):
                 },
             ) as upsert,
             patch(
-                "earnings_agents.integrations.guidance.score_guidance_for_cik",
+                "gotham.infrastructure.storage.mongo.earnings_guidance.score_guidance_for_cik",
                 return_value={
                     "checked": 0,
                     "scored": 0,

@@ -269,7 +269,7 @@ def build_pi_tools(
             logger.warning(
                 "find_sections failed for %s: %s", cik or "?", exc, exc_info=True
             )
-            from earnings_agents.hooks import report_call
+            from gotham.harness.tracing.hooks import report_call
 
             report_call(
                 f"  [index]  section map FAILED ({str(exc)[:80]}) — "
@@ -282,7 +282,7 @@ def build_pi_tools(
         section_index_cache.update(index)
         if section_store is not None:
             section_store["index"] = index
-        from earnings_agents.hooks import report_call
+        from gotham.harness.tracing.hooks import report_call
 
         report_call(
             f"  [index]  section map built — {len(index.get('sections') or [])} "

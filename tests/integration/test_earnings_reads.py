@@ -13,7 +13,7 @@ import mongomock
 import pytest
 from bson import ObjectId
 
-from earnings_agents.agent.period import DetectedPeriod
+from gotham.application.earnings.agents.period import DetectedPeriod
 
 CIK = "0000000001"
 
@@ -24,7 +24,7 @@ def _q(label="Three Months Ended March 31, 2024", end=date(2024, 3, 31), q=1, fy
 
 @pytest.fixture
 def db(monkeypatch):
-    from earnings_agents.integrations import normalize
+    from gotham.infrastructure.storage.mongo import earnings_values as normalize
 
     client = mongomock.MongoClient()
     monkeypatch.setattr(normalize, "_client", client)
@@ -43,13 +43,17 @@ def db(monkeypatch):
     ],
 )
 def test_parse_period_start_date(label, end, expected):
-    from earnings_agents.integrations.normalize import parse_period_start_date
+    from gotham.infrastructure.storage.mongo.earnings_values import (
+        parse_period_start_date,
+    )
 
     assert parse_period_start_date(_q(label, end)) == expected
 
 
 def test_annual_period_has_no_start_date():
-    from earnings_agents.integrations.normalize import parse_period_start_date
+    from gotham.infrastructure.storage.mongo.earnings_values import (
+        parse_period_start_date,
+    )
 
     assert (
         parse_period_start_date(
@@ -60,7 +64,7 @@ def test_annual_period_has_no_start_date():
 
 
 def test_fiscal_and_official_period_exists(db):
-    from earnings_agents.integrations.normalize import (
+    from gotham.infrastructure.storage.mongo.earnings_values import (
         fiscal_period_exists,
         official_filing_period_exists,
     )
@@ -81,7 +85,7 @@ def test_fiscal_and_official_period_exists(db):
 
 
 def test_official_period_check_swallows_db_errors(monkeypatch):
-    from earnings_agents.integrations import normalize
+    from gotham.infrastructure.storage.mongo import earnings_values as normalize
 
     def boom():
         raise RuntimeError("db down")
@@ -91,7 +95,9 @@ def test_official_period_check_swallows_db_errors(monkeypatch):
 
 
 def test_recently_valued_concepts_use_last_n_periods(db):
-    from earnings_agents.integrations.normalize import get_recently_valued_concept_ids
+    from gotham.infrastructure.storage.mongo.earnings_values import (
+        get_recently_valued_concept_ids,
+    )
 
     ids = [ObjectId() for _ in range(4)]
     for i, end in enumerate(["2023-06-30", "2023-09-30", "2023-12-31", "2024-03-31"]):
@@ -121,7 +127,7 @@ def test_recently_valued_concepts_use_last_n_periods(db):
 
 
 def test_normalize_form_type():
-    from earnings_agents.integrations.normalize import normalize_form_type
+    from gotham.infrastructure.storage.mongo.earnings_values import normalize_form_type
 
     from tests.support.golden import assert_golden_json
 
@@ -144,7 +150,7 @@ def test_normalize_form_type():
 
 
 def test_upsert_earnings_document(monkeypatch):
-    from earnings_agents.integrations import mongo
+    from gotham.infrastructure.storage.mongo import earnings_docs as mongo
 
     col = mongomock.MongoClient()["db"]["earnings"]
     monkeypatch.setattr(mongo, "get_collection", lambda: col)

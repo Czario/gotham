@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from earnings_agents.agent.pipeline import (
+from gotham.application.earnings.agents.extraction import (
     _build_completeness_findings,
     check_company_identity,
     check_ticker_identity,
@@ -58,7 +58,7 @@ class TestStatementCurrencyResolutionInPipeline(unittest.TestCase):
     """Phase 3: one confirmed currency per statement, USD preferred."""
 
     def test_usd_preferred_and_eur_dropped(self):
-        from earnings_agents.agent.currency import resolve_statement_currencies
+        from gotham.domain.earnings.currency import resolve_statement_currencies
 
         result = resolve_statement_currencies(
             {"a": "income", "b": "income"},
@@ -96,7 +96,9 @@ class TestCompanyIdentity(unittest.TestCase):
 
         fake_llm = MagicMock()
         fake_llm.invoke.return_value = '{"same_company": true, "confidence": "high"}'
-        with patch("earnings_agents.llm.build_llm", return_value=fake_llm):
+        with patch(
+            "gotham.infrastructure.llm.earnings_llm.build_llm", return_value=fake_llm
+        ):
             self.assertTrue(
                 check_company_identity(
                     "Alphabet Inc.", "Google", ticker="GOOGL", use_llm=True
@@ -107,7 +109,10 @@ class TestCompanyIdentity(unittest.TestCase):
         fake_llm_mismatch.invoke.return_value = (
             '{"same_company": false, "confidence": "high"}'
         )
-        with patch("earnings_agents.llm.build_llm", return_value=fake_llm_mismatch):
+        with patch(
+            "gotham.infrastructure.llm.earnings_llm.build_llm",
+            return_value=fake_llm_mismatch,
+        ):
             self.assertFalse(
                 check_company_identity(
                     "Oracle Corporation", "Netflix, Inc.", ticker="ORCL", use_llm=True

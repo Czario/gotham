@@ -12,7 +12,7 @@ from datetime import date
 
 import pytest
 
-from earnings_agents.agent.period import (
+from gotham.application.earnings.agents.period import (
     _parse_period_end,
     _parse_period_result,
     apply_period_business_rules,

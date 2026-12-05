@@ -12,7 +12,7 @@ import pathlib
 
 import pytest
 
-from filings_agent.graph import build_filing_graph
+from gotham.application.filings.pipeline import build_filing_graph
 
 _spec = importlib.util.spec_from_file_location(
     "_persist_gate_factories",
@@ -53,7 +53,7 @@ def test_hierarchy_agent_without_a_tree_blocks_the_statement(router):
 
 
 def test_filing_with_blocking_finding_is_not_written(router, monkeypatch):
-    import filings_agent.config as cfg
+    import gotham.infrastructure.config.filings as cfg
 
     monkeypatch.setattr(cfg, "STRICT_ACCURACY", True)
     svc = _pg._FakeNormService([_pg._bundle(_pg._income_items(gp=999_999))])

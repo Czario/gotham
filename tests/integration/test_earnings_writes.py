@@ -19,7 +19,7 @@ CIK = "0000000001"
 
 @pytest.fixture
 def ea_db(real_mongo, monkeypatch):
-    from earnings_agents.integrations import normalize
+    from gotham.infrastructure.storage.mongo import earnings_values as normalize
 
     client, db = real_mongo
     monkeypatch.setattr(normalize, "_client", client)
@@ -28,7 +28,7 @@ def ea_db(real_mongo, monkeypatch):
 
 
 def _q1():
-    from earnings_agents.agent.period import DetectedPeriod
+    from gotham.application.earnings.agents.period import DetectedPeriod
 
     return DetectedPeriod(
         "quarterly", date(2024, 3, 31), 1, "three months ended March 31, 2024", 2024
@@ -64,7 +64,9 @@ def _seed(db):
 
 
 def _upsert(values: dict, hard_replace: bool):
-    from earnings_agents.integrations.normalize import upsert_concept_values
+    from gotham.infrastructure.storage.mongo.earnings_values import (
+        upsert_concept_values,
+    )
 
     return upsert_concept_values(
         cik=CIK,
@@ -111,7 +113,9 @@ def test_upsert_is_idempotent(ea_db):
 
 
 def test_value_without_confirmed_currency_is_skipped(ea_db):
-    from earnings_agents.integrations.normalize import upsert_concept_values
+    from gotham.infrastructure.storage.mongo.earnings_values import (
+        upsert_concept_values,
+    )
 
     cid = str(ObjectId())
     n = upsert_concept_values(

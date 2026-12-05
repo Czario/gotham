@@ -14,7 +14,7 @@ Event ``kind`` values (match the 8-K worker convention):
 
 Usage::
 
-    from worker_progress import WorkerProgressPublisher, WorkerHeartbeat
+    from gotham.infrastructure.storage.redis.progress import WorkerProgressPublisher, WorkerHeartbeat
 
     pub = WorkerProgressPublisher(redis_url, ticker, load_request_id)
     pub.publish("step", "► fetching company data", kind="step_start")

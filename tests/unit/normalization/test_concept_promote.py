@@ -13,8 +13,8 @@ from unittest.mock import Mock
 
 from bson import ObjectId
 
-from data_normalization_service.core.config import AppConfig
-from data_normalization_service.services.normalization_service import (
+from gotham.infrastructure.config.normalization import AppConfig
+from gotham.application.normalization.service import (
     FinancialNormalizationService,
 )
 
@@ -23,9 +23,7 @@ OLD_TAG = "us-gaap:Revenues"
 
 
 def _service(mocker):
-    mocker.patch(
-        "data_normalization_service.services.normalization_service.DatabaseConnection"
-    )
+    mocker.patch("gotham.application.normalization.service.DatabaseConnection")
     config = Mock(spec=AppConfig)
     config.database = Mock()
     service = FinancialNormalizationService(config)

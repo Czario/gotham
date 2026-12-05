@@ -78,14 +78,14 @@ class Loop:
 @pytest.fixture(params=["filings", "earnings"])
 def loop(request, monkeypatch):
     if request.param == "filings":
-        from filings_agent.agent import loop as fa
+        from gotham.harness.loop import filings_loop as fa
 
         def run(llm, tools, **kw):
             return fa.run_agent_loop("SYSTEM", "START", tools, chat_llm=llm, **kw)
 
         return Loop("filings", "finalize_review", run)
 
-    from earnings_agents.agent import loop as ea
+    from gotham.harness.loop import earnings_loop as ea
 
     def run(llm, tools, **kw):
         monkeypatch.setattr(ea, "build_chat_llm", lambda: llm)
@@ -160,8 +160,8 @@ def test_max_steps_caps_a_model_that_never_finalizes(loop):
 
 
 def test_default_step_caps(monkeypatch):
-    from earnings_agents import config as ea_cfg
-    from filings_agent import config as fa_cfg
+    from gotham.infrastructure.config import earnings as ea_cfg
+    from gotham.infrastructure.config import filings as fa_cfg
 
     assert fa_cfg.AGENT_MAX_STEPS == 8
     assert ea_cfg.AGENT_MAX_STEPS == 30
@@ -171,7 +171,7 @@ def test_default_step_caps(monkeypatch):
 
 
 def test_filings_text_replies_get_nudged_then_exit_after_three():
-    from filings_agent.agent.loop import run_agent_loop
+    from gotham.harness.loop.filings_loop import run_agent_loop
 
     llm = ScriptedChatModel([text("thinking")], repeat_last=True)
     assert run_agent_loop("S", "M", [], chat_llm=llm, max_steps=8) is None
@@ -181,7 +181,7 @@ def test_filings_text_replies_get_nudged_then_exit_after_three():
 
 
 def test_filings_max_retries_is_capped_at_three():
-    from filings_agent.agent.loop import run_agent_loop
+    from gotham.harness.loop.filings_loop import run_agent_loop
 
     llm = ScriptedChatModel([text("thinking")], repeat_last=True)
     run_agent_loop("S", "M", [], chat_llm=llm, max_steps=8, max_retries=10)
@@ -189,7 +189,7 @@ def test_filings_max_retries_is_capped_at_three():
 
 
 def test_filings_repeated_identical_tool_calls_count_as_non_resolving():
-    from filings_agent.agent.loop import run_agent_loop
+    from gotham.harness.loop.filings_loop import run_agent_loop
 
     llm = ScriptedChatModel([tool_call("echo", value=1)], repeat_last=True)
     assert run_agent_loop("S", "M", [echo], chat_llm=llm, max_steps=8) is None
@@ -197,7 +197,7 @@ def test_filings_repeated_identical_tool_calls_count_as_non_resolving():
 
 
 def test_earnings_text_replies_are_nudged_until_step_cap(monkeypatch):
-    from earnings_agents.agent import loop as ea
+    from gotham.harness.loop import earnings_loop as ea
 
     llm = ScriptedChatModel([text("thinking")], repeat_last=True)
     monkeypatch.setattr(ea, "build_chat_llm", lambda: llm)
@@ -207,7 +207,7 @@ def test_earnings_text_replies_are_nudged_until_step_cap(monkeypatch):
 
 
 def test_filings_validator_rejection_is_fed_back_and_retried():
-    from filings_agent.agent.loop import run_agent_loop
+    from gotham.harness.loop.filings_loop import run_agent_loop
 
     llm = ScriptedChatModel([finalize({"n": 1}), finalize({"n": 2})])
     out = run_agent_loop(
@@ -248,7 +248,7 @@ def test_schema_violation_becomes_tool_error(loop):
 
 
 def test_earnings_invalid_tool_calls_get_an_error_tool_message(monkeypatch):
-    from earnings_agents.agent import loop as ea
+    from gotham.harness.loop import earnings_loop as ea
 
     llm = ScriptedChatModel(
         [invalid_tool_call("echo", "bad json"), finalize({}, "finalize_extraction")]
@@ -264,7 +264,7 @@ def test_earnings_invalid_tool_calls_get_an_error_tool_message(monkeypatch):
 def test_filings_ignores_invalid_tool_calls_and_nudges():
     """Difference from EA: FA only looks at .tool_calls, so a provider-side
     invalid call looks like a plain text turn."""
-    from filings_agent.agent.loop import run_agent_loop
+    from gotham.harness.loop.filings_loop import run_agent_loop
 
     llm = ScriptedChatModel([invalid_tool_call("echo"), finalize({"ok": 1})])
     assert run_agent_loop("S", "M", [echo], chat_llm=llm) == {"ok": 1}
@@ -272,7 +272,7 @@ def test_filings_ignores_invalid_tool_calls_and_nudges():
 
 
 def test_earnings_sanitizer_pads_missing_tool_messages():
-    from earnings_agents.agent.loop import _sanitize_tool_messages
+    from gotham.harness.loop.earnings_loop import _sanitize_tool_messages
 
     msgs = [
         SystemMessage("s"),
@@ -290,7 +290,7 @@ def test_provider_error_raises_without_retry(loop):
     import importlib
 
     mod = importlib.import_module(
-        f"{'filings_agent' if loop.name == 'filings' else 'earnings_agents'}.agent.loop"
+        f"gotham.harness.loop.{'filings_loop' if loop.name == 'filings' else 'earnings_loop'}"
     )
     llm = ScriptedChatModel([RuntimeError("HTTP 503 upstream")])
     with pytest.raises(mod.AgentProviderError, match="HTTP 503 upstream"):
@@ -313,7 +313,7 @@ def test_keyboard_interrupt_inside_tool_propagates(loop):
 def test_filings_diagnostic_log_handlers_are_removed_after_interrupt():
     import logging
 
-    from filings_agent.agent.loop import run_agent_loop
+    from gotham.harness.loop.filings_loop import run_agent_loop
 
     before = len(logging.getLogger("httpx").handlers)
     with pytest.raises(KeyboardInterrupt):
@@ -325,8 +325,8 @@ def test_no_timeout_or_cost_limit_exists_in_either_loop():
     """There is no wall-clock or token budget parameter (audit HAR-6)."""
     import inspect
 
-    from earnings_agents.agent.loop import run_agent_loop as ea_run
-    from filings_agent.agent.loop import run_agent_loop as fa_run
+    from gotham.harness.loop.earnings_loop import run_agent_loop as ea_run
+    from gotham.harness.loop.filings_loop import run_agent_loop as fa_run
 
     for fn in (fa_run, ea_run):
         params = set(inspect.signature(fn).parameters)
@@ -343,7 +343,7 @@ def test_no_timeout_or_cost_limit_exists_in_either_loop():
 
 
 def test_filings_runs_finalize_after_other_tools_in_same_turn():
-    from filings_agent.agent.loop import run_agent_loop
+    from gotham.harness.loop.filings_loop import run_agent_loop
 
     ran = []
 
@@ -363,7 +363,7 @@ def test_filings_runs_finalize_after_other_tools_in_same_turn():
 
 
 def test_earnings_runs_tools_in_given_order_including_finalize():
-    from earnings_agents.agent import loop as ea
+    from gotham.harness.loop import earnings_loop as ea
 
     ran = []
 
@@ -390,7 +390,7 @@ def test_earnings_runs_tools_in_given_order_including_finalize():
 
 
 def test_filings_callbacks_and_event_stream():
-    from filings_agent.agent.loop import run_agent_loop
+    from gotham.harness.loop.filings_loop import run_agent_loop
 
     events = []
     llm = ScriptedChatModel(
@@ -439,7 +439,7 @@ def test_tool_results_are_truncated_per_tool_cap(loop, tool_name, size, cap):
 
 
 def test_filings_non_string_tool_results_are_not_capped():
-    from filings_agent.agent.loop import run_agent_loop
+    from gotham.harness.loop.filings_loop import run_agent_loop
 
     @tool
     def huge_dict() -> dict:

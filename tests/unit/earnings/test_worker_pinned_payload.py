@@ -9,7 +9,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from earnings_agents.cli.worker import _process_payload
+from gotham.interface.workers.earnings_worker import _process_payload
 
 PYPL_ACC = "0001633917-26-000080"
 PYPL_EX99 = (
@@ -61,14 +61,20 @@ def _run_payload(payload):
 def _patch_stack(fn):
     """Patch all external deps of _process_payload for a hermetic test."""
     patches = [
-        patch("earnings_agents.cli.worker._cleanup_temporary_filing"),
-        patch("earnings_agents.cli.worker.make_call_callback"),
-        patch("earnings_agents.cli.worker.make_node_callback"),
-        patch("earnings_agents.cli.worker.WorkerHeartbeat", FakeHeartbeat),
-        patch("earnings_agents.cli.worker.WorkerProgressPublisher", FakePub),
-        patch("earnings_agents.cli.earnings.get_latest_earnings_url"),
-        patch("earnings_agents.cli.earnings.get_exhibits_for_accession"),
-        patch("earnings_agents.integrations.normalize.get_company_by_ticker"),
+        patch("gotham.interface.workers.earnings_worker._cleanup_temporary_filing"),
+        patch("gotham.interface.workers.earnings_worker.make_call_callback"),
+        patch("gotham.interface.workers.earnings_worker.make_node_callback"),
+        patch(
+            "gotham.interface.workers.earnings_worker.WorkerHeartbeat", FakeHeartbeat
+        ),
+        patch(
+            "gotham.interface.workers.earnings_worker.WorkerProgressPublisher", FakePub
+        ),
+        patch("gotham.interface.cli.earnings.get_latest_earnings_url"),
+        patch("gotham.interface.cli.earnings.get_exhibits_for_accession"),
+        patch(
+            "gotham.infrastructure.storage.mongo.earnings_values.get_company_by_ticker"
+        ),
     ]
     for p in reversed(patches):
         fn = p(fn)

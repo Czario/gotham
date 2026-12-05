@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import unittest
 
-from earnings_agents.agent.derive import prescan_document
-from earnings_agents.agent.pipeline import _hint_covers_targets
+from gotham.application.earnings.derive import prescan_document
+from gotham.application.earnings.agents.extraction import _hint_covers_targets
 
 
 _IS_ONLY = """\

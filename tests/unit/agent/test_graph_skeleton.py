@@ -10,10 +10,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from filings_agent.graph import build_filing_graph
-from filings_agent.nodes.normalize import make_normalize_node
-from filings_agent.nodes.persist import make_persist_node
-from filings_agent.state import new_state, state_summary
+from gotham.application.filings.pipeline import build_filing_graph
+from gotham.application.filings.steps.normalize import make_normalize_node
+from gotham.application.filings.steps.persist import make_persist_node
+from gotham.application.filings.state import new_state, state_summary
 
 _HTML = (
     '<xbrli:context id="c"><xbrli:period>'
@@ -277,7 +277,7 @@ def test_per_concept_write_defects_are_surfaced_not_blocking():
 
 def test_hierarchy_node_failure_degrades_instead_of_blocking(monkeypatch):
     """If the hierarchy node raises, the graph must still reach persist."""
-    from filings_agent.nodes import hierarchy_agent as ha
+    from gotham.application.filings.steps import hierarchy as ha
 
     def _boom(*_a, **_k):
         raise RuntimeError("stored tree unreadable")

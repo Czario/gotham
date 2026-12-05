@@ -8,13 +8,13 @@ from unittest.mock import MagicMock, patch
 
 from bson import ObjectId
 
-from earnings_agents.agent.period import DetectedPeriod
-from earnings_agents.integrations.q4 import (
+from gotham.application.earnings.agents.period import DetectedPeriod
+from gotham.application.earnings.q4 import (
     _is_point_in_time_concept,
     calculate_q4_for_period,
 )
-from earnings_agents.nodes.q4 import calculate_q4_node
-from earnings_agents.state import EarningsAgentState
+from gotham.application.earnings.steps.q4 import calculate_q4_node
+from gotham.application.earnings.state import EarningsAgentState
 
 
 _MISSING = object()
@@ -286,7 +286,7 @@ class TestPhase4CalculateQ4MultiStatement(unittest.TestCase):
         }
 
     def test_multi_statement_q4_calculation(self):
-        with patch("earnings_agents.integrations.q4._get_client") as mock_client:
+        with patch("gotham.application.earnings.q4._get_client") as mock_client:
             mock_client.return_value.__getitem__.side_effect = lambda k: (
                 self.db if k == "normalize_data" else None
             )

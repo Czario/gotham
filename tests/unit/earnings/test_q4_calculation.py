@@ -15,13 +15,13 @@ from unittest.mock import MagicMock, patch
 
 from bson import ObjectId
 
-from earnings_agents import config as _config
-from earnings_agents.agent.period import DetectedPeriod
-from earnings_agents.integrations.q4 import (
+from gotham.infrastructure.config import earnings as _config
+from gotham.application.earnings.agents.period import DetectedPeriod
+from gotham.application.earnings.q4 import (
     _is_point_in_time_concept,
     calculate_q4_for_period,
 )
-from earnings_agents.nodes.q4 import calculate_q4_node
+from gotham.application.earnings.steps.q4 import calculate_q4_node
 
 _MISSING = object()
 
@@ -182,7 +182,7 @@ class Q4EngineTestBase(unittest.TestCase):
     def setUp(self):
         self.db = _FakeDb()
         self.client = _FakeClient(self.db)
-        patcher = patch("earnings_agents.integrations.q4._get_client")
+        patcher = patch("gotham.application.earnings.q4._get_client")
         self.mock_get_client = patcher.start()
         self.mock_get_client.return_value = self.client
         self.addCleanup(patcher.stop)
@@ -849,7 +849,7 @@ class TestNodeGuards(unittest.TestCase):
     def test_disabled_config_skips(self):
         _config.CALCULATE_Q4_AFTER_ANNUAL = False
         with patch(
-            "earnings_agents.integrations.q4.calculate_q4_for_period"
+            "gotham.application.earnings.q4.calculate_q4_for_period"
         ) as mock_calc:
             out = calculate_q4_node(self._state())
         mock_calc.assert_not_called()
@@ -866,7 +866,7 @@ class TestNodeGuards(unittest.TestCase):
             "period_label": "Three Months Ended June 30, 2026",
         }
         with patch(
-            "earnings_agents.integrations.q4.calculate_q4_for_period"
+            "gotham.application.earnings.q4.calculate_q4_for_period"
         ) as mock_calc:
             out = calculate_q4_node(state)
         mock_calc.assert_not_called()
@@ -874,14 +874,14 @@ class TestNodeGuards(unittest.TestCase):
 
     def test_not_saved_skips(self):
         with patch(
-            "earnings_agents.integrations.q4.calculate_q4_for_period"
+            "gotham.application.earnings.q4.calculate_q4_for_period"
         ) as mock_calc:
             out = calculate_q4_node(self._state(status="failed"))
         mock_calc.assert_not_called()
 
     def test_no_cik_skips(self):
         with patch(
-            "earnings_agents.integrations.q4.calculate_q4_for_period"
+            "gotham.application.earnings.q4.calculate_q4_for_period"
         ) as mock_calc:
             out = calculate_q4_node(self._state(cik=None))
         mock_calc.assert_not_called()
@@ -890,7 +890,7 @@ class TestNodeGuards(unittest.TestCase):
         # An annual period that reaches this node unexpectedly still must not
         # create Q4 during earnings-backfill mode.
         with patch(
-            "earnings_agents.integrations.q4.calculate_q4_for_period"
+            "gotham.application.earnings.q4.calculate_q4_for_period"
         ) as mock_calc:
             out = calculate_q4_node(self._state(quarterly_only=True))
         mock_calc.assert_not_called()
@@ -910,7 +910,7 @@ class TestNodeGuards(unittest.TestCase):
             "errors": [],
         }
         with patch(
-            "earnings_agents.integrations.q4.calculate_q4_for_period",
+            "gotham.application.earnings.q4.calculate_q4_for_period",
             return_value=summary,
         ) as mock_calc:
             out = calculate_q4_node(self._state())
@@ -935,7 +935,7 @@ class TestNodeGuards(unittest.TestCase):
             "errors": [],
         }
         with patch(
-            "earnings_agents.integrations.q4.calculate_q4_for_period",
+            "gotham.application.earnings.q4.calculate_q4_for_period",
             return_value=summary,
         ) as mock_calc:
             out = calculate_q4_node(self._state(_pending_replace={"cik": "000123"}))
@@ -944,7 +944,7 @@ class TestNodeGuards(unittest.TestCase):
 
     def test_engine_exception_never_fails_run(self):
         with patch(
-            "earnings_agents.integrations.q4.calculate_q4_for_period",
+            "gotham.application.earnings.q4.calculate_q4_for_period",
             side_effect=RuntimeError("mongo down"),
         ):
             out = calculate_q4_node(self._state())
@@ -954,7 +954,7 @@ class TestNodeGuards(unittest.TestCase):
 
 class TestGraphRouting(unittest.TestCase):
     def test_route_after_save(self):
-        from earnings_agents.graph import _route_after_save
+        from gotham.application.earnings.pipeline import _route_after_save
 
         # Post-save: guidance persistence runs BEFORE the Q4 derivation.
         self.assertEqual(_route_after_save({"status": "saved"}), "save_guidance")
@@ -962,7 +962,7 @@ class TestGraphRouting(unittest.TestCase):
         self.assertEqual(_route_after_save({"status": "skipped"}), "__end__")
 
     def test_graph_has_calculate_q4_node(self):
-        from earnings_agents.graph import build_graph
+        from gotham.application.earnings.pipeline import build_graph
 
         compiled = build_graph()
         nodes = set(compiled.get_graph().nodes.keys())
@@ -971,7 +971,10 @@ class TestGraphRouting(unittest.TestCase):
         self.assertIn("mongodb_save", nodes)
 
     def test_graph_edges_save_guidance_before_calculate_q4(self):
-        from earnings_agents.graph import build_graph, _route_after_guidance
+        from gotham.application.earnings.pipeline import (
+            build_graph,
+            _route_after_guidance,
+        )
 
         compiled = build_graph()
         g = compiled.get_graph()

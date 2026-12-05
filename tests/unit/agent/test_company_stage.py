@@ -4,9 +4,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from filings_agent.batch import run_batch, run_company_stage, summarize
-from filings_agent.company_graph import build_company_graph
-from filings_agent.state import company_state_summary, new_company_state
+from gotham.application.filings.batch import run_batch, run_company_stage, summarize
+from gotham.application.filings.company_pipeline import build_company_graph
+from gotham.application.filings.state import company_state_summary, new_company_state
 
 
 class FakeQuarterly:
@@ -162,8 +162,8 @@ def _filing(accession, cik="1"):
 
 
 def test_run_batch_records_and_audits():
-    from filings_agent.audit import AuditLog
-    from filings_agent.session import RunSession
+    from gotham.infrastructure.observability.audit_log import AuditLog
+    from gotham.infrastructure.observability.session_ledger import RunSession
     from tempfile import TemporaryDirectory
 
     with TemporaryDirectory() as tmp:
@@ -184,7 +184,7 @@ def test_run_batch_records_and_audits():
 
 
 def test_run_batch_resumes_by_skipping_saved():
-    from filings_agent.session import RunSession
+    from gotham.infrastructure.observability.session_ledger import RunSession
     from tempfile import TemporaryDirectory
 
     with TemporaryDirectory() as tmp:
@@ -218,7 +218,7 @@ def test_summarize_counts_statuses():
 def test_run_company_stage_records_session(monkeypatch):
     from tempfile import TemporaryDirectory
 
-    from filings_agent.session import RunSession
+    from gotham.infrastructure.observability.session_ledger import RunSession
 
     with TemporaryDirectory() as tmp:
         session = RunSession(f"{tmp}/s.jsonl")

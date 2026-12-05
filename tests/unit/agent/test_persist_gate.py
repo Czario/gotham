@@ -10,10 +10,10 @@ from datetime import datetime, timezone
 
 from bson import ObjectId
 
-from data_normalization_service.core.models import StatementBundle
-from filings_agent.graph import build_filing_graph
-from filings_agent.state import new_state
-from filings_agent.validation.findings import blocking_findings
+from gotham.domain.statements.models import StatementBundle
+from gotham.application.filings.pipeline import build_filing_graph
+from gotham.application.filings.state import new_state
+from gotham.domain.filings.validation.findings import blocking_findings
 
 
 # ── factories ───────────────────────────────────────────────────────────────
@@ -125,7 +125,7 @@ def _state():
 
 
 def test_gate_refuses_filing_with_high_finding(monkeypatch):
-    import filings_agent.config as cfg
+    import gotham.infrastructure.config.filings as cfg
 
     monkeypatch.setattr(cfg, "STRICT_ACCURACY", True)  # strict gate under test
     svc = _FakeNormService([_bundle(_income_items(gp=999_999))])
@@ -174,7 +174,7 @@ def test_gate_allows_medium_findings_only():
 
 
 def test_gate_can_be_disabled(monkeypatch):
-    import filings_agent.config as cfg
+    import gotham.infrastructure.config.filings as cfg
 
     monkeypatch.setattr(cfg, "STRICT_ACCURACY", False)
 

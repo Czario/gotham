@@ -12,9 +12,9 @@ import unittest
 from datetime import date
 from unittest.mock import patch
 
-from earnings_agents.agent.period import DetectedPeriod
-from earnings_agents import config as _config
-from earnings_agents.nodes.save import mongodb_save_node
+from gotham.application.earnings.agents.period import DetectedPeriod
+from gotham.infrastructure.config import earnings as _config
+from gotham.application.earnings.steps.save import mongodb_save_node
 
 
 def _state(**overrides):
@@ -78,11 +78,11 @@ class TestSaveGate(unittest.TestCase):
             with self.subTest(type=finding["type"]):
                 with (
                     patch(
-                        "earnings_agents.nodes.save.require_detected_period",
+                        "gotham.application.earnings.steps.save.require_detected_period",
                         return_value=self._period(),
                     ),
                     patch(
-                        "earnings_agents.integrations.normalize.upsert_concept_values",
+                        "gotham.infrastructure.storage.mongo.earnings_values.upsert_concept_values",
                         return_value=1,
                     ),
                 ):
@@ -112,11 +112,11 @@ class TestSaveGate(unittest.TestCase):
         _config.STRICT_ACCURACY = False
         with (
             patch(
-                "earnings_agents.nodes.save.require_detected_period",
+                "gotham.application.earnings.steps.save.require_detected_period",
                 return_value=self._period(),
             ),
             patch(
-                "earnings_agents.integrations.normalize.upsert_concept_values",
+                "gotham.infrastructure.storage.mongo.earnings_values.upsert_concept_values",
                 return_value=1,
             ) as upsert,
         ):
@@ -130,11 +130,11 @@ class TestSaveGate(unittest.TestCase):
         _config.STRICT_ACCURACY = False
         with (
             patch(
-                "earnings_agents.nodes.save.require_detected_period",
+                "gotham.application.earnings.steps.save.require_detected_period",
                 return_value=self._period(),
             ),
             patch(
-                "earnings_agents.integrations.normalize.upsert_concept_values",
+                "gotham.infrastructure.storage.mongo.earnings_values.upsert_concept_values",
                 return_value=1,
             ) as upsert,
         ):
@@ -158,11 +158,11 @@ class TestSaveGate(unittest.TestCase):
         _config.STRICT_ACCURACY = False
         with (
             patch(
-                "earnings_agents.nodes.save.require_detected_period",
+                "gotham.application.earnings.steps.save.require_detected_period",
                 return_value=self._period(),
             ),
             patch(
-                "earnings_agents.integrations.normalize.upsert_concept_values",
+                "gotham.infrastructure.storage.mongo.earnings_values.upsert_concept_values",
                 return_value=0,
             ) as upsert,
         ):
@@ -185,11 +185,11 @@ class TestSaveGate(unittest.TestCase):
         _config.STRICT_ACCURACY = True
         with (
             patch(
-                "earnings_agents.nodes.save.require_detected_period",
+                "gotham.application.earnings.steps.save.require_detected_period",
                 return_value=self._period(),
             ),
             patch(
-                "earnings_agents.integrations.normalize.upsert_concept_values",
+                "gotham.infrastructure.storage.mongo.earnings_values.upsert_concept_values",
                 return_value=1,
             ),
         ):

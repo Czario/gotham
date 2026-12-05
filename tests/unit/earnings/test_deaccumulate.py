@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from earnings_agents.agent.deaccumulate import (
+from gotham.application.earnings.deaccumulate import (
     classify_cashflow_kind,
     deaccumulate_cashflow_value,
     detect_cashflow_period_basis,
@@ -15,8 +15,8 @@ from earnings_agents.agent.deaccumulate import (
     load_prior_quarter_ending_cash,
     resolve_cashflow_concept,
 )
-from earnings_agents.agent.tools import build_pi_tools
-import earnings_agents.agent.pipeline as pipeline_module
+from gotham.application.earnings.tools import build_pi_tools
+import gotham.application.earnings.agents.extraction as pipeline_module
 
 
 def _cf(_id, concept, label=None, statement_type="cashflow"):
@@ -250,7 +250,7 @@ class TestDeaccumulateValue(unittest.TestCase):
         self, value, concept_key, quarter, ytd_months, filing_label="", priors=None
     ):
         with mock.patch(
-            "earnings_agents.agent.deaccumulate.load_prior_quarter_values",
+            "gotham.application.earnings.deaccumulate.load_prior_quarter_values",
             return_value=priors or {},
         ):
             return deaccumulate_cashflow_value(
@@ -329,7 +329,7 @@ class TestDeaccumulateValue(unittest.TestCase):
 
     def test_q2_beginning_cash_takes_from_q1_ending_cash(self):
         with mock.patch(
-            "earnings_agents.agent.deaccumulate.load_prior_quarter_ending_cash",
+            "gotham.application.earnings.deaccumulate.load_prior_quarter_ending_cash",
             return_value=28000.0,
         ) as mock_load:
             out = self._run(
@@ -351,7 +351,7 @@ class TestDeaccumulateValue(unittest.TestCase):
 
     def test_q3_beginning_cash_takes_from_q2_ending_cash(self):
         with mock.patch(
-            "earnings_agents.agent.deaccumulate.load_prior_quarter_ending_cash",
+            "gotham.application.earnings.deaccumulate.load_prior_quarter_ending_cash",
             return_value=32000.0,
         ) as mock_load:
             out = self._run(
@@ -373,7 +373,7 @@ class TestDeaccumulateValue(unittest.TestCase):
 
     def test_beginning_cash_missing_prior_ending_cash(self):
         with mock.patch(
-            "earnings_agents.agent.deaccumulate.load_prior_quarter_ending_cash",
+            "gotham.application.earnings.deaccumulate.load_prior_quarter_ending_cash",
             return_value=None,
         ):
             out = self._run(
@@ -457,7 +457,7 @@ class TestVerifyForcesDeaccumulation(unittest.TestCase):
         deacc = next(t for t in tools if t.name == "deaccumulate_cashflow")
         verify = next(t for t in tools if t.name == "verify_cash_flow_identity")
         with mock.patch(
-            "earnings_agents.agent.deaccumulate.load_prior_quarter_values",
+            "gotham.application.earnings.deaccumulate.load_prior_quarter_values",
             return_value={1: 41000.0, 2: 34000.0},
         ):
             deacc.invoke(
@@ -720,7 +720,7 @@ class TestPipelineForcesDeaccumulation(unittest.TestCase):
         }
         try:
             with mock.patch(
-                "earnings_agents.agent.deaccumulate.load_prior_quarter_ending_cash",
+                "gotham.application.earnings.deaccumulate.load_prior_quarter_ending_cash",
                 return_value=32000.0,
             ) as mock_prior_cash:
                 out = pipeline_module._run_extraction_pass(state, sample, targets)
@@ -796,7 +796,7 @@ class TestPipelineForcesDeaccumulation(unittest.TestCase):
         }
         try:
             with mock.patch(
-                "earnings_agents.agent.deaccumulate.load_prior_quarter_ending_cash",
+                "gotham.application.earnings.deaccumulate.load_prior_quarter_ending_cash",
                 return_value=None,
             ):
                 out = pipeline_module._run_extraction_pass(state, sample, targets)
@@ -808,9 +808,11 @@ class TestPipelineForcesDeaccumulation(unittest.TestCase):
 
     def test_cashflow_not_deaccumulated_never_blocks_save(self):
         """mongodb_save_node must not fail on cashflow_not_deaccumulated finding."""
-        from earnings_agents.nodes.save import mongodb_save_node
+        from gotham.application.earnings.steps.save import mongodb_save_node
 
-        with mock.patch("earnings_agents.integrations.normalize.upsert_concept_values"):
+        with mock.patch(
+            "gotham.infrastructure.storage.mongo.earnings_values.upsert_concept_values"
+        ):
             state = {
                 "ticker": "AAPL",
                 "company_name": "Apple Inc.",

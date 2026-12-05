@@ -14,15 +14,15 @@ import unittest
 from datetime import date
 from unittest import mock
 
-from earnings_agents import config as _config
-from earnings_agents.agent.guidance import (
+from gotham.infrastructure.config import earnings as _config
+from gotham.application.guidance.extraction import (
     normalize_guidance_records,
     period_arrived,
     score,
 )
-from earnings_agents.agent.period import DetectedPeriod
-from earnings_agents.agent.loop import _parse_llm_response
-from earnings_agents.nodes.save_guidance import save_guidance_node
+from gotham.application.earnings.agents.period import DetectedPeriod
+from gotham.harness.loop.earnings_loop import _parse_llm_response
+from gotham.application.earnings.steps.save_guidance import save_guidance_node
 
 
 def _norm(records, period, doc_currency="USD"):
@@ -516,7 +516,7 @@ class TestNormalizeForms(unittest.TestCase):
         self.assertEqual(recs[0]["standard_label"], "Earnings Per Share, Diluted")
 
     def test_new_curated_metrics_have_directions(self):
-        from earnings_agents.agent.guidance import metric_profile
+        from gotham.application.guidance.extraction import metric_profile
 
         self.assertEqual(metric_profile("ebitda")[2], "up")
         self.assertEqual(metric_profile("adjusted_ebitda")[2], "up")
@@ -1056,12 +1056,15 @@ class TestGuidanceUpsert(unittest.TestCase):
         }
 
     def test_upsert_shapes_doc_and_is_idempotent(self):
-        from earnings_agents.integrations.guidance import upsert_guidance_records
+        from gotham.infrastructure.storage.mongo.earnings_guidance import (
+            upsert_guidance_records,
+        )
 
         col = _FakeCol()
         db = _fake_db(guidance_values=col)
         with mock.patch(
-            "earnings_agents.integrations.guidance._get_db", return_value=db
+            "gotham.infrastructure.storage.mongo.earnings_guidance._get_db",
+            return_value=db,
         ):
             s1 = upsert_guidance_records(
                 "0001045810",
@@ -1092,14 +1095,17 @@ class TestGuidanceUpsert(unittest.TestCase):
     def test_upsert_derives_period_type_for_hand_built_record(self):
         """Belt-and-braces: a record WITHOUT the top-level field (hand-built/
         legacy-shaped) still persists the derived quarterly|annual class."""
-        from earnings_agents.integrations.guidance import upsert_guidance_records
+        from gotham.infrastructure.storage.mongo.earnings_guidance import (
+            upsert_guidance_records,
+        )
 
         col = _FakeCol()
         db = _fake_db(guidance_values=col)
         rec = self._record()
         rec.pop("period_type", None)  # normalized records always carry it
         with mock.patch(
-            "earnings_agents.integrations.guidance._get_db", return_value=db
+            "gotham.infrastructure.storage.mongo.earnings_guidance._get_db",
+            return_value=db,
         ):
             s = upsert_guidance_records(
                 "0001045810",
@@ -1111,13 +1117,16 @@ class TestGuidanceUpsert(unittest.TestCase):
         self.assertEqual(col._docs[0]["period_type"], "quarterly")
 
     def test_upsert_derives_annual_period_type(self):
-        from earnings_agents.integrations.guidance import upsert_guidance_records
+        from gotham.infrastructure.storage.mongo.earnings_guidance import (
+            upsert_guidance_records,
+        )
 
         col = _FakeCol()
         db = _fake_db(guidance_values=col)
         rec = self._record(fy=2027, quarter=None, ptype="annual")
         with mock.patch(
-            "earnings_agents.integrations.guidance._get_db", return_value=db
+            "gotham.infrastructure.storage.mongo.earnings_guidance._get_db",
+            return_value=db,
         ):
             upsert_guidance_records(
                 "0001045810",
@@ -1128,12 +1137,15 @@ class TestGuidanceUpsert(unittest.TestCase):
         self.assertEqual(col._docs[0]["period_type"], "annual")
 
     def test_demotes_prior_accession_and_sets_supersedes(self):
-        from earnings_agents.integrations.guidance import upsert_guidance_records
+        from gotham.infrastructure.storage.mongo.earnings_guidance import (
+            upsert_guidance_records,
+        )
 
         col = _FakeCol()
         db = _fake_db(guidance_values=col)
         with mock.patch(
-            "earnings_agents.integrations.guidance._get_db", return_value=db
+            "gotham.infrastructure.storage.mongo.earnings_guidance._get_db",
+            return_value=db,
         ):
             upsert_guidance_records(
                 "0001045810",
@@ -1154,12 +1166,15 @@ class TestGuidanceUpsert(unittest.TestCase):
         self.assertEqual(docs["acc-2"]["event_type"], "updated")
 
     def test_manual_protection_skips_llm_write(self):
-        from earnings_agents.integrations.guidance import upsert_guidance_records
+        from gotham.infrastructure.storage.mongo.earnings_guidance import (
+            upsert_guidance_records,
+        )
 
         col = self._guidance_values_col()  # contains a source=manual doc for the key
         db = _fake_db(guidance_values=col)
         with mock.patch(
-            "earnings_agents.integrations.guidance._get_db", return_value=db
+            "gotham.infrastructure.storage.mongo.earnings_guidance._get_db",
+            return_value=db,
         ):
             s = upsert_guidance_records(
                 "0001045810",
@@ -1175,7 +1190,9 @@ class TestGuidanceUpsert(unittest.TestCase):
         """concept must never stay null when the company has a matching row:
         resolved deterministically from standard_label via the mapping
         vocabulary (the same rows the backend enrichment joins against)."""
-        from earnings_agents.integrations.guidance import upsert_guidance_records
+        from gotham.infrastructure.storage.mongo.earnings_guidance import (
+            upsert_guidance_records,
+        )
 
         guid = _FakeCol()
         mapping = _FakeCol()
@@ -1204,7 +1221,8 @@ class TestGuidanceUpsert(unittest.TestCase):
             normalized_concepts_quarterly=concepts,
         )
         with mock.patch(
-            "earnings_agents.integrations.guidance._get_db", return_value=db
+            "gotham.infrastructure.storage.mongo.earnings_guidance._get_db",
+            return_value=db,
         ):
             upsert_guidance_records(
                 "0001045810",
@@ -1218,14 +1236,17 @@ class TestGuidanceUpsert(unittest.TestCase):
         )
 
     def test_agent_provided_concept_stays_authoritative(self):
-        from earnings_agents.integrations.guidance import upsert_guidance_records
+        from gotham.infrastructure.storage.mongo.earnings_guidance import (
+            upsert_guidance_records,
+        )
 
         guid = _FakeCol()
         db = _fake_db(guidance_values=guid)  # no mapping — resolve would fail
         rec = self._record()
         rec["concept"] = "us-gaap:Revenues"
         with mock.patch(
-            "earnings_agents.integrations.guidance._get_db", return_value=db
+            "gotham.infrastructure.storage.mongo.earnings_guidance._get_db",
+            return_value=db,
         ):
             upsert_guidance_records(
                 "0001045810",
@@ -1238,14 +1259,17 @@ class TestGuidanceUpsert(unittest.TestCase):
     def test_concept_null_only_when_no_row_exists(self):
         """Non-GAAP/custom metrics with no GAAP row keep concept null — the
         resolution genuinely found nothing (never guessed)."""
-        from earnings_agents.integrations.guidance import upsert_guidance_records
+        from gotham.infrastructure.storage.mongo.earnings_guidance import (
+            upsert_guidance_records,
+        )
 
         guid = _FakeCol()
         db = _fake_db(guidance_values=guid)  # empty mapping + no concepts
         rec = self._record(metric="eps_adjusted")
         rec["standard_label"] = "Adjusted EPS"
         with mock.patch(
-            "earnings_agents.integrations.guidance._get_db", return_value=db
+            "gotham.infrastructure.storage.mongo.earnings_guidance._get_db",
+            return_value=db,
         ):
             upsert_guidance_records(
                 "0001045810",
@@ -1259,7 +1283,9 @@ class TestGuidanceUpsert(unittest.TestCase):
         """Mapping vocabulary has ~18 labels — a GAAP label that is NOT in it
         (e.g. "Provision for income taxes") still resolves via the row's
         normalized label."""
-        from earnings_agents.integrations.guidance import upsert_guidance_records
+        from gotham.infrastructure.storage.mongo.earnings_guidance import (
+            upsert_guidance_records,
+        )
 
         guid = _FakeCol()
         concepts = _FakeCol()
@@ -1278,7 +1304,8 @@ class TestGuidanceUpsert(unittest.TestCase):
         rec = self._record(metric="tax_rate")
         rec["standard_label"] = "Provision for income taxes"
         with mock.patch(
-            "earnings_agents.integrations.guidance._get_db", return_value=db
+            "gotham.infrastructure.storage.mongo.earnings_guidance._get_db",
+            return_value=db,
         ):
             upsert_guidance_records(
                 "0001045810",
@@ -1351,7 +1378,9 @@ class TestScore(unittest.TestCase):
 
 class TestScoreForCik(unittest.TestCase):
     def test_scores_arrived_guidance_from_stored_actual(self):
-        from earnings_agents.integrations.guidance import score_guidance_for_cik
+        from gotham.infrastructure.storage.mongo.earnings_guidance import (
+            score_guidance_for_cik,
+        )
 
         guid = _FakeCol()
         guid._docs.append(
@@ -1406,7 +1435,8 @@ class TestScoreForCik(unittest.TestCase):
             concepts_standard_mapping=mapping,
         )
         with mock.patch(
-            "earnings_agents.integrations.guidance._get_db", return_value=db
+            "gotham.infrastructure.storage.mongo.earnings_guidance._get_db",
+            return_value=db,
         ):
             summary = score_guidance_for_cik(
                 "0001045810",
@@ -1422,7 +1452,9 @@ class TestScoreForCik(unittest.TestCase):
     def test_currency_mismatch_is_not_scored(self):
         # Phase 3: a beat/miss delta is meaningless across currencies.  An EUR
         # guidance value must not be scored against a USD actual.
-        from earnings_agents.integrations.guidance import score_guidance_for_cik
+        from gotham.infrastructure.storage.mongo.earnings_guidance import (
+            score_guidance_for_cik,
+        )
 
         guid = _FakeCol()
         guid._docs.append(
@@ -1478,7 +1510,8 @@ class TestScoreForCik(unittest.TestCase):
             concepts_standard_mapping=mapping,
         )
         with mock.patch(
-            "earnings_agents.integrations.guidance._get_db", return_value=db
+            "gotham.infrastructure.storage.mongo.earnings_guidance._get_db",
+            return_value=db,
         ):
             summary = score_guidance_for_cik(
                 "0001045810",
@@ -1489,7 +1522,9 @@ class TestScoreForCik(unittest.TestCase):
         self.assertIsNone(guid._docs[0]["result"])
 
     def test_matching_native_currency_is_scored(self):
-        from earnings_agents.integrations.guidance import score_guidance_for_cik
+        from gotham.infrastructure.storage.mongo.earnings_guidance import (
+            score_guidance_for_cik,
+        )
 
         guid = _FakeCol()
         guid._docs.append(
@@ -1545,7 +1580,8 @@ class TestScoreForCik(unittest.TestCase):
             concepts_standard_mapping=mapping,
         )
         with mock.patch(
-            "earnings_agents.integrations.guidance._get_db", return_value=db
+            "gotham.infrastructure.storage.mongo.earnings_guidance._get_db",
+            return_value=db,
         ):
             summary = score_guidance_for_cik(
                 "0001045810",
@@ -1561,7 +1597,9 @@ class TestScoreForCik(unittest.TestCase):
         quarter-end from the stored actual, so the grid never needs a
         calendar-derived date for a reported period.
         """
-        from earnings_agents.integrations.guidance import score_guidance_for_cik
+        from gotham.infrastructure.storage.mongo.earnings_guidance import (
+            score_guidance_for_cik,
+        )
 
         guid = _FakeCol()
         guid._docs.append(
@@ -1626,7 +1664,8 @@ class TestScoreForCik(unittest.TestCase):
             concepts_standard_mapping=mapping,
         )
         with mock.patch(
-            "earnings_agents.integrations.guidance._get_db", return_value=db
+            "gotham.infrastructure.storage.mongo.earnings_guidance._get_db",
+            return_value=db,
         ):
             summary = score_guidance_for_cik(
                 "0001045810",
@@ -1636,7 +1675,9 @@ class TestScoreForCik(unittest.TestCase):
         self.assertEqual(guid._docs[0]["period"]["period_end_date"], "2027-09-26")
 
     def test_pending_guidance_not_scored(self):
-        from earnings_agents.integrations.guidance import score_guidance_for_cik
+        from gotham.infrastructure.storage.mongo.earnings_guidance import (
+            score_guidance_for_cik,
+        )
 
         guid = _FakeCol()
         guid._docs.append(
@@ -1658,7 +1699,8 @@ class TestScoreForCik(unittest.TestCase):
         )
         db = _fake_db(guidance_values=guid)
         with mock.patch(
-            "earnings_agents.integrations.guidance._get_db", return_value=db
+            "gotham.infrastructure.storage.mongo.earnings_guidance._get_db",
+            return_value=db,
         ):
             summary = score_guidance_for_cik(
                 "0001045810", _q_period(fy=2027, quarter=3)
@@ -1731,7 +1773,8 @@ class TestSaveGuidanceNode(unittest.TestCase):
         guid = _FakeCol()
         db = _fake_db(guidance_values=guid)
         with mock.patch(
-            "earnings_agents.integrations.guidance._get_db", return_value=db
+            "gotham.infrastructure.storage.mongo.earnings_guidance._get_db",
+            return_value=db,
         ):
             out = save_guidance_node(self._state())
         self.assertEqual(out["status"], "saved")
@@ -1751,7 +1794,7 @@ class TestSaveGuidanceNode(unittest.TestCase):
 
     def test_upsert_error_never_fails_run(self):
         with mock.patch(
-            "earnings_agents.integrations.guidance.upsert_guidance_records",
+            "gotham.infrastructure.storage.mongo.earnings_guidance.upsert_guidance_records",
             side_effect=RuntimeError("mongo down"),
         ):
             out = save_guidance_node(self._state())
@@ -1766,7 +1809,7 @@ class TestSaveGuidanceNode(unittest.TestCase):
 class TestPipelineGuidanceWiring(unittest.TestCase):
     def test_pipeline_pops_guidance_into_state(self):
         from unittest.mock import patch
-        from earnings_agents.agent import pipeline as P
+        from gotham.application.earnings.agents import extraction as P
 
         state = {
             "ticker": "NVDA",
@@ -1805,7 +1848,7 @@ class TestPipelineGuidanceWiring(unittest.TestCase):
                 }
             ],
         }
-        from earnings_agents.agent.period import DetectedPeriod
+        from gotham.application.earnings.agents.period import DetectedPeriod
 
         period = DetectedPeriod(
             period_type="quarterly",
@@ -1856,7 +1899,7 @@ class TestPipelineGuidanceWiring(unittest.TestCase):
 
     def test_no_guidance_in_finalize_is_fine(self):
         from unittest.mock import patch
-        from earnings_agents.agent import pipeline as P
+        from gotham.application.earnings.agents import extraction as P
 
         state = {
             "ticker": "NVDA",
@@ -1883,7 +1926,7 @@ class TestPipelineGuidanceWiring(unittest.TestCase):
             "__currency__": "USD",
             "us-gaap:Revenues": 1234.0,
         }
-        from earnings_agents.agent.period import DetectedPeriod
+        from gotham.application.earnings.agents.period import DetectedPeriod
 
         period = DetectedPeriod(
             period_type="quarterly",

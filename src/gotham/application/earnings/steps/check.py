@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 
 
 def check_period_node(state: EarningsAgentState) -> EarningsAgentState:
-    from earnings_agents.hooks import report_call
+    from gotham.harness.tracing.hooks import report_call
 
     cik = state.get("cik")
     try:

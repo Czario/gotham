@@ -8,17 +8,12 @@ import json
 from bson import ObjectId
 from langchain_core.messages import AIMessage
 
-from core.extractors.sec_presentation_extractor import (
+from gotham.infrastructure.xbrl.presentation import (
     build_sec_presentation_snapshot,
     format_sec_presentation_tree,
 )
-from filings_agent.adk import (
+from gotham.harness.orchestration.legacy_builtin_tools import (
     ADKAgentTool,
-    ADKGraphRunner,
-    ADKLlmAgent,
-    ADKLoopAgent,
-    ADKSequentialAgent,
-    ADKStepAgent,
     InMemoryArtifactService,
     InMemoryMemoryService,
     build_adk_exit_loop_tool,
@@ -27,11 +22,20 @@ from filings_agent.adk import (
     build_adk_transfer_to_agent_tool,
     wrap_custom_function_tool,
 )
-from filings_agent.company_graph import build_company_graph
-from filings_agent.graph import build_filing_graph
-from filings_agent.nodes.stock_audit import run_complete_stock_audit
-from filings_agent.state import new_company_state, new_state
-from filings_agent.validation.sec_presentation_diff import check_sec_presentation_diff
+from gotham.harness.orchestration.legacy_runner import (
+    ADKGraphRunner,
+    ADKLlmAgent,
+    ADKLoopAgent,
+    ADKSequentialAgent,
+    ADKStepAgent,
+)
+from gotham.application.filings.company_pipeline import build_company_graph
+from gotham.application.filings.pipeline import build_filing_graph
+from gotham.application.filings.agents.stock_audit.agent import run_complete_stock_audit
+from gotham.application.filings.state import new_company_state, new_state
+from gotham.domain.filings.validation.sec_presentation_diff import (
+    check_sec_presentation_diff,
+)
 
 
 def test_adk_builtin_tools_priority_and_loop_exit():
@@ -242,7 +246,7 @@ def test_complete_stock_audit_detects_hierarchy_continuity_and_scale_issues():
 
 def test_human_visible_html_signs_and_hierarchy_match():
     """Verify rendered HTML statement table signs ((12,500) -> -12500) and section hierarchy match exactly."""
-    from core.extractors.sec_presentation_extractor import (
+    from gotham.infrastructure.xbrl.presentation import (
         parse_rendered_sec_html_tables,
     )
 

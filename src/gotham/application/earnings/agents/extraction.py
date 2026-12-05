@@ -189,7 +189,7 @@ def _semantically_verify_same_company(
         'Return strict JSON only: {"same_company": true|false, "confidence": "high"|"low"}'
     )
     try:
-        from earnings_agents.hooks import report_call
+        from gotham.harness.tracing.hooks import report_call
 
         report_call("  [llm]  semantic company identity check → calling llm")
         from gotham.infrastructure.llm.earnings_llm import build_llm
@@ -348,7 +348,7 @@ def _run_extraction_pass(
     failed/skipped state.  ``metrics``/``concept_metrics``/``value_metadata_by_id``
     are set from this single pass.
     """
-    from earnings_agents.hooks import report_call
+    from gotham.harness.tracing.hooks import report_call
 
     ticker = state["ticker"]
 
@@ -1027,7 +1027,7 @@ def _run_extraction_pass(
     # blocking finding; dropped records are observability only.
     guidance_records: list[dict] = []
     guidance_issues: list[str] = []
-    from earnings_agents.agent.guidance import normalize_guidance_records
+    from gotham.application.guidance.extraction import normalize_guidance_records
 
     agent_guidance = metrics.pop("__guidance__", None)
     if agent_guidance:
@@ -1540,7 +1540,7 @@ def agent_document_pipeline_node(state: EarningsAgentState) -> EarningsAgentStat
     as observability (``missing_concept``) and never re-extracted.
     """
     from gotham.infrastructure.config.earnings import LLM_PROVIDER as _LLM_PROVIDER
-    from earnings_agents.hooks import report_call
+    from gotham.harness.tracing.hooks import report_call
 
     ticker = state["ticker"]
     target_concepts: list[dict] = state.get("target_concepts") or []  # type: ignore[assignment]

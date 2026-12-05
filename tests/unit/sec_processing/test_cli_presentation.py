@@ -17,9 +17,9 @@ from rich.console import Console
 @pytest.fixture
 def pm():
     """A verbose (no live region) ProgressManager capturing console output."""
-    if "sec_scraper_cli" not in sys.modules:
+    if "gotham.interface.cli.sec_scraper" not in sys.modules:
         sys.argv = ["main"]
-    import sec_scraper_cli as cli
+    import gotham.interface.cli.sec_scraper as cli
 
     manager = cli.ProgressManager(verbose=True)
     buffer = io.StringIO()
@@ -86,7 +86,7 @@ def test_summary_renders_a_panel_with_rows_and_separator(pm):
 def test_public_api_surface_is_unchanged():
     """Every method the CLI and the Redis worker subclass rely on must exist."""
     sys.argv = ["main"]
-    import sec_scraper_cli as cli
+    import gotham.interface.cli.sec_scraper as cli
 
     for name in (
         "label",
@@ -111,7 +111,7 @@ def test_public_api_surface_is_unchanged():
 
 def test_label_prefers_the_user_supplied_ticker():
     sys.argv = ["main"]
-    import sec_scraper_cli as cli
+    import gotham.interface.cli.sec_scraper as cli
 
     pm = cli.ProgressManager(verbose=True)
     pm.cik_labels["0000320193"] = "AAPL"
@@ -123,7 +123,7 @@ def test_label_prefers_the_user_supplied_ticker():
 def test_filing_bar_is_a_noop_in_verbose_mode():
     """Verbose mode has no live region, so the bar must not create tasks."""
     sys.argv = ["main"]
-    import sec_scraper_cli as cli
+    import gotham.interface.cli.sec_scraper as cli
 
     pm = cli.ProgressManager(verbose=True)
     bar = pm.filing_bar("AAPL", 3)
@@ -139,7 +139,7 @@ def test_winner_worker_subclass_still_constructs():
     sys.argv = ["main"]
     import worker_10kq  # noqa: F401  (import must not fail)
 
-    from sec_scraper_cli import ProgressManager
+    from gotham.interface.cli.sec_scraper import ProgressManager
 
     class _Fake(ProgressManager):
         def __init__(self):

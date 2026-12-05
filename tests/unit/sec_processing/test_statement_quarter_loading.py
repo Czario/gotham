@@ -3,7 +3,7 @@
 from unittest.mock import MagicMock, patch
 import pytest
 
-from sec_scraper_cli import (
+from gotham.interface.cli.sec_scraper import (
     SECDataScraperApp,
     canonicalize_statement_type,
     normalize_quarter,
@@ -269,7 +269,7 @@ def test_load_statement_parser():
 
 
 def test_load_statement_cli_delegates_to_main():
-    with patch("sec_scraper_cli.main") as mock_main:
+    with patch("gotham.interface.cli.sec_scraper.main") as mock_main:
         mock_main.return_value = 0
         ret = load_statement_cli(
             [
@@ -303,7 +303,7 @@ def test_load_statement_cli_delegates_to_main():
 
 
 def test_download_html_filing_saves_only_accession_htm(tmp_path):
-    from api.sec_client import SECAPIClient
+    from gotham.infrastructure.sec.submissions import SECAPIClient
 
     client = SECAPIClient.__new__(SECAPIClient)
     client.url_detector = MagicMock()
@@ -343,7 +343,7 @@ def test_download_html_filing_saves_only_accession_htm(tmp_path):
 
 def test_download_html_filing_extracts_missing_htm_from_gz_cache(tmp_path):
     import gzip
-    from api.sec_client import SECAPIClient
+    from gotham.infrastructure.sec.submissions import SECAPIClient
 
     client = SECAPIClient.__new__(SECAPIClient)
     client.url_detector = MagicMock()
@@ -372,7 +372,7 @@ def test_download_html_filing_extracts_missing_htm_from_gz_cache(tmp_path):
 
 
 def test_download_html_filing_reuses_existing_htm_without_gzip(tmp_path):
-    from api.sec_client import SECAPIClient
+    from gotham.infrastructure.sec.submissions import SECAPIClient
 
     client = SECAPIClient.__new__(SECAPIClient)
     client.url_detector = MagicMock()
@@ -390,7 +390,7 @@ def test_download_html_filing_reuses_existing_htm_without_gzip(tmp_path):
 
 
 def test_download_html_filing_reload_overwrites(tmp_path):
-    from api.sec_client import SECAPIClient
+    from gotham.infrastructure.sec.submissions import SECAPIClient
 
     client = SECAPIClient.__new__(SECAPIClient)
     client.url_detector = MagicMock()
@@ -423,7 +423,7 @@ def test_download_html_filing_reload_overwrites(tmp_path):
 
 
 def test_download_html_filing_preserves_cache_if_replace_fails(tmp_path, mocker):
-    from api.sec_client import SECAPIClient
+    from gotham.infrastructure.sec.submissions import SECAPIClient
 
     client = SECAPIClient.__new__(SECAPIClient)
     client.url_detector = MagicMock()
@@ -439,7 +439,10 @@ def test_download_html_filing_preserves_cache_if_replace_fails(tmp_path, mocker)
     folder.mkdir()
     cached = folder / "0000320193-23-000077.htm"
     cached.write_text("<html>Original</html>", encoding="utf-8")
-    mocker.patch("api.sec_client.os.replace", side_effect=OSError("disk error"))
+    mocker.patch(
+        "gotham.infrastructure.sec.submissions.os.replace",
+        side_effect=OSError("disk error"),
+    )
 
     assert not client.download_html_filing(
         "0000320193",

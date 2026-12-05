@@ -201,7 +201,7 @@ def bootstrap_quarterly_concepts_from_annual(cik: str) -> int:
     if ref_updates:
         quarterly.bulk_write(ref_updates, ordered=False)
 
-    from earnings_agents.hooks import report_call
+    from gotham.harness.tracing.hooks import report_call
 
     report_call(
         f"  [db]  bootstrapped {len(new_ids)} quarterly concept(s) from annual "
@@ -392,7 +392,7 @@ def get_statement_concepts(
         statement_types = ["income"]
     collection_name = _concepts_collection(period)
     db = _get_client()[_NORMALIZE_DB]
-    from earnings_agents.hooks import report_call as _report_call
+    from gotham.harness.tracing.hooks import report_call as _report_call
 
     _report_call(f"  [db]  query {collection_name}  concepts for CIK {cik}")
 
@@ -612,7 +612,7 @@ def get_calculated_concepts(
         statement_types = ["income"]
     collection_name = _concepts_collection(period)
     db = _get_client()[_NORMALIZE_DB]
-    from earnings_agents.hooks import report_call as _report_call
+    from gotham.harness.tracing.hooks import report_call as _report_call
 
     _report_call(f"  [db]  query {collection_name}  calculated concepts for CIK {cik}")
     cursor = (
@@ -1101,7 +1101,7 @@ def upsert_concept_values(
     # new ones are fully written.  The stale sweep afterwards removes every
     # document of this period that does not carry this save's token (old
     # runs, superseded concept rows, rows removed from the target list).
-    from earnings_agents.hooks import report_call
+    from gotham.harness.tracing.hooks import report_call
 
     if hard_replace:
         # --replace mode: delete ALL existing values for the target period first,

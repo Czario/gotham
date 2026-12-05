@@ -12,22 +12,18 @@ from datetime import datetime
 import pytest
 from bson import ObjectId
 
-from data_normalization_service.services.normalization_service import (
+from gotham.application.normalization.service import (
     FinancialNormalizationService,
 )
-from data_normalization_service.core.config import AppConfig
-from data_normalization_service.core.models import StatementBundle
+from gotham.infrastructure.config.normalization import AppConfig
+from gotham.domain.statements.models import StatementBundle
 
 
 @pytest.fixture
 def service(mocker):
     """A service with its DB connection patched out (mirrors test_sync_behavior)."""
-    mocker.patch(
-        "data_normalization_service.services.normalization_service.DatabaseConnection"
-    )
-    mocker.patch(
-        "data_normalization_service.services.normalization_service.DatabaseTracker"
-    )
+    mocker.patch("gotham.application.normalization.service.DatabaseConnection")
+    mocker.patch("gotham.application.normalization.service.DatabaseTracker")
     config = Mock(spec=AppConfig)
     config.database = Mock()
     return FinancialNormalizationService(config)
@@ -229,8 +225,8 @@ def test_wrapper_is_compute_then_persist(service):
 
 def test_legacy_path_refuses_to_persist_without_sec_html(service):
     """The legacy source-DB path must not write without SEC HTML."""
-    from shared.sec_html_sign import SignVerificationError
-    from data_normalization_service.core.models import FinancialStatement, Filing
+    from gotham.infrastructure.verification.sec_html_gate import SignVerificationError
+    from gotham.domain.statements.models import FinancialStatement, Filing
 
     filing_id = ObjectId()
     statement = FinancialStatement(

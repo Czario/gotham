@@ -341,7 +341,7 @@ class SECDataScraperApp:
             )
             seen_q4.add(q4_key)
             if written:
-                from filings_agent.hooks import report_call
+                from gotham.harness.tracing.hooks import report_call
 
                 summary = ", ".join(f"{k}={v}" for k, v in written.items())
                 report_call(f"  [auto-q4]  ✓ FY{fy} Q4 calculated ({summary})")
@@ -375,7 +375,7 @@ class SECDataScraperApp:
         try:
             quarterly_service.process_company_from_statements(cik, stmts_for_fy)
             entry["_already_saved_calculated"] = True
-            from filings_agent.hooks import report_call
+            from gotham.harness.tracing.hooks import report_call
 
             if q == 1:
                 report_call(f"  [deaccumulate]  ✓ cashflow FY{fy} Q1 (3M)")
@@ -2278,7 +2278,7 @@ class SECDataScraperApp:
 
         try:
             from gotham.application.filings.state import new_state
-            from filings_agent.hooks import set_detail_callback
+            from gotham.harness.tracing.hooks import set_detail_callback
 
             agent_state = new_state(
                 cik=cik,
@@ -2909,7 +2909,7 @@ class SECDataScraperApp:
                         self._accumulate_for_quarterly(cik, st_doc, filing_doc_for_norm)
 
                 agent_state["post_write_hook"] = _on_post_write
-                from filings_agent.hooks import set_detail_callback
+                from gotham.harness.tracing.hooks import set_detail_callback
 
                 set_detail_callback(self.progress.set_status)
                 try:

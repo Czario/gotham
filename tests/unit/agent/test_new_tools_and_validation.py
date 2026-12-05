@@ -10,14 +10,16 @@ Verifies:
 from datetime import datetime, timezone
 from bson import ObjectId
 
-from data_normalization_service.core.models import StatementBundle
-from filings_agent.validation.coverage import check_coverage
-from filings_agent.validation.cross_statement import check_cross_statement_consistency
-from filings_agent.tools.xbrl_tools import (
+from gotham.domain.statements.models import StatementBundle
+from gotham.domain.filings.validation.coverage import check_coverage
+from gotham.domain.filings.validation.cross_statement import (
+    check_cross_statement_consistency,
+)
+from gotham.application.filings.tools.xbrl import (
     validate_statement_classification_logic,
     xbrl_extract,
 )
-from filings_agent.tools.filing_tools import check_filing_exists
+from gotham.application.filings.tools.filing import check_filing_exists
 
 
 def _make_bundle(statement_type, concepts):
@@ -119,7 +121,7 @@ def test_statement_classification_logic():
 def test_structure_validator_flags_orphan_hierarchy_path():
     """A row whose parent path has no owning row is flagged (advisory, non-blocking
     to ensure database persistence is never halted)."""
-    from filings_agent.validation.structure import check_structure
+    from gotham.domain.filings.validation.structure import check_structure
 
     bundle = _make_bundle(
         "income",
@@ -149,7 +151,7 @@ def test_structure_validator_flags_orphan_hierarchy_path():
 
 
 def test_structure_validator_accepts_a_complete_tree():
-    from filings_agent.validation.structure import check_structure
+    from gotham.domain.filings.validation.structure import check_structure
 
     bundle = _make_bundle(
         "income",

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from data_normalization_service.services.restatement_evidence_engine import (
+from gotham.application.normalization.restatements.evidence import (
     COMPARATIVE_CHANGE_UNCONFIRMED,
     CONFIRMED,
     EVIDENCE_8K_ITEM_4_02,

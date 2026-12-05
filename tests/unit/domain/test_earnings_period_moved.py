@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-import earnings_agents.agent.period as old
+import gotham.application.earnings.agents.period as old
 import gotham.domain.earnings.period as new
 
 MOVED = [

@@ -3,7 +3,7 @@
 Provider is selected via the ``LLM_PROVIDER`` env var (``"ollama"`` default,
 ``"groq"``, ``"gemini"``, or ``"deepseek"``). Call sites use a uniform interface::
 
-    from filings_agent.llm import build_llm
+    from gotham.infrastructure.llm.filings_llm import build_llm
     llm = build_llm(format_json=True)
     response: str = llm.invoke(prompt)
 
