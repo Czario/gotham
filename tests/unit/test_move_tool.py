@@ -177,11 +177,59 @@ def test_rewrite_imports(path, before, after):
 
 
 @pytest.mark.parametrize(
+    ("path", "before", "after"),
+    [
+        (
+            "core/x.py",
+            "from utilities.helpers import period_utils\n",
+            "from gotham.domain.periods import fiscal as period_utils\n",
+        ),
+        (
+            "core/x.py",
+            "def f():\n    from utilities.helpers import period_utils as pu  # lazy\n",
+            "def f():\n    from gotham.domain.periods import fiscal as pu  # lazy\n",
+        ),
+        (
+            "utilities/helpers/sub/m.py",
+            "from .. import period_utils\n",
+            "from gotham.domain.periods import fiscal as period_utils\n",
+        ),
+        (
+            "utilities/helpers/x.py",
+            "from . import period_utils\n",
+            "from gotham.domain.periods import fiscal as period_utils\n",
+        ),
+        (
+            "core/x.py",
+            "    import utilities.helpers.period_utils as pu\n",
+            "    from gotham.domain.periods import fiscal as pu\n",
+        ),
+        (
+            "core/x.py",
+            "from utilities.helpers import fiscal\n",  # same leaf, other module
+            "from utilities.helpers import fiscal\n",
+        ),
+    ],
+)
+def test_rewrite_module_bindings_keeps_the_bound_name(path, before, after):
+    """`from pkg import mod [as x]` binds the same name to the same module."""
+    assert (
+        move_tool.rewrite_source(
+            path,
+            before,
+            "utilities.helpers.period_utils",
+            "gotham.domain.periods.fiscal",
+        )
+        == after
+    )
+
+
+@pytest.mark.parametrize(
     "source",
     [
-        "import utilities.helpers.period_utils\n",
-        "import utilities.helpers.period_utils as pu\n",
-        "from utilities.helpers import period_utils\n",
+        "import utilities.helpers.period_utils\n",  # binds `utilities`
+        "from utilities.helpers import period_utils, other\n",
+        "from utilities.helpers import (\n    period_utils,\n)\n",
     ],
 )
 def test_rewrite_refuses_forms_that_change_bindings(source):
@@ -212,3 +260,33 @@ def test_move_rewrites_production_importers_but_not_tests(repo):
     assert (
         repo / "tests/test_user.py"
     ).read_text() == "from utilities.helpers.period_utils import f\n"
+
+
+def test_a_refused_move_changes_nothing(repo):
+    (repo / "core").mkdir()
+    (repo / "core/user.py").write_text("import utilities.helpers.period_utils\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "commit", "-qm", "users"], cwd=repo, check=True, capture_output=True
+    )
+    with pytest.raises(SystemExit, match="rewrite by hand"):
+        move_tool.move(OLD, NEW, root=repo)
+    status = subprocess.run(
+        ["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True
+    ).stdout
+    assert status == ""
+    assert not (repo / NEW).exists()
+
+
+def test_dry_run_lists_the_import_rewrites(repo):
+    (repo / "core").mkdir()
+    (repo / "core/user.py").write_text("from utilities.helpers import period_utils\n")
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "commit", "-qm", "users"], cwd=repo, check=True, capture_output=True
+    )
+    actions = move_tool.move(OLD, NEW, dry_run=True, root=repo)
+    assert "rewrite imports in core/user.py" in actions
+    assert (repo / "core/user.py").read_text() == (
+        "from utilities.helpers import period_utils\n"
+    )
