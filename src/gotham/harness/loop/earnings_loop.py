@@ -16,7 +16,7 @@ import re
 import time
 from typing import Any, Callable
 
-from langchain_core.messages import AIMessage, ToolMessage
+from gotham.harness.models.messages import AIMessage, ToolMessage
 
 from gotham.infrastructure.config import earnings as config
 from gotham.application.earnings.prompts import FINALIZE_DESCRIPTION

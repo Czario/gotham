@@ -8,7 +8,7 @@ pinned by the CTX goldens).
 
 from __future__ import annotations
 
-from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+from gotham.harness.models.messages import BaseMessage, HumanMessage, SystemMessage
 
 
 def initial_messages(system_prompt: str, first_user_message: str) -> list[BaseMessage]:

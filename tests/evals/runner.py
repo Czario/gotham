@@ -21,7 +21,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from langchain_core.messages import AIMessage
+from gotham.harness.models.messages import AIMessage
 
 TASK_DIR = Path(__file__).parent / "tasks"
 RESULTS_DIR = Path(__file__).resolve().parents[2] / ".eval-results"

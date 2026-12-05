@@ -1,7 +1,7 @@
 """Tests for shared SEC HTML table tools and the ADK HTML Extraction Agent."""
 
 import json
-from langchain_core.messages import AIMessage
+from gotham.harness.models.messages import AIMessage
 
 from gotham.application.filings.tools.html_table import build_html_table_tools
 from gotham.application.filings.agents.html_extract.agent import (

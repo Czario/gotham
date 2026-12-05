@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from bson import ObjectId
-from langchain_core.messages import AIMessage
+from gotham.harness.models.messages import AIMessage
 
 from gotham.infrastructure.xbrl.parser import FlexibleXBRLExtractor
 from gotham.domain.statements.models import StatementBundle

@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 import pytest
 from bson import ObjectId
-from langchain_core.messages import AIMessage
+from gotham.harness.models.messages import AIMessage
 
 from gotham.domain.statements.models import StatementBundle
 from gotham.application.filings.agents.guidance.agent import normalize_guidance_records

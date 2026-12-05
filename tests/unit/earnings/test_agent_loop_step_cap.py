@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from langchain_core.messages import AIMessage
+from gotham.harness.models.messages import AIMessage
 
 from gotham.infrastructure.config import earnings as config
 from gotham.harness.loop import earnings_loop as loop

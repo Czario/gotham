@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 
 import pytest
-from langchain_core.messages import AIMessage
+from gotham.harness.models.messages import AIMessage
 
 from tests.support.fake_llm import ScriptedChatModel, install_chat_llm
 

@@ -6,7 +6,7 @@ import json
 import socket
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from gotham.harness.models.messages import AIMessage, HumanMessage, SystemMessage
 
 from tests.support import guards
 from tests.support.fake_llm import (

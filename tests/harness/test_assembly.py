@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from langchain_core.messages import HumanMessage, SystemMessage
+from gotham.harness.models.messages import HumanMessage, SystemMessage
 
 from gotham.harness.context.assembly import initial_messages, user_message
 

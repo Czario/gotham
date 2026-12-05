@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 from bson import ObjectId
-from langchain_core.messages import AIMessage
+from gotham.harness.models.messages import AIMessage
 
 from gotham.infrastructure.xbrl.presentation import (
     build_sec_presentation_snapshot,

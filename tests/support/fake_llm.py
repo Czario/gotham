@@ -24,7 +24,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable
 
-from langchain_core.messages import AIMessage, BaseMessage
+from gotham.harness.models.messages import AIMessage, BaseMessage
 
 _ids = itertools.count(1)
 
