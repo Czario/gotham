@@ -160,7 +160,7 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     """Process one XBRL filing message (10-K, 10-Q, 20-F, 10-K/10-Q, amendments)."""
     from datetime import datetime, timezone
     from pathlib import Path
-    from shared.run_logger import RunLogSession
+    from gotham.infrastructure.observability.run_logger import RunLogSession
     from shared.run_report import (
         build_run_report,
         diff_stage,

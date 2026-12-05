@@ -1,6 +1,6 @@
 """Helper utilities for SEC data scraper"""
 
-from .error_handling import (
+from gotham.infrastructure.observability.error_handling import (
     DatabaseOperationError,
     ProcessingError,
     safe_database_operation,
@@ -10,7 +10,7 @@ from .error_handling import (
     format_filing_log_message,
 )
 
-from .logger_config import (
+from gotham.infrastructure.observability.logging import (
     LoggerConfig,
     setup_production_logging,
     setup_development_logging,

@@ -55,7 +55,7 @@ from redis import Redis
 
 from gotham.infrastructure.config import earnings as config
 from earnings_agents.cli.earnings import _NODE_LABELS, _format_step_line
-from earnings_agents.filelog import RunLogFile
+from gotham.infrastructure.observability.run_log_file import RunLogFile
 
 logger = logging.getLogger(__name__)
 

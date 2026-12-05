@@ -9,8 +9,8 @@ import time
 from pymongo.database import Database
 
 from gotham.infrastructure.config.mongodb import DatabaseConfig, COLLECTIONS_CONFIG
-from utilities.helpers.error_handling import safe_database_operation
-from utilities.helpers.logger_config import get_module_logger
+from gotham.infrastructure.observability.error_handling import safe_database_operation
+from gotham.infrastructure.observability.logging import get_module_logger
 
 logger = get_module_logger(__name__)
 

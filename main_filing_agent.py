@@ -225,13 +225,16 @@ def run_batch_mode(
     guidance_only: bool = False,
 ) -> dict:
     """Run a batch of filings through the graph with audit + resume."""
-    from filings_agent.audit import build_audit_log, install_audit
+    from gotham.infrastructure.observability.audit_log import (
+        build_audit_log,
+        install_audit,
+    )
     from filings_agent.batch import run_batch, run_company_stage
     from filings_agent.graph import build_filing_graph, build_guidance_only_graph
     from gotham.infrastructure.storage.mongo.validation_reports import (
         build_report_store,
     )
-    from filings_agent.session import build_session
+    from gotham.infrastructure.observability.session_ledger import build_session
 
     states = load_batch_states(batch_path)
     if not guidance_only and norm_service is None:

@@ -7,7 +7,7 @@ This module provides specific enhancements to capture more dimensional data.
 from arelle import XbrlConst
 from collections import defaultdict
 from typing import Dict, List, Set, Any, Optional
-from utilities.helpers.logger_config import get_module_logger
+from gotham.infrastructure.observability.logging import get_module_logger
 
 logger = get_module_logger(__name__)
 

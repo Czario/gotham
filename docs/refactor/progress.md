@@ -4,6 +4,29 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor S3.9: LLM providers, observability, and tracing hooks
+
+**Done** (decisions D-31): 10 modules moved byte-identical (except import lines
+and 6 inline `# nosemgrep` comments on KB-25 token-count debug logs) with
+`make move`:
+- `filings_agent/llm.py` → `infrastructure/llm/filings_llm.py`
+- `earnings_agents/llm.py` → `infrastructure/llm/earnings_llm.py`
+- `utilities/helpers/{error_handling,logger_config}.py`,
+  `normalization/.../core/logging_config.py`, `shared/run_logger.py`,
+  `filings_agent/{audit,session}.py`, `earnings_agents/filelog.py` →
+  `infrastructure/observability/{error_handling,logging,normalization_logging,run_logger,audit_log,session_ledger,run_log_file}.py`
+- `shared/hooks.py` → `harness/tracing/hooks.py`
+Two pre-existing env-reading files (`audit_log.py`, `session_ledger.py`) listed
+in `TEMPORARY_EXCEPTIONS` until C1/C8.
+
+**`make check`:** OK. 495 files formatted; ruff clean; import contracts 3 kept;
+33 architecture tests; basedpyright 0 errors; `make test` 1491 passed,
+3 skipped, 23 xfailed; coverage 57.2% (floor 57.2%); integration passed;
+e2e 18 passed; pip-audit no new advisories; semgrep clean; gitleaks passed.
+
+**Next:** STOP 3 (owner review — provider layer). Then S3.10 (agent loops into
+`harness/loop/`), followed by STOP 4.
+
 ## 2026-12-05: Refactor S3.8: SEC HTML verification gate into infrastructure
 
 **Done** (decisions D-30): `shared/sec_html_sign.py` moved byte-identical (zero

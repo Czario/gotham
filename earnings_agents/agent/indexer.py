@@ -152,7 +152,7 @@ def _build_indexer_llm() -> Any:
         INDEX_LLM_MODEL,
         INDEX_LLM_PROVIDER,
     )
-    from earnings_agents.llm import build_llm
+    from gotham.infrastructure.llm.earnings_llm import build_llm
 
     provider = (INDEX_LLM_PROVIDER or "").strip().lower() or None
     model = (INDEX_LLM_MODEL or "").strip() or None

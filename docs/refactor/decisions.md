@@ -6,6 +6,27 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 3
 
+**D-31. S3.9 LLM providers, observability, and tracing hooks; two temporary env exceptions.**
+Ten modules moved byte-identical (except import lines) into `infrastructure/llm/`,
+`infrastructure/observability/`, and `harness/tracing/`:
+`filings_agent/llm.py` → `infrastructure/llm/filings_llm.py`,
+`earnings_agents/llm.py` → `infrastructure/llm/earnings_llm.py`,
+`utilities/helpers/error_handling.py` → `infrastructure/observability/error_handling.py`,
+`utilities/helpers/logger_config.py` → `infrastructure/observability/logging.py`,
+`normalization/.../core/logging_config.py` → `infrastructure/observability/normalization_logging.py`
+(merges into `logging.py` in C2),
+`shared/run_logger.py` → `infrastructure/observability/run_logger.py`,
+`filings_agent/audit.py` → `infrastructure/observability/audit_log.py`,
+`filings_agent/session.py` → `infrastructure/observability/session_ledger.py`,
+`earnings_agents/filelog.py` → `infrastructure/observability/run_log_file.py`,
+and `shared/hooks.py` → `harness/tracing/hooks.py`.
+`audit_log.py` (`AGENT_AUDIT_LOG`, `AGENT_STATE_DIR`, `AGENT_AUDIT_ENABLED`) and
+`session_ledger.py` (`AGENT_STATE_DIR`, `AGENT_SESSION_FILE`) read env vars that
+predate the move, so they are listed in `TEMPORARY_EXCEPTIONS` until C1/C8.
+Moving `filings_llm.py` and `earnings_llm.py` surfaced the 6 pre-existing
+Semgrep false positives (KB-25: logging integer token counts) at their new paths;
+inline `# nosemgrep` comments suppress those 6 lines with zero AST/behavior change.
+
 **D-30. S3.8 SEC HTML verification gate moved byte-identical.**
 `shared/sec_html_sign.py` moved to
 `src/gotham/infrastructure/verification/sec_html_gate.py` with zero code edits
