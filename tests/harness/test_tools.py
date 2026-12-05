@@ -309,3 +309,54 @@ def test_earnings_search_bounds_result_blocks():
             "max_line": max(map(len, out.splitlines())),
         },
     )
+
+
+_CALCULATOR_INPUTS = [
+    "1 + 2 * 3",
+    "1,000 / 4",
+    "$5 - 2",
+    "2 ** 10",
+    "(1/0) ** 2",
+    "1/0",
+    "7 / 2",
+    "2.0 * 3",
+    "-(175,685)",
+    "(175,685)",
+    "(1,234.5) + 1",
+    "+-3",
+    "not 1",
+    "~1",
+    "x + 1",
+    "__import__('os')",
+    "1 +",
+    "",
+    "True + 1",
+    "'a'",
+    "3 % 2",
+    "10 // 3",
+    "1e3",
+    "0.1 + 0.2",
+    "(2)",
+]
+
+
+def test_calculator_outputs_per_tool():
+    """Every calculator tool's exact reply (results and error text) per input.
+
+    Earnings ``calculate``/``compute`` and filings ``verify_math`` differ on
+    purpose-or-not (paren-negative numbers, ``$``, int vs float, error text);
+    C6 moved them onto one evaluator and this golden proves nothing changed.
+    """
+    from gotham.application.earnings.tools import build_pi_tools
+    from gotham.application.filings.tools.review import build_review_tools
+
+    tools = {t.name: t for t in build_pi_tools("doc\n")}
+    tools["verify_math"] = build_review_tools([])[-1]
+    out = {
+        expr: {
+            name: tools[name].invoke({"expression": expr})
+            for name in ("calculate", "compute", "verify_math")
+        }
+        for expr in _CALCULATOR_INPUTS
+    }
+    assert_golden_json("tools/calculator_outputs.json", out)

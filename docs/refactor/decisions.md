@@ -6,6 +6,20 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4 C6 (tools)
 
+**D-49. C6b: one safe arithmetic evaluator (`harness/tools/sandbox.py`).**
+The earnings `calculate`/`compute` tools and the filings review `verify_math`
+tool each had their own AST evaluator. Both now call
+`evaluate_arithmetic(expr, ArithmeticRules)`; the rules carry what differs:
+number type (filings converts to `float`), evaluation order (earnings
+evaluates operands before rejecting an operator, so `(1/0) ** 2` reports
+division by zero there and "unsupported" in filings), and error text. Each
+tool keeps its own pre-processing (earnings: drop `$`/commas, `(n)` means
+negative; filings: drop commas only) and reply format. The earnings error for
+names/strings/calls came from a reference to the non-existent `ast.ParenExpr`;
+it is reproduced verbatim and recorded as KB-28 for Stage 5. Proof: golden of
+all three tools' replies for 25 inputs, recorded before the change, unchanged
+(`tests/golden/tools/calculator_outputs.json`).
+
 **D-48. C6a: one tool dispatcher and one cap function for both loops.**
 `harness/tools/registry.py::ToolRegistry` replaces the two copies of "find the
 tool by name, invoke, turn an exception into `Tool error: <exc>`, an unknown
