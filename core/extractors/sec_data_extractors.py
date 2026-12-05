@@ -6,7 +6,7 @@ This module extracts period information from SEC API and calculates fiscal year 
 
 from datetime import datetime
 from typing import Dict, Optional
-from utilities.helpers.period_utils import FiscalYearCalculator, is_annual_form
+from gotham.domain.periods.fiscal import FiscalYearCalculator, is_annual_form
 from utilities.helpers.logger_config import get_module_logger
 
 logger = get_module_logger(__name__)

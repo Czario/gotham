@@ -14,7 +14,7 @@ from collections import defaultdict
 from typing import Any, Optional
 
 from langchain_core.tools import tool
-from utilities.helpers.period_utils import is_annual_form
+from gotham.domain.periods.fiscal import is_annual_form
 
 
 def _concept_tokens(concept: Optional[str], label: Optional[str] = None) -> set[str]:

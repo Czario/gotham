@@ -630,7 +630,7 @@ def _resolve_manifest_fiscal_period(
     if fye and len(date_str) >= 10:
         try:
             from datetime import datetime as _dt, timedelta as _td
-            from utilities.helpers.period_utils import FiscalYearCalculator
+            from gotham.domain.periods.fiscal import FiscalYearCalculator
 
             dt = _dt.strptime(date_str[:10], "%Y-%m-%d")
             # For 8-K/6-K, reportDate is normally the press-release event date

@@ -38,7 +38,7 @@ from earnings_agents.hooks import (
     set_detail_callback,
     set_node_callback,
 )
-from cli.forms import canonicalize_statement_type
+from gotham.domain.forms import canonicalize_statement_type
 from db.redis.queue import ReliableQueue
 from earnings_agents.integrations.redis import get_redis_client, serialize_message
 from earnings_agents.progress import (

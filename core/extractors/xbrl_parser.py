@@ -12,7 +12,7 @@ import pandas as pd
 from dataclasses import dataclass, field, asdict
 import re
 from bs4 import BeautifulSoup
-from utilities.helpers.period_utils import is_annual_form
+from gotham.domain.periods.fiscal import is_annual_form
 
 
 # Custom filter to suppress Arelle transformation namespace warnings
@@ -870,7 +870,9 @@ class FlexibleXBRLExtractor:
         }
 
         # Use centralized entity extraction (DRY principle)
-        from utilities.helpers.fiscal_year_extractor import EntityInformationExtractor
+        from gotham.domain.periods.fiscal_year_extractor import (
+            EntityInformationExtractor,
+        )
 
         entity_info = EntityInformationExtractor.extract_entity_info(
             modelXbrl, entity_mapping, self.company_info
@@ -1146,7 +1148,7 @@ class FlexibleXBRLExtractor:
         # PRIORITY 3: Calculate fiscal year using centralized extractor (DRY principle)
         if primary_period_info["fiscal_year"] is None:
             # Use centralized fiscal year extraction with fallback chain
-            from utilities.helpers.fiscal_year_extractor import FiscalYearExtractor
+            from gotham.domain.periods.fiscal_year_extractor import FiscalYearExtractor
 
             # Determine end date for calculation
             end_date_for_calc = None
@@ -1192,7 +1194,7 @@ class FlexibleXBRLExtractor:
                 # Calculate quarter if we have the necessary data
                 fiscal_year_end_code = entity_info.get("fiscal_year_end")
                 if end_date_for_calc and fiscal_year_end_code:
-                    from utilities.helpers.period_utils import FiscalYearCalculator
+                    from gotham.domain.periods.fiscal import FiscalYearCalculator
 
                     _, quarter = FiscalYearCalculator.calculate_fiscal_year_and_quarter(
                         end_date_for_calc,
@@ -2095,7 +2097,7 @@ class FlexibleXBRLExtractor:
             return facts[0]
 
         # Import period utilities for strict filtering
-        from utilities.helpers.period_utils import (
+        from gotham.domain.periods.fiscal import (
             PeriodParser,
             PeriodMatcher,
             PeriodClassifier,
@@ -2162,7 +2164,7 @@ class FlexibleXBRLExtractor:
                         and fiscal_year_end_code
                         and target_form_type == "10-Q"
                     ):
-                        from utilities.helpers.period_utils import FiscalYearCalculator
+                        from gotham.domain.periods.fiscal import FiscalYearCalculator
 
                         fy_conv = (self.company_info or {}).get(
                             "fiscal_year_convention", "end"
@@ -2868,7 +2870,7 @@ class FlexibleXBRLExtractor:
                 period_start = fact.context.startDatetime
                 if period_start and period_end:
                     # Calculate duration in months
-                    from utilities.helpers.period_utils import PeriodParser
+                    from gotham.domain.periods.fiscal import PeriodParser
 
                     duration_months = PeriodParser.calculate_duration_months(
                         period_start, period_end

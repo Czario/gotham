@@ -6,7 +6,7 @@ import logging
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
-from utilities.helpers.period_utils import (
+from gotham.domain.periods.fiscal import (
     FiscalYearCalculator,
     PeriodParser,
     is_annual_form,

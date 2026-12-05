@@ -20,15 +20,18 @@ from .logger_config import (
     get_error_logger,
 )
 
-from .period_normalizer import normalize_period_type, normalize_query_period_type
+from gotham.domain.periods.normalizer import (
+    normalize_period_type,
+    normalize_query_period_type,
+)
 
-from .period_selectors import (
+from gotham.domain.periods.selectors import (
     select_primary_period_for_filing,
     get_period_type_description,
     validate_period_selection,
 )
 
-from .period_utils import (
+from gotham.domain.periods.fiscal import (
     PeriodConfig,
     PeriodParser,
     PeriodClassifier,

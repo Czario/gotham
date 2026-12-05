@@ -17,7 +17,11 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable, Iterable, Optional
 
-from ..period import DetectedPeriod, build_detected_period, format_period_label
+from gotham.domain.periods.filing_period import (
+    DetectedPeriod,
+    build_detected_period,
+    format_period_label,
+)
 
 logger = logging.getLogger(__name__)
 

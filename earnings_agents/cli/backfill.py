@@ -23,7 +23,7 @@ import logging
 import sys
 import uuid
 
-from cli.forms import parse_statement_list
+from gotham.domain.forms import parse_statement_list
 from earnings_agents.cli.earnings import _resolve_companies
 from earnings_agents.config import TARGET_STATEMENTS
 

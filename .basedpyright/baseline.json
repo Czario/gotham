@@ -10,16 +10,6 @@
                 }
             }
         ],
-        "./cli/forms.py": [
-            {
-                "code": "reportReturnType",
-                "range": {
-                    "startColumn": 11,
-                    "endColumn": 42,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./cli/progress.py": [
             {
                 "code": "reportUndefinedVariable",
@@ -1684,7 +1674,61 @@
                 }
             }
         ],
-        "./utilities/helpers/period_selectors.py": [
+        "./utilities/sec_url_detector.py": [
+            {
+                "code": "reportReturnType",
+                "range": {
+                    "startColumn": 31,
+                    "endColumn": 46,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportReturnType",
+                "range": {
+                    "startColumn": 31,
+                    "endColumn": 46,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportOptionalMemberAccess",
+                "range": {
+                    "startColumn": 51,
+                    "endColumn": 62,
+                    "lineCount": 1
+                }
+            }
+        ],
+        "./workers/queue_worker.py": [
+            {
+                "code": "reportAttributeAccessIssue",
+                "range": {
+                    "startColumn": 12,
+                    "endColumn": 24,
+                    "lineCount": 1
+                }
+            },
+            {
+                "code": "reportAttributeAccessIssue",
+                "range": {
+                    "startColumn": 8,
+                    "endColumn": 20,
+                    "lineCount": 1
+                }
+            }
+        ],
+        "./src/gotham/domain/forms.py": [
+            {
+                "code": "reportReturnType",
+                "range": {
+                    "startColumn": 11,
+                    "endColumn": 42,
+                    "lineCount": 1
+                }
+            }
+        ],
+        "./src/gotham/domain/periods/selectors.py": [
             {
                 "code": "reportAttributeAccessIssue",
                 "range": {
@@ -1794,50 +1838,6 @@
                 "range": {
                     "startColumn": 49,
                     "endColumn": 52,
-                    "lineCount": 1
-                }
-            }
-        ],
-        "./utilities/sec_url_detector.py": [
-            {
-                "code": "reportReturnType",
-                "range": {
-                    "startColumn": 31,
-                    "endColumn": 46,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportReturnType",
-                "range": {
-                    "startColumn": 31,
-                    "endColumn": 46,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportOptionalMemberAccess",
-                "range": {
-                    "startColumn": 51,
-                    "endColumn": 62,
-                    "lineCount": 1
-                }
-            }
-        ],
-        "./workers/queue_worker.py": [
-            {
-                "code": "reportAttributeAccessIssue",
-                "range": {
-                    "startColumn": 12,
-                    "endColumn": 24,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportAttributeAccessIssue",
-                "range": {
-                    "startColumn": 8,
-                    "endColumn": 20,
                     "lineCount": 1
                 }
             }

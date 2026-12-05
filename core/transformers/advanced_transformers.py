@@ -8,7 +8,7 @@ from typing import Dict, List, Optional, Any, Union, Tuple
 import re
 import pandas as pd
 from dateutil.relativedelta import relativedelta
-from utilities.helpers.period_utils import (
+from gotham.domain.periods.fiscal import (
     PeriodParser,
     FiscalYearCalculator,
     normalize_period_type,

@@ -26,6 +26,17 @@ public API) passed unchanged. Two ratchets needed care:
 The commit hash is listed in `.git-blame-ignore-revs`; `make setup` configures
 `git blame` to skip it. `tools/quality/changed_py.sh` was removed.
 
+**D-23. A move rewrites production importers to the new path (S3.2).** The
+alias stub works at runtime, but static tools read the stub file: basedpyright
+reported 74 "unknown import symbol" errors after the first move. Production
+code that does `from OLD import ...` (absolute or relative) is therefore
+rewritten to `from NEW import ...` by `tools/quality/move.py` in the same commit.
+It is the same module object, so no behavior changes; only `from ... import`
+lines change (checked per commit). Tests keep the old paths until S3.17, so a
+move never touches a test. `import old.mod` and `from old import mod` are
+refused by the tool (they bind names differently) and must be fixed by hand.
+This revises D-20, which kept every importer on the old path.
+
 **D-22. Ratchets follow moves; coverage floors are per file.** The ruff
 and basedpyright baselines and the coverage floor were keyed by location, so a
 pure move made frozen legacy issues look new and shifted package percentages
