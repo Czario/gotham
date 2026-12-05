@@ -355,7 +355,7 @@ def _process_payload(
     set_detail_callback(None)  # spinner text — not needed in worker
 
     from datetime import datetime, timezone
-    from shared.run_report import (
+    from gotham.application.reporting.run_report import (
         build_run_report,
         diff_stage,
         get_normalize_db,
@@ -495,7 +495,7 @@ def _process_payload(
             )
         # Best-effort continuous company_profiles sync after 8-K / 6-K saves
         try:
-            from shared.company_profile import refresh_company_profile
+            from gotham.application.company_profile.agent import refresh_company_profile
 
             refresh_company_profile(cik, db=report_db, mode="default")
         except Exception as exc:  # noqa: BLE001

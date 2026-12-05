@@ -161,7 +161,7 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     from datetime import datetime, timezone
     from pathlib import Path
     from gotham.infrastructure.observability.run_logger import RunLogSession
-    from shared.run_report import (
+    from gotham.application.reporting.run_report import (
         build_run_report,
         diff_stage,
         format_run_report_text,
@@ -390,7 +390,7 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     if success:
         # Best-effort continuous profile update after official XBRL filing saves
         try:
-            from shared.company_profile import refresh_company_profile
+            from gotham.application.company_profile.agent import refresh_company_profile
 
             refresh_company_profile(
                 cik, mode="default", html_dir=app.html_download_path

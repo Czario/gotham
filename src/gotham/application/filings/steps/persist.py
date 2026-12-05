@@ -401,7 +401,7 @@ def make_persist_node(
                     getattr(norm_service, "db_connection", None), "target_db", None
                 )
                 if target_db is not None and state.get("cik"):
-                    from core.processors.q4_calculator import (
+                    from gotham.application.xbrl_ingest.q4 import (
                         auto_calculate_q4_for_fiscal_year,
                     )
 

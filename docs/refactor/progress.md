@@ -4,6 +4,28 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor S3.14: shared use cases and application ports
+
+**Done** (decisions D-36):
+- Moved 4 modules byte-identical (except import lines) with `make move`:
+  `shared/guidance.py` → `application/guidance/extraction.py`,
+  `shared/company_profile.py` → `application/company_profile/agent.py`,
+  `shared/run_report.py` → `application/reporting/run_report.py`,
+  `core/processors/q4_calculator.py` → `application/xbrl_ingest/q4.py`.
+- Added `src/gotham/application/ports.py` (11 runtime-checkable `Protocol`s +
+  13 unit tests in `tests/unit/application/test_ports.py`, 100% covered).
+- Deferred splitting `SECDataScraperApp` out of `sec_scraper_cli.py` to Stage 4
+  (moves whole into `interface/cli/` in S3.15 so coverage floor & baselines stay
+  intact).
+
+**`make check`:** OK. 582 files formatted; ruff clean; import contracts 4 kept;
+34 architecture tests; basedpyright 0 errors; `make test` 1505 passed,
+3 skipped, 23 xfailed; coverage 57.4% (floor 57.4%); integration passed;
+e2e 18 passed; pip-audit no new advisories; semgrep clean; gitleaks passed.
+
+**Next:** S3.15 (`interface/{cli,workers,scripts}` + `composition.py` +
+`pyproject.toml` console scripts), S3.16 (delete dead code DEAD-1…14), then STOP 6.
+
 ## 2026-12-05: Refactor S3.13: earnings pipeline into application
 
 **Done** (decisions D-35): 19 modules moved byte-identical (except import lines

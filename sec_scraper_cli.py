@@ -332,7 +332,9 @@ class SECDataScraperApp:
         if target_db is None:
             return
         try:
-            from core.processors.q4_calculator import auto_calculate_q4_for_fiscal_year
+            from gotham.application.xbrl_ingest.q4 import (
+                auto_calculate_q4_for_fiscal_year,
+            )
 
             written = auto_calculate_q4_for_fiscal_year(
                 target_db, cik, fy, statement_types=stmt_filter
@@ -3817,7 +3819,7 @@ def _run_mode_label(args: argparse.Namespace) -> str:
 def _safe_get_report_db() -> Any:
     """Return ``normalize_data`` DB handle, or None if unavailable."""
     try:
-        from shared.run_report import get_normalize_db
+        from gotham.application.reporting.run_report import get_normalize_db
 
         return get_normalize_db()
     except Exception:
@@ -3839,7 +3841,7 @@ def _run_mixed_forms_cli(
     """Process combined XBRL + earnings forms (e.g. ``--form 8k-10k-10q``, ``--form 20f-6k``)."""
     import time as _time
     from datetime import timezone as _tz
-    from shared.run_report import (
+    from gotham.application.reporting.run_report import (
         build_run_report,
         diff_stage,
         print_run_report,
@@ -3938,7 +3940,9 @@ def _run_mixed_forms_cli(
                 and not getattr(args, "dry_run", False)
             ):
                 try:
-                    from shared.company_profile import refresh_company_profile
+                    from gotham.application.company_profile.agent import (
+                        refresh_company_profile,
+                    )
 
                     refresh_company_profile(
                         cik,
@@ -4062,7 +4066,9 @@ def _run_mixed_forms_cli(
             and not getattr(args, "dry_run", False)
         ):
             try:
-                from shared.company_profile import refresh_company_profile
+                from gotham.application.company_profile.agent import (
+                    refresh_company_profile,
+                )
 
                 refresh_company_profile(
                     cik,
@@ -4445,7 +4451,7 @@ def main(argv: Optional[Sequence[str]] = None):
     if form_spec["earnings_forms"] and not form_spec["xbrl_forms"]:
         import time as _time
         from datetime import timezone as _tz
-        from shared.run_report import (
+        from gotham.application.reporting.run_report import (
             build_run_report,
             diff_stage,
             print_run_report,
@@ -4503,7 +4509,9 @@ def main(argv: Optional[Sequence[str]] = None):
                 for cik, lbl in _e_targets:
                     if not args.guidance_only:
                         try:
-                            from shared.company_profile import refresh_company_profile
+                            from gotham.application.company_profile.agent import (
+                                refresh_company_profile,
+                            )
 
                             refresh_company_profile(cik, db=_e_db, mode="default")
                         except Exception as _prof_exc:  # noqa: BLE001
@@ -4935,7 +4943,7 @@ def main(argv: Optional[Sequence[str]] = None):
 
         # Handle --profile-only mode (create/update company_profiles directly)
         if args.profile_only:
-            from shared.company_profile import refresh_company_profile
+            from gotham.application.company_profile.agent import refresh_company_profile
 
             _prof_mode = (
                 "replace" if args.replace else ("upsert" if args.upsert else "default")
@@ -5073,7 +5081,7 @@ def main(argv: Optional[Sequence[str]] = None):
         # Process companies with before/after DB snapshots for run summary report
         import time as _time
         from datetime import timezone as _tz
-        from shared.run_report import (
+        from gotham.application.reporting.run_report import (
             build_run_report,
             diff_stage,
             print_run_report,
@@ -5115,7 +5123,9 @@ def main(argv: Optional[Sequence[str]] = None):
             # Best-effort continuous company_profiles sync (0 LLM cost on 10-Q; 1 LLM call on new 10-K/20-F)
             if _ok and _report_db is not None and not args.guidance_only:
                 try:
-                    from shared.company_profile import refresh_company_profile
+                    from gotham.application.company_profile.agent import (
+                        refresh_company_profile,
+                    )
 
                     refresh_company_profile(
                         cik,
