@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from earnings_agents.agent.loop import run_agent_loop
+from gotham.harness.loop.earnings_loop import run_agent_loop
 from gotham.domain.earnings.period import require_detected_period
 from earnings_agents.agent.industry import (
     build_industry_context,

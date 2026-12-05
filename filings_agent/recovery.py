@@ -29,7 +29,7 @@ import logging
 from functools import wraps
 from typing import Any, Callable, Optional
 
-from filings_agent.agent.loop import parse_json_object
+from gotham.harness.loop.filings_loop import parse_json_object
 from filings_agent.hooks import report_call
 
 logger = logging.getLogger(__name__)

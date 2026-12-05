@@ -16,7 +16,7 @@ from typing import Any, Optional
 
 from langchain_core.tools import StructuredTool
 
-from ..agent.loop import run_agent_loop
+from gotham.harness.loop.filings_loop import run_agent_loop
 from ..tools.html_table_tools import build_html_table_tools
 
 logger = logging.getLogger(__name__)

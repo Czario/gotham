@@ -769,7 +769,7 @@ def extract_profile_with_agent(
     Works uniformly across 10-K, 20-F, 8-K, 6-K, and PDF plain-text documents for
     US and Foreign issuers across all industries (tech, banks, retail, pharma, industrials).
     """
-    from filings_agent.agent.loop import run_agent_loop
+    from gotham.harness.loop.filings_loop import run_agent_loop
 
     tools = build_profile_document_tools(document_text, form_type=form_type)
     system_prompt = (
@@ -901,7 +901,7 @@ def extract_8k_profile_delta(
     if not (item_tokens & {"5.02", "4.01"}):
         return {}
 
-    from filings_agent.agent.loop import run_agent_loop
+    from gotham.harness.loop.filings_loop import run_agent_loop
 
     text = _html_to_clean_text(html)
     tools = build_profile_document_tools(text, form_type="8-K")
@@ -944,7 +944,7 @@ def extract_proxy_profile_with_agent(
     chat_llm: Any = None,
 ) -> dict[str, Any]:
     """Extract Executive Officers (with ages/titles), Board of Directors, and Auditor from SEC DEF 14A Proxy."""
-    from filings_agent.agent.loop import run_agent_loop
+    from gotham.harness.loop.filings_loop import run_agent_loop
 
     tools = build_profile_document_tools(document_text, form_type=form_type)
     schema = """{

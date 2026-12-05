@@ -4,6 +4,28 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor S3.10: agent loops into harness
+
+**Done** (decisions D-32): `filings_agent/agent/loop.py` →
+`src/gotham/harness/loop/filings_loop.py` and `earnings_agents/agent/loop.py` →
+`src/gotham/harness/loop/earnings_loop.py` moved byte-identical with `make move`
+(12 production importer files rewritten; identity alias stubs preserve all test
+patch targets). Pre-existing violations recorded in Stage 3 ratchets: 4
+`harness.loop -> infrastructure.{config,llm}` edges in `.importlinter`
+(`ignore_imports`, removed in C1/C5/C7) and 2 `SystemMessage(...)` calls in
+`TEMPORARY_EXCEPTIONS` (`prompt`, removed in C7).
+
+**`make check` + `make eval`:** OK. 498 files formatted; ruff clean; import
+contracts 3 kept (4 ignored imports); 33 architecture tests; basedpyright 0
+errors; `make test` 1491 passed, 3 skipped, 23 xfailed; coverage 57.2%
+(floor 57.2%); integration passed; e2e 18 passed; pip-audit no new advisories;
+semgrep clean; gitleaks passed; `make eval` 5 passed (replay).
+
+**Next:** STOP 4 (owner review — agent loop). Then S3.11 (normalization into
+`application/normalization/` + remove separate `data-normalization-service`
+package), S3.12 (filings into `application/filings/`), S3.13 (earnings into
+`application/earnings/`), followed by STOP 5.
+
 ## 2026-12-05: Refactor S3.9: LLM providers, observability, and tracing hooks
 
 **Done** (decisions D-31): 10 modules moved byte-identical (except import lines

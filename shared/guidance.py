@@ -42,7 +42,7 @@ import logging
 import re
 from typing import Any
 
-from earnings_agents.agent.loop import _coerce_number
+from gotham.harness.loop.earnings_loop import _coerce_number
 from gotham.domain.earnings.currency import is_currency_code
 from earnings_agents.agent.derive import SCALE_MULTIPLIERS
 from gotham.domain.earnings.period import DetectedPeriod

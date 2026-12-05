@@ -6,6 +6,15 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 3
 
+**D-32. S3.10 agent loops moved byte-identical; temporary import/prompt ratchets.**
+`filings_agent/agent/loop.py` → `src/gotham/harness/loop/filings_loop.py` and
+`earnings_agents/agent/loop.py` → `src/gotham/harness/loop/earnings_loop.py`
+moved byte-identical (12 production importer files rewritten; identity alias
+stubs preserve all test patch targets). Pre-existing violations are recorded in
+the Stage 3 ratchets: 4 `harness.loop -> infrastructure.{config,llm}` edges in
+`.importlinter` (`ignore_imports`, removed in C1/C5/C7) and 2 `SystemMessage(...)`
+calls in `TEMPORARY_EXCEPTIONS` (`prompt`, removed in C7).
+
 **D-31. S3.9 LLM providers, observability, and tracing hooks; two temporary env exceptions.**
 Ten modules moved byte-identical (except import lines) into `infrastructure/llm/`,
 `infrastructure/observability/`, and `harness/tracing/`:

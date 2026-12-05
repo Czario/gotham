@@ -407,7 +407,7 @@ class ADKLlmAgent:
         finalize_validator: Optional[Callable[[dict[str, Any]], Optional[str]]] = None,
     ) -> dict[str, Any]:
         """Run the ADK LlmAgent tool-calling loop and return the structured decision dict."""
-        from filings_agent.agent.loop import run_agent_loop
+        from gotham.harness.loop.filings_loop import run_agent_loop
 
         active_tools = list(self.tools)
         existing_names = {getattr(t, "name", "") for t in active_tools}

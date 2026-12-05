@@ -430,7 +430,7 @@ Order is bottom-up so moved code only depends on already-moved code. **STOP** af
 | [x] S3.8 | `I/verification/sec_html_gate.py` (move only, byte-identical, zero edits; 11 importer files rewritten) | UNIT gate tests (Chromium), API | the gate (risk #1) — move only, zero edits | ∥ S3.5–S3.7 |
 | [x] S3.9 | `I/llm/{filings_llm,earnings_llm}.py`, `I/observability/{error_handling,logging,normalization_logging,run_logger,audit_log,session_ledger,run_log_file}.py`, `H/tracing/hooks.py` (2 env-reading files listed in `TEMPORARY_EXCEPTIONS` until C1/C8) | LOOP, CTX, KB-9/10, creds tests | provider defaults | — |
 | **STOP 3** (provider layer) | | | | |
-| [ ] S3.10 | `H/loop/{filings_loop,earnings_loop}.py` moved as-is | LOOP, CTX, KB-12/13 | patch targets in tests (aliases keep them) | — |
+| [x] S3.10 | `H/loop/{filings_loop,earnings_loop}.py` moved byte-identical (4 pre-existing `infrastructure.{config,llm}` edges in `.importlinter` `ignore_imports` until C1/C5/C7; 2 `SystemMessage` calls in `TEMPORARY_EXCEPTIONS` until C7) | LOOP, CTX, KB-12/13 | patch targets in tests (aliases keep them) | — |
 | **STOP 4** (agent loop) | | | | |
 | [ ] S3.11 | `A/normalization/*` (+ remove `data-normalization-service` package, `normalization/tests` merged) | UNIT normalization, INT, KB-7 | double-import removal changes class identity → that is the fix ARCH-3; verify no `isinstance` across copies | — |
 | [ ] S3.12 | `A/filings/*` (steps, agents, tools, state, pipeline); fake ADK runner → `H/orchestration/legacy_runner.py` | E2E filing graph, CTX FA goldens, TOOLS, UNIT agent | hierarchy circular import | ∥ S3.13 (different files; rebase at merge) |

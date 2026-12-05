@@ -16,7 +16,7 @@ from typing import Any, Optional
 from langchain_core.tools import StructuredTool
 
 from ..agent.hierarchy_prompts import AGENTIC_HIERARCHY_SYSTEM_PROMPT
-from ..agent.loop import run_agent_loop
+from gotham.harness.loop.filings_loop import run_agent_loop
 from ..tools.html_table_tools import build_html_table_tools
 from .hierarchy_agent import _materialize
 
