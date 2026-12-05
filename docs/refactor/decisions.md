@@ -6,6 +6,17 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Audit of S3.7–C5 (second agent's commits)
 
+**D-46. C3: EDGAR keeps its own rate limiter (merge reverted; KB-27).**
+C3 replaced the earnings EDGAR client's token bucket
+(`rate=EDGAR_RATE_LIMIT`, default 8/s) with the filings SEC client's shared
+limiter. That halves combined SEC throughput when both run in one process and
+silently ignores `EDGAR_RATE_LIMIT`. The plan row asked only for a shared
+limiter inside `SecHttpClient`. Restored the separate bucket (same
+`RateLimiter` class, rate from `EDGAR_RATE_LIMIT`), pinned by a test, and
+recorded the 2×8 req/s exposure as KB-27 for Stage 5. Alternative considered:
+keep the merge and read `EDGAR_RATE_LIMIT` for the shared limiter. Rejected:
+still a throughput change.
+
 **D-45. C5 regression fixed: earnings chat fallback to Ollama keeps its URL and context.**
 Before C5, `earnings_llm.build_chat_llm` sent any provider name it did not
 recognise (e.g. `openai`) to `ChatOllama(base_url=OLLAMA_BASE_URL,
