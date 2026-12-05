@@ -4,6 +4,29 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor Stage 3
+
+**D-20. Old import paths are kept by identity-alias stubs (S3.1).** A moved
+module leaves a two-line stub at its old path
+(`alias_module(__name__, "gotham....")`, `src/gotham/_compat.py`), which puts the
+new module into `sys.modules` under the old name. The old and new names are the
+same object, so monkeypatching old paths in tests and every legacy import keep
+working, and there are never two copies of the code. `tests/architecture/
+test_compat_alias.py` checks that every stub contains nothing else, points into
+`gotham`, and resolves to its target. S3.17 removes the stubs and `_compat`.
+Alternatives rejected: re-export shims (`from new import *`: a second module
+object, so monkeypatching the old path would silently not affect the moved
+code); updating every importer in the same commit as the move (large,
+risky diffs, and the test-suite imports would change in every step).
+
+**D-21. The repo-root `__init__.py` is deleted (S3.1, audit ENV-9).** With it,
+the repository directory (named `gotham`) was importable as the package
+`gotham` and shadowed `src/gotham`. It was empty and nothing imported through it.
+Packaging now finds packages in `.` and `src` (`[tool.setuptools.packages.find]
+where`); pytest and the Makefile no longer add `src` to the path. Only
+`pyrightconfig.json` keeps `src` in `extraPaths`, because a static type checker
+cannot follow the editable-install import hook.
+
 ## 2026-12-05: Refactor Stage 2 (layer rules)
 
 **D-18. Coverage is measured with `concurrency = ["thread", "greenlet"]`.**

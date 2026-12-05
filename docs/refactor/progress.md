@@ -4,6 +4,24 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor S3.1: src layout + old-path aliases
+
+**Done** (decisions D-20, D-21): `gotham` is now installed from `src/` by the
+project's packaging (`[tool.setuptools.packages.find] where = [".", "src"]`);
+the 9 console scripts are unchanged (checked in the built wheel). The repo-root
+`__init__.py` is deleted (it shadowed `src/gotham`). `gotham._compat.alias_module`
+keeps old import paths working as the same module object; 9 tests in
+`tests/architecture/test_compat_alias.py` (written first; they also check every
+stub in the repo).
+
+**`make check`:** OK. ruff clean; import contracts 3 kept; 31 architecture
+tests; basedpyright 0 errors; `make test` 1370 passed, 3 skipped, 23 xfailed,
+coverage 53.5% (floor 53.5%); integration 50 passed, 2 skipped; e2e 18 passed;
+pip-audit no new advisories; gitleaks passed.
+
+**Next:** make the location-keyed ratchets follow moves (`tools/quality/move.py`,
+per-file coverage floors), then S3.2.
+
 ## 2026-12-05: Refactor Stage 2: layer rules encoded (branch `refactor/architecture`)
 
 **Done** (S2.1, S2.2; decisions D-18, D-19):

@@ -14,7 +14,7 @@
 
 SHELL      := bash
 PYTEST     := uv run --frozen pytest -p no:cacheprovider
-LINT_IMPORTS := PYTHONPATH=src uv run --frozen lint-imports --no-cache
+LINT_IMPORTS := uv run --frozen lint-imports --no-cache
 HERMETIC   := not eval and not live and not requires_docker
 PARALLEL   := -n auto   # pytest-xdist: the suite is I/O-bound, ~3x faster
 CHANGED_PY  = $(shell tools/quality/changed_py.sh)
