@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional
 
 from bson import ObjectId
 
-from utilities.helpers.period_utils import FiscalYearCalculator, is_annual_form
+from gotham.domain.periods.fiscal import FiscalYearCalculator, is_annual_form
 
 logger = logging.getLogger(__name__)
 

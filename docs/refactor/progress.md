@@ -4,6 +4,35 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor S3.2: forms, periods, errors into the domain layer
+
+**Done** (decisions D-22, D-23, D-24):
+- Tooling first: `make move` (`tools/quality/move.py`) does the `git mv`, writes
+  the alias stub, re-keys the ruff/basedpyright/coverage ratchets, rewrites
+  production importers to the new path and re-wraps them. Coverage floors are
+  per file (185 files). The whole repo was formatted once (`29b364c`, listed in
+  `.git-blame-ignore-revs`; formatting only, proven by AST comparison).
+- Moved (code identical except 3 relative-import lines):
+  `cli/forms.py` → `domain/forms.py`; `utilities/helpers/period_utils.py` →
+  `domain/periods/fiscal.py`; `period_selectors` → `periods/selectors.py`;
+  `period_normalizer` → `periods/normalizer.py`; `fiscal_year_extractor` →
+  `periods/fiscal_year_extractor.py`; `filings_agent/period.py` →
+  `periods/filing_period.py`. 27 production import sites rewritten; tests
+  unchanged (they use the old paths through the stubs).
+- New: `domain/errors.py` (typed hierarchy + `is_retryable`, 17 tests first).
+- Deferred: `domain/sec_urls.py` → C11, `domain/numbers.py` → C9/C11 (they pull
+  single functions out of larger modules).
+- Mistake caught and fixed before it left the machine: a test commit swept in a
+  staged unrelated deletion; the last two local commits were rebuilt.
+
+**`make check`:** OK. 403 files formatted; ruff clean; import contracts 3 kept;
+31 architecture tests; basedpyright 0 errors; `make test` 1413 passed,
+3 skipped, 23 xfailed; coverage 53.7% (floor 53.5% → raised); integration 50
+passed, 2 skipped; e2e 18 passed; pip-audit no new advisories; gitleaks passed.
+
+**Next:** S3.3 (statements, concepts, filings decision/validation, earnings
+math into the domain), then STOP 1.
+
 ## 2026-12-05: Refactor S3.1: src layout + old-path aliases
 
 **Done** (decisions D-20, D-21): `gotham` is now installed from `src/` by the

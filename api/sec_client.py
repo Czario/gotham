@@ -13,7 +13,7 @@ import zlib
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 from pathlib import Path
-from utilities.helpers.period_utils import FiscalYearCalculator
+from gotham.domain.periods.fiscal import FiscalYearCalculator
 from utilities.sec_url_detector import SECURLDetector
 from utilities.sec_rate_limiter import _global_rate_limiter
 

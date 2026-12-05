@@ -6,7 +6,7 @@ Enhanced dimensional data filtering to ensure consistency with selected period
 import pandas as pd
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional
-from utilities.helpers.period_utils import PeriodParser, PeriodMatcher, PeriodConfig
+from gotham.domain.periods.fiscal import PeriodParser, PeriodMatcher, PeriodConfig
 
 
 def filter_dimensional_data_by_period_length(

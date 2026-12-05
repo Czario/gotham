@@ -339,7 +339,7 @@ class CompanyFactsReconciliationService:
             return stats
 
         if facts and not fiscal_year_convention:
-            from utilities.helpers.period_utils import FiscalYearCalculator
+            from gotham.domain.periods.fiscal import FiscalYearCalculator
 
             fiscal_year_convention = (
                 FiscalYearCalculator.detect_convention_from_company_facts(
@@ -433,7 +433,7 @@ class CompanyFactsReconciliationService:
         conv = gap.get("fiscal_year_convention") or "end"
         if fye:
             try:
-                from utilities.helpers.period_utils import FiscalYearCalculator
+                from gotham.domain.periods.fiscal import FiscalYearCalculator
 
                 computed_fy, computed_q = (
                     FiscalYearCalculator.calculate_fiscal_year_and_quarter(

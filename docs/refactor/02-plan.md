@@ -419,7 +419,7 @@ Order is bottom-up so moved code only depends on already-moved code. **STOP** af
 | Step | What | Protecting tests | Risk | Parallel |
 |---|---|---|---|---|
 | [x] S3.1 | `src/gotham` skeleton, src-layout packaging (console script names unchanged), alias helper `gotham._compat.alias()` + its tests (written first) | CLI, API, all | packaging/import path breakage in Docker | — |
-| [ ] S3.2 | `D/forms.py`, `D/sec_urls.py`, `D/numbers.py`, `D/errors.py` (empty hierarchy), `D/periods/*`, `D/periods/filing_period.py` | FP, API, UNIT | 17 importers of period_utils | — |
+| [x] S3.2 | `D/forms.py`, `D/errors.py` (hierarchy + `is_retryable`), `D/periods/*`, `D/periods/filing_period.py`. Deferred (they extract single functions from larger modules, which a whole-module alias cannot do): `D/sec_urls.py` → C11 (`sec_scraper_cli.parse_sec_filing_url` duplicates `D/forms.parse_sec_filing_url`), `D/numbers.py` → C9/C11 | FP, API, UNIT | 17 importers of period_utils | — |
 | [ ] S3.3 | `D/statements`, `D/concepts/*`, `D/filings/{decision,validation}`, `D/earnings/*` (incl. `DetectedPeriod` out of `agent/period.py`) | API, KB, UNIT, INT | hidden I/O in "pure" modules → place in `A` instead | — |
 | **STOP 1** | | | | |
 | [ ] S3.4 | `I/config/{filings,earnings,normalization}.py` moved as-is (import-time env reads preserved) | API, CLI, integration creds tests | import-order of `load_dotenv` | — |

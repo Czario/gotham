@@ -242,7 +242,7 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     app.no_new_concept = bool(payload.get("no_new_concept"))
     raw_stmt = payload.get("statement") or payload.get("target_statement")
     if raw_stmt and str(raw_stmt).strip():
-        from cli.forms import canonicalize_statement_type
+        from gotham.domain.forms import canonicalize_statement_type
 
         app.target_statement = canonicalize_statement_type(str(raw_stmt).strip())
     else:

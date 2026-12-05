@@ -15,7 +15,7 @@ from dateutil.relativedelta import relativedelta
 from typing import Dict, List, Optional, Any, Union, Sequence
 from bs4 import BeautifulSoup
 from core.extractors.sec_data_extractors import extract_period_info_from_sec_api
-from utilities.helpers.period_utils import (
+from gotham.domain.periods.fiscal import (
     PeriodConfig,
     PeriodParser,
     PeriodClassifier,

@@ -30,7 +30,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 
-from cli.forms import parse_statement_list  # noqa: E402
+from gotham.domain.forms import parse_statement_list  # noqa: E402
 from earnings_agents.config import (  # noqa: E402
     GEMINI_API_KEY,
     DEEPSEEK_API_KEY,

@@ -30,7 +30,7 @@ logger = LoggerConfig.setup_logging(
 
 from database.config.mongodb_config import DatabaseConfig
 from api.sec_client import SECAPIClient, FOREIGN_ANNUAL_FORMS
-from utilities.helpers.period_utils import is_annual_form
+from gotham.domain.periods.fiscal import is_annual_form
 from core.processors.statement_processor import EnhancedFinancialStatementProcessor
 
 # Raw DB repository layer removed — normalization service writes directly to normalize_data
@@ -66,7 +66,7 @@ from cli.progress import (  # noqa: F401
     ProgressManager,
     ProcessingSummary,
 )
-from cli.forms import (  # noqa: F401
+from gotham.domain.forms import (  # noqa: F401
     DEFAULT_XBRL_FORMS,
     ALL_EARNINGS_FORMS,
     parse_sec_filing_url,
@@ -1260,7 +1260,7 @@ class SECDataScraperApp:
             ) or None
             # Compute a human-readable fiscal period label: "FY 2026 Q1" or "FY 2026"
             try:
-                from utilities.helpers.period_utils import FiscalYearCalculator as _FYC
+                from gotham.domain.periods.fiscal import FiscalYearCalculator as _FYC
                 from datetime import datetime as _dt2
 
                 _rd = self._last_report_date
@@ -1414,7 +1414,7 @@ class SECDataScraperApp:
             company = company_data or self.current_company_data or {}
             fiscal_year_end = self._get_authoritative_fiscal_year_end(company)
             fiscal_year_conv = self._get_authoritative_fiscal_year_convention(company)
-            from utilities.helpers.period_utils import FiscalYearCalculator
+            from gotham.domain.periods.fiscal import FiscalYearCalculator
 
             fiscal_year, quarter = (
                 FiscalYearCalculator.calculate_fiscal_year_and_quarter(
@@ -1541,7 +1541,7 @@ class SECDataScraperApp:
                 fiscal_year_conv = self._get_authoritative_fiscal_year_convention(
                     company
                 )
-                from utilities.helpers.period_utils import FiscalYearCalculator
+                from gotham.domain.periods.fiscal import FiscalYearCalculator
 
                 fiscal_year, quarter = (
                     FiscalYearCalculator.calculate_fiscal_year_and_quarter(
@@ -1690,7 +1690,7 @@ class SECDataScraperApp:
                 }
             return None
         try:
-            from utilities.helpers.period_utils import FiscalYearCalculator
+            from gotham.domain.periods.fiscal import FiscalYearCalculator
 
             fiscal_year, quarter = (
                 FiscalYearCalculator.calculate_fiscal_year_and_quarter(
@@ -1847,7 +1847,7 @@ class SECDataScraperApp:
         # 2. Check DB anchors if DB available
         if not convention and cik and self.db is not None and fye:
             try:
-                from utilities.helpers.period_utils import FiscalYearCalculator
+                from gotham.domain.periods.fiscal import FiscalYearCalculator
 
                 anchors = []
                 for col in ("concept_values_quarterly", "concept_values_annual"):
@@ -1889,7 +1889,7 @@ class SECDataScraperApp:
         # 3. For Jan/Feb filers (or uninitialized companies), query SEC company facts
         if not convention and cik and (not fye or str(fye)[:2] in ("01", "02")):
             try:
-                from utilities.helpers.period_utils import FiscalYearCalculator
+                from gotham.domain.periods.fiscal import FiscalYearCalculator
 
                 sec_client = getattr(self, "sec_client", None)
                 if not sec_client or not hasattr(sec_client, "get_company_facts"):
@@ -1923,7 +1923,7 @@ class SECDataScraperApp:
         if not self.target_fiscal_year:
             return filings_list
 
-        from utilities.helpers.period_utils import FiscalYearCalculator
+        from gotham.domain.periods.fiscal import FiscalYearCalculator
 
         fiscal_year_end_code = self._get_authoritative_fiscal_year_end(company_data)
         fiscal_year_conv = self._get_authoritative_fiscal_year_convention(company_data)
@@ -2050,7 +2050,7 @@ class SECDataScraperApp:
         if not missing_quarters:
             return filtered_filings
 
-        from utilities.helpers.period_utils import FiscalYearCalculator
+        from gotham.domain.periods.fiscal import FiscalYearCalculator
 
         prior_by_q: Dict[int, Dict] = {}
         for filing in all_filings:
@@ -2108,7 +2108,7 @@ class SECDataScraperApp:
         if len(filings) <= 1:
             return filings
 
-        from utilities.helpers.period_utils import FiscalYearCalculator
+        from gotham.domain.periods.fiscal import FiscalYearCalculator
 
         company = company_data or self.current_company_data or {}
         fiscal_year_end_code = self._get_authoritative_fiscal_year_end(company)
@@ -2205,7 +2205,7 @@ class SECDataScraperApp:
         period_type = "annual" if is_annual_form(form_type) else "quarterly"
         if report_period:
             try:
-                from utilities.helpers.period_utils import FiscalYearCalculator
+                from gotham.domain.periods.fiscal import FiscalYearCalculator
 
                 fiscal_year_end = self._get_authoritative_fiscal_year_end(
                     self.current_company_data
@@ -2361,7 +2361,7 @@ class SECDataScraperApp:
         fiscal_quarter = None
         if self.current_company_data:
             try:
-                from utilities.helpers.period_utils import FiscalYearCalculator
+                from gotham.domain.periods.fiscal import FiscalYearCalculator
 
                 fiscal_year_end = self._get_authoritative_fiscal_year_end(
                     self.current_company_data
@@ -2505,7 +2505,7 @@ class SECDataScraperApp:
                 )
                 if fiscal_year_end_code and "reportDate" in filing_info:
                     try:
-                        from utilities.helpers.period_utils import FiscalYearCalculator
+                        from gotham.domain.periods.fiscal import FiscalYearCalculator
 
                         report_end_date = filing_info["reportDate"]
                         if isinstance(report_end_date, str):
@@ -3538,7 +3538,7 @@ def should_process_filing_for_download_period(
         return True
 
     # Extract fiscal period information from filing
-    from utilities.helpers.period_utils import FiscalYearCalculator
+    from gotham.domain.periods.fiscal import FiscalYearCalculator
 
     # Get filing date and company fiscal year end
     filing_date = filing.get("reportDate") or filing.get("filingDate", "")
