@@ -1,0 +1,26 @@
+{
+  "reply": "{\"a\": 1}",
+  "requests": [
+    {
+      "body": {
+        "format": "json",
+        "model": "filings-model",
+        "options": {
+          "num_ctx": 4096,
+          "temperature": 0.0
+        },
+        "prompt": "Summarize: revenue 10.",
+        "stream": true
+      },
+      "headers": {
+        "accept": "application/json",
+        "accept-encoding": "gzip, deflate, zstd",
+        "connection": "keep-alive",
+        "content-type": "application/json",
+        "user-agent": "ollama-python/0.6.3 (<platform>) Python/3.12.12"
+      },
+      "method": "POST",
+      "path": "/ollama/api/generate"
+    }
+  ]
+}

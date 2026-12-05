@@ -1,0 +1,235 @@
+{
+  "requests": [
+    {
+      "body": {
+        "messages": [
+          {
+            "content": "You are an extraction agent.",
+            "role": "system"
+          },
+          {
+            "content": "Extract the income statement.",
+            "role": "user"
+          }
+        ],
+        "model": "earnings-groq-model",
+        "stream": false,
+        "temperature": 0.0,
+        "tools": [
+          {
+            "function": {
+              "description": "Search the document for a phrase.",
+              "name": "search",
+              "parameters": {
+                "properties": {
+                  "limit": {
+                    "default": 5,
+                    "type": "integer"
+                  },
+                  "query": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          },
+          {
+            "function": {
+              "description": "Read a range of lines.",
+              "name": "read_lines",
+              "parameters": {
+                "properties": {
+                  "end": {
+                    "type": "integer"
+                  },
+                  "start": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "start",
+                  "end"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          },
+          {
+            "function": {
+              "description": "Call this when you have extracted ALL metrics.  Pass a JSON string with:\n  - __scale__: \"millions\", \"thousands\", \"billions\", or \"as-is\"\n  - __currency__: the currency you extracted \u2014 \"USD\" when the filing's\n    USD presentation was used, otherwise the reported ISO code (EUR, TWD,\n    ...). No conversion is ever performed; values are stored as reported.\n  - __company_name__: the company name as printed in the document you\n    extracted from (verified semantically against the target company/ticker)\n  - __evidence__: a JSON object mapping each metric key to its source\n    evidence: {\"lines\": [start, end]} \u2014 the line range you read the\n    value from (omit lines for values you computed).  Do NOT include\n    scale per value \u2014 __scale__ covers it.  DO include \"currency\":\n    \"<ISO>\" for each value when the document mixes currencies (e.g. a\n    USD translation alongside the EUR statements)\n  - __missing__: a comma-separated list of bracketed keys or labels you\n    searched for but could not locate in the document (omit if none)\n  - __derived__: a comma-separated list of bracketed keys you COMPUTED\n    (via compute()/calculate()) rather than read verbatim from the filing\n    (omit if none)\n  - __cashflow_basis__: REQUIRED when cashflow is being extracted \u2014 the\n    cash-flow statement's column basis you observed via\n    detect_cashflow_period_basis(), one of: \"quarterly\", \"ytd_6m\",\n    \"ytd_9m\", or \"annual\".  If it is ytd_6m/ytd_9m, every cash-flow\n    FLOW row you report MUST be de-accumulated (listed in __derived__)\n    or it will be omitted from the quarterly save.\n  - __guidance__: OPTIONAL list of forward-looking Guidance/Outlook numbers\n    (one object per guidance number \u2014 see the GUIDANCE EXTRACTION block in\n    the system prompt for the exact contract).  Omit when the filing has\n    no quantitative guidance.  This is NEVER reported-period data: guidance\n    numbers are the FUTURE-period figures from the outlook section only.\n  - Each existing concept's value, keyed by the EXACT bracketed key copied\n    from the concept list (never invent or alter a taxonomy key).\nNegative amounts (\"(1,234)\" in the filing) must carry the minus sign: -1234.\nIf the document is semantically for a completely different company, set \"__company_mismatch__\": true and return NO metric values (never set this for abbreviations or name variations like \"ABC CO\" vs \"ABC Company\").\nOMIT any concept you cannot find.",
+              "name": "finalize_extraction",
+              "parameters": {
+                "properties": {
+                  "result_json": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "result_json"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "headers": {
+        "accept": "application/json",
+        "accept-encoding": "gzip, deflate",
+        "authorization": "Bearer test-groq-key",
+        "connection": "keep-alive",
+        "content-type": "application/json",
+        "user-agent": "OpenAI/Python 3.14.1",
+        "x-stainless-async": "false",
+        "x-stainless-lang": "python",
+        "x-stainless-package-version": "3.14.1",
+        "x-stainless-raw-response": "true",
+        "x-stainless-read-timeout": "31.0",
+        "x-stainless-retry-count": "0",
+        "x-stainless-runtime": "CPython"
+      },
+      "method": "POST",
+      "path": "/groq/v1/chat/completions"
+    },
+    {
+      "body": {
+        "messages": [
+          {
+            "content": "You are an extraction agent.",
+            "role": "system"
+          },
+          {
+            "content": "Extract the income statement.",
+            "role": "user"
+          },
+          {
+            "content": "looking",
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": "{\"query\": \"revenue\"}",
+                  "name": "search"
+                },
+                "id": "call_a",
+                "type": "function"
+              },
+              {
+                "function": {
+                  "arguments": "{not json",
+                  "name": "read_lines"
+                },
+                "id": "call_b",
+                "type": "function"
+              }
+            ]
+          },
+          {
+            "content": "hit for revenue (5)",
+            "role": "tool",
+            "tool_call_id": "call_a"
+          },
+          {
+            "content": "Error: Invalid arguments for tool read_lines: Function read_lines arguments:\n\n{not json\n\nare not valid JSON. Received JSONDecodeError Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\nFor troubleshooting, visit: https://docs.langchain.com/oss/python/langchain/errors/OUTPUT_PARSING_FAILURE ",
+            "role": "tool",
+            "tool_call_id": "call_b"
+          }
+        ],
+        "model": "earnings-groq-model",
+        "stream": false,
+        "temperature": 0.0,
+        "tools": [
+          {
+            "function": {
+              "description": "Search the document for a phrase.",
+              "name": "search",
+              "parameters": {
+                "properties": {
+                  "limit": {
+                    "default": 5,
+                    "type": "integer"
+                  },
+                  "query": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          },
+          {
+            "function": {
+              "description": "Read a range of lines.",
+              "name": "read_lines",
+              "parameters": {
+                "properties": {
+                  "end": {
+                    "type": "integer"
+                  },
+                  "start": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "start",
+                  "end"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          },
+          {
+            "function": {
+              "description": "Call this when you have extracted ALL metrics.  Pass a JSON string with:\n  - __scale__: \"millions\", \"thousands\", \"billions\", or \"as-is\"\n  - __currency__: the currency you extracted \u2014 \"USD\" when the filing's\n    USD presentation was used, otherwise the reported ISO code (EUR, TWD,\n    ...). No conversion is ever performed; values are stored as reported.\n  - __company_name__: the company name as printed in the document you\n    extracted from (verified semantically against the target company/ticker)\n  - __evidence__: a JSON object mapping each metric key to its source\n    evidence: {\"lines\": [start, end]} \u2014 the line range you read the\n    value from (omit lines for values you computed).  Do NOT include\n    scale per value \u2014 __scale__ covers it.  DO include \"currency\":\n    \"<ISO>\" for each value when the document mixes currencies (e.g. a\n    USD translation alongside the EUR statements)\n  - __missing__: a comma-separated list of bracketed keys or labels you\n    searched for but could not locate in the document (omit if none)\n  - __derived__: a comma-separated list of bracketed keys you COMPUTED\n    (via compute()/calculate()) rather than read verbatim from the filing\n    (omit if none)\n  - __cashflow_basis__: REQUIRED when cashflow is being extracted \u2014 the\n    cash-flow statement's column basis you observed via\n    detect_cashflow_period_basis(), one of: \"quarterly\", \"ytd_6m\",\n    \"ytd_9m\", or \"annual\".  If it is ytd_6m/ytd_9m, every cash-flow\n    FLOW row you report MUST be de-accumulated (listed in __derived__)\n    or it will be omitted from the quarterly save.\n  - __guidance__: OPTIONAL list of forward-looking Guidance/Outlook numbers\n    (one object per guidance number \u2014 see the GUIDANCE EXTRACTION block in\n    the system prompt for the exact contract).  Omit when the filing has\n    no quantitative guidance.  This is NEVER reported-period data: guidance\n    numbers are the FUTURE-period figures from the outlook section only.\n  - Each existing concept's value, keyed by the EXACT bracketed key copied\n    from the concept list (never invent or alter a taxonomy key).\nNegative amounts (\"(1,234)\" in the filing) must carry the minus sign: -1234.\nIf the document is semantically for a completely different company, set \"__company_mismatch__\": true and return NO metric values (never set this for abbreviations or name variations like \"ABC CO\" vs \"ABC Company\").\nOMIT any concept you cannot find.",
+              "name": "finalize_extraction",
+              "parameters": {
+                "properties": {
+                  "result_json": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "result_json"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "headers": {
+        "accept": "application/json",
+        "accept-encoding": "gzip, deflate",
+        "authorization": "Bearer test-groq-key",
+        "connection": "keep-alive",
+        "content-type": "application/json",
+        "user-agent": "OpenAI/Python 3.14.1",
+        "x-stainless-async": "false",
+        "x-stainless-lang": "python",
+        "x-stainless-package-version": "3.14.1",
+        "x-stainless-raw-response": "true",
+        "x-stainless-read-timeout": "31.0",
+        "x-stainless-retry-count": "0",
+        "x-stainless-runtime": "CPython"
+      },
+      "method": "POST",
+      "path": "/groq/v1/chat/completions"
+    }
+  ],
+  "result": {
+    "ok": 1
+  }
+}

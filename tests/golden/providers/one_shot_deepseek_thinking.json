@@ -1,0 +1,36 @@
+[
+  {
+    "body": {
+      "messages": [
+        {
+          "content": "x",
+          "role": "user"
+        }
+      ],
+      "model": "filings-model",
+      "reasoning_effort": "high",
+      "stream": false,
+      "temperature": 0.0,
+      "thinking": {
+        "type": "enabled"
+      }
+    },
+    "headers": {
+      "accept": "application/json",
+      "accept-encoding": "gzip, deflate",
+      "authorization": "Bearer test-deepseek-key",
+      "connection": "keep-alive",
+      "content-type": "application/json",
+      "user-agent": "OpenAI/Python 3.14.1",
+      "x-stainless-async": "false",
+      "x-stainless-lang": "python",
+      "x-stainless-package-version": "3.14.1",
+      "x-stainless-raw-response": "true",
+      "x-stainless-read-timeout": "32.0",
+      "x-stainless-retry-count": "0",
+      "x-stainless-runtime": "CPython"
+    },
+    "method": "POST",
+    "path": "/deepseek/v1/chat/completions"
+  }
+]

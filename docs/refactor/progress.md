@@ -12,6 +12,7 @@ Owner OK for C8 ("continue with C8").
   a direct dependency; orchestration characterization recorded first (D-55).
 - C8b: old runner and fake built-in tools deleted; shared tools in
   `harness/tools/builtin.py`; stock audit calls the loop directly (D-56).
+- C8d: provider HTTP requests recorded per provider and client (D-57); KB-29 found.
 
 ## 2026-12-05: Refactor Stage 4 C7 (agent loop on ADK), done; STOP
 

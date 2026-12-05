@@ -1,0 +1,209 @@
+{
+  "requests": [
+    {
+      "body": {
+        "messages": [
+          {
+            "content": "You are a filings agent. Return JSON like {\"a\": 1}.",
+            "role": "system"
+          },
+          {
+            "content": "Review this filing.",
+            "role": "user"
+          }
+        ],
+        "model": "filings-model",
+        "options": {
+          "num_ctx": 4096,
+          "temperature": 0.0
+        },
+        "stream": true,
+        "tools": [
+          {
+            "function": {
+              "description": "Search the document for a phrase.",
+              "name": "search",
+              "parameters": {
+                "properties": {
+                  "limit": {
+                    "type": "integer"
+                  },
+                  "query": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          },
+          {
+            "function": {
+              "description": "Read a range of lines.",
+              "name": "read_lines",
+              "parameters": {
+                "properties": {
+                  "end": {
+                    "type": "integer"
+                  },
+                  "start": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "start",
+                  "end"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          },
+          {
+            "function": {
+              "description": "Call this when you are done. Pass a single JSON object string containing your final result (decisions, findings, or records).",
+              "name": "finalize_review",
+              "parameters": {
+                "properties": {
+                  "result_json": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "result_json"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "headers": {
+        "accept": "application/json",
+        "accept-encoding": "gzip, deflate, zstd",
+        "connection": "keep-alive",
+        "content-type": "application/json",
+        "user-agent": "ollama-python/0.6.3 (<platform>) Python/3.12.12"
+      },
+      "method": "POST",
+      "path": "/ollama/api/chat"
+    },
+    {
+      "body": {
+        "messages": [
+          {
+            "content": "You are a filings agent. Return JSON like {\"a\": 1}.",
+            "role": "system"
+          },
+          {
+            "content": "Review this filing.",
+            "role": "user"
+          },
+          {
+            "content": "looking",
+            "role": "assistant",
+            "tool_calls": [
+              {
+                "function": {
+                  "arguments": {
+                    "query": "revenue"
+                  },
+                  "name": "search"
+                }
+              }
+            ]
+          },
+          {
+            "content": "hit for revenue (5)",
+            "role": "tool"
+          }
+        ],
+        "model": "filings-model",
+        "options": {
+          "num_ctx": 4096,
+          "temperature": 0.0
+        },
+        "stream": true,
+        "tools": [
+          {
+            "function": {
+              "description": "Search the document for a phrase.",
+              "name": "search",
+              "parameters": {
+                "properties": {
+                  "limit": {
+                    "type": "integer"
+                  },
+                  "query": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          },
+          {
+            "function": {
+              "description": "Read a range of lines.",
+              "name": "read_lines",
+              "parameters": {
+                "properties": {
+                  "end": {
+                    "type": "integer"
+                  },
+                  "start": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "start",
+                  "end"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          },
+          {
+            "function": {
+              "description": "Call this when you are done. Pass a single JSON object string containing your final result (decisions, findings, or records).",
+              "name": "finalize_review",
+              "parameters": {
+                "properties": {
+                  "result_json": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "result_json"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "function"
+          }
+        ]
+      },
+      "headers": {
+        "accept": "application/json",
+        "accept-encoding": "gzip, deflate, zstd",
+        "connection": "keep-alive",
+        "content-type": "application/json",
+        "user-agent": "ollama-python/0.6.3 (<platform>) Python/3.12.12"
+      },
+      "method": "POST",
+      "path": "/ollama/api/chat"
+    }
+  ],
+  "result": {
+    "ok": 1
+  }
+}
