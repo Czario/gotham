@@ -609,6 +609,8 @@ def build_profile_document_tools(
     """
     from langchain_core.tools import tool as _lc_tool
 
+    from gotham.harness.tools.documents import group_blocks
+
     lines = (document_text or "").split("\n")
     total_lines = len(lines)
     total_chars = len(document_text or "")
@@ -652,12 +654,7 @@ def build_profile_document_tools(
 
         ctx = max(0, min(int(context_lines), 10))
         cap = max(1, min(int(max_matches), 35))
-        blocks: list[list[int]] = [[matched_idxs[0]]]
-        for m in matched_idxs[1:]:
-            if m - blocks[-1][-1] <= ctx * 2:
-                blocks[-1].append(m)
-            else:
-                blocks.append([m])
+        blocks = group_blocks(matched_idxs, ctx)
 
         match_set = set(matched_idxs)
         out: list[str] = [
