@@ -57,9 +57,10 @@ class LoggerConfig:
         Returns:
             logging.Logger: Configured root logger
         """
-        # Create logs directory if it doesn't exist
+        # Create logs directory only when file_output is enabled (or explicitly needed)
         log_path = Path(log_dir)
-        log_path.mkdir(exist_ok=True)
+        if file_output:
+            log_path.mkdir(parents=True, exist_ok=True)
 
         # Configure root logger
         root_logger = logging.getLogger()
@@ -250,3 +251,80 @@ def get_performance_logger() -> logging.Logger:
 def get_error_logger() -> logging.Logger:
     """Get the error logger"""
     return logging.getLogger("errors")
+
+
+class StatusLoggingHandler(logging.Handler):
+    """Handler for status messages that always appear in console."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            from tqdm import tqdm
+
+            msg = self.format(record)
+            tqdm.write(msg, file=sys.stdout)
+        except ImportError:
+            sys.stdout.write(self.format(record) + "\n")
+            sys.stdout.flush()
+        except Exception:
+            self.handleError(record)
+
+
+def get_status_logger(name: str) -> logging.Logger:
+    """Get a status logger that always shows messages in console (idempotent)."""
+    logger_name = f"{name}.status"
+    logger = logging.getLogger(logger_name)
+    has_status_handler = any(
+        isinstance(handler, StatusLoggingHandler) for handler in logger.handlers
+    )
+    if not has_status_handler:
+        status_handler = StatusLoggingHandler()
+        status_handler.setLevel(logging.INFO)
+        status_handler.setFormatter(logging.Formatter("📊 %(message)s"))
+        logger.addHandler(status_handler)
+        logger.setLevel(logging.INFO)
+        logger.propagate = False
+    return logger
+
+
+def configure(
+    *,
+    level: str | int = "INFO",
+    fmt: Optional[str] = None,
+    datefmt: str = "%Y-%m-%d %H:%M:%S",
+    detailed: bool = False,
+    console_output: bool = True,
+    file_output: bool = False,
+    log_file: Optional[str] = None,
+    log_dir: str = "logs",
+    stream=None,
+) -> logging.Logger:
+    """Single logging bootstrap entry point (Stage 4, C2; called from ``interface/``)."""
+    level_name = (
+        logging.getLevelName(level) if isinstance(level, int) else str(level).upper()
+    )
+    if fmt is not None:
+        root_logger = logging.getLogger()
+        numeric = (
+            level
+            if isinstance(level, int)
+            else LoggerConfig.LOG_LEVELS.get(level_name, logging.INFO)
+        )
+        root_logger.setLevel(numeric)
+        root_logger.handlers.clear()
+        if console_output:
+            handler: logging.Handler = logging.StreamHandler(stream or sys.stderr)
+            handler.setLevel(numeric)
+            handler.setFormatter(logging.Formatter(fmt, datefmt=datefmt))
+            root_logger.addHandler(handler)
+        else:
+            root_logger.addHandler(logging.NullHandler())
+        return root_logger
+
+    return LoggerConfig.setup_logging(
+        level=level_name,
+        log_file=log_file,
+        log_dir=log_dir,
+        detailed=detailed,
+        console_output=console_output,
+        file_output=file_output,
+    )

@@ -4,6 +4,23 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor Stage 4 C2: unified logging bootstrap
+
+**Done** (decisions D-41): Added `configure(...)`, `StatusLoggingHandler`, and
+`get_status_logger(...)` to `src/gotham/infrastructure/observability/logging.py`,
+exposed `configure_logging` from `src/gotham/interface/composition.py`, migrated
+`service.py` and `quarterly.py`, and deleted the duplicate
+`normalization_logging.py` (285 lines removed). Pinned handler snapshots in
+`tests/unit/infrastructure/test_logging_bootstrap.py`.
+
+**`make check`:** OK. 402 files formatted; ruff clean; import contracts 5 kept;
+25 architecture tests; basedpyright 0 errors; `make test` 1519 passed,
+3 skipped, 23 xfailed; coverage 58.9% (floor 58.7% → raised to 58.9%);
+integration passed; e2e 18 passed; pip-audit no new advisories; semgrep clean;
+gitleaks passed.
+
+**Next:** C3 (`SecHttpClient`), then Stage 4 STOP 1.
+
 ## 2026-12-05: Refactor Stage 4 C1: centralized typed Settings
 
 **Done** (decisions D-40):

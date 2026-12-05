@@ -448,7 +448,7 @@ STOP after every 3, and after C5, C6, C7, C8 (provider/loop/context).
 | Step | Concern | Proof of no behavior change | Parallel |
 |---|---|---|---|
 | [x] C1 | Config → `Settings` (`infrastructure/config/settings.py`: `SecretStr` secrets, `profile="filings"\|"earnings"` defaults, `env_bool`/`env_str`); `filings.py`/`earnings.py` delegated to `Settings`; removed 5 infrastructure `TEMPORARY_EXCEPTIONS` (`mda`, `edgar`, `ticker_resolver`, `audit_log`, `session_ledger`) | `tests/unit/infrastructure/test_settings.py` (21 tests written first) + `test_config_env_lookup.py` | ∥ C2, C3, C4 |
-| [ ] C2 | Logging bootstrap once in `X` | log-handler snapshot test per entry point | ∥ C1, C3, C4 |
+| [x] C2 | Logging bootstrap unified in `infrastructure/observability/logging.py::configure()` (exposed via `interface/composition.py::configure_logging`); merged `get_status_logger`/`StatusLoggingHandler` from `normalization_logging.py` and deleted duplicate `normalization_logging.py` | `tests/unit/infrastructure/test_logging_bootstrap.py` (handler snapshot tests) | ∥ C1, C3, C4 |
 | [ ] C3 | SEC HTTP: `SecHttpClient` (shared limiter, retry, per-caller UA kept) | FakeHttp request-sequence goldens (URL, headers, retries) | ∥ |
 | **STOP** | | | |
 | [ ] C4 | Mongo/Redis client factory, DB name from Settings (KB-6 behavior kept, fixed in Stage 5) | INT + KB-6 test | ∥ C1–C3 |

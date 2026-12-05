@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from gotham.infrastructure.observability.logging import configure as configure_logging
+
 
 @dataclass
 class AppContainer:
@@ -23,3 +25,6 @@ def build_container(**overrides: Any) -> AppContainer:
     """Create a minimal container for entry points (expanded in Stage 4)."""
     settings = overrides.pop("settings", None)
     return AppContainer(settings=settings, extra=dict(overrides))
+
+
+__all__ = ["AppContainer", "build_container", "configure_logging"]
