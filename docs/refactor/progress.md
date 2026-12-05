@@ -4,6 +4,26 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Audit of the second agent's S3.7–C5 commits, and fixes
+
+**Audit result.** Verified OK: S3.7–S3.15 moves byte-identical (only
+documented `# nosemgrep` comments added); no coverage floor lowered; no test
+skipped or xfailed; C1 config values identical under 4 env profiles; C4 close
+semantics; S3.16 deletions had no live importers. Problems found:
+- Gate red at 1458474 (total 59.6% < 60.0%, 5 files below floor).
+- F7: C5 regression in the earnings chat fallback (D-45).
+- F2: C1 left env reads in 5 application modules (TEMPORARY_EXCEPTIONS "→ C1").
+- F5: C2 logging bootstrap has no per-entry-point handler test; F8: C2/C3
+  shared modules (`configure`, `SecHttpClient`) have no production caller.
+- F9: `EDGAR_RATE_LIMIT` is ignored since C3 (shared limiter is fixed at 8/s).
+- F1: no API golden for `gotham.domain.earnings.period`; F6: the KB-9 test
+  builds its own limiter instead of checking the production one.
+
+**Done:**
+- `62d0bc6` gate green again with characterization tests (floors untouched);
+  de-flaked a retry test that recorded another thread's `time.sleep` calls.
+- F7 fixed with a failing test first (D-45).
+
 ## 2026-12-05: Refactor Stage 4 C5: ADK BaseLlm providers + harness model registry (Stage 4 STOP 2)
 
 **Done** (decisions D-44):

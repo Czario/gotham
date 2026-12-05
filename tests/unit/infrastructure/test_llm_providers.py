@@ -301,3 +301,38 @@ def test_one_shot_and_chat_builders_preserve_request_kwargs(
     spec = resolve_model_spec(profile="earnings", provider="deepseek")
     assert spec.model_id == earnings_cfg.DEEPSEEK_MODEL
     assert build_chat_llm(profile="earnings", provider="deepseek") is not None
+
+
+@pytest.mark.parametrize("request_timeout", [None, 12.5])
+def test_unknown_earnings_chat_provider_falls_back_to_a_configured_ollama(
+    request_timeout: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Before C5 an unrecognised earnings provider (e.g. ``openai``) built a
+    ChatOllama with OLLAMA_BASE_URL and OLLAMA_NUM_CTX; C5 passed None for both."""
+    captured: list[dict[str, Any]] = []
+
+    class _FakeOllama:
+        def __init__(self, **kwargs: Any) -> None:
+            captured.append(kwargs)
+
+    monkeypatch.setitem(
+        sys.modules, "langchain_ollama", SimpleNamespace(ChatOllama=_FakeOllama)
+    )
+    monkeypatch.setattr(earnings_cfg, "LLM_CACHE_ENABLED", False)
+    build_chat_llm(
+        profile="earnings", provider="openai", request_timeout=request_timeout
+    )
+    assert captured == [
+        {
+            "base_url": earnings_cfg.OLLAMA_BASE_URL,
+            "model": earnings_cfg.OLLAMA_MODEL,
+            "temperature": 0.0,
+            "num_ctx": earnings_cfg.OLLAMA_NUM_CTX,
+        }
+    ]
+    assert captured[0]["base_url"] and captured[0]["num_ctx"]
+
+
+def test_unknown_filings_chat_provider_is_rejected() -> None:
+    with pytest.raises(ValueError, match="Unsupported LLM_PROVIDER 'openai'"):
+        build_chat_llm(profile="filings", provider="openai")

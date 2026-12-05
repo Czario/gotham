@@ -4,6 +4,20 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Audit of S3.7–C5 (second agent's commits)
+
+**D-45. C5 regression fixed: earnings chat fallback to Ollama keeps its URL and context.**
+Before C5, `earnings_llm.build_chat_llm` sent any provider name it did not
+recognise (e.g. `openai`) to `ChatOllama(base_url=OLLAMA_BASE_URL,
+num_ctx=OLLAMA_NUM_CTX)`. C5's `factory.build_chat_llm` used the resolved
+spec, so the same call passed `base_url=None, num_ctx=None` (found by diffing
+constructor kwargs of 74 builder calls at 395ba20 vs 1458474: 72 identical,
+these 2 not). The fall-through now takes the URL and context size from the
+Ollama spec. Filings still rejects unknown providers (`get_model_name`
+raises, as before C5); both are pinned in `test_llm_providers.py`.
+Alternative considered: reject unknown earnings providers. Rejected: a
+behavior change, belongs in Stage 5 if wanted.
+
 ## 2026-12-05: Refactor Stage 4
 
 **D-44. C5 unified LLM provider layer on Google ADK `BaseLlm` + `harness/models/registry.py`.**
