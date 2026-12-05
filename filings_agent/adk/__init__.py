@@ -10,7 +10,7 @@ ADK built-in tools & services (``exit_loop``, ``load_artifacts``,
 
 from __future__ import annotations
 
-from .builtin_tools import (
+from gotham.harness.orchestration.legacy_builtin_tools import (
     ADKAgentTool,
     HAS_ADK_BUILTIN_TOOLS,
     InMemoryArtifactService,
@@ -21,7 +21,7 @@ from .builtin_tools import (
     build_adk_transfer_to_agent_tool,
     wrap_custom_function_tool,
 )
-from .harness import (
+from gotham.harness.orchestration.legacy_runner import (
     ADKGraphRunner,
     ADKLlmAgent,
     ADKLoopAgent,

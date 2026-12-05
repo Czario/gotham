@@ -621,7 +621,7 @@ class SECDataScraperApp:
 
     def _build_company_agent_graph(self):
         """Build the company-stage graph (P7) over the normalizer's target DB."""
-        from filings_agent.company_graph import build_company_graph
+        from gotham.application.filings.company_pipeline import build_company_graph
         from gotham.infrastructure.storage.mongo.validation_reports import (
             ValidationReportStore,
         )
@@ -650,7 +650,10 @@ class SECDataScraperApp:
         try:
             if self._company_graph is None:
                 self._company_graph = self._build_company_agent_graph()
-            from filings_agent.state import company_state_summary, new_company_state
+            from gotham.application.filings.state import (
+                company_state_summary,
+                new_company_state,
+            )
 
             session = getattr(self, "_agent_session", None)
             state = new_company_state(
@@ -678,7 +681,7 @@ class SECDataScraperApp:
         """
         if self._filing_graph is not None:
             return self._filing_graph
-        from filings_agent.graph import build_filing_graph
+        from gotham.application.filings.pipeline import build_filing_graph
         from gotham.infrastructure.storage.mongo.validation_reports import (
             ValidationReportStore,
         )
@@ -695,7 +698,7 @@ class SECDataScraperApp:
         """Build (and cache) the guidance-only agent graph (extract_guidance → save_guidance)."""
         if self._guidance_only_graph is not None:
             return self._guidance_only_graph
-        from filings_agent.graph import build_guidance_only_graph
+        from gotham.application.filings.pipeline import build_guidance_only_graph
 
         self._guidance_only_graph = build_guidance_only_graph(
             on_event=self._agent_event_sink(),
@@ -2271,7 +2274,7 @@ class SECDataScraperApp:
             )
 
         try:
-            from filings_agent.state import new_state
+            from gotham.application.filings.state import new_state
             from filings_agent.hooks import set_detail_callback
 
             agent_state = new_state(
@@ -2557,7 +2560,7 @@ class SECDataScraperApp:
                         find_local_html,
                         read_html_file,
                     )
-                    from filings_agent.nodes.html_extract_agent import (
+                    from gotham.application.filings.agents.html_extract.agent import (
                         extract_statements_from_html_agent,
                     )
                     from gotham.infrastructure.xbrl.sec_data_extractors import (
@@ -2776,7 +2779,7 @@ class SECDataScraperApp:
                 # performs pure normalization → validation/review/repair →
                 # the sole persist node. No statement write occurs in this
                 # scraper method anymore.
-                from filings_agent.state import new_state
+                from gotham.application.filings.state import new_state
 
                 self.progress.set_status("running filing agent...")
                 filing_date = filing_info.get(
@@ -5029,7 +5032,7 @@ def main(argv: Optional[Sequence[str]] = None):
 
         if args.fix_hierarchy:
             from pymongo import MongoClient
-            from filings_agent.nodes.fix_hierarchy import (
+            from gotham.application.filings.agents.fix_hierarchy.agent import (
                 fix_company_statement_hierarchy,
             )
 

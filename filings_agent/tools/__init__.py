@@ -6,15 +6,15 @@ focused module adhering to DRY principles.
 
 from __future__ import annotations
 
-from filings_agent.tools.filing_tools import (
+from gotham.application.filings.tools.filing import (
     check_filing_exists,
     download_html_filing,
     fetch_company_filings,
 )
-from filings_agent.tools.guidance_tools import build_mda_tools
-from filings_agent.tools.hierarchy_tools import build_unified_hierarchy_tools
-from filings_agent.tools.review_tools import build_review_tools
-from filings_agent.tools.xbrl_tools import (
+from gotham.harness.tools.documents import build_mda_tools
+from gotham.application.filings.tools.hierarchy import build_unified_hierarchy_tools
+from gotham.application.filings.tools.review import build_review_tools
+from gotham.application.filings.tools.xbrl import (
     validate_statement_classification,
     xbrl_extract,
     xbrl_extract_fallback,

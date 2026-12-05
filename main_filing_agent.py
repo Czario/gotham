@@ -46,7 +46,7 @@ from dotenv import load_dotenv
 # mirror sec_scraper_cli.py here.
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
-from filings_agent.state import new_state, state_summary
+from gotham.application.filings.state import new_state, state_summary
 
 logger = logging.getLogger("filings_agent.cli")
 
@@ -153,7 +153,7 @@ def run_once(
     """Run one filing through the graph (or compute+validate) and return the state."""
     state = load_fixture_state(fixture)
     if guidance_only:
-        from filings_agent.graph import build_guidance_only_graph
+        from gotham.application.filings.pipeline import build_guidance_only_graph
 
         graph = build_guidance_only_graph()
         return graph.invoke(state)
@@ -162,7 +162,7 @@ def run_once(
         norm_service = _build_norm_service()
 
     if persist:
-        from filings_agent.graph import build_filing_graph
+        from gotham.application.filings.pipeline import build_filing_graph
         from gotham.infrastructure.storage.mongo.validation_reports import (
             build_report_store,
         )
@@ -173,8 +173,8 @@ def run_once(
         return graph.invoke(state)
 
     # Compute + validate only: no statement writes (the report store is not used).
-    from filings_agent.nodes.normalize import make_normalize_node
-    from filings_agent.nodes.validate import make_validate_node
+    from gotham.application.filings.steps.normalize import make_normalize_node
+    from gotham.application.filings.steps.validate import make_validate_node
 
     state = make_normalize_node(norm_service)(state)
     if state.get("status") in ("failed", "skipped"):
@@ -229,8 +229,11 @@ def run_batch_mode(
         build_audit_log,
         install_audit,
     )
-    from filings_agent.batch import run_batch, run_company_stage
-    from filings_agent.graph import build_filing_graph, build_guidance_only_graph
+    from gotham.application.filings.batch import run_batch, run_company_stage
+    from gotham.application.filings.pipeline import (
+        build_filing_graph,
+        build_guidance_only_graph,
+    )
     from gotham.infrastructure.storage.mongo.validation_reports import (
         build_report_store,
     )
@@ -254,7 +257,7 @@ def run_batch_mode(
     out = run_batch(graph, states, session=session, audit=audit, skip_saved=resume)
 
     if company_stage and not guidance_only:
-        from filings_agent.company_graph import build_company_graph
+        from gotham.application.filings.company_pipeline import build_company_graph
 
         accumulated = _accumulate_quarterly(states)
         company_graph = build_company_graph(
