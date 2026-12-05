@@ -47,7 +47,7 @@ from gotham.infrastructure.config.earnings import (  # noqa: E402
     TARGET_STATEMENTS,
 )
 from earnings_agents.nodes.detect import detect_document_type_node  # noqa: E402
-from earnings_agents.graph import build_graph  # noqa: E402
+from gotham.application.earnings.pipeline import build_graph  # noqa: E402
 from earnings_agents.registry import lookup_by_cik, lookup_by_ticker  # noqa: E402
 from gotham.infrastructure.sec.edgar import (  # noqa: E402
     EARNINGS_FORMS,
@@ -1001,7 +1001,7 @@ def main(argv: list[str] | None = None) -> None:
 
     # Live run
     if args.guidance_only:
-        from earnings_agents.graph import build_guidance_only_graph
+        from gotham.application.earnings.pipeline import build_guidance_only_graph
 
         graph = build_guidance_only_graph()
     else:
