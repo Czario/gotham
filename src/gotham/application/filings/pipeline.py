@@ -1,8 +1,7 @@
 """Google ADK workflow for the filings agent (Streamlined Deterministic SEC-First Architecture).
 
-Orchestrates the filing pipeline using Google ADK's ``ADKSequentialAgent``,
-``ADKStepAgent``, ``InMemorySessionService``, ``InMemoryArtifactService``,
-and ``InMemoryMemoryService``:
+Runs the filing pipeline as a ``harness/orchestration/workflow.Workflow``
+(an ADK ``SequentialAgent`` of steps); each step's result replaces the state:
 
     fetch_filing → xbrl_extract → normalize_bundle →
     hierarchy_agent → validate →
@@ -14,10 +13,12 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable
 
-from gotham.harness.orchestration.legacy_runner import (
-    ADKGraphRunner,
-    ADKSequentialAgent,
-    ADKStepAgent,
+from gotham.harness.orchestration.workflow import (
+    END,
+    ReplaceState,
+    Route,
+    Step,
+    Workflow,
 )
 from gotham.harness.tracing.hooks import with_hooks
 from gotham.harness.orchestration.recovery import with_recovery
@@ -65,6 +66,10 @@ def _route_after(next_node: str) -> Callable[[dict], str]:
     return _route
 
 
+def _next_or_end(next_node: str) -> Route:
+    return Route(_route_after(next_node), (next_node, END))
+
+
 def build_filing_graph(
     norm_service: Any,
     *,
@@ -79,8 +84,8 @@ def build_filing_graph(
     financial_transformer: Any = None,
     sec_client: Any = None,
     db_collections: Any = None,
-) -> ADKGraphRunner:
-    """Build and compile the streamlined Google ADK filings-agent workflow."""
+) -> Workflow:
+    """Build the streamlined Google ADK filings-agent workflow."""
 
     def _route_after_save(state: dict) -> str:
         if state.get("status") == "saved":
@@ -133,7 +138,7 @@ def build_filing_graph(
         return guidance_extract_fn(state)
 
     sub_agents = [
-        ADKStepAgent(
+        Step(
             "fetch_filing",
             _wrap(
                 make_fetch_filing_node(
@@ -144,7 +149,7 @@ def build_filing_graph(
             ),
             description="Filing discovery and deduplication check.",
         ),
-        ADKStepAgent(
+        Step(
             "xbrl_extract",
             _wrap(
                 make_xbrl_extract_node(
@@ -156,7 +161,7 @@ def build_filing_graph(
             ),
             description="XBRL extraction and SEC presentation linkbase + HTML snapshot capture.",
         ),
-        ADKStepAgent(
+        Step(
             "normalize_bundle",
             _wrap(
                 _normalize_and_start_guidance,
@@ -165,7 +170,7 @@ def build_filing_graph(
             ),
             description="Normalize extracted statement documents into in-memory bundles.",
         ),
-        ADKStepAgent(
+        Step(
             "revenue_cost_breakdowns",
             _wrap(
                 make_revenue_cost_breakdown_node(
@@ -178,7 +183,7 @@ def build_filing_graph(
             ),
             description="Ensure 100% Revenue and Cost-of-Revenue dimensional breakdown coverage via SEC HTML fallback agent.",
         ),
-        ADKStepAgent(
+        Step(
             "hierarchy_agent",
             _wrap(
                 make_hierarchy_agent_node(
@@ -189,12 +194,12 @@ def build_filing_graph(
             ),
             description="Deterministic SEC-first hierarchy compiler with ADK LLM fallback for ambiguous aliases.",
         ),
-        ADKStepAgent(
+        Step(
             "validate",
             _wrap(make_validate_node(report_store), "validate_node", decision_chat_llm),
             description="Run deterministic validation suite including SEC presentation diff.",
         ),
-        ADKStepAgent(
+        Step(
             "validate_final",
             _wrap(
                 make_validate_node(report_store),
@@ -203,7 +208,7 @@ def build_filing_graph(
             ),
             description="Post-hierarchy validation.",
         ),
-        ADKStepAgent(
+        Step(
             "decide",
             _wrap(
                 make_decide_node(
@@ -216,7 +221,7 @@ def build_filing_graph(
             ),
             description="Final write decision policy.",
         ),
-        ADKStepAgent(
+        Step(
             "persist",
             _wrap(
                 make_persist_node(
@@ -227,7 +232,7 @@ def build_filing_graph(
             ),
             description="Database persistence for primary bundles and missing historical backfill.",
         ),
-        ADKStepAgent(
+        Step(
             "extract_guidance",
             _wrap(
                 _await_or_run_guidance,
@@ -236,35 +241,37 @@ def build_filing_graph(
             ),
             description="MD&A forward-looking guidance extraction.",
         ),
-        ADKStepAgent(
+        Step(
             "save_guidance",
             _wrap(make_guidance_save_node(), "save_guidance_node", decision_chat_llm),
             description="Guidance persistence.",
         ),
     ]
 
-    edges = {
-        "fetch_filing": _route_after("xbrl_extract"),
-        "xbrl_extract": _route_after("normalize_bundle"),
-        "normalize_bundle": _route_after("revenue_cost_breakdowns"),
-        "revenue_cost_breakdowns": _route_after("validate"),
-        "validate": _route_after("hierarchy_agent"),
-        "hierarchy_agent": _route_after("validate_final"),
-        "validate_final": _route_after("decide"),
-        "decide": _route_after("persist"),
-        "persist": _route_after_save,
+    routes = {
+        "fetch_filing": _next_or_end("xbrl_extract"),
+        "xbrl_extract": _next_or_end("normalize_bundle"),
+        "normalize_bundle": _next_or_end("revenue_cost_breakdowns"),
+        "revenue_cost_breakdowns": _next_or_end("validate"),
+        "validate": _next_or_end("hierarchy_agent"),
+        "hierarchy_agent": _next_or_end("validate_final"),
+        "validate_final": _next_or_end("decide"),
+        "decide": _next_or_end("persist"),
+        "persist": Route(_route_after_save, ("extract_guidance", END)),
         "extract_guidance": "save_guidance",
-        "save_guidance": "__end__",
+        "save_guidance": END,
     }
 
-    root_agent = ADKSequentialAgent(
+    # SEC filing extraction, hierarchy, validation, and persistence pipeline.
+    return Workflow(
         "filing_pipeline_agent",
         sub_agents,
-        description="Google ADK SEC filing extraction, hierarchy, validation, and persistence pipeline.",
-        entry_point="fetch_filing",
-        edges=edges,
+        entry="fetch_filing",
+        routes=routes,
+        state=ReplaceState(),
+        keep_sessions=True,  # KB-21 (pinned until Stage 5)
+        app_name="filings_agent",
     )
-    return ADKGraphRunner(root_agent, app_name="filings_agent")
 
 
 def build_guidance_only_graph(
@@ -273,7 +280,7 @@ def build_guidance_only_graph(
     mda_provider: Any = None,
     decision_chat_llm: Any = None,
     on_event: Any = None,
-) -> ADKGraphRunner:
+) -> Workflow:
     """Build a lightweight Google ADK workflow that ONLY extracts and saves guidance.
 
     Skips XBRL extraction, normalization, hierarchy compilation, validation,
@@ -282,7 +289,7 @@ def build_guidance_only_graph(
         extract_guidance → save_guidance → END
     """
     sub_agents = [
-        ADKStepAgent(
+        Step(
             "extract_guidance",
             _wrap(
                 make_guidance_extract_node(
@@ -296,7 +303,7 @@ def build_guidance_only_graph(
             ),
             description="MD&A forward-looking guidance extraction (guidance-only mode).",
         ),
-        ADKStepAgent(
+        Step(
             "save_guidance",
             _wrap(
                 make_guidance_save_node(force_enabled=True),
@@ -306,18 +313,16 @@ def build_guidance_only_graph(
             description="Guidance persistence (guidance-only mode).",
         ),
     ]
-    edges = {
-        "extract_guidance": "save_guidance",
-        "save_guidance": "__end__",
-    }
-    root_agent = ADKSequentialAgent(
+    # guidance-only extraction and persistence pipeline
+    return Workflow(
         "guidance_only_pipeline_agent",
         sub_agents,
-        description="Google ADK guidance-only extraction and persistence pipeline.",
-        entry_point="extract_guidance",
-        edges=edges,
+        entry="extract_guidance",
+        routes={"extract_guidance": "save_guidance", "save_guidance": END},
+        state=ReplaceState(),
+        keep_sessions=True,  # KB-21 (pinned until Stage 5)
+        app_name="filings_agent",
     )
-    return ADKGraphRunner(root_agent, app_name="filings_agent")
 
 
 # Convenience alias used by the CLI / entry point.

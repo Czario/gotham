@@ -321,7 +321,7 @@ def test_adk_helper_thread_unwinds_when_the_caller_is_interrupted():
     import asyncio
     import threading
 
-    from gotham.harness.loop.agent import _CallerThread
+    from gotham.harness.adk_runtime import CallerThread as _CallerThread
 
     bridge = _CallerThread()
     outcome: list[str] = []

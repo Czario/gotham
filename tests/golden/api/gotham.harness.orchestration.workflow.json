@@ -1,0 +1,55 @@
+{
+  "DeclaredKeys": {
+    "init": "(keys: 'frozenset[str] | set[str]') -> None",
+    "kind": "class",
+    "methods": {
+      "apply": "(self, current: 'dict[str, Any]', result: 'Any') -> 'dict[str, Any]'",
+      "start": "(self, state: 'Mapping[str, Any]') -> 'dict[str, Any]'"
+    }
+  },
+  "Edge": {
+    "init": "(source: 'str', target: 'str') -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "GraphView": {
+    "init": "(nodes: 'dict[str, Any]', edges: 'list[Edge]' = <factory>) -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "ReplaceState": {
+    "init": "()",
+    "kind": "class",
+    "methods": {
+      "apply": "(self, current: 'dict[str, Any]', result: 'Any') -> 'dict[str, Any]'",
+      "start": "(self, state: 'Mapping[str, Any]') -> 'dict[str, Any]'"
+    }
+  },
+  "Route": {
+    "init": "(choose: 'Callable[[Any], Optional[str]]', targets: 'tuple[str, ...]') -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "StateRule": {
+    "init": "(*args, **kwargs)",
+    "kind": "class",
+    "methods": {
+      "apply": "(self, current: 'dict[str, Any]', result: 'Any') -> 'dict[str, Any]'",
+      "start": "(self, state: 'Mapping[str, Any]') -> 'dict[str, Any]'"
+    }
+  },
+  "Step": {
+    "init": "(name: 'str', fn: 'StepFn', description: 'str' = '') -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "Workflow": {
+    "init": "(name: 'str', steps: 'Sequence[Step]', *, entry: 'str', routes: 'Mapping[str, str | Route | None]', state: 'StateRule', app_name: 'str', keep_sessions: 'bool' = False) -> 'None'",
+    "kind": "class",
+    "methods": {
+      "get_graph": "(self) -> 'GraphView'",
+      "invoke": "(self, state: 'Mapping[str, Any]', config: 'Optional[dict[str, Any]]' = None) -> 'dict[str, Any]'",
+      "session_count": "(self) -> 'int'"
+    }
+  }
+}

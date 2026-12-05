@@ -39,7 +39,7 @@ MODULES = [
     "gotham.harness.loop.filings_loop",
     "gotham.harness.loop.earnings_loop",
     "gotham.harness.orchestration.recovery",
-    "gotham.harness.orchestration.legacy_runner",
+    "gotham.harness.orchestration.workflow",
     # application — shared & normalization
     "gotham.application.guidance.extraction",
     "gotham.application.reporting.run_report",

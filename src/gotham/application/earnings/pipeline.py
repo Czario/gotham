@@ -1,4 +1,4 @@
-"""LangGraph workflow — agent pipeline.
+"""Earnings workflow — agent pipeline (on Google ADK since C8).
 
 Graph:
     fetch_filing → detect_period → check_period → load_company_concepts
@@ -18,13 +18,16 @@ an ANNUAL filing is saved to ``concept_values_annual`` it derives
 Q4 = Annual − (Q1 + Q2 + Q3) and inserts the quarterly values into
 ``concept_values_quarterly`` (see ``nodes/q4.py`` / ``integrations/q4.py``).
 It runs only after a successful save and never fails the run.
+
+State: only the keys declared in ``EarningsAgentState`` exist; other input
+keys and other keys a step returns are dropped (as LangGraph did; this keeps
+KB-4, ``replace``/``reload`` never reaching the save step, until Stage 5).
 """
 
 from __future__ import annotations
 
 import logging
 
-from langgraph.graph import END, StateGraph
 
 from gotham.application.earnings.agents.period import detect_period_node
 from gotham.application.earnings.agents.extraction import agent_document_pipeline_node
@@ -35,6 +38,13 @@ from gotham.application.earnings.steps.q4 import calculate_q4_node
 from gotham.application.earnings.steps.save import mongodb_save_node
 from gotham.application.earnings.steps.save_guidance import save_guidance_node
 from gotham.application.earnings.state import EarningsAgentState
+from gotham.harness.orchestration.workflow import (
+    END,
+    DeclaredKeys,
+    Route,
+    Step,
+    Workflow,
+)
 from gotham.harness.tracing.hooks import with_hooks
 
 logger = logging.getLogger(__name__)
@@ -117,70 +127,66 @@ def extract_guidance_only_node(state: EarningsAgentState) -> EarningsAgentState:
     }
 
 
-def build_guidance_only_graph():
-    """Compile a guidance-only LangGraph workflow for 8-K / 6-K filings.
+_STATE_KEYS = DeclaredKeys(frozenset(EarningsAgentState.__annotations__))
+
+
+def _next_or_end(next_node: str) -> Route:
+    return Route(_route_after(next_node), (next_node, END))
+
+
+def build_guidance_only_graph() -> Workflow:
+    """Build the guidance-only workflow for 8-K / 6-K filings.
 
     Graph:
         fetch_filing → detect_period → extract_guidance_only → save_guidance → END
     """
-    graph = StateGraph(EarningsAgentState)
-
-    graph.add_node("fetch_filing", with_hooks(fetch_filing_node))
-    graph.add_node("detect_period", with_hooks(detect_period_node))
-    graph.add_node("extract_guidance_only", with_hooks(extract_guidance_only_node))
-    graph.add_node("save_guidance", with_hooks(save_guidance_node))
-
-    graph.set_entry_point("fetch_filing")
-    for src, dst in [
-        ("fetch_filing", "detect_period"),
-        ("detect_period", "extract_guidance_only"),
-        ("extract_guidance_only", "save_guidance"),
-    ]:
-        route = _route_after(dst)
-        graph.add_conditional_edges(src, route, {dst: dst, "__end__": END})
-    graph.add_edge("save_guidance", END)
-
-    return graph.compile()
-
-
-def build_graph():
-    """Compile and return the LangGraph earnings scraping workflow."""
-    graph = StateGraph(EarningsAgentState)
-
-    graph.add_node("fetch_filing", with_hooks(fetch_filing_node))
-    graph.add_node("detect_period", with_hooks(detect_period_node))
-    graph.add_node("check_period", with_hooks(check_period_node))
-    graph.add_node("load_company_concepts", with_hooks(load_company_concepts_node))
-    graph.add_node("agent_document_pipeline", with_hooks(agent_document_pipeline_node))
-    graph.add_node("mongodb_save", with_hooks(mongodb_save_node))
-    graph.add_node("save_guidance", with_hooks(save_guidance_node))
-    graph.add_node("calculate_q4", with_hooks(calculate_q4_node))
-
-    graph.set_entry_point("fetch_filing")
-
-    for src, dst in [
-        ("fetch_filing", "detect_period"),
-        ("detect_period", "check_period"),
-        ("check_period", "load_company_concepts"),
-        ("load_company_concepts", "agent_document_pipeline"),
-        ("agent_document_pipeline", "mongodb_save"),
-    ]:
-        route = _route_after(dst)
-        graph.add_conditional_edges(src, route, {dst: dst, "__end__": END})
-
-    # Post-save: guidance persistence/scoring runs first, then Q4 derivation
-    # (both only after a successful save — the node no-ops otherwise).
-    graph.add_conditional_edges(
-        "mongodb_save",
-        _route_after_save,
-        {"save_guidance": "save_guidance", "__end__": END},
+    return Workflow(
+        "earnings_guidance_only",
+        [
+            Step("fetch_filing", with_hooks(fetch_filing_node)),
+            Step("detect_period", with_hooks(detect_period_node)),
+            Step("extract_guidance_only", with_hooks(extract_guidance_only_node)),
+            Step("save_guidance", with_hooks(save_guidance_node)),
+        ],
+        entry="fetch_filing",
+        routes={
+            "fetch_filing": _next_or_end("detect_period"),
+            "detect_period": _next_or_end("extract_guidance_only"),
+            "extract_guidance_only": _next_or_end("save_guidance"),
+            "save_guidance": END,
+        },
+        state=_STATE_KEYS,
+        app_name="earnings_agent",
     )
 
-    graph.add_conditional_edges(
-        "save_guidance",
-        _route_after_guidance,
-        {"calculate_q4": "calculate_q4", "__end__": END},
-    )
-    graph.add_edge("calculate_q4", END)
 
-    return graph.compile()
+def build_graph() -> Workflow:
+    """Build the earnings scraping workflow."""
+    return Workflow(
+        "earnings_pipeline",
+        [
+            Step("fetch_filing", with_hooks(fetch_filing_node)),
+            Step("detect_period", with_hooks(detect_period_node)),
+            Step("check_period", with_hooks(check_period_node)),
+            Step("load_company_concepts", with_hooks(load_company_concepts_node)),
+            Step("agent_document_pipeline", with_hooks(agent_document_pipeline_node)),
+            Step("mongodb_save", with_hooks(mongodb_save_node)),
+            Step("save_guidance", with_hooks(save_guidance_node)),
+            Step("calculate_q4", with_hooks(calculate_q4_node)),
+        ],
+        entry="fetch_filing",
+        routes={
+            "fetch_filing": _next_or_end("detect_period"),
+            "detect_period": _next_or_end("check_period"),
+            "check_period": _next_or_end("load_company_concepts"),
+            "load_company_concepts": _next_or_end("agent_document_pipeline"),
+            "agent_document_pipeline": _next_or_end("mongodb_save"),
+            # Post-save: guidance persistence/scoring runs first, then Q4
+            # derivation (both only after a successful save).
+            "mongodb_save": Route(_route_after_save, ("save_guidance", END)),
+            "save_guidance": Route(_route_after_guidance, ("calculate_q4", END)),
+            "calculate_q4": END,
+        },
+        state=_STATE_KEYS,
+        app_name="earnings_agent",
+    )

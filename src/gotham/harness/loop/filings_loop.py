@@ -18,7 +18,7 @@ import json
 import logging
 import re
 import time
-from typing import Any, Callable
+from typing import Any, Callable, cast
 
 from langchain_core.messages import AIMessage
 
@@ -148,7 +148,7 @@ def parse_json_object(raw: str) -> dict[str, Any] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
-def _build_finalize_tool(name: str, description: str):
+def _build_finalize_tool(name: str, description: str | None):
     """Create the terminal tool the agent must call with its JSON result."""
     from langchain_core.tools import tool as _lc_tool
 
@@ -158,7 +158,8 @@ def _build_finalize_tool(name: str, description: str):
         return result_json
 
     finalize_tool.name = name
-    finalize_tool.description = description
+    # None for the stock audit, as before (LangChain keeps it at runtime)
+    finalize_tool.description = cast(str, description)
     return finalize_tool
 
 
@@ -189,6 +190,18 @@ def _is_non_resolving_tool_result(tool_name: str, result: Any) -> bool:
     return False
 
 
+def require_configured_model() -> None:
+    """Raise ``ValueError`` unless the filings provider and model name are set.
+
+    The stock audit's review was skipped in that case (its old ``ADKLlmAgent``
+    resolved the model name on construction, even with a chat model passed
+    in); it calls this to keep doing so.
+    """
+    from gotham.infrastructure.config import filings as config
+
+    config.get_model_name(config.LLM_PROVIDER.strip().lower())
+
+
 def run_agent_loop(
     system_prompt: str,
     initial_message: str,
@@ -198,7 +211,7 @@ def run_agent_loop(
     max_steps: int | None = None,
     max_retries: int | None = None,
     finalize_name: str = "finalize_review",
-    finalize_description: str = FINALIZE_DESCRIPTION,
+    finalize_description: str | None = FINALIZE_DESCRIPTION,
     parse_final_result: Callable[[str], dict[str, Any] | None] | None = None,
     recovery_regex: re.Pattern | None = None,
     chat_llm: Any = None,
@@ -309,7 +322,7 @@ class FilingsLoopPolicy(LoopPolicy):
         ticker: str,
         max_retries: int,
         finalize_name: str,
-        finalize_description: str,
+        finalize_description: str | None,
         parse_final_result: Callable[[str], dict[str, Any] | None],
         recovery_regex: re.Pattern,
         on_event: Callable[[dict], None] | None,

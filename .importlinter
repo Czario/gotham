@@ -50,7 +50,6 @@ ignore_imports =
     gotham.application.normalization.service -> gotham.infrastructure.verification.sec_html_gate
     # S3.12 moves: filings pipeline & legacy ADK runner call infra/application directly -> Stage 4 ports (C1/C4/C6/C7/C8)
     gotham.harness.loop.filings_loop -> gotham.application.filings.agents.guidance.prompts
-    gotham.harness.orchestration.legacy_runner -> gotham.infrastructure.config.filings
     gotham.application.filings.agents.breakdowns.agent -> gotham.infrastructure.storage.mongo.normalization_repos
     gotham.application.filings.agents.html_extract.agent -> gotham.infrastructure.storage.mongo.normalization_repos
     gotham.application.filings.pipeline -> gotham.infrastructure.config.filings
@@ -198,7 +197,6 @@ ignore_imports =
     gotham.application.normalization.service -> gotham.infrastructure.verification.sec_html_gate
     gotham.application.normalization.service -> pymongo
     # S3.12 moves: filings pipeline & legacy ADK runner reach infra I/O transitively -> Stage 4 ports (C1/C4/C6/C7/C8)
-    gotham.harness.orchestration.legacy_runner -> gotham.infrastructure.config.filings
     gotham.application.filings.agents.breakdowns.agent -> gotham.infrastructure.storage.mongo.normalization_repos
     gotham.application.filings.agents.html_extract.agent -> gotham.infrastructure.storage.mongo.normalization_repos
     gotham.application.filings.pipeline -> gotham.infrastructure.config.filings

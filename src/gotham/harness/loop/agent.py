@@ -12,21 +12,14 @@ drives model -> tools -> model; a ``LoopPolicy`` makes every decision.
   goes through ``LoopPolicy.run_tool_call`` / ``invalid_call_reply``.
 - ``before_model_callback`` closes a tool step, enforces the step cap and
   sends exactly the agent's system prompt.
-- ADK's event loop runs on a helper thread and only orchestrates. Every piece
-  of gotham code (model call, tools, policy decisions, progress hooks) is
-  handed back to the caller's thread and runs there, as in the legacy loops:
-  progress hooks are thread-local, and the caller's thread may already have
-  an asyncio loop marked running (Playwright's sync API leaves one), where
-  ``asyncio.run`` is refused and sync Playwright calls would fail.
+- ADK's event loop runs on a helper thread and only orchestrates; model
+  calls, tools, policy decisions and progress hooks run on the caller's
+  thread, as in the legacy loops (``harness/adk_runtime.py``).
 """
 
 from __future__ import annotations
 
-import asyncio
-import concurrent.futures
 import logging
-import queue
-import threading
 from typing import Any, AsyncGenerator, Optional
 
 from google.adk.agents import LlmAgent
@@ -46,55 +39,12 @@ from gotham.harness.context.assembly import (
     set_system_instruction,
     user_message,
 )
+from gotham.harness.adk_runtime import CallerThread, run_on_adk
 from gotham.harness.loop.policies import LoopPolicy, LoopState
 
 _APP = "gotham"
 _USER = "gotham"
 _INVALID_CALL = "_gotham_invalid_tool_call"
-
-
-class _CallerThread:
-    """Runs functions on the thread that called ``run_loop``.
-
-    The ADK side awaits ``call``; the caller's thread sits in ``serve`` and
-    runs each function as it arrives, until ``close``.
-    """
-
-    def __init__(self) -> None:
-        self._queue: queue.SimpleQueue = queue.SimpleQueue()
-        self._abandoned = False
-
-    async def call(self, fn: Any, *args: Any) -> Any:
-        if self._abandoned:
-            raise asyncio.CancelledError("the caller's thread stopped serving")
-        future: concurrent.futures.Future = concurrent.futures.Future()
-        self._queue.put((fn, args, future))
-        return await asyncio.wrap_future(future)
-
-    def abandon(self) -> None:
-        """The caller's thread was interrupted: fail everything still queued."""
-        self._abandoned = True
-        while True:
-            try:
-                item = self._queue.get_nowait()
-            except queue.Empty:
-                return
-            if item is not None:
-                item[2].cancel()
-
-    def close(self) -> None:
-        self._queue.put(None)
-
-    def serve(self) -> None:
-        while True:
-            item = self._queue.get()
-            if item is None:
-                return
-            fn, args, future = item
-            try:
-                future.set_result(fn(*args))
-            except BaseException as exc:  # noqa: BLE001 — re-raised on the ADK side
-                future.set_exception(exc)
 
 
 class _Run:
@@ -114,7 +64,7 @@ class _Run:
         self.closing_tool_step = False
         self.stopped = False
         self.text_reply: Any = None
-        self.caller = _CallerThread()
+        self.caller: CallerThread  # set when the run starts (run_on_adk)
 
     # ── model side ───────────────────────────────────────────────────────
     def absorb(self, contents: list[types.Content]) -> None:
@@ -341,7 +291,8 @@ def run_loop(
     # every model call counts; one extra for the call the step cap refuses
     run_config = RunConfig(max_llm_calls=max_steps + 1)
 
-    async def drive() -> None:
+    async def drive(caller: CallerThread) -> None:
+        run.caller = caller
         session = await sessions.create_session(app_name=_APP, user_id=_USER)
         message: Optional[str] = initial_message
         while message is not None:
@@ -354,27 +305,7 @@ def run_loop(
                 run_config=run_config,
             ):
                 pass
-            message = await run.caller.call(run.after_invocation)
+            message = await caller.call(run.after_invocation)
 
-    outcome: dict[str, BaseException] = {}
-
-    def adk_thread() -> None:
-        try:
-            asyncio.run(drive())
-        except BaseException as exc:  # noqa: BLE001 — re-raised on the caller's thread
-            outcome["error"] = exc
-        finally:
-            run.caller.close()
-
-    helper = threading.Thread(target=adk_thread, name="gotham-adk", daemon=True)
-    helper.start()
-    try:
-        run.caller.serve()
-    except BaseException:
-        # e.g. Ctrl-C while waiting: let the ADK thread unwind, then re-raise
-        run.caller.abandon()
-        raise
-    helper.join()
-    if "error" in outcome:
-        raise outcome["error"]
+    run_on_adk(drive)
     return policy.finish(state)

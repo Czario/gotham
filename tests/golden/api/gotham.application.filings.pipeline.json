@@ -1,14 +1,14 @@
 {
   "build_filing_graph": {
     "kind": "function",
-    "signature": "(norm_service: 'Any', *, enforce_allowed_types: 'bool' = True, report_store: 'Any' = None, review_chat_llm: 'Any' = None, guidance_chat_llm: 'Any' = None, mda_provider: 'Any' = None, decision_chat_llm: 'Any' = None, on_event: 'Any' = None, financial_processor: 'Any' = None, financial_transformer: 'Any' = None, sec_client: 'Any' = None, db_collections: 'Any' = None) -> 'ADKGraphRunner'"
+    "signature": "(norm_service: 'Any', *, enforce_allowed_types: 'bool' = True, report_store: 'Any' = None, review_chat_llm: 'Any' = None, guidance_chat_llm: 'Any' = None, mda_provider: 'Any' = None, decision_chat_llm: 'Any' = None, on_event: 'Any' = None, financial_processor: 'Any' = None, financial_transformer: 'Any' = None, sec_client: 'Any' = None, db_collections: 'Any' = None) -> 'Workflow'"
   },
   "build_graph": {
     "kind": "function",
-    "signature": "(norm_service: 'Any', *, enforce_allowed_types: 'bool' = True, report_store: 'Any' = None, review_chat_llm: 'Any' = None, guidance_chat_llm: 'Any' = None, mda_provider: 'Any' = None, decision_chat_llm: 'Any' = None, on_event: 'Any' = None, financial_processor: 'Any' = None, financial_transformer: 'Any' = None, sec_client: 'Any' = None, db_collections: 'Any' = None) -> 'ADKGraphRunner'"
+    "signature": "(norm_service: 'Any', *, enforce_allowed_types: 'bool' = True, report_store: 'Any' = None, review_chat_llm: 'Any' = None, guidance_chat_llm: 'Any' = None, mda_provider: 'Any' = None, decision_chat_llm: 'Any' = None, on_event: 'Any' = None, financial_processor: 'Any' = None, financial_transformer: 'Any' = None, sec_client: 'Any' = None, db_collections: 'Any' = None) -> 'Workflow'"
   },
   "build_guidance_only_graph": {
     "kind": "function",
-    "signature": "(*, guidance_chat_llm: 'Any' = None, mda_provider: 'Any' = None, decision_chat_llm: 'Any' = None, on_event: 'Any' = None) -> 'ADKGraphRunner'"
+    "signature": "(*, guidance_chat_llm: 'Any' = None, mda_provider: 'Any' = None, decision_chat_llm: 'Any' = None, on_event: 'Any' = None) -> 'Workflow'"
   }
 }

@@ -1,72 +1,28 @@
-"""Google ADK Built-in Tools & Services Integration.
+"""Tools the agents share: artifact and memory lookups and loop exit (C8).
 
-Prioritizes native ``google.adk.tools`` built-in tools and services:
-1. ``exit_loop`` (``google.adk.tools.exit_loop``) — built-in tool for terminating
-   an ADK ``LoopAgent`` when verification passes (`actions.escalate = True`).
-2. ``load_artifacts`` (``google.adk.tools.load_artifacts``) +
-   ``InMemoryArtifactService`` — built-in artifact storage/retrieval for SEC
-   filing documents (`sec_presentation`, `R*.htm`, `_pre.xml`, MD&A text).
-3. ``load_memory`` / ``preload_memory`` (``google.adk.tools.load_memory``) +
-   ``InMemoryMemoryService`` — built-in cross-filing memory for company concept
-   aliases, historical period gaps, and segment hierarchy continuity.
-4. ``transfer_to_agent`` (``google.adk.tools.transfer_to_agent``) &
-   ``AgentTool`` (``google.adk.tools.agent_tool.AgentTool``) — built-in sub-agent
-   delegation and handoff tools.
-5. ``FunctionTool`` (``google.adk.tools.FunctionTool``) — ADK's built-in wrapper
-   used whenever a domain-specific tool (MongoDB / XBRL / hierarchy encode)
-   must be constructed.
+Moved from the old ``harness/orchestration/legacy_builtin_tools.py`` with the
+same names, descriptions and replies the model sees. ``InMemoryArtifactService``
+and ``InMemoryMemoryService`` are small synchronous stores those tools read.
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 
 from langchain_core.tools import tool as _lc_tool
 
 logger = logging.getLogger(__name__)
 
-# Attempt to import native Google ADK built-in tools & services first
-try:
-    from google.adk.tools import (  # type: ignore[import-untyped]
-        FunctionTool as NativeFunctionTool,
-        exit_loop as native_exit_loop,
-        load_artifacts as native_load_artifacts,
-        load_memory as native_load_memory,
-        preload_memory as native_preload_memory,
-        transfer_to_agent as native_transfer_to_agent,
-    )
-    from google.adk.tools.agent_tool import AgentTool as NativeAgentTool  # type: ignore[import-untyped]
-    from google.adk.artifacts import InMemoryArtifactService as NativeArtifactService  # type: ignore[import-untyped]
-    from google.adk.memory import InMemoryMemoryService as NativeMemoryService  # type: ignore[import-untyped]
-
-    HAS_ADK_BUILTIN_TOOLS = True
-except ImportError:
-    NativeFunctionTool = None
-    native_exit_loop = None
-    native_load_artifacts = None
-    native_load_memory = None
-    native_preload_memory = None
-    native_transfer_to_agent = None
-    NativeAgentTool = None
-    NativeArtifactService = None
-    NativeMemoryService = None
-    HAS_ADK_BUILTIN_TOOLS = False
-
 
 class InMemoryArtifactService:
     """ADK Artifact Service storing SEC filing artifacts (``_pre.xml``, ``R*.htm``, MD&A, bundles).
 
-    Delegates to ``google.adk.artifacts.InMemoryArtifactService`` when available,
-    while maintaining a synchronous dictionary index so both async ADK runners
-    and synchronous tool calls can load/save artifacts with zero overhead.
+    A synchronous dictionary store that the ``load_artifacts`` tool reads.
     """
 
     def __init__(self) -> None:
-        self._native = (
-            NativeArtifactService() if NativeArtifactService is not None else None
-        )
         self._store: dict[str, dict[str, Any]] = {}
 
     def save_artifact(
@@ -108,15 +64,9 @@ class InMemoryArtifactService:
 
 
 class InMemoryMemoryService:
-    """ADK Memory Service storing cross-filing company knowledge (aliases, segments, periods).
-
-    Delegates to ``google.adk.memory.InMemoryMemoryService`` when available.
-    """
+    """ADK Memory Service storing cross-filing company knowledge (aliases, segments, periods)."""
 
     def __init__(self) -> None:
-        self._native = (
-            NativeMemoryService() if NativeMemoryService is not None else None
-        )
         self._memories: list[dict[str, Any]] = []
 
     def add_memory(
@@ -164,7 +114,6 @@ def build_adk_exit_loop_tool(actions_sink: Optional[dict[str, Any]] = None) -> A
         return json.dumps({"status": "loop_exited", "escalate": True, "reason": reason})
 
     exit_loop.name = "exit_loop"
-    exit_loop._adk_builtin = native_exit_loop or True  # type: ignore[attr-defined]
     return exit_loop
 
 
@@ -198,7 +147,6 @@ def build_adk_load_artifacts_tool(
         return "\n\n".join(out)
 
     load_artifacts.name = "load_artifacts"
-    load_artifacts._adk_builtin = native_load_artifacts or True  # type: ignore[attr-defined]
     return load_artifacts
 
 
@@ -221,95 +169,21 @@ def build_adk_load_memory_tool(
         return "\n".join(lines)
 
     load_memory.name = "load_memory"
-    load_memory._adk_builtin = native_load_memory or True  # type: ignore[attr-defined]
     return load_memory
 
 
-def build_adk_transfer_to_agent_tool(
-    actions_sink: Optional[dict[str, Any]] = None,
-) -> Any:
-    """Build ADK's built-in ``transfer_to_agent`` tool for sub-agent handoff."""
-
-    @_lc_tool
-    def transfer_to_agent(agent_name: str, reason: str = "") -> str:
-        """ADK built-in tool: Transfer execution control to another specialist sub-agent by name."""
-        if isinstance(actions_sink, dict):
-            actions_sink["transfer_to_agent"] = agent_name
-            actions_sink["transfer_reason"] = reason
-        return json.dumps({"transferred_to": agent_name, "reason": reason})
-
-    transfer_to_agent.name = "transfer_to_agent"
-    transfer_to_agent._adk_builtin = native_transfer_to_agent or True  # type: ignore[attr-defined]
-    return transfer_to_agent
-
-
-class ADKAgentTool:
-    """ADK built-in ``AgentTool`` wrapper — exposes a specialist ADK agent as a callable tool."""
-
-    def __init__(
-        self,
-        agent: Any,
-        *,
-        name: Optional[str] = None,
-        description: Optional[str] = None,
-    ) -> None:
-        self.agent = agent
-        self.name = name or getattr(agent, "name", "sub_agent")
-        self.description = description or getattr(
-            agent, "description", f"Delegate task to {self.name}"
-        )
-        self._native = (
-            NativeAgentTool(agent=agent)
-            if (NativeAgentTool is not None and hasattr(agent, "__adk_native__"))
-            else None
-        )
-
-    def as_tool(self) -> Any:
-        agent_ref = self.agent
-        tool_name = self.name
-        tool_desc = self.description
-
-        @_lc_tool
-        def invoke_sub_agent(request: str) -> str:
-            """Delegate a sub-task to the wrapped ADK specialist agent."""
-            if hasattr(agent_ref, "invoke_prompt"):
-                res = agent_ref.invoke_prompt(request)
-                return json.dumps(res, default=str)
-            if callable(agent_ref):
-                res = agent_ref(request)
-                return json.dumps(res, default=str)
-            return f"Sub-agent {tool_name} executed."
-
-        invoke_sub_agent.name = tool_name
-        invoke_sub_agent.description = tool_desc
-        invoke_sub_agent._adk_agent_tool = True  # type: ignore[attr-defined]
-        return invoke_sub_agent
-
-
 def wrap_custom_function_tool(
-    func: Callable[..., Any],
+    func: Any,  # a LangChain tool, or a plain function to wrap
     *,
     name: Optional[str] = None,
     description: Optional[str] = None,
 ) -> Any:
-    """Build a custom domain tool using ADK's built-in ``FunctionTool`` primitive.
-
-    Ensures every custom tool is registered both as a native ``google.adk.tools.FunctionTool``
-    (when ``google-adk`` is installed) and as a standard ``.invoke()`` callable.
-    """
-    native_ft = None
-    if NativeFunctionTool is not None and not hasattr(func, "invoke"):
-        try:
-            native_ft = NativeFunctionTool(func=func)
-        except Exception:
-            native_ft = None
-
+    """Return *func* as an agent tool (``.invoke()``), optionally renamed."""
     if hasattr(func, "invoke") and callable(func.invoke):
         if name:
             func.name = name
         if description:
             func.description = description
-        func._adk_function_tool = native_ft or True  # type: ignore[attr-defined]
         return func
 
     wrapped = _lc_tool(func)
@@ -317,5 +191,4 @@ def wrap_custom_function_tool(
         wrapped.name = name
     if description:
         wrapped.description = description
-    wrapped._adk_function_tool = native_ft or True  # type: ignore[attr-defined]
     return wrapped

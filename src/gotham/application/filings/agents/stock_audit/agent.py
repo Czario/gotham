@@ -25,8 +25,11 @@ import logging
 from collections import defaultdict
 from typing import Any, Callable, Optional
 
-from gotham.harness.orchestration.legacy_runner import (
-    ADKLlmAgent,
+from gotham.harness.loop.filings_loop import (
+    require_configured_model,
+    run_agent_loop,
+)
+from gotham.harness.tools.builtin import (
     InMemoryArtifactService,
     InMemoryMemoryService,
     build_adk_exit_loop_tool,
@@ -321,24 +324,20 @@ def run_complete_stock_audit(
                 build_adk_load_memory_tool(memory_svc, cik=padded_cik),
                 build_adk_exit_loop_tool(loop_state),
             ]
-            auditor = ADKLlmAgent(
-                "complete_stock_auditor",
-                instruction=(
-                    "You are the Complete-Stock Audit Agent running on Google ADK. "
-                    "Use the ADK built-in `load_artifacts` and `load_memory` tools to inspect "
-                    "any whole-stock hierarchy issues, cross-period continuity gaps, or scale "
-                    "anomalies across all filings of this company, then call `finalize_stock_audit`."
-                ),
-                tools=builtin_tools,
-                chat_llm=chat_llm,
-                finalize_name="finalize_stock_audit",
-            )
-            agent_review_notes = auditor.invoke_prompt(
+            # Raises when no filings model is configured -> review skipped below.
+            require_configured_model()
+            agent_review_notes = run_agent_loop(
+                "You are the Complete-Stock Audit Agent running on Google ADK. "
+                "Use the ADK built-in `load_artifacts` and `load_memory` tools to inspect "
+                "any whole-stock hierarchy issues, cross-period continuity gaps, or scale "
+                "anomalies across all filings of this company, then call `finalize_stock_audit`.",
                 f"Audit stock CIK {padded_cik}: {len(hierarchy_issues)} hierarchy issue(s), "
                 f"{len(continuity_gaps)} continuity gap(s), {len(scale_anomalies)} scale anomaly(s).",
+                [wrap_custom_function_tool(t) for t in builtin_tools],
                 ticker=padded_cik,
-                artifact_service=artifact_svc,
-                memory_service=memory_svc,
+                finalize_name="finalize_stock_audit",
+                finalize_description=None,  # as before: the finalize tool has none
+                chat_llm=chat_llm,
             )
         except Exception as exc:
             logger.debug("stock_audit LLM review skipped for %s: %s", padded_cik, exc)

@@ -5,7 +5,7 @@
     "methods": {}
   },
   "FilingsLoopPolicy": {
-    "init": "(*, ticker: 'str', max_retries: 'int', finalize_name: 'str', finalize_description: 'str', parse_final_result: 'Callable[[str], dict[str, Any] | None]', recovery_regex: 're.Pattern', on_event: 'Callable[[dict], None] | None', before_tool_callback: 'Callable[[str, dict[str, Any]], Any] | None', after_tool_callback: 'Callable[[str, dict[str, Any], Any], Any] | None', finalize_validator: 'Callable[[dict[str, Any]], str | None] | None') -> 'None'",
+    "init": "(*, ticker: 'str', max_retries: 'int', finalize_name: 'str', finalize_description: 'str | None', parse_final_result: 'Callable[[str], dict[str, Any] | None]', recovery_regex: 're.Pattern', on_event: 'Callable[[dict], None] | None', before_tool_callback: 'Callable[[str, dict[str, Any]], Any] | None', after_tool_callback: 'Callable[[str, dict[str, Any], Any], Any] | None', finalize_validator: 'Callable[[dict[str, Any]], str | None] | None') -> 'None'",
     "kind": "class",
     "methods": {
       "bind_tools": "(self, chat_llm: 'Any', all_tools: 'list[Any]') -> 'Any'",
@@ -22,8 +22,12 @@
     "kind": "function",
     "signature": "(raw: 'str') -> 'dict[str, Any] | None'"
   },
+  "require_configured_model": {
+    "kind": "function",
+    "signature": "() -> 'None'"
+  },
   "run_agent_loop": {
     "kind": "function",
-    "signature": "(system_prompt: 'str', initial_message: 'str', tools: 'list', *, ticker: 'str' = '?', max_steps: 'int | None' = None, max_retries: 'int | None' = None, finalize_name: 'str' = 'finalize_review', finalize_description: 'str' = 'Call this when you are done. Pass a single JSON object string containing your final result (decisions, findings, or records).', parse_final_result: 'Callable[[str], dict[str, Any] | None] | None' = None, recovery_regex: 're.Pattern | None' = None, chat_llm: 'Any' = None, on_event: 'Callable[[dict], None] | None' = None, before_tool_callback: 'Callable[[str, dict[str, Any]], Any] | None' = None, after_tool_callback: 'Callable[[str, dict[str, Any], Any], Any] | None' = None, finalize_validator: 'Callable[[dict[str, Any]], str | None] | None' = None, role: 'str | None' = None) -> 'dict[str, Any] | None'"
+    "signature": "(system_prompt: 'str', initial_message: 'str', tools: 'list', *, ticker: 'str' = '?', max_steps: 'int | None' = None, max_retries: 'int | None' = None, finalize_name: 'str' = 'finalize_review', finalize_description: 'str | None' = 'Call this when you are done. Pass a single JSON object string containing your final result (decisions, findings, or records).', parse_final_result: 'Callable[[str], dict[str, Any] | None] | None' = None, recovery_regex: 're.Pattern | None' = None, chat_llm: 'Any' = None, on_event: 'Callable[[dict], None] | None' = None, before_tool_callback: 'Callable[[str, dict[str, Any]], Any] | None' = None, after_tool_callback: 'Callable[[str, dict[str, Any], Any], Any] | None' = None, finalize_validator: 'Callable[[dict[str, Any]], str | None] | None' = None, role: 'str | None' = None) -> 'dict[str, Any] | None'"
   }
 }

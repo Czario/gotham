@@ -1525,7 +1525,7 @@ def build_unified_hierarchy_tools(
             identity_order_keys=identity_order_keys or {},
         )
 
-    from gotham.harness.orchestration.legacy_builtin_tools import (
+    from gotham.harness.tools.builtin import (
         build_adk_exit_loop_tool,
         wrap_custom_function_tool,
     )

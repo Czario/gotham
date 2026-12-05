@@ -316,19 +316,16 @@ def test_kb20_hierarchy_agent_enabled_flag_is_not_read_anywhere():
 
 
 def test_kb21_graph_runner_keeps_every_session(monkeypatch):
-    """KB-21: ADKGraphRunner.invoke creates a session per call and never drops it."""
-    from gotham.harness.orchestration import legacy_runner as harness
+    """KB-21: the filings workflow keeps a session per invoke and never drops it."""
+    from gotham.application.filings import pipeline
 
-    agent = (
-        harness.ADKStepAgent(name="noop", fn=lambda state: {**state, "status": "done"})
-        if "fn" in harness.ADKStepAgent.__init__.__code__.co_varnames
-        else None
+    monkeypatch.setattr(
+        pipeline,
+        "make_guidance_extract_node",
+        lambda **k: lambda s: {**s, "status": "x"},
     )
-    if agent is None:
-        pytest.skip("ADKStepAgent signature changed")
-    runner = harness.ADKGraphRunner(
-        harness.ADKSequentialAgent(name="g", sub_agents=[agent])
-    )
+    monkeypatch.setattr(pipeline, "make_guidance_save_node", lambda **k: lambda s: s)
+    runner = pipeline.build_guidance_only_graph()
     for i in range(5):
         runner.invoke({"i": i})
-    assert len(runner.session_service._sessions) == 5
+    assert runner.session_count() == 5
