@@ -6,6 +6,14 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4
 
+**D-41. C2 unified logging bootstrap (`logging.py::configure`) and merged `normalization_logging.py`.**
+Added `configure(...)`, `StatusLoggingHandler`, and `get_status_logger(...)` to
+`src/gotham/infrastructure/observability/logging.py`, exposed `configure_logging`
+from `src/gotham/interface/composition.py`, migrated `service.py` and
+`quarterly.py` to `gotham.infrastructure.observability.logging`, and deleted
+the duplicate `normalization_logging.py` (285 lines removed). Pinned handler
+snapshots in `tests/unit/infrastructure/test_logging_bootstrap.py`.
+
 **D-40. C1 centralized `Settings` with `SecretStr`, profiles, and `env_bool`.**
 Added `src/gotham/infrastructure/config/settings.py` (`Settings` frozen Pydantic
 model, `SecretStr` for `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `GEMINI_API_KEY`,

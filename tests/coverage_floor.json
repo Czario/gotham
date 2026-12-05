@@ -117,8 +117,7 @@
     "src/gotham/infrastructure/llm/filings_llm.py": 29.3,
     "src/gotham/infrastructure/observability/audit_log.py": 76.2,
     "src/gotham/infrastructure/observability/error_handling.py": 29.9,
-    "src/gotham/infrastructure/observability/logging.py": 45.9,
-    "src/gotham/infrastructure/observability/normalization_logging.py": 26.5,
+    "src/gotham/infrastructure/observability/logging.py": 64.5,
     "src/gotham/infrastructure/observability/normalization_progress.py": 19.0,
     "src/gotham/infrastructure/observability/run_log_file.py": 85.2,
     "src/gotham/infrastructure/observability/run_logger.py": 89.2,
@@ -164,5 +163,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 48.5,
     "worker_10kq.py": 77.8
   },
-  "total": 58.7
+  "total": 58.9
 }

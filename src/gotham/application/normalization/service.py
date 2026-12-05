@@ -35,7 +35,7 @@ from gotham.domain.concepts.row_identity import (
     row_key_str,
     dimension_signature as _dim_sig,
 )
-from gotham.infrastructure.observability.normalization_logging import get_status_logger
+from gotham.infrastructure.observability.logging import get_status_logger
 from gotham.domain.concepts.hierarchy import HierarchyManager
 from gotham.infrastructure.observability.normalization_progress import (
     progress_wrapper,
