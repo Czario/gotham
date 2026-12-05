@@ -4,6 +4,20 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor Stage 4 C6 (tools)
+
+**D-48. C6a: one tool dispatcher and one cap function for both loops.**
+`harness/tools/registry.py::ToolRegistry` replaces the two copies of "find the
+tool by name, invoke, turn an exception into `Tool error: <exc>`, an unknown
+name into `Unknown tool: <name>`"; `harness/tools/caps.py::cap_tool_result`
+replaces the two truncation blocks (default 8,000, marker `\n... (truncated)`,
+non-strings uncapped). Each loop keeps its own cap table (they differ: filings
+caps document and hierarchy tools; earnings only `read_lines`/`search`); the
+tables move with their agents in C7. First match still wins on duplicate
+names; a test now asserts every pinned tool set has unique names, so the rule
+never applies. Proof: loop contract suite (caps, tool error, unknown tool,
+interrupts) and tool schema goldens unchanged.
+
 ## 2026-12-05: Audit of S3.7–C5 (second agent's commits)
 
 **D-47. C2 completed: entry points bootstrap logging through `observability.logging`.**

@@ -32,6 +32,10 @@ DOC = "\n".join(
 
 
 def _schemas(tools) -> dict:
+    from gotham.harness.tools.registry import ToolRegistry
+
+    # the loops look tools up by name, first match wins: names must be unique
+    assert ToolRegistry(tools).duplicate_names() == []
     out = {}
     for t in tools:
         schema = (
