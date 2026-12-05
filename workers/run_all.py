@@ -36,7 +36,8 @@ def _stop_all(procs: list[tuple[str, subprocess.Popen[bytes]]], timeout: float =
 
 
 def _clear_queues_on_start(queues: list[str]) -> None:
-    if os.getenv("CLEAR_QUEUES_ON_START", "1").strip().lower() in {"0", "false", "no", "off"}:
+    """Delete pending jobs from *queues*, only when explicitly opted in."""
+    if os.getenv("CLEAR_QUEUES_ON_START", "0").strip().lower() not in {"1", "true", "yes", "on"}:
         print("[supervisor] CLEAR_QUEUES_ON_START disabled; leaving existing queues intact", flush=True)
         return
     redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
@@ -58,10 +59,9 @@ def _clear_queues_on_start(queues: list[str]) -> None:
 def main() -> int:
     queue_10kq = os.getenv("REDIS_QUEUE_10KQ", "sec:filings:10kq")
     queue_8k = os.getenv("REDIS_QUEUE_8K", "sec:filings:8k")
-    dlq_10kq = os.getenv("REDIS_DEAD_LETTER_QUEUE_10KQ", "sec:filings:dlq:10kq")
-    dlq_8k = os.getenv("REDIS_DEAD_LETTER_QUEUE_8K", "sec:filings:dlq:8k")
 
-    _clear_queues_on_start([queue_10kq, queue_8k, dlq_10kq, dlq_8k])
+    # Dead-letter queues are never cleared: they are the record of failed jobs.
+    _clear_queues_on_start([queue_10kq, queue_8k])
 
     specs = [
         ("worker-10kq", [sys.executable, "-m", "workers.queue_worker", "--queue-name", queue_10kq]),

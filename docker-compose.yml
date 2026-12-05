@@ -32,7 +32,7 @@ services:
       REDIS_URL:              redis://host.docker.internal:6379/0
       REDIS_QUEUE_10KQ:       sec:filings:10kq
       REDIS_QUEUE_8K:         sec:filings:8k
-      CLEAR_QUEUES_ON_START:  ${CLEAR_QUEUES_ON_START:-1}
+      CLEAR_QUEUES_ON_START:  ${CLEAR_QUEUES_ON_START:-0}
       IR_TEMP_FILINGS_DIR:    /app/uploads/ir-filings
       MONGODB_URI:            mongodb://mongo:27017/?directConnection=true
       DATABASE_NAME:          normalize_data
