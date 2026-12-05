@@ -239,7 +239,7 @@ def main(argv: list[str] | None = None) -> None:
 
     forms = tuple(args.forms) if args.forms else ("8-K",)
 
-    from earnings_agents.integrations.edgar import build_earnings_manifest
+    from gotham.infrastructure.sec.edgar import build_earnings_manifest
 
     manifests: list[tuple[dict, list[dict]]] = []
     for info in companies:

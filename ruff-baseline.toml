@@ -3,7 +3,6 @@
 # This file may only shrink: run `make lint-baseline-prune` after fixing code.
 
 [lint.per-file-ignores]
-"api/sec_client.py" = ["F541", "F841"]
 "cli/progress.py" = ["F401", "F821"]
 "core/extractors/dimensional_context_filters.py" = ["B007", "F401"]
 "core/extractors/dimensional_data_extractor.py" = ["B007", "E722", "F401", "F541", "F841"]
@@ -23,7 +22,6 @@
 "earnings_agents/cli/earnings.py" = ["F401", "F821"]
 "earnings_agents/cli/worker.py" = ["F401"]
 "earnings_agents/filelog.py" = ["F401"]
-"earnings_agents/integrations/edgar.py" = ["F401", "F821"]
 "earnings_agents/integrations/q4.py" = ["B905", "F601"]
 "earnings_agents/nodes/save.py" = ["E701", "F541", "F841"]
 "earnings_agents/nodes/save_guidance.py" = ["F541"]
@@ -54,6 +52,9 @@
 "src/gotham/domain/periods/fiscal.py" = ["F401", "F541"]
 "src/gotham/domain/periods/selectors.py" = ["F541"]
 "src/gotham/infrastructure/config/mongodb.py" = ["F401", "F841"]
+"src/gotham/infrastructure/sec/edgar.py" = ["F401", "F821"]
+"src/gotham/infrastructure/sec/submissions.py" = ["F541", "F841"]
+"src/gotham/infrastructure/sec/url_detector.py" = ["F401", "F541"]
 "src/gotham/infrastructure/storage/mongo/dimensional_config.py" = ["F401", "F841"]
 "src/gotham/infrastructure/storage/mongo/earnings_values.py" = ["B905", "F401"]
 "tests/characterization/test_known_bug_behavior.py" = ["F401"]
@@ -88,5 +89,4 @@
 "utilities/helpers/error_handling.py" = ["B904"]
 "utilities/helpers/logger_config.py" = ["F401"]
 "utilities/logging/filing_failure_logger.py" = ["F401", "F541"]
-"utilities/sec_url_detector.py" = ["F401", "F541"]
 "worker_10kq.py" = ["E402"]

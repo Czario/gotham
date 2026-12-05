@@ -508,7 +508,7 @@ def extract_company_social_media_from_website(website: Optional[str]) -> dict[st
             if len(soup.get_text(strip=True)) < 200 and not soup.find_all(
                 "a", href=True
             ):
-                from earnings_agents.integrations.playwright import fetch_page_js
+                from gotham.infrastructure.documents.browser_fetch import fetch_page_js
 
                 rendered_html = fetch_page_js(url)
                 if rendered_html:

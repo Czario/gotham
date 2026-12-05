@@ -258,7 +258,7 @@ def _process_payload(
         and not local_filing_path
     ):
         try:
-            from earnings_agents.integrations.edgar import build_earnings_manifest
+            from gotham.infrastructure.sec.edgar import build_earnings_manifest
 
             base_form = source_form_type.replace("/A", "") or "8-K"
             cands = build_earnings_manifest(

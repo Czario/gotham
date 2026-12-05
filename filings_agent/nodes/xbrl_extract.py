@@ -79,7 +79,10 @@ def make_xbrl_extract_node(
                 try:
                     import os
                     from pathlib import Path
-                    from filings_agent.mda import find_local_html, read_html_file
+                    from gotham.infrastructure.documents.mda import (
+                        find_local_html,
+                        read_html_file,
+                    )
 
                     local_html = find_local_html(
                         str(accession_number or ""),

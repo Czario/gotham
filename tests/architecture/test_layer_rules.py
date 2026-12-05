@@ -51,7 +51,18 @@ ENV_ZONE = ("interface/", "infrastructure/config/")
 PROMPT_ZONE = ("harness/context/",)
 
 # path relative to src/gotham -> {rule: reason}. Must be empty after Stage 4.
-TEMPORARY_EXCEPTIONS: dict[str, dict[str, str]] = {}
+TEMPORARY_EXCEPTIONS: dict[str, dict[str, str]] = {
+    # S3.6 moves: env reads that predate the move; C1 (Settings) removes them.
+    "infrastructure/documents/mda.py": {
+        "env": "S3.6 move; load_dotenv + SEC_HTML_DOWNLOAD_PATH/SEC_NO_DOWNLOAD_HTML -> C1"
+    },
+    "infrastructure/sec/edgar.py": {
+        "env": "S3.6 move; SIXK_REPORT_BODY_MIN_KB, EDGAR_RATE_LIMIT at import -> C1"
+    },
+    "infrastructure/sec/ticker_resolver.py": {
+        "env": "S3.6 move; MONGODB_URI/DATABASE_NAME for the CIK cache -> C1/C4"
+    },
+}
 
 
 def _in_zone(rel: str, zone: tuple[str, ...]) -> bool:
