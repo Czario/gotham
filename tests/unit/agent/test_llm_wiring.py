@@ -2,13 +2,10 @@
 
 The hierarchy agent is authoritative and ``HIERARCHY_AGENT_FAILURE_POLICY=block``
 means an unretried provider timeout blocks the whole filing, so the retry count
-actually reaching ``ChatOpenAI`` is a correctness property, not a tuning detail.
+actually reaching the OpenAI client is a correctness property, not a tuning detail.
 """
 
 from __future__ import annotations
-
-import sys
-from types import SimpleNamespace
 
 import pytest
 
@@ -18,25 +15,22 @@ from gotham.infrastructure.llm.factory import (
 )
 
 
+def _client_settings(chat) -> dict:
+    return {
+        "max_retries": chat.client.max_retries,
+        "timeout": chat.client.timeout,
+        "model": chat.model,
+    }
+
+
 def _openai_kwargs(monkeypatch, **overrides) -> dict:
-    """Capture the kwargs ``build_chat_llm`` hands to ChatOpenAI."""
+    """The settings ``build_chat_llm`` gives the OpenAI client."""
     monkeypatch.setattr(config, "MODEL_NAME", "test-deepseek-model")
     for key, value in overrides.items():
         monkeypatch.setattr(config, key, value)
-
-    captured: dict = {}
-
-    class FakeChatOpenAI:
-        def __init__(self, **kwargs):
-            captured.update(kwargs)
-
-    monkeypatch.setitem(
-        sys.modules, "langchain_openai", SimpleNamespace(ChatOpenAI=FakeChatOpenAI)
-    )
     monkeypatch.setattr(config, "DEEPSEEK_API_KEY", "test-key")
     monkeypatch.setattr(config, "LLM_CACHE_ENABLED", False)
-    build_chat_llm(provider="deepseek")
-    return captured
+    return _client_settings(build_chat_llm(provider="deepseek"))
 
 
 def test_chat_model_retries_once_by_default(monkeypatch):
@@ -57,7 +51,7 @@ def test_retries_are_read_at_call_time(monkeypatch):
 
 
 def test_retries_are_not_left_at_the_library_default(monkeypatch):
-    """LangChain defaults to 2, which lets a hung call ride out timeout x 3."""
+    """The SDK defaults to 2, which lets a hung call ride out timeout x 3."""
     assert _openai_kwargs(monkeypatch, LLM_CHAT_MAX_RETRIES=1)["max_retries"] != 2
 
 
@@ -84,21 +78,11 @@ def test_env_var_feeds_the_default(monkeypatch):
 
 def test_explicit_max_retries_argument_wins(monkeypatch):
     monkeypatch.setenv("LLM_CHAT_MAX_RETRIES", "1")
-
-    captured: dict = {}
-
-    class FakeChatOpenAI:
-        def __init__(self, **kwargs):
-            captured.update(kwargs)
-
-    monkeypatch.setitem(
-        sys.modules, "langchain_openai", SimpleNamespace(ChatOpenAI=FakeChatOpenAI)
-    )
     monkeypatch.setattr(config, "DEEPSEEK_API_KEY", "test-key")
     monkeypatch.setattr(config, "MODEL_NAME", "test-deepseek-model")
     monkeypatch.setattr(config, "LLM_CACHE_ENABLED", False)
-    build_chat_llm(provider="deepseek", max_retries=0)
-    assert captured["max_retries"] == 0
+    chat = build_chat_llm(provider="deepseek", max_retries=0)
+    assert _client_settings(chat)["max_retries"] == 0
 
 
 def test_chat_model_uses_configured_model(monkeypatch):

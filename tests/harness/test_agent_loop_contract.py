@@ -23,7 +23,7 @@ from gotham.harness.models.messages import (
     SystemMessage,
     ToolMessage,
 )
-from langchain_core.tools import tool
+from gotham.harness.tools.schema import tool
 
 from tests.support.fake_llm import (
     ScriptedChatModel,

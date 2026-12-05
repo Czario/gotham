@@ -358,7 +358,7 @@ def test_filings_hierarchy_prompt_golden():
 
 def test_history_grows_without_compaction():
     """Every turn re-sends the full history; nothing is summarized or dropped."""
-    from langchain_core.tools import tool
+    from gotham.harness.tools.schema import tool
 
     from gotham.harness.loop.filings_loop import run_agent_loop
 

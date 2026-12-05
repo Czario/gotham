@@ -7,7 +7,7 @@ enforces them in a before-tool callback.
 from __future__ import annotations
 
 import pytest
-from langchain_core.tools import tool
+from gotham.harness.tools.schema import tool
 
 from gotham.harness.tools.permissions import (
     ToolPermission,

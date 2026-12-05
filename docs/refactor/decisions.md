@@ -6,6 +6,30 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK; LangChain out)
 
+**D-60. C8f2: provider clients on the SDKs; LangChain removed.**
+`infrastructure/llm/clients.py` replaces `ChatOpenAI`, `ChatOllama` and
+`OllamaLLM` with `OpenAIChat` and `OllamaChat` (`bind_tools`, `invoke ->
+AIMessage`) and `OllamaText` (`invoke(str) -> str`), built on the `openai`,
+`ollama` and `httpx2` SDKs (now direct dependencies). They make the same SDK
+calls with the same arguments, so requests are unchanged byte for byte,
+headers included; they parse replies the same way (invalid tool calls and
+their error text, Ollama's argument parsing, usage, response metadata) and
+raise provider errors under the same class names (`OpenAIRateLimitError`
+...), which reach the operator's error text. Two LangChain-era texts are kept
+on purpose because the model or the operator sees them: the
+`OUTPUT_PARSING_FAILURE` troubleshooting link ending an invalid tool call's
+error, and those class names. OpenAI-compatible connections keep LangChain's
+TCP keepalive options (skipped when a proxy is configured, as before); its
+`LANGCHAIN_OPENAI_TCP_*` tuning variables are no longer read (none of our env
+files set them). KB-29 still raises a `ValidationError` (model title changed,
+message unchanged). The hermetic-test guard now blocks the three clients.
+Proof: every provider golden (D-57: requests, replies, errors, retry counts)
+recorded on LangChain passes unchanged on the new clients; suite and
+`make eval` unchanged. `langchain*`, `langgraph*` and LangSmith are gone from
+the lock; `zstandard`, which came with LangSmith, is now a direct dependency
+because the Ollama client advertises zstd only when it is installed (the
+request goldens caught the missing `Accept-Encoding: zstd`).
+
 **D-59. C8f1: gotham's own message types.**
 `harness/models/messages.py` holds `SystemMessage`, `HumanMessage`,
 `AIMessage` and `ToolMessage` with LangChain's names and the fields the loops

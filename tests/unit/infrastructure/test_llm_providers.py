@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -238,14 +237,11 @@ def test_one_shot_and_chat_builders_preserve_request_kwargs(
         def __init__(self, **kwargs: Any) -> None:
             captured_ollama.append(kwargs)
 
-    monkeypatch.setitem(
-        sys.modules, "langchain_openai", SimpleNamespace(ChatOpenAI=_FakeChatOpenAI)
-    )
-    monkeypatch.setitem(
-        sys.modules,
-        "langchain_ollama",
-        SimpleNamespace(OllamaLLM=_FakeOllama, ChatOllama=_FakeOllama),
-    )
+    from gotham.infrastructure.llm import factory
+
+    monkeypatch.setattr(factory, "OpenAIChat", _FakeChatOpenAI)
+    monkeypatch.setattr(factory, "OllamaText", _FakeOllama)
+    monkeypatch.setattr(factory, "OllamaChat", _FakeOllama)
     monkeypatch.setattr(filings_cfg, "MODEL_NAME", "deepseek-chat")
     monkeypatch.setattr(filings_cfg, "DEEPSEEK_API_KEY", "test-ds-key")
     monkeypatch.setattr(filings_cfg, "GROQ_API_KEY", "test-groq-key")
@@ -259,9 +255,7 @@ def test_one_shot_and_chat_builders_preserve_request_kwargs(
     )
     assert isinstance(ds_one_shot, OpenAIInvokeAdapter)
     assert ds_one_shot.invoke("hi") == "echo:hi"
-    assert captured_openai[-1]["model_kwargs"] == {
-        "response_format": {"type": "json_object"}
-    }
+    assert captured_openai[-1]["params"] == {"response_format": {"type": "json_object"}}
     assert captured_openai[-1]["max_retries"] == 0
 
     groq_one_shot = build_earnings_llm(provider="groq", format_json=True)
@@ -273,7 +267,7 @@ def test_one_shot_and_chat_builders_preserve_request_kwargs(
     )
     assert isinstance(ollama_one_shot, _FakeOllama)
     assert captured_ollama[-1]["format"] == "json"
-    assert captured_ollama[-1]["client_kwargs"] == {"timeout": 15.0}
+    assert captured_ollama[-1]["timeout"] == 15.0
 
     ollama_chat = build_earnings_chat_llm(provider="ollama")
     assert isinstance(ollama_chat, _FakeOllama)
@@ -308,16 +302,16 @@ def test_unknown_earnings_chat_provider_falls_back_to_a_configured_ollama(
     request_timeout: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Before C5 an unrecognised earnings provider (e.g. ``openai``) built a
-    ChatOllama with OLLAMA_BASE_URL and OLLAMA_NUM_CTX; C5 passed None for both."""
+    Ollama chat model with OLLAMA_BASE_URL and OLLAMA_NUM_CTX; C5 passed None for both."""
     captured: list[dict[str, Any]] = []
 
     class _FakeOllama:
         def __init__(self, **kwargs: Any) -> None:
             captured.append(kwargs)
 
-    monkeypatch.setitem(
-        sys.modules, "langchain_ollama", SimpleNamespace(ChatOllama=_FakeOllama)
-    )
+    from gotham.infrastructure.llm import factory
+
+    monkeypatch.setattr(factory, "OllamaChat", _FakeOllama)
     monkeypatch.setattr(earnings_cfg, "LLM_CACHE_ENABLED", False)
     build_chat_llm(
         profile="earnings", provider="openai", request_timeout=request_timeout
@@ -336,3 +330,33 @@ def test_unknown_earnings_chat_provider_falls_back_to_a_configured_ollama(
 def test_unknown_filings_chat_provider_is_rejected() -> None:
     with pytest.raises(ValueError, match="Unsupported LLM_PROVIDER 'openai'"):
         build_chat_llm(profile="filings", provider="openai")
+
+
+@pytest.mark.parametrize(
+    "builder,provider,key",
+    [
+        ("one_shot", "groq", "GROQ_API_KEY"),
+        ("one_shot", "deepseek", "DEEPSEEK_API_KEY"),
+        ("chat", "groq", "GROQ_API_KEY"),
+        ("chat", "deepseek", "DEEPSEEK_API_KEY"),
+    ],
+)
+def test_a_missing_api_key_is_reported(monkeypatch, builder, provider, key):
+    monkeypatch.setattr(filings_cfg, key, "")
+    monkeypatch.setattr(filings_cfg, "MODEL_NAME", "m")
+    build = build_llm if builder == "one_shot" else build_chat_llm
+    with pytest.raises(
+        ValueError, match=f"LLM_PROVIDER={provider} but {key} is not set"
+    ):
+        build(profile="filings", provider=provider)
+
+
+def test_filings_cache_keeps_bind_tools(monkeypatch, tmp_path):
+    from gotham.infrastructure.llm.clients import OpenAIChat
+
+    monkeypatch.setattr(filings_cfg, "LLM_CACHE_ENABLED", True)
+    monkeypatch.setattr(filings_cfg, "LLM_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(filings_cfg, "MODEL_NAME", "m")
+    monkeypatch.setattr(filings_cfg, "DEEPSEEK_API_KEY", "k")
+    chat = build_chat_llm(profile="filings", provider="deepseek")
+    assert isinstance(chat, CachedLLM) and isinstance(chat._llm, OpenAIChat)

@@ -3,8 +3,8 @@
 * :func:`install_network_guard` — any socket connection to a non-loopback
   address raises :class:`NetworkBlocked`.  Loopback stays open for fakes and
   testcontainers; Unix sockets stay open for the Docker daemon.
-* :func:`install_provider_guard` — real LLM SDK calls (LangChain OpenAI/Ollama
-  chat models, google-genai) raise :class:`RealProviderCallBlocked` instead of
+* :func:`install_provider_guard` — real LLM SDK calls (gotham's OpenAI/Ollama
+  clients, google-genai) raise :class:`RealProviderCallBlocked` instead of
   retrying against the network.  Fakes from ``tests.support.fake_llm`` are
   unaffected.
 
@@ -87,11 +87,9 @@ def _blocked(*_: Any, **__: Any) -> Any:
 
 
 PROVIDER_TARGETS = [
-    ("langchain_openai.chat_models.base", "BaseChatOpenAI", "_generate"),
-    ("langchain_openai.chat_models.base", "BaseChatOpenAI", "_agenerate"),
-    ("langchain_openai.chat_models.base", "BaseChatOpenAI", "_stream"),
-    ("langchain_ollama.chat_models", "ChatOllama", "_generate"),
-    ("langchain_ollama.chat_models", "ChatOllama", "_agenerate"),
+    ("gotham.infrastructure.llm.clients", "OpenAIChat", "invoke"),
+    ("gotham.infrastructure.llm.clients", "OllamaChat", "invoke"),
+    ("gotham.infrastructure.llm.clients", "OllamaText", "invoke"),
     ("google.genai.models", "Models", "generate_content"),
 ]
 

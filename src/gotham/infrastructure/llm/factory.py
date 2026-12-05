@@ -16,7 +16,6 @@ Exports:
 
 from __future__ import annotations
 
-import functools
 import logging
 from typing import Any, Literal
 
@@ -28,12 +27,11 @@ from gotham.harness.models.registry import (
     ModelSpec,
     normalize_provider,
 )
-from gotham.harness.models import messages as gm
-from gotham.harness.tools.schema import to_openai_tools
 from gotham.infrastructure.config import earnings as earnings_cfg
 from gotham.infrastructure.config import filings as filings_cfg
 from gotham.infrastructure.config.settings import Settings
 from gotham.infrastructure.llm.cache import BasicCachedLLM, CachedLLM
+from gotham.infrastructure.llm.clients import OllamaChat, OllamaText, OpenAIChat
 from gotham.infrastructure.llm.gemini import (
     build_gemini_adk_llm,
     build_gemini_text_llm,
@@ -288,44 +286,42 @@ def build_llm(
     )
     api_key = _resolve_api_key(spec.provider, profile=profile, settings=settings)
 
+    json_mode = (
+        {"response_format": {"type": "json_object"}}
+        if json_schema is not None or format_json
+        else {}
+    )
     if spec.provider == "groq":
-        from langchain_openai import ChatOpenAI
-
         if not api_key:
             raise ValueError("LLM_PROVIDER=groq but GROQ_API_KEY is not set")
-        kwargs: dict[str, Any] = {
-            "model": spec.model_id,
-            "temperature": spec.temperature,
-            "api_key": api_key,
-            "base_url": spec.base_url,
-            "timeout": spec.timeout_s,
-            "max_retries": retries,
-        }
-        if json_schema is not None or format_json:
-            kwargs["model_kwargs"] = {"response_format": {"type": "json_object"}}
         limiter = (
             _filings_groq_limiter if profile == "filings" else _earnings_groq_limiter
         )
-        llm: Any = GroqInvokeAdapter(ChatOpenAI(**kwargs), limiter)
+        groq_chat = OpenAIChat(
+            model=spec.model_id,
+            temperature=spec.temperature,
+            api_key=api_key,
+            base_url=spec.base_url,
+            timeout=spec.timeout_s,
+            max_retries=retries,
+            params=json_mode,
+        )
+        llm: Any = GroqInvokeAdapter(groq_chat, limiter)
         return _wrap_cache(llm, tag=f"groq:{spec.model_id}", profile=profile)
 
     if spec.provider == "deepseek":
-        from langchain_openai import ChatOpenAI
-
         if not api_key:
             raise ValueError("LLM_PROVIDER=deepseek but DEEPSEEK_API_KEY is not set")
-        kwargs = {
-            "model": spec.model_id,
-            "temperature": spec.temperature,
-            "api_key": api_key,
-            "base_url": spec.base_url,
-            "timeout": spec.timeout_s,
-            "max_retries": retries,
-            **_deepseek_thinking_kwargs(spec),
-        }
-        if json_schema is not None or format_json:
-            kwargs["model_kwargs"] = {"response_format": {"type": "json_object"}}
-        llm = OpenAIInvokeAdapter(ChatOpenAI(**kwargs))
+        deepseek_chat = OpenAIChat(
+            model=spec.model_id,
+            temperature=spec.temperature,
+            api_key=api_key,
+            base_url=spec.base_url,
+            timeout=spec.timeout_s,
+            max_retries=retries,
+            params={**_deepseek_thinking_kwargs(spec), **json_mode},
+        )
+        llm = OpenAIInvokeAdapter(deepseek_chat)
         return _wrap_cache(llm, tag=f"deepseek:{spec.model_id}", profile=profile)
 
     if spec.provider == "gemini":
@@ -337,86 +333,19 @@ def build_llm(
         )
         return _wrap_cache(llm, tag=f"gemini:{spec.model_id}", profile=profile)
 
-    from langchain_ollama import OllamaLLM
-
-    kwargs = {
-        "base_url": spec.base_url,
-        "model": spec.model_id,
-        "temperature": spec.temperature,
-        "num_ctx": spec.num_ctx,
-    }
-    if json_schema is not None:
-        kwargs["format"] = json_schema
-    elif format_json:
-        kwargs["format"] = "json"
-    if request_timeout is not None:
-        kwargs["client_kwargs"] = {"timeout": request_timeout}
-    llm = OllamaLLM(**kwargs)
-    return _wrap_cache(llm, tag=f"ollama:{spec.model_id}", profile=profile)
-
-
-def _to_langchain(messages: Any) -> Any:
-    from langchain_core import messages as lc
-
-    if not isinstance(messages, list):
-        return messages  # a plain prompt string
-    # same text, LangChain's class (no prompt is authored here)
-    same_class = {gm.SystemMessage: lc.SystemMessage, gm.HumanMessage: lc.HumanMessage}
-    out: list[Any] = []
-    for m in messages:
-        if type(m) in same_class:
-            out.append(same_class[type(m)](content=m.content))
-        elif isinstance(m, gm.ToolMessage):
-            out.append(lc.ToolMessage(content=m.content, tool_call_id=m.tool_call_id))
-        else:  # gm.AIMessage
-            out.append(
-                lc.AIMessage(
-                    content=m.content,
-                    tool_calls=[
-                        {"name": c["name"], "args": c["args"], "id": c["id"]}
-                        for c in m.tool_calls
-                    ],
-                    invalid_tool_calls=[
-                        {k: c[k] for k in ("name", "args", "id", "error")}
-                        for c in m.invalid_tool_calls
-                    ],
-                    usage_metadata=m.usage_metadata,  # type: ignore[arg-type]
-                    response_metadata=m.response_metadata,
-                    id=m.id,
-                )
-            )
-    return out
-
-
-def _from_langchain(reply: Any) -> gm.AIMessage:
-    return gm.AIMessage(
-        content=reply.content,
-        tool_calls=list(reply.tool_calls),
-        invalid_tool_calls=list(reply.invalid_tool_calls),
-        usage_metadata=dict(reply.usage_metadata) if reply.usage_metadata else None,
-        response_metadata=dict(reply.response_metadata),
-        id=reply.id,
+    llm = OllamaText(
+        base_url=spec.base_url,
+        model=spec.model_id,
+        temperature=spec.temperature,
+        num_ctx=spec.num_ctx,
+        format=json_schema
+        if json_schema is not None
+        else "json"
+        if format_json
+        else "",
+        timeout=request_timeout,
     )
-
-
-@functools.cache
-def _speaks_gotham(chat_class: type) -> type:
-    """*chat_class* taking gotham ``Tool`` objects and messages (D-58, D-59).
-
-    Tools are sent as ``Tool.openai_schema()``; messages are converted to
-    LangChain's on the way in and the reply back. Goes with LangChain (C8f2).
-    """
-
-    class _Chat(chat_class):  # type: ignore[valid-type,misc]
-        def bind_tools(self, tools: Any, **kwargs: Any) -> Any:
-            return super().bind_tools(to_openai_tools(list(tools)), **kwargs)
-
-        def invoke(self, input: Any, config: Any = None, **kwargs: Any) -> Any:
-            reply = super().invoke(_to_langchain(input), config, **kwargs)
-            return _from_langchain(reply)
-
-    _Chat.__name__ = _Chat.__qualname__ = chat_class.__name__
-    return _Chat
+    return _wrap_cache(llm, tag=f"ollama:{spec.model_id}", profile=profile)
 
 
 def build_chat_llm(
@@ -447,30 +376,29 @@ def build_chat_llm(
     api_key = _resolve_api_key(spec.provider, profile=profile, settings=settings)
 
     if spec.provider in ("groq", "deepseek"):
-        from langchain_openai import ChatOpenAI
-
         if spec.provider == "groq" and not api_key:
             raise ValueError("LLM_PROVIDER=groq but GROQ_API_KEY is not set")
         if spec.provider == "deepseek" and not api_key:
             raise ValueError("LLM_PROVIDER=deepseek but DEEPSEEK_API_KEY is not set")
 
-        chat_kwargs: dict[str, Any] = {
-            "model": spec.model_id,
-            "temperature": spec.temperature,
-            "api_key": api_key,
-            "base_url": spec.base_url,
-            "timeout": spec.timeout_s,
-        }
-        if profile == "filings" or max_retries is not None:
-            chat_kwargs["max_retries"] = spec.max_retries
-        if spec.provider == "deepseek":
-            chat_kwargs.update(_deepseek_thinking_kwargs(spec))
-        chat: Any = _speaks_gotham(ChatOpenAI)(**chat_kwargs)
+        chat: Any = OpenAIChat(
+            model=spec.model_id,
+            temperature=spec.temperature,
+            api_key=api_key,
+            base_url=spec.base_url,
+            timeout=spec.timeout_s,
+            max_retries=(
+                spec.max_retries
+                if profile == "filings" or max_retries is not None
+                else None
+            ),
+            params=(
+                _deepseek_thinking_kwargs(spec) if spec.provider == "deepseek" else None
+            ),
+        )
         return _wrap_cache(
             chat, tag=f"{spec.provider}:{spec.model_id}", profile=profile
         )
-
-    from langchain_ollama import ChatOllama
 
     # Any other provider name falls through to Ollama (as before C5): the
     # server URL and context size are Ollama's even when the name was not.
@@ -485,7 +413,7 @@ def build_chat_llm(
             max_retries=max_retries,
         )
     )
-    chat = _speaks_gotham(ChatOllama)(
+    chat = OllamaChat(
         base_url=ollama.base_url,
         model=spec.model_id,
         temperature=spec.temperature,
