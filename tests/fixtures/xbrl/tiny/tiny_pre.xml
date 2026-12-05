@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<link:linkbase xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <link:roleRef roleURI="http://tiny.example/role/IncomeStatement" xlink:type="simple" xlink:href="tiny.xsd#IncomeStatement"/>
+  <link:roleRef roleURI="http://tiny.example/role/BalanceSheet" xlink:type="simple" xlink:href="tiny.xsd#BalanceSheet"/>
+  <link:presentationLink xlink:type="extended" xlink:role="http://tiny.example/role/IncomeStatement">
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_IncomeStatementAbstract" xlink:label="abs"/>
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_Revenues" xlink:label="rev"/>
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_CostOfRevenue" xlink:label="cor"/>
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_GrossProfit" xlink:label="gp"/>
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_NetIncomeLoss" xlink:label="ni"/>
+    <link:presentationArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/parent-child" xlink:from="abs" xlink:to="rev" order="1"/>
+    <link:presentationArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/parent-child" xlink:from="abs" xlink:to="cor" order="2" preferredLabel="http://www.xbrl.org/2009/role/negatedLabel"/>
+    <link:presentationArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/parent-child" xlink:from="abs" xlink:to="gp" order="3" preferredLabel="http://www.xbrl.org/2003/role/totalLabel"/>
+    <link:presentationArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/parent-child" xlink:from="abs" xlink:to="ni" order="4"/>
+  </link:presentationLink>
+  <link:presentationLink xlink:type="extended" xlink:role="http://tiny.example/role/BalanceSheet">
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_StatementOfFinancialPositionAbstract" xlink:label="abs"/>
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_Cash" xlink:label="cash"/>
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_Assets" xlink:label="assets"/>
+    <link:presentationArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/parent-child" xlink:from="abs" xlink:to="cash" order="1"/>
+    <link:presentationArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/parent-child" xlink:from="abs" xlink:to="assets" order="2" preferredLabel="http://www.xbrl.org/2003/role/totalLabel"/>
+  </link:presentationLink>
+</link:linkbase>

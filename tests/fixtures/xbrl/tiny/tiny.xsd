@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Filing entry schema: statement roles + linkbases. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+  xmlns:link="http://www.xbrl.org/2003/linkbase"
+  xmlns:xlink="http://www.w3.org/1999/xlink"
+  targetNamespace="http://tiny.example/2023" elementFormDefault="qualified">
+  <xs:annotation><xs:appinfo>
+    <link:roleType roleURI="http://tiny.example/role/IncomeStatement" id="IncomeStatement">
+      <link:definition>0002 - Statement - CONSOLIDATED STATEMENTS OF OPERATIONS</link:definition>
+      <link:usedOn>link:presentationLink</link:usedOn>
+      <link:usedOn>link:calculationLink</link:usedOn>
+    </link:roleType>
+    <link:roleType roleURI="http://tiny.example/role/BalanceSheet" id="BalanceSheet">
+      <link:definition>0003 - Statement - CONSOLIDATED BALANCE SHEETS</link:definition>
+      <link:usedOn>link:presentationLink</link:usedOn>
+    </link:roleType>
+    <link:linkbaseRef xlink:type="simple" xlink:href="tiny_pre.xml" xlink:role="http://www.xbrl.org/2003/role/presentationLinkbaseRef" xlink:arcrole="http://www.w3.org/1999/xlink/properties/linkbase"/>
+    <link:linkbaseRef xlink:type="simple" xlink:href="tiny_cal.xml" xlink:role="http://www.xbrl.org/2003/role/calculationLinkbaseRef" xlink:arcrole="http://www.w3.org/1999/xlink/properties/linkbase"/>
+    <link:linkbaseRef xlink:type="simple" xlink:href="tiny_lab.xml" xlink:role="http://www.xbrl.org/2003/role/labelLinkbaseRef" xlink:arcrole="http://www.w3.org/1999/xlink/properties/linkbase"/>
+  </xs:appinfo></xs:annotation>
+  <xs:import namespace="http://fasb.org/us-gaap/2023" schemaLocation="tiny-gaap.xsd"/>
+  <xs:import namespace="http://xbrl.sec.gov/dei/2023" schemaLocation="tiny-dei.xsd"/>
+</xs:schema>

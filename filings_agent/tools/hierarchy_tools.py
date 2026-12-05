@@ -417,7 +417,7 @@ def build_unified_hierarchy_tools(
     def _format_sec_presentation_tree() -> str:
         if not sec_presentation:
             return ""
-        from core.extractors.sec_presentation_extractor import (
+        from gotham.infrastructure.xbrl.presentation import (
             format_sec_presentation_tree,
         )
 

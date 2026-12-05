@@ -31,10 +31,12 @@ logger = LoggerConfig.setup_logging(
 from gotham.infrastructure.config.mongodb import DatabaseConfig
 from gotham.infrastructure.sec.submissions import SECAPIClient, FOREIGN_ANNUAL_FORMS
 from gotham.domain.periods.fiscal import is_annual_form
-from core.processors.statement_processor import EnhancedFinancialStatementProcessor
+from gotham.infrastructure.xbrl.statement_processor import (
+    EnhancedFinancialStatementProcessor,
+)
 
 # Raw DB repository layer removed — normalization service writes directly to normalize_data
-from core.transformers.data_transformers import (
+from gotham.infrastructure.xbrl.data_transformers import (
     CompanyDataTransformer,
     FilingDataTransformer,
     FinancialDataTransformer,
@@ -2558,7 +2560,7 @@ class SECDataScraperApp:
                     from filings_agent.nodes.html_extract_agent import (
                         extract_statements_from_html_agent,
                     )
-                    from core.extractors.sec_data_extractors import (
+                    from gotham.infrastructure.xbrl.sec_data_extractors import (
                         extract_period_info_from_sec_api,
                     )
 
@@ -2796,7 +2798,7 @@ class SECDataScraperApp:
                 )
                 agent_state["reporting_period"] = reporting_period
                 try:
-                    from core.extractors.sec_presentation_extractor import (
+                    from gotham.infrastructure.xbrl.presentation import (
                         build_sec_presentation_snapshot,
                     )
                     from gotham.infrastructure.documents.mda import (
@@ -3033,7 +3035,7 @@ class SECDataScraperApp:
         Returns:
             List of line item dicts
         """
-        from core.extractors.xbrl_parser import FinancialLineItem
+        from gotham.infrastructure.xbrl.parser import FinancialLineItem
 
         line_items = []
 

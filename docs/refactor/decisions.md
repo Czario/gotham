@@ -6,6 +6,18 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 3
 
+**D-29. S3.7 XBRL parsers moved with an offline golden extraction snapshot.**
+Nine XBRL modules moved byte-identical (except rewritten import lines) into
+`infrastructure/xbrl/`: `parser`, `presentation`, `sec_data_extractors`,
+`dimensional_extractor`, `dimensional_filters`, `dimensional_context_filters`,
+`statement_processor`, `transformers`, and `data_transformers`. Zero layer-rule
+exceptions were needed. Because XBRL coverage was low (22%), an offline golden
+extraction and presentation snapshot test
+(`tests/characterization/test_xbrl_extraction_golden.py`) against a
+self-contained tiny 10-K fixture (`tests/fixtures/xbrl/tiny/`) was added before
+the move and verified deterministic across hash seeds (with `XDG_CONFIG_HOME`
+pointed to `tmp_path` so Arelle stays hermetic and offline).
+
 **D-28. S3.6 SEC and document adapters; three temporary env exceptions.**
 Nine modules moved byte-identical (rate limiter, URL detector, ticker
 resolver, submissions client, EDGAR client; HTTP/HTML/browser fetchers, MD&A).
