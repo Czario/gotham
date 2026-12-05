@@ -78,14 +78,20 @@ def test_network_guard_allows_loopback():
         srv.close()
 
 
-def test_provider_guard_blocks_real_sdk_calls():
-    from langchain_openai import ChatOpenAI
+@pytest.mark.parametrize("kind", ["openai_chat", "ollama_chat", "ollama_text"])
+def test_provider_guard_blocks_real_sdk_calls(kind):
+    from gotham.infrastructure.llm.clients import OllamaChat, OllamaText, OpenAIChat
 
-    chat = ChatOpenAI(
-        model="x", api_key="k", base_url="https://api.invalid/v1", max_retries=0
-    )
+    url = "https://api.invalid/v1"
+    model = {
+        "openai_chat": lambda: OpenAIChat(
+            model="x", api_key="k", base_url=url, timeout=1.0, max_retries=0
+        ),
+        "ollama_chat": lambda: OllamaChat(model="x", base_url=url),
+        "ollama_text": lambda: OllamaText(model="x", base_url=url),
+    }[kind]()
     with pytest.raises(guards.RealProviderCallBlocked):
-        chat.invoke("hi")
+        model.invoke("hi")
 
 
 def test_environment_is_isolated():

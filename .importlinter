@@ -126,6 +126,8 @@ forbidden_modules =
     google
     litellm
     openai
+    ollama
+    httpx2
     langchain
     langchain_core
     langchain_community
@@ -172,6 +174,8 @@ forbidden_modules =
     diskcache
     litellm
     openai
+    ollama
+    httpx2
     langchain_openai
     langchain_ollama
     langchain_community

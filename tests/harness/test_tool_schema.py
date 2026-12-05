@@ -97,11 +97,7 @@ def _describe(make):
 
 
 def _schema(t):
-    if isinstance(t, Tool):
-        return t.openai_schema()
-    from langchain_core.utils.function_calling import convert_to_openai_tool
-
-    return convert_to_openai_tool(t)
+    return t.openai_schema()
 
 
 def _made(kind):

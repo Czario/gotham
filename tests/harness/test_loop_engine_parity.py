@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 from gotham.harness.models.messages import AIMessage
-from langchain_core.tools import tool
+from gotham.harness.tools.schema import tool
 
 from gotham.harness.tracing import hooks
 from tests.support.golden import assert_golden_json

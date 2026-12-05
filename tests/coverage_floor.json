@@ -126,7 +126,8 @@
     "src/gotham/infrastructure/documents/http_fetch.py": 56.2,
     "src/gotham/infrastructure/documents/mda.py": 80.0,
     "src/gotham/infrastructure/llm/cache.py": 100.0,
-    "src/gotham/infrastructure/llm/factory.py": 97.1,
+    "src/gotham/infrastructure/llm/clients.py": 84.3,
+    "src/gotham/infrastructure/llm/factory.py": 98.8,
     "src/gotham/infrastructure/llm/gemini.py": 95.1,
     "src/gotham/infrastructure/llm/litellm_models.py": 89.5,
     "src/gotham/infrastructure/llm/rate_limit.py": 79.4,
@@ -180,5 +181,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 48.5,
     "worker_10kq.py": 77.8
   },
-  "total": 62.4
+  "total": 62.6
 }
