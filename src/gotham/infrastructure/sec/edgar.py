@@ -27,6 +27,10 @@ from bs4 import BeautifulSoup
 
 from gotham.infrastructure.config.earnings import HTTP_TIMEOUT
 from gotham.infrastructure.config.settings import env_str
+from gotham.infrastructure.sec.rate_limiter import (
+    RateLimiter as _TokenBucket,
+    _global_rate_limiter as _EDGAR_RATE_LIMITER,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -230,35 +234,6 @@ def _looks_like_report_body_6k(size_bytes: int | None) -> bool:
     except (TypeError, ValueError):
         return False
 
-
-class _TokenBucket:
-    """Thread-safe token-bucket rate limiter."""
-
-    __slots__ = ("_rate", "_tokens", "_last", "_lock")
-
-    def __init__(self, rate: float) -> None:
-        self._rate = rate
-        self._tokens = rate
-        self._last = _time.monotonic()
-        self._lock = _th.Lock()
-
-    def acquire(self) -> None:
-        while True:
-            with self._lock:
-                now = _time.monotonic()
-                self._tokens = min(
-                    self._rate,
-                    self._tokens + (now - self._last) * self._rate,
-                )
-                self._last = now
-                if self._tokens >= 1.0:
-                    self._tokens -= 1.0
-                    return
-            _time.sleep(1.0 / self._rate)
-
-
-# ≤ 8 req/s against sec.gov (SEC guideline: ≤ 10 req/s per user-agent)
-_EDGAR_RATE_LIMITER = _TokenBucket(rate=float(env_str("EDGAR_RATE_LIMIT", "8")))
 
 # HTTP status codes that warrant a retry (transient server-side errors).
 _EDGAR_RETRY_STATUSES: frozenset[int] = frozenset({429, 500, 502, 503, 504})

@@ -6,6 +6,14 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4
 
+**D-42. C3 `SecHttpClient` and shared SEC rate limiter.**
+Added `src/gotham/infrastructure/sec/http.py::SecHttpClient` using the shared
+`_global_rate_limiter`, exponential-backoff retries on 429/5xx/network errors
+(respecting `Retry-After`), and per-caller `User-Agent` (unified in Stage 5,
+KB-23). Retired the duplicate `_TokenBucket` in `infrastructure/sec/edgar.py`
+so both pipelines share the single process-wide SEC rate limiter. Pinned with
+FakeHttp request-sequence tests in `tests/integration/test_sec_http_client.py`.
+
 **D-41. C2 unified logging bootstrap (`logging.py::configure`) and merged `normalization_logging.py`.**
 Added `configure(...)`, `StatusLoggingHandler`, and `get_status_logger(...)` to
 `src/gotham/infrastructure/observability/logging.py`, exposed `configure_logging`

@@ -4,6 +4,29 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor Stage 4 C3: unified SecHttpClient & shared SEC rate limiter (Stage 4 STOP 1)
+
+**Done** (decisions D-42):
+- Added `src/gotham/infrastructure/sec/http.py` (`SecHttpClient`) wrapping
+  `requests.Session` with the process-wide `_global_rate_limiter`, per-caller
+  `User-Agent`, and exponential backoff retries on 429/5xx/`RequestException`
+  (honoring `Retry-After`).
+- Retired the duplicate `_TokenBucket` in `src/gotham/infrastructure/sec/edgar.py`
+  so filings and earnings share the single SEC rate limiter (`RateLimiter as _TokenBucket`,
+  `_global_rate_limiter as _EDGAR_RATE_LIMITER`).
+- Added 4 FakeHttp integration tests in `tests/integration/test_sec_http_client.py`
+  covering shared rate-limiter usage, per-caller `User-Agent`, 429/503 retries,
+  404 non-retry, and `edgar._edgar_get` retry/limiter behavior.
+
+**`make check`:** OK. 404 files formatted; ruff clean; import contracts 5 kept;
+25 architecture tests; basedpyright 0 errors; `make test` 1523 passed,
+3 skipped, 23 xfailed; coverage 59.0% (floor 58.9% → raised to 59.0%);
+integration passed; e2e 18 passed; pip-audit no new advisories; semgrep clean;
+gitleaks passed.
+
+**Next:** Stage 4 STOP 1 — await user OK before continuing to C4 (Mongo/Redis
+client factory) and C5 (ADK `BaseLlm` providers & model registry).
+
 ## 2026-12-05: Refactor Stage 4 C2: unified logging bootstrap
 
 **Done** (decisions D-41): Added `configure(...)`, `StatusLoggingHandler`, and

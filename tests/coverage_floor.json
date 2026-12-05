@@ -122,7 +122,8 @@
     "src/gotham/infrastructure/observability/run_log_file.py": 85.2,
     "src/gotham/infrastructure/observability/run_logger.py": 89.2,
     "src/gotham/infrastructure/observability/session_ledger.py": 87.2,
-    "src/gotham/infrastructure/sec/edgar.py": 81.1,
+    "src/gotham/infrastructure/sec/edgar.py": 81.3,
+    "src/gotham/infrastructure/sec/http.py": 81.1,
     "src/gotham/infrastructure/sec/rate_limiter.py": 90.0,
     "src/gotham/infrastructure/sec/submissions.py": 65.3,
     "src/gotham/infrastructure/sec/ticker_resolver.py": 71.0,
@@ -163,5 +164,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 48.5,
     "worker_10kq.py": 77.8
   },
-  "total": 58.9
+  "total": 59.0
 }
