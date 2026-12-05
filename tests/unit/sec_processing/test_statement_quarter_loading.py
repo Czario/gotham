@@ -10,7 +10,6 @@ from sec_scraper_cli import (
     create_load_statement_parser,
     load_statement_cli,
 )
-from cli.main import create_parser as create_cli_main_parser
 
 
 def test_canonicalize_statement_type_valid():
@@ -301,28 +300,6 @@ def test_load_statement_cli_delegates_to_main():
                 "--upsert",
             ]
         )
-
-
-def test_cli_main_statement_command():
-    parser = create_cli_main_parser()
-    args = parser.parse_args(
-        [
-            "statement",
-            "--ticker",
-            "MSFT",
-            "--fiscal-year",
-            "2024",
-            "--quarter",
-            "Q1",
-            "--statement",
-            "cash_flow",
-        ]
-    )
-    assert args.command == "statement"
-    assert args.ticker == "MSFT"
-    assert args.fiscal_year == 2024
-    assert args.quarter == "Q1"
-    assert args.statement == "cash_flow"
 
 
 def test_download_html_filing_saves_only_accession_htm(tmp_path):

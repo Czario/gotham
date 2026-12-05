@@ -3,9 +3,6 @@
 # This file may only shrink: run `make lint-baseline-prune` after fixing code.
 
 [lint.per-file-ignores]
-"core/extractors/dimensional_standardizer.py" = ["F401"]
-"core/extractors/fact_identifier.py" = ["F401"]
-"database/repositories/repositories.py" = ["F401", "F841"]
 "earnings_agents/progress.py" = ["F401"]
 "normalization/src/data_normalization_service/database/tracker.py" = ["F401", "F811", "F821"]
 "normalization/src/data_normalization_service/utils/taxonomy.py" = ["F401"]
@@ -88,5 +85,4 @@
 "tests/unit/normalization/test_polluted_paths_and_label_match.py" = ["F401"]
 "tests/unit/normalization/test_restated_values.py" = ["F401", "F811"]
 "tests/unit/normalization/test_sync_behavior.py" = ["F401"]
-"utilities/logging/filing_failure_logger.py" = ["F401", "F541"]
 "worker_10kq.py" = ["E402"]

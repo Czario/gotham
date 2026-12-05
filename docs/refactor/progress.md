@@ -4,6 +4,30 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor S3.16: delete verified dead code
+
+**Done** (decisions D-38): Deleted 13 grep-verified dead modules (plus 1
+test-only test file `test_sec_filing_classifier.py` and 1 dead-module test in
+`test_statement_quarter_loading.py`): `cli/main.py`,
+`data_access/mongodb_repositories.py`, `database/config/schema_base.py`,
+`database/repositories/repositories.py`, `db/mongo/repositories.py`,
+`core/filing_processor.py`, `core/extractors/{dimensional_standardizer,fact_identifier}.py`,
+`utilities/{sec_filing_classifier,logging/filing_failure_logger}.py`,
+`filings_agent/agent/number_utils.py`, `normalization/{main.py,src/data_normalization_service/cli.py}`.
+Shrank `ruff-baseline.toml` (-4 files) and `.basedpyright/baseline.json` (-1 file).
+Kept reachable candidates with live callers (`earnings_agents/nodes/detect.py`,
+`tracker.py`, `taxonomy.py`, `mongodb_dimensional_config.py`).
+
+**`make check`:** OK. 586 files formatted; ruff clean; import contracts 4 kept;
+34 architecture tests; basedpyright 0 errors; `make test` 1497 passed,
+3 skipped, 23 xfailed; coverage 58.6% (floor 57.5% → raised to 58.6%);
+integration passed; e2e 18 passed; pip-audit no new advisories; semgrep clean;
+gitleaks passed.
+
+**Next:** STOP 6 (owner review). Then S3.17 (remove all alias stubs, switch test
+imports to `gotham.*`, re-group tests by layer, turn on "no legacy imports"
+contract — completes Stage 3!).
+
 ## 2026-12-05: Refactor S3.15: interface layer (CLIs, workers, scripts, composition root)
 
 **Done** (decisions D-37):

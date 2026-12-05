@@ -6,6 +6,26 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 3
 
+**D-38. S3.16 dead-code deletion (grep-verified); reachable candidates kept.**
+Deleted 13 zero-importer dead modules (and 1 test-only test file
+`test_sec_filing_classifier.py`): `cli/main.py` (DEAD-5),
+`data_access/mongodb_repositories.py` (DEAD-4),
+`database/config/schema_base.py` (DEAD-4),
+`database/repositories/repositories.py` (DEAD-4),
+`db/mongo/repositories.py` (DEAD-1),
+`core/filing_processor.py` (0 B),
+`core/extractors/{dimensional_standardizer,fact_identifier}.py` (DEAD-4),
+`utilities/sec_filing_classifier.py` (test-only, DEAD-4),
+`utilities/logging/filing_failure_logger.py` (DEAD-4),
+`filings_agent/agent/number_utils.py` (DEAD-10), and
+`normalization/{main.py,src/data_normalization_service/cli.py}` (DEAD-6).
+Shrank `ruff-baseline.toml` (-4 files) and `.basedpyright/baseline.json` (-1 file).
+Kept because grep showed live production callers: `earnings_agents/nodes/detect.py`
+(imported by `interface/cli/earnings.py`), `data_normalization_service/database/tracker.py`
+and `utils/taxonomy.py` (imported by `application/normalization/service.py`),
+and `database/config/mongodb_dimensional_config.py` (used by
+`test_filing_metadata_schema.py`).
+
 **D-37. S3.15 interface layer (CLIs, workers, scripts, composition root) and console scripts.**
 12 modules moved byte-identical (except rewritten import lines) into
 `src/gotham/interface/{cli,workers,scripts}/`, added
