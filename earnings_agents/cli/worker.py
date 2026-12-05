@@ -411,7 +411,7 @@ def _process_payload(
     # Period comes from the graph's canonical period-agent record.  Derive all
     # external status metadata from that record; never read a duplicate date
     # or period field from state.
-    from earnings_agents.agent.period import require_detected_period
+    from gotham.domain.earnings.period import require_detected_period
 
     try:
         detected_period = require_detected_period(final)
@@ -502,7 +502,7 @@ def _process_payload(
         # race and relabel this filing with a different period.
         _period_label: str | None = None
         if detected_period is not None:
-            from earnings_agents.agent.period import format_period_label
+            from gotham.domain.earnings.period import format_period_label
 
             _period_label = format_period_label(detected_period)
         # Store in payload so main() passes it to _update_load_request_status.

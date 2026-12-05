@@ -1027,7 +1027,7 @@ def _filing_rows_for(
     # Lookup SEC presentation linkbase metadata if available
     sec_nodes_by_concept: dict[str, dict] = {}
     if isinstance(sec_presentation, dict):
-        from core.extractors.sec_presentation_extractor import canonical_statement_type
+        from gotham.domain.statements.statement_type import canonical_statement_type
 
         canon_st = canonical_statement_type(getattr(bundle, "statement_type", ""))
         stmt_pres = (sec_presentation.get("statements") or {}).get(canon_st) or {}

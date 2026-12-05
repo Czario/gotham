@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from earnings_agents.state import EarningsAgentState
-from earnings_agents.agent.period import (
+from gotham.domain.earnings.period import (
     format_period_label,
     require_detected_period,
 )
@@ -97,7 +97,7 @@ def mongodb_save_node(state: EarningsAgentState) -> EarningsAgentState:
     # statement's resolved currency.  This is the write-time guarantee: no FX
     # conversion exists anywhere, and USD is never assumed, so a value without
     # a confirmed ISO code is omitted instead of being stored under a guess.
-    from earnings_agents.agent.currency import is_currency_code
+    from gotham.domain.earnings.currency import is_currency_code
 
     dropped_currency: list[str] = []
     for cid in list(concept_metrics):

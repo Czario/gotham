@@ -42,12 +42,12 @@ from typing import Any, Optional
 from bson import ObjectId
 from pymongo import MongoClient
 
-from earnings_agents.agent.currency import is_currency_code
+from gotham.domain.earnings.currency import is_currency_code
 from earnings_agents.agent.deaccumulate import (
     is_beginning_cash_concept,
     is_ending_cash_concept,
 )
-from earnings_agents.agent.period import DetectedPeriod
+from gotham.domain.earnings.period import DetectedPeriod
 from earnings_agents.config import MONGODB_URI
 from earnings_agents.integrations.normalize import _NORMALIZE_DB, _clean_label
 

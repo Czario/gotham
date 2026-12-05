@@ -74,6 +74,11 @@ frozen list may only shrink.
 (`tools/quality/move.py`). It does `git mv`, leaves an alias stub at the old path, and
 re-keys the file's entries in all three path-keyed ratchets (ruff, basedpyright,
 coverage), so a move never looks like new violations or lost coverage.
+It also rewrites production imports of the old path. To move only some names
+out of a module that stays, cut them into the new module, import them back in
+the old one (same objects), and add the pair to `PARTIAL_MOVES` in
+`tests/support/moves.py`; a test then checks every name is re-exported, and the
+public-API golden keeps describing them under the old module.
 
 Never add entries to a baseline by hand to get a change through. If you must
 accept a new exception, add it to the hand-written section (`ruff.toml`

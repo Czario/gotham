@@ -892,7 +892,7 @@ class EnhancedFinancialStatementProcessor:
                     f"Context filters: {total_before} dimensional facts → {total_after} kept ({total_before - total_after} removed)"
                 )
 
-        from core.processors.derived_concepts import (
+        from gotham.domain.concepts.derived import (
             enrich_statement_with_calculated_concepts,
         )
 

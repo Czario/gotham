@@ -51,7 +51,7 @@ def save_guidance_node(state: EarningsAgentState) -> EarningsAgentState:
         return {**state, "guidance_save": summary}
 
     try:
-        from earnings_agents.agent.period import require_detected_period
+        from gotham.domain.earnings.period import require_detected_period
 
         period = require_detected_period(state)
     except Exception as exc:

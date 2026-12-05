@@ -4,6 +4,39 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor S3.3: statements, concepts, filings rules, earnings math into the domain
+
+**Done** (decisions D-25):
+- Moved with `make move`, byte-identical except import lines:
+  normalization `core/models.py` → `domain/statements/models.py`;
+  `core/row_identity.py` → `domain/concepts/row_identity.py`;
+  `core/concept_canonicalization.py` → `domain/concepts/canonical.py`;
+  `utils/hierarchy.py` → `domain/concepts/hierarchy.py`;
+  `utils/label_cleaning.py` → `domain/concepts/labels.py`;
+  `filings_agent/hierarchy/identity.py` → `domain/concepts/hierarchy_identity.py`;
+  `core/processors/derived_concepts.py` → `domain/concepts/derived.py`;
+  `filings_agent/decision.py` → `domain/filings/decision.py`;
+  `filings_agent/validation/*` (12 modules) → `domain/filings/validation/`;
+  `earnings_agents/agent/{currency,scale}.py` → `domain/earnings/`.
+- Cut out of impure modules (old module re-exports, same objects):
+  `canonical_statement_type` → `domain/statements/statement_type.py`;
+  `DetectedPeriod` + period parsers → `domain/earnings/period.py`
+  (18 production import sites now skip the period agent).
+- Not domain (they do I/O): `agent/deaccumulate.py`, `agent/derive.py` → S3.13.
+- Domain purity contract now forbids all legacy packages; a planted violation
+  is reported BROKEN.
+- Public-API golden made move-aware (`tests/support/moves.py`); 37 goldens
+  unchanged; a planted signature change is still caught.
+- New tests: statement type table, period re-export identity, period answer
+  parser/rules (38), Arelle line-item objects (2), partial-move re-exports.
+
+**`make check`:** OK. 437 files formatted; ruff clean; import contracts 3 kept;
+33 architecture tests; basedpyright 0 errors; `make test` 1476 passed,
+3 skipped, 23 xfailed; coverage 54.1% (floor 53.7% → raised); integration 50
+passed, 2 skipped; e2e 18 passed; pip-audit no new advisories; gitleaks passed.
+
+**Next:** STOP 1 (owner review). Then S3.4 (config modules to infrastructure).
+
 ## 2026-12-05: Refactor S3.2: forms, periods, errors into the domain layer
 
 **Done** (decisions D-22, D-23, D-24):

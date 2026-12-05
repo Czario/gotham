@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from bson import ObjectId
 
-from ..core.concept_canonicalization import canonical_concept, equivalence_class
+from gotham.domain.concepts.canonical import canonical_concept, equivalence_class
 
 logger = logging.getLogger(__name__)
 

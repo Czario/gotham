@@ -32,7 +32,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
-from earnings_agents.agent.currency import is_currency_code
+from gotham.domain.earnings.currency import is_currency_code
 from shared.guidance import (
     _period_type_binary,
     period_arrived,

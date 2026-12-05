@@ -252,7 +252,7 @@ def run_backfill(
             status = str(final.get("status") or "?")
             period_label = None
             try:
-                from earnings_agents.agent.period import (
+                from gotham.domain.earnings.period import (
                     format_period_label,
                     require_detected_period,
                 )

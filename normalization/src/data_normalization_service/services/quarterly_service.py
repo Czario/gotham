@@ -31,7 +31,7 @@ from ..database import (
     ValueRepository,
     FilingRepository,
 )
-from ..core.models import ConceptDocument, ValueDocument
+from gotham.domain.statements.models import ConceptDocument, ValueDocument
 from ..utils.progress import progress_wrapper, create_progress_bar
 
 logger = logging.getLogger(__name__)
@@ -440,7 +440,7 @@ class PeriodBasedFinancialCalculationService:
         filing_raw = stmt.get("_filing_doc", {})
         if not filing_raw:
             return None
-        from ..core.models import Filing as _Filing
+        from gotham.domain.statements.models import Filing as _Filing
         from bson import ObjectId as _OID
 
         return _Filing(

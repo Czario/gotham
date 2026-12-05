@@ -12,7 +12,7 @@ import logging
 from typing import Any
 
 from earnings_agents.agent.loop import run_agent_loop
-from earnings_agents.agent.period import require_detected_period
+from gotham.domain.earnings.period import require_detected_period
 from earnings_agents.agent.industry import (
     build_industry_context,
     normalize_company_industry,
@@ -28,7 +28,7 @@ from earnings_agents.agent.derive import (
     prescan_document,
     SCALE_MULTIPLIERS,
 )
-from earnings_agents.agent.currency import (
+from gotham.domain.earnings.currency import (
     usd_metadata,
     is_currency_code,
     resolve_statement_currencies,

@@ -10,7 +10,7 @@ from typing import Optional, Dict, Any, Iterator
 import logging
 import re as _re
 
-from ..core.models import (
+from gotham.domain.statements.models import (
     ConceptDocument,
     ValueDocument,
     FinancialStatement,
@@ -18,7 +18,9 @@ from ..core.models import (
     Company,
 )
 from ..core.config import DatabaseConfig
-from ..core.row_identity import dimension_signature as _dimension_signature
+from gotham.domain.concepts.row_identity import (
+    dimension_signature as _dimension_signature,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -190,7 +192,7 @@ class ConceptRepository:
 
         # 3. Match via canonical equivalence class (for regular line items)
         if not dimension_concept and not str(concept).startswith("custom:"):
-            from ..core.concept_canonicalization import equivalence_class
+            from gotham.domain.concepts.canonical import equivalence_class
 
             eq_class = equivalence_class(concept)
             if len(eq_class) > 1:
@@ -213,7 +215,7 @@ class ConceptRepository:
 
         # 4. Semantic label fallback under same statement (for placed line items)
         if label and not dimension_concept and not str(concept).startswith("custom:"):
-            from ..utils.label_cleaning import clean_label as _clean_label
+            from gotham.domain.concepts.labels import clean_label as _clean_label
 
             target_lbl = _clean_label(label)
             if target_lbl:
@@ -439,7 +441,7 @@ class ConceptRepository:
         # (e.g. meta:FamilyOfAppsMember -> us-gaap:AdvertisingMember), match the existing
         # placed row with the same cleaned label so it is updated in place.
         if label:
-            from ..utils.label_cleaning import clean_label as _clean_label
+            from gotham.domain.concepts.labels import clean_label as _clean_label
 
             cleaned_target = _clean_label(label)
             if cleaned_target:
@@ -509,7 +511,7 @@ class ConceptRepository:
             and not is_polluted_path(row.get("path"))
         ]
         if label and len(candidates) > 1:
-            from ..utils.label_cleaning import clean_label as _clean_label
+            from gotham.domain.concepts.labels import clean_label as _clean_label
 
             target_lbl = _clean_label(label)
             if target_lbl:

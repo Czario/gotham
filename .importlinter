@@ -51,6 +51,26 @@ forbidden_modules =
     langchain_openai
     langchain_ollama
     langgraph
+    # legacy packages (until S3.17): domain code never reaches back into unmoved code
+    api
+    cli
+    core
+    data_access
+    database
+    db
+    earnings_agents
+    filings_agent
+    shared
+    utilities
+    workers
+    data_normalization_service
+    normalization
+    main_filing_agent
+    sec_scraper_cli
+    worker_progress
+    worker_10kq
+    redis_queue
+    redis_worker
 
 [importlinter:contract:no-io-above-infrastructure]
 name = Application and harness reach the outside only through ports

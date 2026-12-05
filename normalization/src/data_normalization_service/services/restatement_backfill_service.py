@@ -58,7 +58,9 @@ def backfill_restated_values_for_company(
     ticker: str = "",
 ) -> Dict[str, Any]:
     """Run deterministic restated-only backfill for one already-inserted company."""
-    from filings_agent.validation.restatements import filter_valid_comparative_slices
+    from gotham.domain.filings.validation.restatements import (
+        filter_valid_comparative_slices,
+    )
     from core.processors.q4_calculator import auto_calculate_q4_for_fiscal_year
 
     target_db = app._norm_service.db_connection.target_db
