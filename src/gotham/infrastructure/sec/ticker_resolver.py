@@ -61,11 +61,12 @@ def _load() -> None:
     # our stored historical data and backend queries, even if SEC company_tickers.json
     # maps a ticker to a newly formed holding entity CIK.
     try:
-        import os
         import pymongo
 
-        mongo_uri = os.getenv("MONGODB_URI", "mongodb://localhost:27017/")
-        db_name = os.getenv("DATABASE_NAME", "normalize_data")
+        from gotham.infrastructure.config.settings import env_str
+
+        mongo_uri = env_str("MONGODB_URI", "mongodb://localhost:27017/")
+        db_name = env_str("DATABASE_NAME", "normalize_data")
         client = pymongo.MongoClient(mongo_uri, serverSelectionTimeoutMS=1000)
         db = client[db_name]
         for comp in db.companies.find(

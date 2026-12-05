@@ -447,7 +447,7 @@ STOP after every 3, and after C5, C6, C7, C8 (provider/loop/context).
 
 | Step | Concern | Proof of no behavior change | Parallel |
 |---|---|---|---|
-| [ ] C1 | Config → `Settings` (+ secrets as `SecretStr`, per-pipeline defaults preserved as profiles, `env_bool`) | test pinning the resolved config per role/env (written first) | ∥ C2, C3, C4 |
+| [x] C1 | Config → `Settings` (`infrastructure/config/settings.py`: `SecretStr` secrets, `profile="filings"\|"earnings"` defaults, `env_bool`/`env_str`); `filings.py`/`earnings.py` delegated to `Settings`; removed 5 infrastructure `TEMPORARY_EXCEPTIONS` (`mda`, `edgar`, `ticker_resolver`, `audit_log`, `session_ledger`) | `tests/unit/infrastructure/test_settings.py` (21 tests written first) + `test_config_env_lookup.py` | ∥ C2, C3, C4 |
 | [ ] C2 | Logging bootstrap once in `X` | log-handler snapshot test per entry point | ∥ C1, C3, C4 |
 | [ ] C3 | SEC HTTP: `SecHttpClient` (shared limiter, retry, per-caller UA kept) | FakeHttp request-sequence goldens (URL, headers, retries) | ∥ |
 | **STOP** | | | |

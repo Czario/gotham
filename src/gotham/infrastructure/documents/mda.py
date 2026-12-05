@@ -13,14 +13,11 @@ from __future__ import annotations
 
 import gzip
 import logging
-import os
 import re
 from pathlib import Path
 from typing import Any, Optional
 
-from dotenv import load_dotenv
-
-load_dotenv()
+from gotham.infrastructure.config.settings import env_str
 
 logger = logging.getLogger(__name__)
 
@@ -156,8 +153,8 @@ def find_local_html(
     acc = _clean_accession(accession_number)
     if not acc:
         return None
-    raw_base = html_dir or os.getenv("SEC_HTML_DOWNLOAD_PATH")
-    if not raw_base and not os.getenv("SEC_NO_DOWNLOAD_HTML", ""):
+    raw_base = html_dir or env_str("SEC_HTML_DOWNLOAD_PATH") or None
+    if not raw_base and not env_str("SEC_NO_DOWNLOAD_HTML", ""):
         raw_base = str(Path.home() / "sec_html_filings")
     base = Path(raw_base) if raw_base else None
     if base is None or not base.exists():
@@ -234,10 +231,10 @@ def fetch_mda_text(
                 try:
                     _dl_dir = (
                         html_dir
-                        or os.getenv("SEC_HTML_DOWNLOAD_PATH")
+                        or env_str("SEC_HTML_DOWNLOAD_PATH")
                         or (
                             ""
-                            if os.getenv("SEC_NO_DOWNLOAD_HTML", "")
+                            if env_str("SEC_NO_DOWNLOAD_HTML", "")
                             else str(Path.home() / "sec_html_filings")
                         )
                     )
@@ -291,7 +288,7 @@ def default_mda_provider(state: dict) -> Optional[str]:
         cik=str(state.get("cik") or ""),
         ticker=state.get("ticker"),
         form_type=str(state.get("form_type") or ""),
-        html_dir=state.get("html_dir") or os.getenv("SEC_HTML_DOWNLOAD_PATH"),
+        html_dir=state.get("html_dir") or env_str("SEC_HTML_DOWNLOAD_PATH") or None,
         html_text=state.get("html_text"),
         sec_client=state.get("sec_client"),
         filing_date=state.get("filing_date"),
