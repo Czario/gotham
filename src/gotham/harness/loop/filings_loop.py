@@ -28,6 +28,8 @@ from gotham.harness.tracing.hooks import report_call, report_detail
 from gotham.harness.context.assembly import initial_messages, user_message
 from gotham.harness.tools.caps import cap_tool_result
 from gotham.harness.tools.registry import ToolRegistry
+from gotham.harness.loop.agent import run_loop
+from gotham.harness.loop.policies import LoopPolicy, LoopState
 from gotham.infrastructure.llm.factory import build_filings_chat_llm as build_chat_llm
 
 logger = logging.getLogger(__name__)
@@ -260,6 +262,27 @@ def run_agent_loop(
         except ValueError as exc:
             logger.warning("Agent loop unavailable for %s: %s", ticker, exc)
             return None
+
+    if _ENGINE == "adk":
+        return _run_on_adk(
+            FilingsLoopPolicy(
+                ticker=ticker,
+                max_retries=effective_max_retries,
+                finalize_name=finalize_name,
+                finalize_description=finalize_description,
+                parse_final_result=parse_final_result,
+                recovery_regex=recovery_regex,
+                on_event=on_event,
+                before_tool_callback=before_tool_callback,
+                after_tool_callback=after_tool_callback,
+                finalize_validator=finalize_validator,
+            ),
+            system_prompt=system_prompt,
+            initial_message=initial_message,
+            tools=tools,
+            chat_llm=chat_llm,
+            max_steps=effective_max_steps,
+        )
 
     llm_with_tools = chat_llm.bind_tools(all_tools)
     registry = ToolRegistry(all_tools)
@@ -530,3 +553,276 @@ def run_agent_loop(
         return None
 
     return final_result
+
+
+# ── ADK engine policy (Stage 4, C7) ──────────────────────────────────────────
+
+#: "legacy" runs the loop above; "adk" runs ``harness/loop/agent.py`` with
+#: ``FilingsLoopPolicy``. Removed with the legacy loop in C7c.
+_ENGINE = "legacy"
+
+
+def _run_on_adk(policy: "FilingsLoopPolicy", **kwargs: Any) -> dict[str, Any] | None:
+    diag_handler = _NetworkDiagnosticHandler()
+    watched_loggers = [
+        logging.getLogger("openai._base_client"),
+        logging.getLogger("openai"),
+        logging.getLogger("httpx"),
+    ]
+    for wl in watched_loggers:
+        wl.addHandler(diag_handler)
+    try:
+        return run_loop(policy, **kwargs)
+    finally:
+        for wl in watched_loggers:
+            wl.removeHandler(diag_handler)
+
+
+class FilingsLoopPolicy(LoopPolicy):
+    """The filings loop's decisions, step for step as the legacy loop made them."""
+
+    stop_after_finalize = True
+
+    def __init__(
+        self,
+        *,
+        ticker: str,
+        max_retries: int,
+        finalize_name: str,
+        finalize_description: str,
+        parse_final_result: Callable[[str], dict[str, Any] | None],
+        recovery_regex: re.Pattern,
+        on_event: Callable[[dict], None] | None,
+        before_tool_callback: Callable[[str, dict[str, Any]], Any] | None,
+        after_tool_callback: Callable[[str, dict[str, Any], Any], Any] | None,
+        finalize_validator: Callable[[dict[str, Any]], str | None] | None,
+    ) -> None:
+        self.ticker = ticker
+        self.max_retries = max_retries
+        self.finalize_name = finalize_name
+        self.finalize_description = finalize_description
+        self.parse_final_result = parse_final_result
+        self.recovery_regex = recovery_regex
+        self.on_event = on_event
+        self.before_tool_callback = before_tool_callback
+        self.after_tool_callback = after_tool_callback
+        self.finalize_validator = finalize_validator
+        self.registry: ToolRegistry | None = None
+        self.consecutive_non_resolving = 0
+        self.seen_tool_calls: dict[str, int] = {}
+        self.tool_name_counts: dict[str, int] = {}
+        self.step_had_non_resolving = False
+        self.elapsed = 0.0
+
+    def finalize_tool(self) -> Any:
+        return _build_finalize_tool(self.finalize_name, self.finalize_description)
+
+    def bind_tools(self, chat_llm: Any, all_tools: list[Any]) -> Any:
+        bound = chat_llm.bind_tools(all_tools)
+        self.registry = ToolRegistry(all_tools)
+        return bound
+
+    def call_model(self, state: LoopState, bound_llm: Any, messages: list[Any]) -> Any:
+        step = state.step
+        self.step_had_non_resolving = False
+        provider_str = LLM_PROVIDER or "llm"
+        report_detail(f"calling {provider_str}...")
+        _emit(
+            self.on_event, {"event": "llm_step", "step": step, "provider": LLM_PROVIDER}
+        )
+        try:
+            _t0 = time.perf_counter()
+            response = bound_llm.invoke(messages)
+            self.elapsed = time.perf_counter() - _t0
+        except Exception as exc:
+            # Preserve the provider's exact status/body for the operator.
+            detail = f"{type(exc).__name__}: {exc}"
+            logger.error(
+                "Agent LLM call failed for %s — %s",
+                self.ticker,
+                detail,
+                exc_info=True,
+            )
+            report_call(f"    ✗ {provider_str} error: {detail[:300]}")
+            _emit(
+                self.on_event,
+                {"event": "provider_error", "step": step, "detail": detail[:800]},
+            )
+            raise AgentProviderError(
+                f"LLM provider failed at agent call: {detail}"
+            ) from exc
+        return response
+
+    def order_tool_calls(self, tool_calls: list[dict]) -> list[dict]:
+        # Always execute action/inspection tools BEFORE the terminal finalize tool
+        # when the model emits multiple tool calls in a single turn.
+        return sorted(
+            tool_calls,
+            key=lambda tc: 1 if tc.get("name", "") == self.finalize_name else 0,
+        )
+
+    def run_tool_call(self, state: LoopState, call: dict) -> str:
+        step, ticker, finalize_name = state.step, self.ticker, self.finalize_name
+        tool_name = call.get("name", "")
+        tool_args = call.get("args", {})
+
+        call_sig = f"{tool_name}:{json.dumps(tool_args, sort_keys=True, default=str)}"
+        self.seen_tool_calls[call_sig] = self.seen_tool_calls.get(call_sig, 0) + 1
+        if self.seen_tool_calls[call_sig] > 1:
+            self.step_had_non_resolving = True
+        if tool_name in (
+            "propose_hierarchy",
+            "preview_hierarchy",
+            "check_hierarchy",
+            "lint_hierarchy",
+            "check_signs",
+        ):
+            self.tool_name_counts[tool_name] = (
+                self.tool_name_counts.get(tool_name, 0) + 1
+            )
+            if self.tool_name_counts[tool_name] > self.max_retries:
+                self.step_had_non_resolving = True
+
+        logger.info(
+            "Agent call for %s → tool: %s(%s)",
+            ticker,
+            tool_name,
+            str(tool_args)[:120],
+        )
+        if tool_name == finalize_name:
+            report_detail("finalizing...")
+        else:
+            report_detail(f"tool: {tool_name}")
+        _emit(
+            self.on_event,
+            {"event": "tool_call", "step": step, "tool": tool_name, "args": tool_args},
+        )
+
+        if tool_name == finalize_name:
+            return self._finalize(state, tool_args)
+
+        if callable(self.before_tool_callback):
+            cb_override = self.before_tool_callback(tool_name, tool_args)
+            if cb_override is not None:
+                return str(cb_override)
+
+        assert self.registry is not None
+        result, _tool_dur = self.registry.invoke(tool_name, tool_args)
+
+        if callable(self.after_tool_callback):
+            post_res = self.after_tool_callback(tool_name, tool_args, result)
+            if post_res is not None:
+                result = post_res
+
+        if _is_non_resolving_tool_result(tool_name, result):
+            self.step_had_non_resolving = True
+
+        tool_summary = _summarize_tool_result(tool_name, result, _tool_dur)
+        logger.info(
+            "Agent tool result for %s → %s (%.1fs)",
+            ticker,
+            tool_summary,
+            self.elapsed,
+        )
+
+        result = cap_tool_result(tool_name, result, _TOOL_RESULT_CAPS)
+        return str(result)
+
+    def _finalize(self, state: LoopState, tool_args: dict) -> str:
+        ticker, finalize_name = self.ticker, self.finalize_name
+        raw_result = tool_args.get("result_json", "")
+        result_str = (
+            raw_result if isinstance(raw_result, str) else json.dumps(raw_result)
+        )
+        logger.info("Agent finalize JSON for %s: %s", ticker, result_str[:1000])
+
+        parsed = self.parse_final_result(result_str)
+        if parsed is None:
+            self.step_had_non_resolving = True
+            report_call(f"  [tool]  ✗ {finalize_name} — could not parse result JSON")
+            return "Failed to parse result JSON. Ensure it is a valid JSON object."
+        validation_err = (
+            self.finalize_validator(parsed)
+            if callable(self.finalize_validator)
+            else None
+        )
+        if validation_err:
+            self.step_had_non_resolving = True
+            report_call(
+                f"  [tool]  ⚠ {finalize_name} rejected by verifier: {validation_err[:120]}"
+            )
+            return f"Cannot finalize yet: {validation_err}"
+        state.final_result = parsed
+        logger.info(
+            "Agent finalize for %s: %d key(s)",
+            ticker,
+            len(parsed),
+        )
+        _emit(
+            self.on_event,
+            {
+                "event": "finalize",
+                "step": state.step,
+                "tool": finalize_name,
+                "keys": list(parsed)[:50],
+            },
+        )
+        return "Finalize received."
+
+    def end_tool_step(self, state: LoopState) -> bool:
+        if self.step_had_non_resolving:
+            self.consecutive_non_resolving += 1
+            if self.consecutive_non_resolving >= self.max_retries:
+                logger.warning(
+                    "Agent loop for %s exceeded max retries (%d) on unresolved tool calls; exiting",
+                    self.ticker,
+                    self.max_retries,
+                )
+                report_call(
+                    f"  [agent]  ⚠ exceeded max retries ({self.max_retries}) without resolving — exiting"
+                )
+                return True
+        else:
+            self.consecutive_non_resolving = 0
+        return False
+
+    def on_text_reply(self, state: LoopState, response: Any) -> str | None:
+        content = getattr(response, "content", "") or ""
+        if "finalize" in content.lower() or "{" in content:
+            return None
+        self.consecutive_non_resolving += 1
+        if self.consecutive_non_resolving >= self.max_retries:
+            logger.warning(
+                "Agent loop for %s exceeded max retries (%d) without tool calls; exiting",
+                self.ticker,
+                self.max_retries,
+            )
+            report_call(
+                f"  [agent]  ⚠ exceeded max retries ({self.max_retries}) without resolving — exiting"
+            )
+            return None
+        return (
+            f"Use your tools to investigate, then call {self.finalize_name} when done."
+        )
+
+    def finish(self, state: LoopState) -> dict[str, Any] | None:
+        final_result = state.final_result
+        # Fallback: try to recover JSON from the last AI message.
+        if final_result is None:
+            for msg in reversed(state.transcript):
+                if isinstance(msg, AIMessage):
+                    content = getattr(msg, "content", "") or ""
+                    json_match = self.recovery_regex.search(content)
+                    if json_match:
+                        parsed = self.parse_final_result(json_match.group())
+                        if parsed is not None:
+                            final_result = parsed
+                            logger.info(
+                                "Agent loop: recovered result from final message"
+                            )
+                            break
+        if final_result is None:
+            logger.error("Agent for %s: no result produced", self.ticker)
+            _emit(self.on_event, {"event": "no_result", "ticker": self.ticker})
+            return None
+        return final_result

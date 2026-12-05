@@ -16,6 +16,40 @@ Splitting agent prompts into `PromptSection`s (static first, per-filing data
 last) reorders prompt text, so it is a behavior change: Stage 5 HAR-13.
 Proof: CTX prompt goldens and the loop contract suite unchanged.
 
+**D-53. C7b: the agent loop runs on Google ADK behind `LoopPolicy`.**
+`harness/loop/agent.py::run_loop` runs one agent as an ADK `LlmAgent` under a
+`Runner`; `harness/loop/policies.py::LoopPolicy` holds every decision the two
+legacy loops make differently. `FilingsLoopPolicy` and `EarningsLoopPolicy`
+port each loop's step code line for line (call order, finalize parsing and
+validation, nudges, retry exits, invalid calls, step-cap logging, JSON
+recovery). Each loop module's `_ENGINE` switch ("legacy" for now) picks the
+engine; C7c switches it and deletes the legacy bodies.
+- **Model:** `_TranscriptModel`, an ADK `BaseLlm` over the existing LangChain
+  chat model. It keeps the exact LangChain transcript (ADK drops empty
+  replies and assigns its own call ids), so provider requests are
+  byte-identical until C8 moves to native ADK models. Token usage reported
+  by the provider is passed through to ADK; ADK's per-call "missing token
+  usage" warning is filtered (the legacy loops logged nothing there).
+- **Prompt:** the system instruction is set to exactly the agent's prompt in
+  `before_model_callback` (ADK appends "You are an agent. Your internal name
+  is ..."); the instruction is a callable, so `{...}` is never templated.
+- **Unknown tools and invalid calls** reach the policy through
+  `on_tool_error_callback`, so replies stay "Unknown tool: X" / "Error:
+  Invalid arguments for tool ...".
+- **Threads:** ADK's event loop runs on a helper thread and only orchestrates;
+  model calls, tools, policy hooks and progress hooks run on the caller's
+  thread (`_CallerThread`), as before. Found while proving the engine: the
+  Playwright sync API (SEC HTML gate) leaves an asyncio loop marked running
+  on its thread, so `asyncio.run` there is refused, and sync Playwright tools
+  cannot run inside an ADK loop. A Ctrl-C on the caller's thread fails the
+  queued work so the helper thread unwinds.
+Proof: `tests/harness/test_loop_engine_parity.py` runs 16 scenarios per loop
+on both engines and compares every model request, progress line, audit
+event, side effect, result and error; the loop contract suite runs on both
+engines (90 tests). With `_ENGINE = "adk"` in both loops the full suite
+(1738 passed) and `make eval` (5 passed) were green before restoring the
+default.
+
 ## 2026-12-05: Refactor Stage 4 C6 (tools)
 
 **D-51. C6d: tool permissions declared, not enforced; `schema.py` deferred to C7.**
