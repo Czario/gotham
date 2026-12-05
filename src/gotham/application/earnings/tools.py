@@ -21,18 +21,34 @@ deterministic derivation code.
 
 from __future__ import annotations
 
+import ast
 import logging
 import re
 from typing import Any, Callable
 
 from langchain_core.tools import tool as _lc_tool
 
+from gotham.harness.tools.sandbox import ArithmeticRules, evaluate_arithmetic
 from gotham.application.earnings.agents.indexer import (
     build_section_index,
     format_section_index,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _earnings_unsupported_node(node: ast.AST) -> Exception:
+    # Before C6 this branch tested ``ast.ParenExpr``, which does not exist,
+    # so every other node failed with this AttributeError text (KB-28).
+    return AttributeError("module 'ast' has no attribute 'ParenExpr'")
+
+
+_EARNINGS_CALCULATOR = ArithmeticRules(
+    operands_first=True,
+    unsupported_binary=lambda op: ValueError(f"Unsupported operator: {ast.dump(op)}"),
+    unsupported_unary=lambda op: ValueError("Unsupported unary operator"),
+    unsupported_node=_earnings_unsupported_node,
+)
 
 
 def build_pi_tools(
@@ -547,40 +563,6 @@ def build_pi_tools(
         StructuredTools, so the raw evaluator must live in a plain function
         they can both call).
         """
-        import ast
-        import operator
-
-        _ops = {
-            ast.Add: operator.add,
-            ast.Sub: operator.sub,
-            ast.Mult: operator.mul,
-            ast.Div: operator.truediv,
-            ast.USub: operator.neg,
-            ast.UAdd: operator.pos,
-        }
-
-        def _eval(node):
-            # ast.Num/ast.Str are aliases of ast.Constant since Python 3.8;
-            # read .value (node.n is deprecated in 3.14).
-            if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
-                return node.value
-            if isinstance(node, ast.BinOp):
-                left = _eval(node.left)
-                right = _eval(node.right)
-                op_fn = _ops.get(type(node.op))
-                if op_fn is None:
-                    raise ValueError(f"Unsupported operator: {ast.dump(node.op)}")
-                return op_fn(left, right)
-            if isinstance(node, ast.UnaryOp):
-                operand = _eval(node.operand)
-                op_fn = _ops.get(type(node.op))
-                if op_fn is None:
-                    raise ValueError(f"Unsupported unary operator")
-                return op_fn(operand)
-            if isinstance(node, ast.ParenExpr):
-                return _eval(node.value)
-            raise ValueError(f"Unsupported expression type: {ast.dump(node)}")
-
         try:
             # Clean the expression: remove commas, currency symbols, whitespace
             clean = expression.replace(",", "").replace("$", "").strip()
@@ -590,8 +572,7 @@ def build_pi_tools(
             # double negative the author wrote).  Groups containing operators
             # "(a - b)" are untouched.
             clean = re.sub(r"\((\d+(?:\.\d+)?)\)", r"(0-\1)", clean)
-            tree = ast.parse(clean, mode="eval")
-            result = _eval(tree.body)
+            result = evaluate_arithmetic(clean, _EARNINGS_CALCULATOR)
             if isinstance(result, float) and result == int(result):
                 result = int(result)
             return str(result)

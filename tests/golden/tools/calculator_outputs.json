@@ -1,0 +1,127 @@
+{
+  "": {
+    "calculate": "Error evaluating '': invalid syntax (<unknown>, line 0)",
+    "compute": "Error evaluating '': invalid syntax (<unknown>, line 0)",
+    "verify_math": "Error: invalid syntax (<unknown>, line 0)"
+  },
+  "$5 - 2": {
+    "calculate": "3",
+    "compute": "3",
+    "verify_math": "Error: invalid syntax (<unknown>, line 1)"
+  },
+  "'a'": {
+    "calculate": "Error evaluating ''a'': module 'ast' has no attribute 'ParenExpr'",
+    "compute": "Error evaluating ''a'': module 'ast' has no attribute 'ParenExpr'",
+    "verify_math": "Error: unsupported arithmetic expression"
+  },
+  "(1,234.5) + 1": {
+    "calculate": "-1233.5",
+    "compute": "-1233.5",
+    "verify_math": "1235.5"
+  },
+  "(1/0) ** 2": {
+    "calculate": "Error evaluating '(1/0) ** 2': division by zero",
+    "compute": "Error evaluating '(1/0) ** 2': division by zero",
+    "verify_math": "Error: unsupported arithmetic expression"
+  },
+  "(175,685)": {
+    "calculate": "-175685",
+    "compute": "-175685",
+    "verify_math": "175685.0"
+  },
+  "(2)": {
+    "calculate": "-2",
+    "compute": "-2",
+    "verify_math": "2.0"
+  },
+  "+-3": {
+    "calculate": "-3",
+    "compute": "-3",
+    "verify_math": "-3.0"
+  },
+  "-(175,685)": {
+    "calculate": "175685",
+    "compute": "175685",
+    "verify_math": "-175685.0"
+  },
+  "0.1 + 0.2": {
+    "calculate": "0.30000000000000004",
+    "compute": "0.30000000000000004",
+    "verify_math": "0.30000000000000004"
+  },
+  "1 +": {
+    "calculate": "Error evaluating '1 +': invalid syntax (<unknown>, line 1)",
+    "compute": "Error evaluating '1 +': invalid syntax (<unknown>, line 1)",
+    "verify_math": "Error: invalid syntax (<unknown>, line 1)"
+  },
+  "1 + 2 * 3": {
+    "calculate": "7",
+    "compute": "7",
+    "verify_math": "7.0"
+  },
+  "1,000 / 4": {
+    "calculate": "250",
+    "compute": "250",
+    "verify_math": "250.0"
+  },
+  "1/0": {
+    "calculate": "Error evaluating '1/0': division by zero",
+    "compute": "Error evaluating '1/0': division by zero",
+    "verify_math": "Error: float division by zero"
+  },
+  "10 // 3": {
+    "calculate": "Error evaluating '10 // 3': Unsupported operator: FloorDiv()",
+    "compute": "Error evaluating '10 // 3': Unsupported operator: FloorDiv()",
+    "verify_math": "Error: unsupported arithmetic expression"
+  },
+  "1e3": {
+    "calculate": "1000",
+    "compute": "1000",
+    "verify_math": "1000.0"
+  },
+  "2 ** 10": {
+    "calculate": "Error evaluating '2 ** 10': Unsupported operator: Pow()",
+    "compute": "Error evaluating '2 ** 10': Unsupported operator: Pow()",
+    "verify_math": "Error: unsupported arithmetic expression"
+  },
+  "2.0 * 3": {
+    "calculate": "6",
+    "compute": "6",
+    "verify_math": "6.0"
+  },
+  "3 % 2": {
+    "calculate": "Error evaluating '3 % 2': Unsupported operator: Mod()",
+    "compute": "Error evaluating '3 % 2': Unsupported operator: Mod()",
+    "verify_math": "Error: unsupported arithmetic expression"
+  },
+  "7 / 2": {
+    "calculate": "3.5",
+    "compute": "3.5",
+    "verify_math": "3.5"
+  },
+  "True + 1": {
+    "calculate": "2",
+    "compute": "2",
+    "verify_math": "2.0"
+  },
+  "__import__('os')": {
+    "calculate": "Error evaluating '__import__('os')': module 'ast' has no attribute 'ParenExpr'",
+    "compute": "Error evaluating '__import__('os')': module 'ast' has no attribute 'ParenExpr'",
+    "verify_math": "Error: unsupported arithmetic expression"
+  },
+  "not 1": {
+    "calculate": "Error evaluating 'not 1': Unsupported unary operator",
+    "compute": "Error evaluating 'not 1': Unsupported unary operator",
+    "verify_math": "Error: unsupported arithmetic expression"
+  },
+  "x + 1": {
+    "calculate": "Error evaluating 'x + 1': module 'ast' has no attribute 'ParenExpr'",
+    "compute": "Error evaluating 'x + 1': module 'ast' has no attribute 'ParenExpr'",
+    "verify_math": "Error: unsupported arithmetic expression"
+  },
+  "~1": {
+    "calculate": "Error evaluating '~1': Unsupported unary operator",
+    "compute": "Error evaluating '~1': Unsupported unary operator",
+    "verify_math": "Error: unsupported arithmetic expression"
+  }
+}

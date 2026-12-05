@@ -6,10 +6,11 @@ Tools inspect in-memory values and never modify them.
 from __future__ import annotations
 
 import ast
-import operator
 from typing import Any
 
 from langchain_core.tools import tool
+
+from gotham.harness.tools.sandbox import ArithmeticRules, evaluate_arithmetic
 
 
 def _concept_rows(bundles: list[Any]) -> list[dict[str, Any]]:
@@ -34,28 +35,21 @@ def _concept_rows(bundles: list[Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def _unsupported(_node: ast.AST) -> Exception:
+    return ValueError("unsupported arithmetic expression")
+
+
+_REVIEW_CALCULATOR = ArithmeticRules(
+    number=float,
+    unsupported_binary=_unsupported,
+    unsupported_unary=_unsupported,
+    unsupported_node=_unsupported,
+)
+
+
 def _safe_arithmetic(expression: str) -> float:
     """Evaluate +, -, *, / and parentheses with no names/calls/imports."""
-    ops = {
-        ast.Add: operator.add,
-        ast.Sub: operator.sub,
-        ast.Mult: operator.mul,
-        ast.Div: operator.truediv,
-        ast.USub: operator.neg,
-        ast.UAdd: operator.pos,
-    }
-    tree = ast.parse(expression.replace(",", ""), mode="eval")
-
-    def visit(node):
-        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
-            return float(node.value)
-        if isinstance(node, ast.BinOp) and type(node.op) in ops:
-            return ops[type(node.op)](visit(node.left), visit(node.right))
-        if isinstance(node, ast.UnaryOp) and type(node.op) in ops:
-            return ops[type(node.op)](visit(node.operand))
-        raise ValueError("unsupported arithmetic expression")
-
-    return float(visit(tree.body))
+    return float(evaluate_arithmetic(expression.replace(",", ""), _REVIEW_CALCULATOR))
 
 
 def build_review_tools(bundles: list[Any]) -> list[Any]:
