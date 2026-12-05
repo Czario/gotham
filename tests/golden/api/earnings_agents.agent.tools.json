@@ -1,0 +1,6 @@
+{
+  "build_pi_tools": {
+    "kind": "function",
+    "signature": "(document_text: 'str', cik: 'str | None' = None, company_name: 'str' = '', company_industry: 'dict | None' = None, document_map: 'list[dict] | None' = None, target_concepts: 'list[dict] | None' = None, prebuilt_sections: 'dict | None' = None, section_store: 'dict | None' = None, section_builder: 'Callable[[str], tuple[dict, float]] | None' = None, prescan_is_hints: 'list[dict] | None' = None, include_find_sections: 'bool' = True, fiscal_year: 'int | None' = None, quarter: 'int | None' = None, include_cashflow_tools: 'bool' = True, period: 'Any | None' = None, prior_values: 'dict[str, float] | None' = None, allowed_statements: 'list[str] | None' = None) -> 'list'"
+  }
+}

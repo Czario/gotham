@@ -1,0 +1,6 @@
+{
+  "auto_calculate_q4_for_fiscal_year": {
+    "kind": "function",
+    "signature": "(db: 'Any', cik: 'str', fiscal_year: 'int', *, only_annual_concept_ids: 'Optional[set]' = None, only_existing: 'bool' = False, statement_types: 'Optional[tuple[str, ...] | list[str]]' = None) -> 'Dict[str, int]'"
+  }
+}

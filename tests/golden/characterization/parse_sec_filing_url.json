@@ -1,0 +1,13 @@
+{
+  "": null,
+  "https://example.com/release.pdf": null,
+  "https://www.sec.gov/Archives/edgar/data/320193/000032019323000106/0000320193-23-000106-index.htm": {
+    "accession_number": "0000320193-23-000106",
+    "cik": "0000320193"
+  },
+  "https://www.sec.gov/Archives/edgar/data/320193/000032019323000106/aapl-20230930.htm": {
+    "accession_number": "0000320193-23-000106",
+    "cik": "0000320193"
+  },
+  "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0000320193": null
+}

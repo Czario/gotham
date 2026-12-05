@@ -1,0 +1,15 @@
+{
+  "id": "period_rejects_invalid_quarter",
+  "agent": "earnings_period",
+  "replay_only": true,
+  "description": "A model that only ever answers quarter=5 must fail loudly, not save a bad period.",
+  "input": {
+    "ticker": "ACME", "company_name": "Acme Corp", "fy_end_code": "1231",
+    "raw_text": "EXHIBIT 99.1\nACME CORP RESULTS\nThree Months Ended March 31, 2024\n"
+  },
+  "transcript": [
+    {"tool_calls": [{"name": "finalize_period", "args": {"result_json": "{\"period_type\": \"quarterly\", \"period_end\": \"2024-03-31\", \"quarter\": 5, \"fiscal_year\": 2024}"}}]},
+    {"content": "I cannot finalize a valid period."}
+  ],
+  "expect_error": "PeriodDetectionError"
+}

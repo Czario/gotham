@@ -1,0 +1,42 @@
+{
+  "bootstrap_quarterly_concepts_from_annual": {
+    "kind": "function",
+    "signature": "(cik: 'str') -> 'int'"
+  },
+  "fiscal_period_exists": {
+    "kind": "function",
+    "signature": "(cik: 'str', period: 'DetectedPeriod') -> 'bool'"
+  },
+  "get_calculated_concepts": {
+    "kind": "function",
+    "signature": "(cik: 'str', statement_types: 'list[str] | None' = None, *, period: 'DetectedPeriod') -> 'list[dict[str, Any]]'"
+  },
+  "get_company_by_ticker": {
+    "kind": "function",
+    "signature": "(ticker: 'str') -> 'dict[str, Any] | None'"
+  },
+  "get_recently_valued_concept_ids": {
+    "kind": "function",
+    "signature": "(cik: 'str', period: 'DetectedPeriod', n_periods: 'int' = 3, statement_types: 'list[str] | None' = None) -> 'set[str]'"
+  },
+  "get_statement_concepts": {
+    "kind": "function",
+    "signature": "(cik: 'str', statement_types: 'list[str] | None' = None, *, period: 'DetectedPeriod', concept_ids: 'list[str] | None' = None) -> 'list[dict[str, Any]]'"
+  },
+  "normalize_form_type": {
+    "kind": "function",
+    "signature": "(form_type: 'str | None') -> 'str | None'"
+  },
+  "official_filing_period_exists": {
+    "kind": "function",
+    "signature": "(cik: 'str', period: 'DetectedPeriod') -> 'bool'"
+  },
+  "parse_period_start_date": {
+    "kind": "function",
+    "signature": "(period: 'DetectedPeriod') -> 'date | None'"
+  },
+  "upsert_concept_values": {
+    "kind": "function",
+    "signature": "(cik: 'str', company_name: 'str', concept_metrics: 'dict[str, float]', period: 'DetectedPeriod', statement_type: 'str' = 'income', target_statements: 'list[str] | None' = None, derived_concept_ids: 'set[str] | None' = None, value_metadata_by_id: 'dict[str, dict] | None' = None, accession_number: 'str | None' = None, source_form_type: 'str | None' = None, hard_replace: 'bool' = False) -> 'int'"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "normalize_quarter": {
+    "''": null,
+    "'3'": "Q3",
+    "'FY'": "raises ValueError: Invalid fiscal quarter 'FY'. Must be one of: Q1, Q2, Q3, Q4 (or 1, 2, 3, 4).",
+    "'Q1'": "Q1",
+    "'Q5'": "raises ValueError: Invalid fiscal quarter 'Q5'. Must be one of: Q1, Q2, Q3, Q4 (or 1, 2, 3, 4).",
+    "'q2'": "Q2",
+    "0": null,
+    "4": "Q4",
+    "None": null
+  },
+  "parse_statement_list": {
+    "": "raises ValueError: No statement types given.",
+    "all": "raises ValueError: Invalid statement type 'all'. Must be one of: income (or income_statement), balancesheet (or balance_sheet), cashflow (or cash_flow).",
+    "bogus,income": "raises ValueError: Invalid statement type 'bogus'. Must be one of: income (or income_statement), balancesheet (or balance_sheet), cashflow (or cash_flow).",
+    "income": [
+      "income"
+    ],
+    "income,bs": [
+      "income",
+      "balancesheet"
+    ],
+    "is, cf ,bs": [
+      "income",
+      "cashflow",
+      "balancesheet"
+    ]
+  }
+}

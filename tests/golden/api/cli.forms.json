@@ -1,0 +1,22 @@
+{
+  "canonicalize_statement_type": {
+    "kind": "function",
+    "signature": "(stmt: 'Optional[str]') -> 'Optional[str]'"
+  },
+  "normalize_quarter": {
+    "kind": "function",
+    "signature": "(q: 'Optional[Any]') -> 'Optional[str]'"
+  },
+  "parse_form_selection": {
+    "kind": "function",
+    "signature": "(raw_form: 'Optional[str]') -> 'Dict[str, Any]'"
+  },
+  "parse_sec_filing_url": {
+    "kind": "function",
+    "signature": "(url: 'str') -> 'Optional[Dict[str, str]]'"
+  },
+  "parse_statement_list": {
+    "kind": "function",
+    "signature": "(raw: 'str') -> 'list[str]'"
+  }
+}

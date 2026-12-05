@@ -1,0 +1,18 @@
+{
+  "metric_profile": {
+    "kind": "function",
+    "signature": "(metric: 'str') -> 'tuple[str | None, str, str] | None'"
+  },
+  "normalize_guidance_records": {
+    "kind": "function",
+    "signature": "(raw_records: 'Any', filing_period: 'Any', doc_currency: 'str | None' = None, *, usd_only: 'bool' = False) -> 'tuple[list[dict[str, Any]], list[str]]'"
+  },
+  "period_arrived": {
+    "kind": "function",
+    "signature": "(covered: 'dict', filing_period: 'DetectedPeriod') -> 'bool'"
+  },
+  "score": {
+    "kind": "function",
+    "signature": "(guidance_doc: 'dict[str, Any]', actual_value: 'float', actual_accession: 'str | None' = None) -> 'dict[str, Any]'"
+  }
+}

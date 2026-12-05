@@ -1,0 +1,13 @@
+{
+  "id": "period_offset_fiscal_year",
+  "agent": "earnings_period",
+  "description": "September fiscal year-end: the December quarter is Q1 of the NEXT fiscal year.",
+  "input": {
+    "ticker": "FRUIT", "company_name": "Fruit Inc", "fy_end_code": "0928",
+    "raw_text": "EXHIBIT 99.1\nFRUIT INC REPORTS FIRST QUARTER RESULTS\nCONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS\nThree Months Ended December 28, 2024 and December 30, 2023\nNet sales 124,300 119,575\n"
+  },
+  "transcript": [
+    {"tool_calls": [{"name": "finalize_period", "args": {"result_json": "{\"period_type\": \"quarterly\", \"period_end\": \"2024-12-28\", \"quarter\": 1, \"fiscal_year\": 2025, \"period_label\": \"Three Months Ended December 28, 2024\"}"}}]}
+  ],
+  "expected": {"period_type": "quarterly", "period_end": "2024-12-28", "quarter": 1, "fiscal_year": 2025}
+}

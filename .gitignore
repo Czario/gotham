@@ -87,3 +87,4 @@ dimensional_*.json
 
 # Filings agent runtime state (audit trail + durable run session)
 .filings_agent/
+.eval-results/

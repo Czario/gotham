@@ -1,0 +1,6 @@
+{
+  "main": {
+    "kind": "function",
+    "signature": "(argv: 'list[str] | None' = None) -> 'None'"
+  }
+}

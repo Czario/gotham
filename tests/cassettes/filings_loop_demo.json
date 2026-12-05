@@ -1,0 +1,34 @@
+{
+  "interactions": [
+    {
+      "key": "760779a9f1997ad1",
+      "reply": {
+        "content": "",
+        "tool_calls": [
+          {
+            "args": {
+              "result_json": "{\"ok\": true}"
+            },
+            "id": "rec_1",
+            "name": "finalize_review"
+          }
+        ],
+        "usage_metadata": {}
+      },
+      "request": [
+        {
+          "content": "You are a test agent.",
+          "type": "system"
+        },
+        {
+          "content": "Return ok.",
+          "type": "human"
+        }
+      ],
+      "tools": [
+        "finalize_review"
+      ]
+    }
+  ],
+  "version": 1
+}

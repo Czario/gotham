@@ -1,0 +1,35 @@
+{
+  "CompanyStateSnapshot": {
+    "init": "(cik: 'str', concepts: 'dict[tuple[str, str, Any, Any], dict[str, Any]]' = <factory>, guidance: 'dict[tuple[str, str, Any, Any, str], dict[str, Any]]' = <factory>) -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "build_run_report": {
+    "kind": "function",
+    "signature": "(*, serial_number: 'str', ticker: 'str', cik: 'str', forms_requested: 'str', mode: 'str', log_file: 'str', started_at_utc: 'datetime', finished_at_utc: 'datetime', stages: 'list[dict[str, Any]]', target_fiscal_year: 'Optional[int]' = None, target_quarter: 'Optional[str]' = None, target_statement: 'Optional[str]' = None, status: 'str' = 'success', run_id: 'Optional[str]' = None) -> 'dict[str, Any]'"
+  },
+  "diff_stage": {
+    "kind": "function",
+    "signature": "(before: 'CompanyStateSnapshot', after: 'CompanyStateSnapshot', *, stage_name: 'str', stage_forms: 'Sequence[str]', duration_seconds: 'float' = 0.0) -> 'dict[str, Any]'"
+  },
+  "format_run_report_text": {
+    "kind": "function",
+    "signature": "(report: 'dict[str, Any]') -> 'str'"
+  },
+  "get_normalize_db": {
+    "kind": "function",
+    "signature": "() -> 'Any'"
+  },
+  "print_run_report": {
+    "kind": "function",
+    "signature": "(report: 'dict[str, Any]', *, console: 'Any' = None) -> 'str'"
+  },
+  "save_run_report": {
+    "kind": "function",
+    "signature": "(db: 'Any', report: 'dict[str, Any]') -> 'Optional[str]'"
+  },
+  "snapshot_company_state": {
+    "kind": "function",
+    "signature": "(db: 'Any', cik: 'str', *, fiscal_year: 'Optional[int]' = None, quarter: 'Optional[str | int]' = None, statement_type: 'Optional[str]' = None) -> 'CompanyStateSnapshot'"
+  }
+}

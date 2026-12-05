@@ -1,0 +1,87 @@
+{
+  "ADKGraphRunner": {
+    "init": "(root_agent: 'ADKSequentialAgent', *, session_service: 'Optional[InMemorySessionService]' = None, artifact_service: 'Optional[InMemoryArtifactService]' = None, memory_service: 'Optional[InMemoryMemoryService]' = None, app_name: 'str' = 'filings_agent') -> 'None'",
+    "kind": "class",
+    "methods": {
+      "get_graph": "(self) -> '_GraphStructureView'",
+      "invoke": "(self, state: 'dict[str, Any]', config: 'Optional[dict[str, Any]]' = None) -> 'dict[str, Any]'"
+    }
+  },
+  "ADKLlmAgent": {
+    "init": "(name: 'str', *, instruction: 'str', tools: 'list[Any]', chat_llm: 'Any' = None, finalize_name: 'str' = 'finalize', finalize_description: 'Optional[str]' = None, output_key: 'Optional[str]' = None, max_steps: 'Optional[int]' = None, before_tool_callback: 'Optional[Callable[[ToolContext, dict[str, Any]], Optional[Any]]]' = None, after_tool_callback: 'Optional[Callable[[ToolContext, dict[str, Any], Any], Optional[Any]]]' = None, on_event: 'Optional[Callable[[dict[str, Any]], None]]' = None) -> 'None'",
+    "kind": "class",
+    "methods": {
+      "invoke_prompt": "(self, user_prompt: 'str', *, ticker: 'str' = '?', session: 'Optional[ADKSession]' = None, artifact_service: 'Optional[InMemoryArtifactService]' = None, memory_service: 'Optional[InMemoryMemoryService]' = None, include_adk_builtins: 'bool' = True, finalize_validator: 'Optional[Callable[[dict[str, Any]], Optional[str]]]' = None) -> 'dict[str, Any]'"
+    }
+  },
+  "ADKLoopAgent": {
+    "init": "(name: 'str', sub_agents: 'list[Any]', *, max_iterations: 'int' = 4, description: 'str' = '', condition_fn: 'Optional[Callable[[dict[str, Any], int], bool]]' = None) -> 'None'",
+    "kind": "class",
+    "methods": {
+      "run": "(self, ctx: 'InvocationContext') -> 'Event'"
+    }
+  },
+  "ADKSequentialAgent": {
+    "init": "(name: 'str', sub_agents: 'list[Any]', *, description: 'str' = '', entry_point: 'Optional[str]' = None, edges: 'Optional[dict[str, Any]]' = None) -> 'None'",
+    "kind": "class",
+    "methods": {
+      "run": "(self, ctx: 'InvocationContext') -> 'Event'"
+    }
+  },
+  "ADKSession": {
+    "init": "(id: 'str', app_name: 'str', user_id: 'str', state: 'dict[str, Any]' = <factory>, events: 'list[Event]' = <factory>) -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "ADKStepAgent": {
+    "init": "(name: 'str', fn: 'Callable[[dict[str, Any]], dict[str, Any]]', *, description: 'str' = '', output_key: 'Optional[str]' = None, before_agent_callback: 'Optional[Callable[[InvocationContext], Optional[dict[str, Any]]]]' = None, after_agent_callback: 'Optional[Callable[[InvocationContext, dict[str, Any]], Optional[dict[str, Any]]]]' = None) -> 'None'",
+    "kind": "class",
+    "methods": {
+      "run": "(self, ctx: 'InvocationContext') -> 'Event'"
+    }
+  },
+  "Event": {
+    "init": "(author: 'str', content: 'Any' = None, actions: 'EventActions' = <factory>, timestamp: 'float' = <factory>, id: 'str' = <factory>, metadata: 'dict[str, Any]' = <factory>) -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "EventActions": {
+    "init": "(state_delta: 'dict[str, Any]' = <factory>, escalate: 'bool' = False, transfer_to_agent: 'Optional[str]' = None, skip_summarization: 'bool' = False) -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "FunctionTool": {
+    "init": "(func: 'Any', *, name: 'Optional[str]' = None, description: 'Optional[str]' = None) -> 'None'",
+    "kind": "class",
+    "methods": {
+      "invoke": "(self, args: 'dict[str, Any]', tool_context: 'Optional[ToolContext]' = None) -> 'Any'"
+    }
+  },
+  "InMemorySessionService": {
+    "init": "() -> 'None'",
+    "kind": "class",
+    "methods": {
+      "append_event": "(self, session: 'ADKSession', event: 'Event') -> 'None'",
+      "create_session": "(self, *, app_name: 'str' = 'filings_agent', user_id: 'str' = 'system', session_id: 'Optional[str]' = None, state: 'Optional[dict[str, Any]]' = None) -> 'ADKSession'",
+      "get_session": "(self, *, app_name: 'str' = 'filings_agent', user_id: 'str' = 'system', session_id: 'str') -> 'Optional[ADKSession]'"
+    }
+  },
+  "InvocationContext": {
+    "init": "(session: 'ADKSession', session_service: 'InMemorySessionService', artifact_service: 'InMemoryArtifactService' = <factory>, memory_service: 'InMemoryMemoryService' = <factory>, agent_name: 'str' = '', iteration: 'int' = 0, end_invocation: 'bool' = False) -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "ToolContext": {
+    "init": "(invocation_context: 'InvocationContext', tool_name: 'str', actions: 'EventActions' = <factory>) -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "build_adk_model": {
+    "kind": "function",
+    "signature": "(provider: 'Optional[str]' = None) -> 'Any'"
+  },
+  "has_native_google_adk": {
+    "kind": "function",
+    "signature": "() -> 'bool'"
+  }
+}

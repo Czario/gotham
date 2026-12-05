@@ -1,0 +1,6 @@
+{
+  "with_recovery": {
+    "kind": "function",
+    "signature": "(node_fn: 'Callable[[dict], dict]', *, chat_llm: 'Any' = None, max_attempts: 'int' = 2) -> 'Callable[[dict], dict]'"
+  }
+}

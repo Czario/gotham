@@ -1,0 +1,60 @@
+{
+  "decide_mapping": {
+    "args": {
+      "concept_json": {
+        "type": "string"
+      }
+    },
+    "description_first_line": "Record an equivalence decision; choose the winner by latest period.",
+    "required": [
+      "concept_json"
+    ]
+  },
+  "exit_loop": {
+    "args": {
+      "reason": {
+        "default": "verification passed",
+        "type": "string"
+      }
+    },
+    "description_first_line": "ADK built-in tool: Call this to exit the current LoopAgent once verification passes with 0 errors.",
+    "required": []
+  },
+  "move_row": {
+    "args": {
+      "row_json": {
+        "type": "string"
+      }
+    },
+    "description_first_line": "Re-parent / re-position ONE row or member \u2014 a MOVE, not an add.",
+    "required": [
+      "row_json"
+    ]
+  },
+  "propose_hierarchy": {
+    "args": {
+      "dims_json": {
+        "type": "string"
+      },
+      "rows_json": {
+        "type": "string"
+      }
+    },
+    "description_first_line": "Submit (or revise) the tree proposal.",
+    "required": [
+      "dims_json",
+      "rows_json"
+    ]
+  },
+  "remove_row": {
+    "args": {
+      "row_json": {
+        "type": "string"
+      }
+    },
+    "description_first_line": "Remove ONE row or member from the tree (e.g. a spurious wrapper header).",
+    "required": [
+      "row_json"
+    ]
+  }
+}

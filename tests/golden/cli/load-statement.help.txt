@@ -1,0 +1,45 @@
+usage: load-statement [-h] --companies CIK_OR_TICKER [CIK_OR_TICKER ...] [--file FILE]
+                      --fiscal-year YEAR --quarter QUARTER --statement STATEMENT [--upsert]
+                      [--replace] [--no-dimensions] [--no-reconciliation]
+                      [--no-download-html-filings] [--verbose] [--debug]
+
+Load a specific financial statement for a specific quarter into the database.
+Convenience command wrapping SEC XBRL extraction and normalisation.
+
+options:
+  -h, --help            show this help message and exit
+
+Company selection:
+  --companies CIK_OR_TICKER [CIK_OR_TICKER ...], --company CIK_OR_TICKER [CIK_OR_TICKER ...], -c CIK_OR_TICKER [CIK_OR_TICKER ...]
+                        One or more company CIKs or ticker symbols to process (e.g. AAPL
+                        0001065280).
+  --file FILE           Path to a plain-text file containing one CIK or ticker per line.
+
+Quarter and statement selection:
+  --fiscal-year YEAR, --year YEAR, -y YEAR
+                        Fiscal year (e.g. 2023).
+  --quarter QUARTER, --fiscal-quarter QUARTER, -q QUARTER
+                        Fiscal quarter (Q1, Q2, Q3, Q4, or 1, 2, 3, 4).
+  --statement STATEMENT, --statement-type STATEMENT, -s STATEMENT
+                        Statement type to load: balance_sheet, income, cash_flow.
+
+Processing options:
+  --upsert              Non-destructive upsert: update differing values and fill missing gaps for
+                        this statement and quarter.
+  --replace             Hard replace: delete all existing values for this statement and quarter
+                        first, then insert fresh.
+  --no-dimensions       Skip dimensional data extraction.
+  --no-reconciliation   Disable post-processing reconciliation.
+  --no-download-html-filings
+                        Skip HTML filing downloads entirely. HTML downloading is enabled by
+                        default.
+
+Output / logging:
+  --verbose             Print detailed per-filing log output.
+  --debug               Print DEBUG-level logs.
+
+Examples:
+  load-statement --companies AAPL --fiscal-year 2023 --quarter Q2 --statement balance_sheet
+  load-statement --company 0000320193 --fiscal-year 2024 --quarter Q1 --statement income --upsert
+  load-statement --companies AAPL MSFT --fiscal-year 2023 --quarter Q3 --statement cash_flow
+[exit] 0

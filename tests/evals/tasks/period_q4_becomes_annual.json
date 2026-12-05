@@ -1,0 +1,13 @@
+{
+  "id": "period_q4_becomes_annual",
+  "agent": "earnings_period",
+  "description": "Fourth-quarter release: the Q4 business rule maps it to the annual period.",
+  "input": {
+    "ticker": "ACME", "company_name": "Acme Corp", "fy_end_code": "1231",
+    "raw_text": "EXHIBIT 99.1\nACME CORP REPORTS FOURTH QUARTER AND FULL YEAR 2024 RESULTS\nThree Months and Twelve Months Ended December 31, 2024\nRevenue 1,500 5,600\n"
+  },
+  "transcript": [
+    {"tool_calls": [{"name": "finalize_period", "args": {"result_json": "{\"period_type\": \"quarterly\", \"period_end\": \"2024-12-31\", \"quarter\": 4, \"fiscal_year\": 2024, \"period_label\": \"Three Months Ended December 31, 2024\"}"}}]}
+  ],
+  "expected": {"period_end": "2024-12-31", "fiscal_year": 2024}
+}

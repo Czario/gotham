@@ -1,0 +1,58 @@
+usage: earnings-backfill [-h] (--ticker TICKER [TICKER ...] | --cik CIK [CIK ...])
+                         [--form {8-K,6-K}] [--from-year YEAR] [--to-year YEAR]
+                         [--fiscal-year YEAR] [--fiscal-quarter {1,2,3,4}] [--latest]
+                         [--oldest-first] [--quiet] [--limit N]
+                         [--accession ACCESSION [ACCESSION ...]] [--include-unverified]
+                         [--dry-run] [--json] [--upsert] [--replace] [--no-resume]
+                         [--statements STATEMENTS] [--allow-inconsistent] [--guidance-only] [-v]
+
+Backfill historical earnings filings (8-K / 6-K) into normalize_data. Previews a manifest, then runs each selected filing through the standard pipeline.
+
+options:
+  -h, --help            show this help message and exit
+  --ticker TICKER [TICKER ...]
+  --cik CIK [CIK ...]
+  --form {8-K,6-K}      Source form to include (repeatable). Default: 8-K.
+  --from-year YEAR      Earliest FISCAL year to include (the period the filing reports on, from
+                        SEC reportDate). Selection only — the period agent still decides the
+                        reporting period.
+  --to-year YEAR        Latest FISCAL year to include (default: no upper bound).
+  --fiscal-year YEAR    Only this exact fiscal year (stronger than --from/--to-year).
+  --fiscal-quarter {1,2,3,4}
+                        Only this fiscal quarter (approximate: uses the reportDate month; requires
+                        --fiscal-year).
+  --latest              Process only the single newest matching filing per company.
+  --oldest-first        Process oldest → newest. Default is newest → oldest (like a live run);
+                        this only changes processing order, since annual periods are skipped in
+                        backfill mode.
+  --quiet               Print only per-filing result lines (suppress pipeline [llm]/[tool]/[db]
+                        progress lines).
+  --limit N             Cap the number of filings processed per company.
+  --accession ACCESSION [ACCESSION ...]
+                        Pin exact accession numbers (skips discovery) — the reliable path for 6-K
+                        filings.
+  --include-unverified  Also include low-confidence candidates (8-K without Item 2.02, 6-K with
+                        EX-99 exhibits that do not look like earnings). Off by default so
+                        unrelated filings are not silently processed.
+  --dry-run             Print the manifest and exit — no LLM calls, no writes.
+  --json                Emit the manifest as JSON (with --dry-run).
+  --upsert              Re-run filings whose values are already saved and upsert in place (ignore
+                        resume).
+  --replace             Hard replace: delete all existing values for the target period first, then
+                        insert fresh.
+  --no-resume           Process every candidate, ignoring the resume check.
+  --statements STATEMENTS
+                        Comma-separated statements (default: TARGET_STATEMENTS).
+  --allow-inconsistent  Save despite unresolved high-severity findings (currency values are still
+                        omitted when unconfirmed).
+  --guidance-only, --guidence-only
+                        Extract and save forward-looking guidance only (no financial statement
+                        writes).
+  -v, --verbose
+
+Examples:
+  uv run earnings-backfill --ticker ASML --form 6-K --from-year 2023
+  uv run earnings-backfill --ticker TSM --accession 0001046179-26-000451
+  uv run earnings-backfill --ticker MSFT --from-year 2024 --dry-run
+  uv run earnings-backfill --ticker MSFT --from-year 2024 --upsert
+[exit] 0

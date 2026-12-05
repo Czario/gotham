@@ -1,0 +1,23 @@
+usage: earnings-8k-worker [-h] [--redis-url REDIS_URL] [--queue-name QUEUE_NAME]
+                          [--dead-letter-queue DEAD_LETTER_QUEUE] [--poll-timeout POLL_TIMEOUT]
+                          [--max-attempts MAX_ATTEMPTS] [--retry-delay RETRY_DELAY] [--once]
+                          [-s STATEMENTS]
+
+Consume 8-K filing jobs from Redis and run the earnings extraction pipeline.
+
+options:
+  -h, --help            show this help message and exit
+  --redis-url REDIS_URL
+  --queue-name QUEUE_NAME
+  --dead-letter-queue DEAD_LETTER_QUEUE
+  --poll-timeout POLL_TIMEOUT
+                        Seconds to block-wait for a Redis message.
+  --max-attempts MAX_ATTEMPTS
+                        Retry limit before moving a job to the dead-letter queue.
+  --retry-delay RETRY_DELAY
+                        Seconds to wait between retries.
+  --once                Process one message then exit (useful for testing).
+  -s STATEMENTS, --statements STATEMENTS
+                        Default comma-separated financial statements to extract if not specified
+                        in the job payload.
+[exit] 0

@@ -1,0 +1,175 @@
+{
+  "company_profile": {
+    "get_document_info": {
+      "args": {},
+      "description_first_line": "Get document size (lines, chars) and opening lines (cover / Table of Contents).",
+      "required": []
+    },
+    "grep": {
+      "args": {
+        "context_lines": {
+          "default": 3,
+          "type": "integer"
+        },
+        "max_matches": {
+          "default": 20,
+          "type": "integer"
+        },
+        "pattern": {
+          "type": "string"
+        }
+      },
+      "description_first_line": "Search the full filing text using a case-insensitive regex or literal phrase.",
+      "required": [
+        "pattern"
+      ]
+    },
+    "read_lines": {
+      "args": {
+        "end": {
+          "type": "integer"
+        },
+        "start": {
+          "type": "integer"
+        }
+      },
+      "description_first_line": "Read a 1-based inclusive range of lines from the filing (max 250 lines per call).",
+      "required": [
+        "end",
+        "start"
+      ]
+    }
+  },
+  "html_tables": {
+    "find_html_table_by_value": {
+      "args": {
+        "label_hint": {
+          "default": "",
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "description_first_line": "Find SEC .htm tables containing an exact numeric fact value (automatically checks units in ones/thousands/millions) and show column headers + surrounding rows.",
+      "required": [
+        "value"
+      ]
+    },
+    "list_html_tables": {
+      "args": {
+        "statement_hint": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "description_first_line": "List candidate financial statement tables in the SEC .htm filing with table_id, title, and header preview.",
+      "required": []
+    },
+    "read_html_table": {
+      "args": {
+        "max_rows": {
+          "default": 80,
+          "type": "integer"
+        },
+        "start_row": {
+          "default": 0,
+          "type": "integer"
+        },
+        "table_id": {
+          "type": "integer"
+        }
+      },
+      "description_first_line": "Read rows from a specific SEC .htm table_id (shows exact labels, numbers, and parentheses for negatives).",
+      "required": [
+        "table_id"
+      ]
+    },
+    "search_html_text": {
+      "args": {
+        "context_lines": {
+          "default": 3,
+          "type": "integer"
+        },
+        "query": {
+          "type": "string"
+        }
+      },
+      "description_first_line": "Search the SEC .htm filing text for unit notes ('in thousands'/'in millions'), statement headings, or line items.",
+      "required": [
+        "query"
+      ]
+    }
+  },
+  "mda": {
+    "get_document_info": {
+      "args": {},
+      "description_first_line": "Get an overview of the MD&A document (size + opening lines).",
+      "required": []
+    },
+    "read_lines": {
+      "args": {
+        "end": {
+          "type": "integer"
+        },
+        "start": {
+          "type": "integer"
+        }
+      },
+      "description_first_line": "Read a range of lines from the MD&A (1-based, inclusive).",
+      "required": [
+        "end",
+        "start"
+      ]
+    },
+    "search": {
+      "args": {
+        "context_lines": {
+          "default": 3,
+          "type": "integer"
+        },
+        "query": {
+          "type": "string"
+        }
+      },
+      "description_first_line": "Search the MD&A for a term, returning matches with context.",
+      "required": [
+        "query"
+      ]
+    }
+  },
+  "review": {
+    "query_concepts": {
+      "args": {
+        "query": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "description_first_line": "List in-memory XBRL concepts, values, paths and periods.",
+      "required": []
+    },
+    "query_values": {
+      "args": {
+        "concept": {
+          "type": "string"
+        }
+      },
+      "description_first_line": "Return all in-memory values for an exact concept name.",
+      "required": [
+        "concept"
+      ]
+    },
+    "verify_math": {
+      "args": {
+        "expression": {
+          "type": "string"
+        }
+      },
+      "description_first_line": "Evaluate a simple arithmetic expression exactly and return the result.",
+      "required": [
+        "expression"
+      ]
+    }
+  }
+}

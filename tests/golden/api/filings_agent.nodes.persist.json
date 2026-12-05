@@ -1,0 +1,6 @@
+{
+  "make_persist_node": {
+    "kind": "function",
+    "signature": "(norm_service: 'Any', *, enforce_allowed_types: 'bool' = True) -> 'Callable[[dict], dict]'"
+  }
+}

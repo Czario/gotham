@@ -1,0 +1,26 @@
+usage: filings-agent [-h] [--fixture FIXTURE] [--batch BATCH] [--persist] [--guidance-only]
+                     [--audit-log AUDIT_LOG] [--session-file SESSION_FILE] [--no-resume]
+                     [--company-stage] [-v]
+
+Run filings through the filings-agent graph: one filing (--fixture) or a headless batch (--batch)
+with audit, resume and company stage.
+
+options:
+  -h, --help            show this help message and exit
+  --fixture FIXTURE     Path to a single-filing JSON fixture.
+  --batch BATCH         Path to a JSON list of filings to run through the graph (headless batch).
+  --persist             Run the full graph and write to MongoDB (--fixture default: compute +
+                        validate only).
+  --guidance-only, --guidence-only
+                        Extract and save forward-looking MD&A guidance only (skip financial
+                        statements).
+  --audit-log AUDIT_LOG
+                        JSONL audit trail path (default: AGENT_AUDIT_LOG or
+                        .filings_agent/audit.jsonl).
+  --session-file SESSION_FILE
+                        Durable session path (default: AGENT_SESSION_FILE or
+                        .filings_agent/session.jsonl).
+  --no-resume           Ignore the session ledger; re-run everything.
+  --company-stage       Run the company stage after the batch.
+  -v, --verbose         DEBUG logging.
+[exit] 0

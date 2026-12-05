@@ -65,4 +65,28 @@ dev = [
     "pytest>=9.1.0",
     "pytest-timeout>=2.4.0",
     "pytest-mock>=3.10.0",
+    "pytest-cov>=6",
+    "mongomock>=4.3",
+    "fakeredis>=2.26",
+    "testcontainers[mongodb,redis]>=4.10",
+    "ruff>=0.17.6",
+    "basedpyright>=1.40.2",
+    "pre-commit>=4.7.0",
+    "pytest-xdist>=3.6",
 ]
+
+[tool.coverage.run]
+branch = true
+source = [
+    "api", "cli", "core", "data_access", "database", "db", "earnings_agents",
+    "filings_agent", "shared", "utilities", "workers",
+    "normalization/src/data_normalization_service",
+    "main_filing_agent", "redis_queue", "redis_worker", "sec_scraper_cli",
+    "worker_10kq", "worker_progress",
+]
+omit = ["*/tests/*", "*/__pycache__/*"]
+data_file = ".coverage"
+
+[tool.coverage.report]
+skip_empty = true
+precision = 1

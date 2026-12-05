@@ -1,0 +1,17 @@
+{
+  "''": null,
+  "'IS'": "income",
+  "'Income Statement'": "raises ValueError: Invalid statement type 'Income Statement'. Must be one of: income (or income_statement), balancesheet (or balance_sheet), cashflow (or cash_flow).",
+  "'balance_sheet'": "balancesheet",
+  "'balancesheet'": "balancesheet",
+  "'bogus'": "raises ValueError: Invalid statement type 'bogus'. Must be one of: income (or income_statement), balancesheet (or balance_sheet), cashflow (or cash_flow).",
+  "'bs'": "balancesheet",
+  "'cash_flow'": "cashflow",
+  "'cashflow'": "cashflow",
+  "'cashflows'": "cashflow",
+  "'cf'": "cashflow",
+  "'equity'": "raises ValueError: Invalid statement type 'equity'. Must be one of: income (or income_statement), balancesheet (or balance_sheet), cashflow (or cash_flow).",
+  "'income'": "income",
+  "'is'": "income",
+  "None": null
+}

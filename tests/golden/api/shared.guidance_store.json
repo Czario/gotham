@@ -1,0 +1,10 @@
+{
+  "score_guidance_for_cik": {
+    "kind": "function",
+    "signature": "(cik: 'str', filing_period: 'Any', *, db: 'Any' = None) -> 'dict[str, Any]'"
+  },
+  "upsert_guidance_records": {
+    "kind": "function",
+    "signature": "(cik: 'str', records: 'list[dict[str, Any]]', *, accession_number: 'str | None' = None, form_type: 'str' = '8-K', filing_period: 'Any' = None, db: 'Any' = None) -> 'dict[str, Any]'"
+  }
+}

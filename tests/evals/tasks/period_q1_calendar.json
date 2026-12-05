@@ -1,0 +1,13 @@
+{
+  "id": "period_q1_calendar",
+  "agent": "earnings_period",
+  "description": "Calendar-year company, first-quarter press release.",
+  "input": {
+    "ticker": "ACME", "company_name": "Acme Corp", "fy_end_code": "1231",
+    "raw_text": "EXHIBIT 99.1\nACME CORP REPORTS FIRST QUARTER 2024 RESULTS\nCONDENSED CONSOLIDATED STATEMENTS OF OPERATIONS\n(In millions)\nThree Months Ended March 31, 2024 and 2023\nRevenue 1,234 1,100\nNet income 300 250\n"
+  },
+  "transcript": [
+    {"tool_calls": [{"name": "finalize_period", "args": {"result_json": "{\"period_type\": \"quarterly\", \"period_end\": \"2024-03-31\", \"quarter\": 1, \"fiscal_year\": 2024, \"period_label\": \"Three Months Ended March 31, 2024\"}"}}]}
+  ],
+  "expected": {"period_type": "quarterly", "period_end": "2024-03-31", "quarter": 1, "fiscal_year": 2024}
+}

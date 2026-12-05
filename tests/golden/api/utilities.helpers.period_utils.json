@@ -1,0 +1,64 @@
+{
+  "FiscalYearCalculator": {
+    "init": "()",
+    "kind": "class",
+    "methods": {
+      "calculate_fiscal_quarter_boundaries": "(fiscal_year: int, quarter: int, fiscal_year_end_code: str, weekday: Optional[object] = None, fiscal_year_convention: str = 'end') -> Optional[Tuple[datetime.datetime, datetime.datetime]]",
+      "calculate_fiscal_year_and_quarter": "(end_date: datetime.datetime, fiscal_year_end_code: str, weekday: Optional[object] = None, fiscal_year_convention: str = 'end') -> Tuple[Optional[int], Optional[int]]",
+      "deduce_convention_from_filing": "(end_date: datetime.datetime, fiscal_year_end_code: str, filing_fiscal_year: int, weekday: Optional[object] = None) -> Optional[str]",
+      "detect_convention_from_company_facts": "(company_facts: Dict[str, Any], fiscal_year_end_code: Optional[str] = None) -> Optional[str]",
+      "determine_fiscal_year_convention": "(fiscal_anchors, fiscal_year_end_code: str, weekday: Optional[object] = None) -> Optional[str]",
+      "determine_fiscal_year_from_date": "(end_date: datetime.datetime, fiscal_year_end_code: str, weekday: Optional[object] = None, fiscal_year_convention: str = 'end') -> Optional[int]",
+      "determine_quarter_from_date": "(end_date: datetime.datetime, fiscal_year_end_code: str, weekday: Optional[object] = None, fiscal_year_convention: str = 'end') -> Optional[int]",
+      "determine_quarter_from_form_and_date": "(form_type: str, end_date: datetime.datetime, fiscal_year_end_code: str) -> Optional[int]",
+      "extract_quarter_from_xbrl_fiscal_period": "(fiscal_period: str) -> Optional[int]"
+    }
+  },
+  "PeriodClassifier": {
+    "init": "()",
+    "kind": "class",
+    "methods": {
+      "get_cumulative_penalty": "(period_str: str) -> int",
+      "get_period_type_description": "(period_name: str) -> str",
+      "is_annual_period": "(period_str: str) -> bool",
+      "is_cumulative_period": "(period_str: str) -> bool",
+      "is_quarterly_period": "(period_str: str) -> bool"
+    }
+  },
+  "PeriodConfig": {
+    "init": "()",
+    "kind": "class",
+    "methods": {}
+  },
+  "PeriodMatcher": {
+    "init": "()",
+    "kind": "class",
+    "methods": {
+      "get_duration_tolerance_for_form": "(form_type: Optional[str]) -> float",
+      "get_target_duration_for_form": "(form_type: Optional[str]) -> int",
+      "is_period_match": "(period_start: datetime.datetime, period_end: datetime.datetime, target_end: datetime.datetime, actual_duration_months: float, target_duration_months: int, form_type: Optional[str] = None) -> bool",
+      "is_strictly_quarterly_period": "(duration_months: float) -> bool",
+      "log_strict_rejection": "(duration_months: float, period_str: str, form_type: str, reason: str = '')",
+      "reject_non_quarterly_period": "(duration_months: float, form_type: Optional[str] = None) -> bool",
+      "validate_period_selection": "(selected_period: str, form_type: str) -> Tuple[bool, str]"
+    }
+  },
+  "PeriodParser": {
+    "init": "()",
+    "kind": "class",
+    "methods": {
+      "calculate_duration_months": "(start_date: datetime.datetime, end_date: datetime.datetime) -> float",
+      "extract_date_from_period_name": "(period_name: str) -> Optional[datetime.datetime]",
+      "extract_end_date_from_period_string": "(period_string: str) -> Optional[datetime.datetime]",
+      "extract_start_date_from_period_string": "(period_string: str) -> Optional[datetime.datetime]"
+    }
+  },
+  "create_period_query_filter": {
+    "kind": "function",
+    "signature": "(cik: str, statement_type: str, period_type: Optional[str] = None) -> Dict[str, Any]"
+  },
+  "is_annual_form": {
+    "kind": "function",
+    "signature": "(form_type: Optional[str]) -> bool"
+  }
+}

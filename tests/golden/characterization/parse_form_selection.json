@@ -1,0 +1,144 @@
+{
+  "' 10-K '": {
+    "earnings_forms": [],
+    "mode": "explicit",
+    "xbrl_forms": [
+      "10-K",
+      "10-K/A"
+    ]
+  },
+  "''": {
+    "earnings_forms": [],
+    "mode": "default",
+    "xbrl_forms": [
+      "10-K",
+      "10-K/A",
+      "10-Q",
+      "10-Q/A",
+      "20-F",
+      "20-F/A"
+    ]
+  },
+  "'10-K'": {
+    "earnings_forms": [],
+    "mode": "explicit",
+    "xbrl_forms": [
+      "10-K",
+      "10-K/A"
+    ]
+  },
+  "'10-K/A'": {
+    "earnings_forms": [],
+    "mode": "explicit",
+    "xbrl_forms": [
+      "10-K/A"
+    ]
+  },
+  "'10-Q'": {
+    "earnings_forms": [],
+    "mode": "explicit",
+    "xbrl_forms": [
+      "10-Q",
+      "10-Q/A"
+    ]
+  },
+  "'10-Q/A'": {
+    "earnings_forms": [],
+    "mode": "explicit",
+    "xbrl_forms": [
+      "10-Q/A"
+    ]
+  },
+  "'10-k'": {
+    "earnings_forms": [],
+    "mode": "explicit",
+    "xbrl_forms": [
+      "10-K",
+      "10-K/A"
+    ]
+  },
+  "'10K-10Q'": {
+    "earnings_forms": [],
+    "mode": "explicit",
+    "xbrl_forms": [
+      "10-K",
+      "10-K/A",
+      "10-Q",
+      "10-Q/A"
+    ]
+  },
+  "'10k-10q'": {
+    "earnings_forms": [],
+    "mode": "explicit",
+    "xbrl_forms": [
+      "10-K",
+      "10-K/A",
+      "10-Q",
+      "10-Q/A"
+    ]
+  },
+  "'20-F'": {
+    "earnings_forms": [],
+    "mode": "explicit",
+    "xbrl_forms": [
+      "20-F",
+      "20-F/A"
+    ]
+  },
+  "'20f-6k'": {
+    "earnings_forms": [
+      "6-K"
+    ],
+    "mode": "explicit",
+    "xbrl_forms": [
+      "20-F",
+      "20-F/A"
+    ]
+  },
+  "'6-K'": {
+    "earnings_forms": [
+      "6-K"
+    ],
+    "mode": "explicit",
+    "xbrl_forms": []
+  },
+  "'8-K'": {
+    "earnings_forms": [
+      "8-K"
+    ],
+    "mode": "explicit",
+    "xbrl_forms": []
+  },
+  "'8k'": {
+    "earnings_forms": [
+      "8-K"
+    ],
+    "mode": "explicit",
+    "xbrl_forms": []
+  },
+  "'8k-10k-10q'": {
+    "earnings_forms": [
+      "8-K"
+    ],
+    "mode": "explicit",
+    "xbrl_forms": [
+      "10-K",
+      "10-K/A",
+      "10-Q",
+      "10-Q/A"
+    ]
+  },
+  "'bogus'": "raises ValueError: Unsupported --form value: 'bogus'. Use '10-K', '10-Q', '10k-10q', '20-F', '8-K', '6-K', '20f-6k', or '10k-10q-8k'.",
+  "None": {
+    "earnings_forms": [],
+    "mode": "default",
+    "xbrl_forms": [
+      "10-K",
+      "10-K/A",
+      "10-Q",
+      "10-Q/A",
+      "20-F",
+      "20-F/A"
+    ]
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "WriteDecision": {
+    "init": "(action: 'str', statements: 'list[Optional[str]]' = <factory>, drop_concepts: 'dict[str, list[str]]' = <factory>, reason: 'str' = '', decided_by: 'str' = 'policy', permitted: 'list[Optional[str]]' = <factory>, blocked: 'list[Optional[str]]' = <factory>, confidence: 'Optional[float]' = None, agent_notes: 'Optional[str]' = None) -> None",
+    "kind": "class",
+    "methods": {
+      "allows": "(self, statement_type: 'Optional[str]') -> 'bool'",
+      "drops_for": "(self, statement_type: 'Optional[str]') -> 'set[str]'",
+      "to_dict": "(self) -> 'dict[str, Any]'"
+    }
+  },
+  "apply_agent_plan": {
+    "kind": "function",
+    "signature": "(policy: 'WriteDecision', plan: 'Any') -> 'WriteDecision'"
+  },
+  "compute_ceiling": {
+    "kind": "function",
+    "signature": "(bundles: 'Iterable[Any]', findings: 'Iterable[dict]') -> 'tuple[list[Optional[str]], list[Optional[str]], dict[str, list[str]]]'"
+  },
+  "needs_agent_decision": {
+    "kind": "function",
+    "signature": "(decision: 'WriteDecision', *, enabled: 'bool') -> 'bool'"
+  },
+  "policy_decision": {
+    "kind": "function",
+    "signature": "(bundles: 'Iterable[Any]', findings: 'Iterable[dict]', *, strict_accuracy: 'bool' = True) -> 'WriteDecision'"
+  },
+  "statement_type_of": {
+    "kind": "function",
+    "signature": "(bundle: 'Any') -> 'Optional[str]'"
+  }
+}
