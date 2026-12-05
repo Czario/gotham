@@ -1,0 +1,10 @@
+# gitleaks config: default rules + repo-specific allowlist.
+# Allowlist only paths that are never committed or are third-party.
+# A leaked secret is rotated FIRST; only then may its fingerprint go in
+# .gitleaksignore (code-owner reviewed).
+[extend]
+useDefault = true
+
+[allowlist]
+description = "local-only / third-party paths"
+paths = ['''^\.venv/''', '''(^|/)node_modules/''', '''^\.eval-results/''']
