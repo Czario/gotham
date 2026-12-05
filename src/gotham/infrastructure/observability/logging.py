@@ -286,6 +286,16 @@ def get_status_logger(name: str) -> logging.Logger:
     return logger
 
 
+def configure_basic(**kwargs) -> None:
+    """Entry-point bootstrap with ``logging.basicConfig`` semantics (Stage 4, C2).
+
+    Does nothing if the root logger already has handlers, unless
+    ``force=True``. Entry points call this instead of ``basicConfig`` so all
+    logging setup goes through this module.
+    """
+    logging.basicConfig(**kwargs)
+
+
 def configure(
     *,
     level: str | int = "INFO",

@@ -211,7 +211,9 @@ def main(argv: list[str] | None = None) -> None:
     if not any(
         isinstance(h, logging.FileHandler) for h in logging.getLogger().handlers
     ):
-        logging.basicConfig(
+        from gotham.infrastructure.observability.logging import configure_basic
+
+        configure_basic(
             level=logging.DEBUG if args.verbose else logging.WARNING,
             format="%(levelname)s %(name)s: %(message)s",
         )
