@@ -6,6 +6,20 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4 C6 (tools)
 
+**D-51. C6d: tool permissions declared, not enforced; `schema.py` deferred to C7.**
+`harness/tools/permissions.py` adds `ToolPermission` (`read`/`write`/
+`destructive`), `mark`, `permission_of` and `denied_message`. Marks live in the
+LangChain tool's `metadata`, outside the argument schema the model sees, so
+tool schema goldens are unchanged. Only the four earnings memory tools
+(`remember_alias/layout/currency/period`) write today; they are marked
+`write`; every other tool is `read` (tested). Nothing is enforced yet, so
+behavior is unchanged; Stage 5 SEC-6 adds the before-tool check and explicit
+grants for `destructive`. No `schema.py` yet: argument validation is each
+tool's `args_schema`, and `ToolRegistry` turns a validation error into
+`Tool error: …` (pinned by the loop contract suite). The module arrives with
+C7, when tools become ADK `FunctionTool`s from typed arguments (HAR-15 in
+Stage 5).
+
 **D-50. C6c: shared document-navigation helpers (`harness/tools/documents.py`, DUP-5).**
 The MD&A tools (guidance), the earnings pi tools and the company-profile tools
 each re-implemented line reading and search. Shared now: `build_word_index`,

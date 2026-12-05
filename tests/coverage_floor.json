@@ -106,6 +106,7 @@
     "src/gotham/harness/orchestration/recovery.py": 92.8,
     "src/gotham/harness/tools/caps.py": 100.0,
     "src/gotham/harness/tools/documents.py": 100.0,
+    "src/gotham/harness/tools/permissions.py": 100.0,
     "src/gotham/harness/tools/registry.py": 100.0,
     "src/gotham/harness/tools/sandbox.py": 100.0,
     "src/gotham/harness/tracing/hooks.py": 91.4,

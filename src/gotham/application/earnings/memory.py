@@ -32,6 +32,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
+from gotham.harness.tools.permissions import ToolPermission, mark
 from gotham.infrastructure.config.earnings import NORMALIZE_DB_NAME
 
 logger = logging.getLogger(__name__)
@@ -270,7 +271,7 @@ def build_remember_alias_tool(cik: str):
         """
         return _remember_alias(cik, filing_label, canonical)
 
-    return remember_alias
+    return mark(remember_alias, ToolPermission.WRITE)
 
 
 def build_remember_layout_tool(cik: str):
@@ -295,7 +296,7 @@ def build_remember_layout_tool(cik: str):
         """
         return _remember_layout(cik, note)
 
-    return remember_layout
+    return mark(remember_layout, ToolPermission.WRITE)
 
 
 # ── Currency / period facts — recorded by the agents that detect them ─────
@@ -369,7 +370,7 @@ def build_remember_currency_tool(cik: str):
         """
         return _remember_currency(cik, currency, other_codes)
 
-    return remember_currency
+    return mark(remember_currency, ToolPermission.WRITE)
 
 
 def build_remember_period_tool(cik: str):
@@ -391,4 +392,4 @@ def build_remember_period_tool(cik: str):
         """
         return _remember_period(cik, period_type, period_label)
 
-    return remember_period
+    return mark(remember_period, ToolPermission.WRITE)
