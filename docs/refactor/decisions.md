@@ -6,6 +6,21 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 3
 
+**D-22. Ratchets follow moves; coverage floors are per file.** The ruff
+and basedpyright baselines and the coverage floor were keyed by location, so a
+pure move made frozen legacy issues look new and shifted package percentages
+without any line losing coverage. `tools/quality/move.py` (`make move`) does
+the `git mv`, writes the alias stub and re-keys the moved file in all three
+ratchets (never widening them). The coverage floor is now one floor per source
+file (185 files, from the deterministic run of S3.1) plus the unchanged total
+(53.5%); the per-package table is a report only. Per-file floors are at least
+as strict as package floors for unchanged files. A floored file that vanishes
+fails the check until a move re-keys it or `make coverage-floor-update` records
+a deliberate deletion. History: `git log --follow` and `git blame` follow a
+moved file even though a stub stays at the old path (tested).
+Alternative rejected: re-basing package floors by hand at each move (a
+"lowering" on paper at every step, easy to get wrong).
+
 **D-20. Old import paths are kept by identity-alias stubs (S3.1).** A moved
 module leaves a two-line stub at its old path
 (`alias_module(__name__, "gotham....")`, `src/gotham/_compat.py`), which puts the

@@ -66,10 +66,15 @@ frozen list may only shrink.
 | Lint | `ruff-baseline.toml` (file → rules it may still violate) | `make lint-baseline-prune` |
 | Types | `.basedpyright/baseline.json` | `make typecheck-baseline-prune` |
 | Format | legacy files are formatted when you first touch them | (optional) one `make format-all` commit; add its hash to `.git-blame-ignore-revs` |
-| Coverage | `tests/coverage_floor.json` (per package + total) | `make coverage-floor-update` (only raises) |
+| Coverage | `tests/coverage_floor.json` (per file + total) | `make coverage-floor-update` (only raises; also records deleted files) |
 | Dependencies | `tools/quality/audit-allowlist.txt` (known advisories) | delete the line after upgrading |
 | SAST | Semgrep only reports findings new relative to `origin/main` | |
 | Layers | `ignore_imports` in `.importlinter`, `TEMPORARY_EXCEPTIONS` in `tests/architecture/test_layer_rules.py` | delete the entry; a stale entry fails the test |
+
+**Moving a file** (refactor Stage 3): use `make move ARGS="old.py src/gotham/...py"`
+(`tools/quality/move.py`). It does `git mv`, leaves an alias stub at the old path, and
+re-keys the file's entries in all three path-keyed ratchets (ruff, basedpyright,
+coverage), so a move never looks like new violations or lost coverage.
 
 Never add entries to a baseline by hand to get a change through. If you must
 accept a new exception, add it to the hand-written section (`ruff.toml`
