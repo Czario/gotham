@@ -1,0 +1,12 @@
+{
+  "attempts": 1,
+  "error": {
+    "bases": [
+      "AuthenticationError",
+      "APIStatusError",
+      "APIError"
+    ],
+    "text": "Error code: 401 - {'error': {'message': 'Invalid API key', 'code': 'x'}}",
+    "type": "OpenAIAuthenticationError"
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "content": "looking",
+  "invalid_tool_calls": [
+    {
+      "args": "{not json",
+      "error": "Function read_lines arguments:\n\n{not json\n\nare not valid JSON. Received JSONDecodeError Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\nFor troubleshooting, visit: https://docs.langchain.com/oss/python/langchain/errors/OUTPUT_PARSING_FAILURE ",
+      "id": "call_b",
+      "name": "read_lines",
+      "type": "invalid_tool_call"
+    }
+  ],
+  "response_metadata": {
+    "finish_reason": "stop",
+    "id": "chatcmpl-1",
+    "logprobs": null,
+    "model_name": "m",
+    "model_provider": "openai",
+    "system_fingerprint": "fp_1",
+    "token_usage": {
+      "completion_tokens": 5,
+      "completion_tokens_details": {
+        "accepted_prediction_tokens": null,
+        "audio_tokens": null,
+        "reasoning_tokens": 2,
+        "rejected_prediction_tokens": null,
+        "text_tokens": null
+      },
+      "prompt_tokens": 10,
+      "prompt_tokens_details": {
+        "audio_tokens": null,
+        "cache_write_tokens": null,
+        "cached_tokens": 3,
+        "image_tokens": null,
+        "text_tokens": null
+      },
+      "total_tokens": 15
+    }
+  },
+  "tool_calls": [
+    {
+      "args": {
+        "query": "revenue"
+      },
+      "id": "call_a",
+      "name": "search",
+      "type": "tool_call"
+    }
+  ],
+  "usage_metadata": {
+    "input_token_details": {
+      "cache_read": 3
+    },
+    "input_tokens": 10,
+    "output_token_details": {
+      "reasoning": 2
+    },
+    "output_tokens": 5,
+    "total_tokens": 15
+  }
+}

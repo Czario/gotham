@@ -1,0 +1,12 @@
+{
+  "attempts": 1,
+  "error": {
+    "bases": [
+      "Exception",
+      "BaseException",
+      "object"
+    ],
+    "text": "ollama says 404 (status code: 404)",
+    "type": "ResponseError"
+  }
+}

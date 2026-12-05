@@ -1,0 +1,12 @@
+{
+  "attempts": 1,
+  "error": {
+    "bases": [
+      "APIError",
+      "OpenAIError",
+      "Exception"
+    ],
+    "text": "Error code: 402 - {'error': {'message': 'Insufficient Balance'}}",
+    "type": "APIStatusError"
+  }
+}

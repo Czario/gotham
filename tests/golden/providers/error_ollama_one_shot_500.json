@@ -1,0 +1,12 @@
+{
+  "attempts": 1,
+  "error": {
+    "bases": [
+      "Exception",
+      "BaseException",
+      "object"
+    ],
+    "text": "ollama says 500 (status code: 500)",
+    "type": "ResponseError"
+  }
+}
