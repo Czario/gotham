@@ -46,7 +46,8 @@ def _clear_queues_on_start(queues: list[str]) -> None:
 
         client = Redis.from_url(redis_url, decode_responses=True, socket_connect_timeout=5)
         try:
-            for key in queues:
+            held = [k for q in queues for k in client.scan_iter(match=f"{q}:processing:*")]
+            for key in [*queues, *held]:
                 count = client.llen(key)
                 client.delete(key)
                 print(f"[supervisor] cleared queue '{key}' ({count} item(s) removed)", flush=True)

@@ -17,7 +17,7 @@ from bson import ObjectId
 from pymongo import MongoClient
 from redis import Redis
 
-from db.redis.queue import decode_message, normalize_queue_name
+from db.redis.queue import ReliableQueue, decode_message, normalize_queue_name
 from sec_scraper_cli import ProgressManager, SECDataScraperApp, parse_sec_filing_url
 from worker_progress import WorkerHeartbeat, WorkerProgressPublisher
 
@@ -442,29 +442,37 @@ def main(argv: list[str] | None = None) -> None:
 
     signal.signal(signal.SIGTERM, _sigterm)
 
+    jobs = ReliableQueue(
+        client,
+        queue_name,
+        dead_letter_queue,
+        max_attempts=args.max_attempts,
+        on_dead_letter=lambda p: _update_load_request_status(p, "failed"),
+    )
+
     try:
         while True:
             try:
-                item = client.blpop(queue_name, timeout=args.poll_timeout)
+                raw_message = jobs.pop(args.poll_timeout)
             except Exception as exc:
-                logger.warning("Redis blpop error (%s) — reconnecting in 5s", exc)
+                logger.warning("Redis pop error (%s) — reconnecting in 5s", exc)
                 time.sleep(5)
                 try:
-                    client = _make_client(args.redis_url, args.poll_timeout)
+                    client = jobs.client = _make_client(args.redis_url, args.poll_timeout)
                 except Exception:
                     pass
                 continue
 
-            if not item:
+            if raw_message is None:
                 if args.once:
                     break
                 continue
 
-            _, raw_message = item
             try:
                 payload = decode_message(raw_message.decode("utf-8") if isinstance(raw_message, bytes) else str(raw_message))
             except (json.JSONDecodeError, ValueError):
                 logger.error("Could not decode queue message: %r", raw_message)
+                jobs.ack(raw_message)
                 if args.once:
                     break
                 continue
@@ -473,6 +481,7 @@ def main(argv: list[str] | None = None) -> None:
 
             if form_type not in _HANDLED_TYPES:
                 logger.warning("Unsupported form_type %r on annual/quarterly queue — skipping", form_type)
+                jobs.ack(raw_message)
                 if args.once:
                     break
                 continue
@@ -484,9 +493,9 @@ def main(argv: list[str] | None = None) -> None:
             try:
                 success = _process_payload(app, payload)
             except (KeyboardInterrupt, SystemExit):
-                _update_load_request_status(payload, "failed")
+                jobs.release(raw_message)
                 logger.info(
-                    "Worker shutdown mid-job — marked %s as failed",
+                    "Worker shutdown mid-job — requeued %s",
                     payload.get("ticker"),
                 )
                 raise
@@ -501,6 +510,7 @@ def main(argv: list[str] | None = None) -> None:
                     period_of_report=getattr(app, "_last_period_label", None)
                         or getattr(app, "_last_report_date", None),
                 )
+                jobs.ack(raw_message)
             else:
                 payload["attempts"] = attempts + 1
                 payload["failed_at"] = time.time()
@@ -510,19 +520,20 @@ def main(argv: list[str] | None = None) -> None:
                         payload["attempts"], args.max_attempts, payload.get("ticker"),
                     )
                     time.sleep(max(0, args.retry_delay))
-                    client.rpush(queue_name, json.dumps(payload, sort_keys=True, separators=(",", ":")))
+                    jobs.move_to(raw_message, queue_name, json.dumps(payload, sort_keys=True, separators=(",", ":")))
                 else:
                     logger.error(
                         "Filing job exhausted %d retries; moving to dead-letter queue '%s' for %s",
                         args.max_attempts, dead_letter_queue, payload.get("ticker"),
                     )
                     _update_load_request_status(payload, "failed")
-                    client.rpush(dead_letter_queue, json.dumps(payload, sort_keys=True, separators=(",", ":")))
+                    jobs.move_to(raw_message, dead_letter_queue, json.dumps(payload, sort_keys=True, separators=(",", ":")))
 
             if args.once:
                 break
 
     finally:
+        jobs.close()
         try:
             app.cleanup()
         except Exception:

@@ -33,6 +33,7 @@ from redis import Redis
 
 from earnings_agents.config import REDIS_URL, TARGET_STATEMENTS
 from earnings_agents.hooks import set_call_callback, set_detail_callback, set_node_callback
+from db.redis.queue import ReliableQueue
 from earnings_agents.integrations.redis import get_redis_client, serialize_message
 from earnings_agents.progress import WorkerProgressPublisher, make_call_callback, make_node_callback, WorkerHeartbeat
 from earnings_agents.graph import build_graph
@@ -514,10 +515,10 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 # ── Main loop ──────────────────────────────────────────────────────────────────
 
 def _make_client(redis_url: str, poll_timeout: int) -> Redis:
-    """Create a Redis client suitable for blocking blpop.
+    """Create a Redis client suitable for blocking pops.
 
     socket_timeout must be None (no socket-level deadline) so the blocking
-    BLPOP command can wait the full poll_timeout seconds without the socket
+    BLMOVE command can wait the full poll_timeout seconds without the socket
     layer raising TimeoutError.  socket_connect_timeout is kept short so a
     bad URL fails fast at startup.
     """
@@ -561,124 +562,141 @@ def main(argv: list[str] | None = None) -> None:
         queue_name,
     )
 
-    while True:
-        try:
-            item = client.blpop(queue_name, timeout=args.poll_timeout)
-        except Exception as exc:
-            logger.warning("Redis blpop error (%s) — reconnecting in 5s", exc)
-            time.sleep(5)
+    def _dead_lettered(payload: dict[str, Any]) -> None:
+        _update_load_request_status(payload, "failed")
+        _cleanup_temporary_filing(payload)
+
+    jobs = ReliableQueue(
+        client,
+        queue_name,
+        dead_letter_queue,
+        max_attempts=args.max_attempts,
+        on_dead_letter=_dead_lettered,
+    )
+
+    try:
+        while True:
             try:
-                client = _make_client(redis_url, args.poll_timeout)
-            except Exception:
-                pass
-            continue
+                raw_message = jobs.pop(args.poll_timeout)
+            except Exception as exc:
+                logger.warning("Redis pop error (%s) — reconnecting in 5s", exc)
+                time.sleep(5)
+                try:
+                    client = jobs.client = _make_client(redis_url, args.poll_timeout)
+                except Exception:
+                    pass
+                continue
 
-        if not item:
-            if args.once:
-                break
-            continue
+            if raw_message is None:
+                if args.once:
+                    break
+                continue
 
-        _, raw_message = item
-        try:
-            payload: dict[str, Any] = json.loads(raw_message)
-        except json.JSONDecodeError:
-            logger.error("Could not decode queue message: %r", raw_message)
-            if args.once:
-                break
-            continue
+            try:
+                payload: dict[str, Any] = json.loads(raw_message)
+            except json.JSONDecodeError:
+                logger.error("Could not decode queue message: %r", raw_message)
+                jobs.ack(raw_message)
+                if args.once:
+                    break
+                continue
 
-        form_type = (payload.get("filing_type") or payload.get("form_type") or "").upper()
+            form_type = (payload.get("filing_type") or payload.get("form_type") or "").upper()
 
-        # The source form is mandatory — a payload without one is rejected
-        # rather than silently defaulting to 8-K.
-        if form_type not in _SUPPORTED_FORMS:
-            # Only earnings forms are processed here (8-K US issuers, 6-K
-            # foreign private issuers).  Log and skip anything unexpected
-            # without re-queuing.
-            logger.warning(
-                "Unexpected form_type %r on earnings queue — skipping", form_type
-            )
-            if args.once:
-                break
-            continue
-
-        # ── Process the filing ────────────────────────────────────────────────
-        attempts = int(payload.get("attempts") or 0)
-        success = False
-        _update_load_request_status(payload, "processing")
-
-        try:
-            success = _process_payload(graph, payload, default_statements=default_statements)
-        except (KeyboardInterrupt, SystemExit):
-            # Worker is shutting down (Ctrl-C or docker stop) mid-job.
-            # _process_payload already published the ✗ summary event; we just
-            # need to persist the failed status before the process exits.
-            _update_load_request_status(payload, "failed")
-            logger.info(
-                "Worker shutdown mid-job — marked %s as failed",
-                payload.get("ticker"),
-            )
-            raise  # let the process exit normally
-        except Exception as exc:  # noqa: BLE001
-            payload["last_error"] = f"{type(exc).__name__}: {exc}"
-            logger.exception(
-                "Unhandled error processing 8-K job for %s — %s",
-                payload.get("ticker"), payload["last_error"],
-            )
-
-        if success:
-            # Write sec_period_of_report so the pipeline table shows the
-            # period.  _sec_period_label (e.g. "FY2026 Q1" / "FY2026 Annual")
-            # is set by _process_payload after reading the agent-selected
-            # collection.
-            # Do not fall back to EDGAR/report dates here; a completed job
-            # without the agent label must remain unlabeled, not misclassified.
-            _period = payload.pop("_sec_period_label", None) or ""
-            _update_load_request_status(payload, "completed", period_of_report=_period)
-            _cleanup_temporary_filing(payload)
-        else:
-            # _process_payload already set payload["last_error"] from the
-            # graph's final state. Copy it into the retry payload before
-            # classifying retryability (there is no `final` in this scope —
-            # _process_payload returns a bool, not the graph state).
-            payload["last_error"] = str(payload.get("last_error") or "")
-            # Billing/authentication/configuration failures are deterministic:
-            # re-queuing the same PDF only repeats the provider error and can
-            # exhaust retries while the temporary upload is already gone.
-            # Leave the payload in the DLQ immediately for operator action.
-            last_error = str(payload.get("last_error") or "").lower()
-            non_retryable = any(
-                marker in last_error for marker in _NON_RETRYABLE_MARKERS
-            )
-            payload["attempts"] = attempts + 1
-            payload["failed_at"] = time.time()
-            if non_retryable:
-                logger.error(
-                    "8-K job has non-retryable provider failure; moving directly "
-                    "to dead-letter queue for %s: %s",
-                    payload.get("ticker"), payload.get("last_error"),
-                )
-                _update_load_request_status(payload, "failed")
-                _cleanup_temporary_filing(payload)
-                client.rpush(dead_letter_queue, serialize_message(payload))
-            elif payload["attempts"] < args.max_attempts:
+            # The source form is mandatory — a payload without one is rejected
+            # rather than silently defaulting to 8-K.
+            if form_type not in _SUPPORTED_FORMS:
+                # Only earnings forms are processed here (8-K US issuers, 6-K
+                # foreign private issuers).  Log and skip anything unexpected
+                # without re-queuing.
                 logger.warning(
-                    "8-K job failed; retrying attempt %d/%d for %s",
-                    payload["attempts"], args.max_attempts, payload.get("ticker"),
+                    "Unexpected form_type %r on earnings queue — skipping", form_type
                 )
-                time.sleep(max(0, args.retry_delay))
-                client.rpush(queue_name, serialize_message(payload))
-            else:
-                logger.error(
-                    "8-K job exhausted %d retries; moving to dead-letter queue '%s' for %s",
-                    args.max_attempts, dead_letter_queue, payload.get("ticker"),
-                )
-                _update_load_request_status(payload, "failed")
-                _cleanup_temporary_filing(payload)
-                client.rpush(dead_letter_queue, serialize_message(payload))
+                jobs.ack(raw_message)
+                if args.once:
+                    break
+                continue
 
-        if args.once:
-            break
+            # ── Process the filing ────────────────────────────────────────────────
+            attempts = int(payload.get("attempts") or 0)
+            success = False
+            _update_load_request_status(payload, "processing")
+
+            try:
+                success = _process_payload(graph, payload, default_statements=default_statements)
+            except (KeyboardInterrupt, SystemExit):
+                # Worker is shutting down (Ctrl-C or docker stop) mid-job.
+                # _process_payload already published the ✗ summary event; requeue
+                # the job so the next worker runs it again.
+                jobs.release(raw_message)
+                logger.info(
+                    "Worker shutdown mid-job — requeued %s",
+                    payload.get("ticker"),
+                )
+                raise  # let the process exit normally
+            except Exception as exc:  # noqa: BLE001
+                payload["last_error"] = f"{type(exc).__name__}: {exc}"
+                logger.exception(
+                    "Unhandled error processing 8-K job for %s — %s",
+                    payload.get("ticker"), payload["last_error"],
+                )
+
+            if success:
+                # Write sec_period_of_report so the pipeline table shows the
+                # period.  _sec_period_label (e.g. "FY2026 Q1" / "FY2026 Annual")
+                # is set by _process_payload after reading the agent-selected
+                # collection.
+                # Do not fall back to EDGAR/report dates here; a completed job
+                # without the agent label must remain unlabeled, not misclassified.
+                _period = payload.pop("_sec_period_label", None) or ""
+                _update_load_request_status(payload, "completed", period_of_report=_period)
+                jobs.ack(raw_message)
+                _cleanup_temporary_filing(payload)
+            else:
+                # _process_payload already set payload["last_error"] from the
+                # graph's final state. Copy it into the retry payload before
+                # classifying retryability (there is no `final` in this scope —
+                # _process_payload returns a bool, not the graph state).
+                payload["last_error"] = str(payload.get("last_error") or "")
+                # Billing/authentication/configuration failures are deterministic:
+                # re-queuing the same PDF only repeats the provider error and can
+                # exhaust retries while the temporary upload is already gone.
+                # Leave the payload in the DLQ immediately for operator action.
+                last_error = str(payload.get("last_error") or "").lower()
+                non_retryable = any(
+                    marker in last_error for marker in _NON_RETRYABLE_MARKERS
+                )
+                payload["attempts"] = attempts + 1
+                payload["failed_at"] = time.time()
+                if non_retryable:
+                    logger.error(
+                        "8-K job has non-retryable provider failure; moving directly "
+                        "to dead-letter queue for %s: %s",
+                        payload.get("ticker"), payload.get("last_error"),
+                    )
+                    _update_load_request_status(payload, "failed")
+                    _cleanup_temporary_filing(payload)
+                    jobs.move_to(raw_message, dead_letter_queue, serialize_message(payload))
+                elif payload["attempts"] < args.max_attempts:
+                    logger.warning(
+                        "8-K job failed; retrying attempt %d/%d for %s",
+                        payload["attempts"], args.max_attempts, payload.get("ticker"),
+                    )
+                    time.sleep(max(0, args.retry_delay))
+                    jobs.move_to(raw_message, queue_name, serialize_message(payload))
+                else:
+                    logger.error(
+                        "8-K job exhausted %d retries; moving to dead-letter queue '%s' for %s",
+                        args.max_attempts, dead_letter_queue, payload.get("ticker"),
+                    )
+                    _update_load_request_status(payload, "failed")
+                    _cleanup_temporary_filing(payload)
+                    jobs.move_to(raw_message, dead_letter_queue, serialize_message(payload))
+
+            if args.once:
+                break
+    finally:
+        jobs.close()
 
 
 if __name__ == "__main__":
