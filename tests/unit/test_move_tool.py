@@ -124,3 +124,91 @@ def test_module_name():
         move_tool.module_name(Path("src/gotham/domain/periods/__init__.py"))
         == "gotham.domain.periods"
     )
+
+
+# ── import rewriting ─────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("path", "before", "after"),
+    [
+        (
+            "core/x.py",
+            "from utilities.helpers.period_utils import A, B\n",
+            "from gotham.domain.periods.fiscal import A, B\n",
+        ),
+        (
+            "core/x.py",
+            "def f():\n    from utilities.helpers.period_utils import A as _A  # noqa\n",
+            "def f():\n    from gotham.domain.periods.fiscal import A as _A  # noqa\n",
+        ),
+        (
+            "utilities/helpers/__init__.py",
+            "from .period_utils import (\n    A,\n)\n",
+            "from gotham.domain.periods.fiscal import (\n    A,\n)\n",
+        ),
+        (
+            "utilities/helpers/sub/m.py",
+            "from ..period_utils import A\n",
+            "from gotham.domain.periods.fiscal import A\n",
+        ),
+        (
+            "core/x.py",
+            "from utilities.helpers.period_utils_extra import A\n",
+            "from utilities.helpers.period_utils_extra import A\n",
+        ),
+        (
+            "normalization/src/data_normalization_service/services/s.py",
+            "from utilities.helpers.period_utils import A\n",
+            "from gotham.domain.periods.fiscal import A\n",
+        ),
+    ],
+)
+def test_rewrite_imports(path, before, after):
+    assert (
+        move_tool.rewrite_source(
+            path,
+            before,
+            "utilities.helpers.period_utils",
+            "gotham.domain.periods.fiscal",
+        )
+        == after
+    )
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import utilities.helpers.period_utils\n",
+        "import utilities.helpers.period_utils as pu\n",
+        "from utilities.helpers import period_utils\n",
+    ],
+)
+def test_rewrite_refuses_forms_that_change_bindings(source):
+    with pytest.raises(SystemExit, match="rewrite by hand"):
+        move_tool.rewrite_source(
+            "core/x.py",
+            source,
+            "utilities.helpers.period_utils",
+            "gotham.domain.periods.fiscal",
+        )
+
+
+def test_move_rewrites_production_importers_but_not_tests(repo):
+    (repo / "core").mkdir()
+    (repo / "core/user.py").write_text("from utilities.helpers.period_utils import f\n")
+    (repo / "tests/test_user.py").write_text(
+        "from utilities.helpers.period_utils import f\n"
+    )
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "commit", "-qm", "users"], cwd=repo, check=True, capture_output=True
+    )
+    actions = move_tool.move(OLD, NEW, root=repo)
+    assert "rewrite imports in core/user.py" in actions
+    assert (
+        repo / "core/user.py"
+    ).read_text() == "from gotham.domain.periods.fiscal import f\n"
+    assert (
+        repo / "tests/test_user.py"
+    ).read_text() == "from utilities.helpers.period_utils import f\n"
