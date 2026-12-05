@@ -4,6 +4,29 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor S3.13: earnings pipeline into application
+
+**Done** (decisions D-35): 19 modules moved byte-identical (except import lines
+and 1 inline `# nosemgrep` on KB-25 non-security SHA1 dedup key in `memory.py`)
+with `make move`: `{state,graph,backfill}.py`, `integrations/q4.py`,
+`agent/{pipeline,period,indexer,prompts,tools,industry,memory,deaccumulate,derive}.py`,
+and `nodes/{fetch,check,concepts,save,save_guidance,q4}.py` →
+`src/gotham/application/earnings/`. Added the 4th import-linter contract
+`pipelines-are-independent` (`filings` ⊥ `earnings`, 1 pre-existing ignored edge
+`earnings.pipeline -> filings.steps.guidance` until S3.14/C8). Zero new
+`TEMPORARY_EXCEPTIONS`. Kept back: `cli/*` → S3.15, `nodes/detect.py` → S3.16,
+`progress.py` → C13, `registry.py` → C11.
+
+**`make check` + `make eval`:** OK. 572 files formatted; ruff clean; import
+contracts 4 kept; 34 architecture tests; basedpyright 0 errors; `make test`
+1492 passed, 3 skipped, 23 xfailed; coverage 57.4% (floor 57.4%); integration
+passed; e2e 18 passed; pip-audit no new advisories; semgrep clean; gitleaks
+passed; `make eval` 5 passed (replay).
+
+**Next:** STOP 5 (owner review). Then S3.14 (`guidance`, `company_profile`,
+`reporting`, `xbrl_ingest`, `application/ports.py`), S3.15 (`interface/` CLIs,
+workers, scripts, `composition.py`), S3.16 (delete dead code), then STOP 6.
+
 ## 2026-12-05: Refactor S3.12: filings pipeline into application and legacy ADK runner into harness
 
 **Done** (decisions D-34): 29 modules moved byte-identical (except import lines)

@@ -17,7 +17,7 @@ from typing import Any, Callable
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
 from gotham.infrastructure.config import earnings as config
-from earnings_agents.agent.prompts import FINALIZE_DESCRIPTION
+from gotham.application.earnings.prompts import FINALIZE_DESCRIPTION
 from gotham.infrastructure.config.earnings import LLM_PROVIDER
 from earnings_agents.hooks import report_call
 from gotham.infrastructure.llm.earnings_llm import build_chat_llm
@@ -139,7 +139,7 @@ def _parse_llm_response(
     carries the "per share" signal).  The pipeline builds this set from the
     concept labels.
     """
-    from earnings_agents.agent.derive import SCALE_MULTIPLIERS
+    from gotham.application.earnings.derive import SCALE_MULTIPLIERS
 
     cleaned = (
         response.strip()

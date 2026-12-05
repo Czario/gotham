@@ -44,7 +44,7 @@ from typing import Any
 
 from gotham.harness.loop.earnings_loop import _coerce_number
 from gotham.domain.earnings.currency import is_currency_code
-from earnings_agents.agent.derive import SCALE_MULTIPLIERS
+from gotham.application.earnings.derive import SCALE_MULTIPLIERS
 from gotham.domain.earnings.period import DetectedPeriod
 from gotham.infrastructure.config.earnings import GUIDANCE_MAX_RECORDS
 

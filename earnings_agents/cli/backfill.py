@@ -320,9 +320,12 @@ def main(argv: list[str] | None = None) -> None:
         TimeElapsedColumn,
     )
 
-    from earnings_agents.backfill import run_backfill
+    from gotham.application.earnings.backfill import run_backfill
     from earnings_agents.cli.run_ui import RunPresenter
-    from earnings_agents.graph import build_graph, build_guidance_only_graph
+    from gotham.application.earnings.pipeline import (
+        build_graph,
+        build_guidance_only_graph,
+    )
 
     graph = build_guidance_only_graph() if args.guidance_only else build_graph()
     run_id = uuid.uuid4().hex[:12]

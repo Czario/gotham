@@ -70,6 +70,36 @@ ignore_imports =
     gotham.application.filings.tools.html_table -> gotham.infrastructure.documents.mda
     gotham.application.filings.tools.html_table -> gotham.infrastructure.verification.sec_html_gate
     gotham.application.filings.tools.xbrl -> gotham.infrastructure.xbrl.statement_processor
+    # S3.13 moves: earnings pipeline calls infra/application directly -> Stage 4 ports (C1/C4/C5/C7/C8/C9)
+    gotham.harness.loop.earnings_loop -> gotham.application.earnings.derive
+    gotham.harness.loop.earnings_loop -> gotham.application.earnings.prompts
+    gotham.application.earnings.agents.extraction -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.agents.extraction -> gotham.infrastructure.llm.earnings_llm
+    gotham.application.earnings.agents.indexer -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.agents.indexer -> gotham.infrastructure.llm.earnings_llm
+    gotham.application.earnings.agents.period -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.agents.period -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.backfill -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.deaccumulate -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.derive -> gotham.infrastructure.llm.earnings_llm
+    gotham.application.earnings.derive -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.memory -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.memory -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.q4 -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.q4 -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.steps.check -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.steps.concepts -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.steps.concepts -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.steps.fetch -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.steps.fetch -> gotham.infrastructure.documents.browser_fetch
+    gotham.application.earnings.steps.fetch -> gotham.infrastructure.documents.html
+    gotham.application.earnings.steps.fetch -> gotham.infrastructure.documents.http_fetch
+    gotham.application.earnings.steps.q4 -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.steps.save -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.steps.save -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.steps.save_guidance -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.steps.save_guidance -> gotham.infrastructure.storage.mongo.earnings_guidance
+    gotham.application.earnings.tools -> gotham.infrastructure.storage.mongo.earnings_values
 
 [importlinter:contract:domain-is-pure]
 name = Domain does no I/O and uses no agent or LLM framework
@@ -178,3 +208,42 @@ ignore_imports =
     gotham.application.filings.tools.html_table -> gotham.infrastructure.documents.mda
     gotham.application.filings.tools.html_table -> gotham.infrastructure.verification.sec_html_gate
     gotham.application.filings.tools.xbrl -> gotham.infrastructure.xbrl.statement_processor
+    # S3.13 moves: earnings pipeline reaches infra I/O transitively -> Stage 4 ports (C1/C4/C5/C7/C8/C9)
+    gotham.harness.loop.earnings_loop -> gotham.application.earnings.derive
+    gotham.application.earnings.agents.extraction -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.agents.extraction -> gotham.infrastructure.llm.earnings_llm
+    gotham.application.earnings.agents.indexer -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.agents.indexer -> gotham.infrastructure.llm.earnings_llm
+    gotham.application.earnings.agents.period -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.agents.period -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.backfill -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.deaccumulate -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.derive -> gotham.infrastructure.llm.earnings_llm
+    gotham.application.earnings.derive -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.memory -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.memory -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.q4 -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.q4 -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.q4 -> pymongo
+    gotham.application.earnings.steps.check -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.steps.concepts -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.steps.concepts -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.steps.fetch -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.steps.fetch -> gotham.infrastructure.documents.browser_fetch
+    gotham.application.earnings.steps.fetch -> gotham.infrastructure.documents.http_fetch
+    gotham.application.earnings.steps.q4 -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.steps.save -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.steps.save -> gotham.infrastructure.storage.mongo.earnings_values
+    gotham.application.earnings.steps.save_guidance -> gotham.infrastructure.config.earnings
+    gotham.application.earnings.steps.save_guidance -> gotham.infrastructure.storage.mongo.earnings_guidance
+    gotham.application.earnings.tools -> gotham.infrastructure.storage.mongo.earnings_values
+
+[importlinter:contract:pipelines-are-independent]
+name = Filings and earnings pipelines do not import each other
+type = independence
+modules =
+    gotham.application.filings
+    gotham.application.earnings
+ignore_imports =
+    # Pre-existing legacy edge (D-19): earnings graph imports filings guidance node -> S3.14/C8
+    gotham.application.earnings.pipeline -> gotham.application.filings.steps.guidance

@@ -50,7 +50,7 @@ from earnings_agents.progress import (
     make_node_callback,
     WorkerHeartbeat,
 )
-from earnings_agents.graph import build_graph
+from gotham.application.earnings.pipeline import build_graph
 
 logging.basicConfig(
     level=logging.INFO,

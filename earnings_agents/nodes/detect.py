@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from earnings_agents.state import EarningsAgentState
+from gotham.application.earnings.state import EarningsAgentState
 
 logger = logging.getLogger(__name__)
 

@@ -6,6 +6,23 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 3
 
+**D-35. S3.13 earnings pipeline into `application/earnings/` and pipeline-independence contract.**
+19 modules moved byte-identical (except rewritten import lines) with `make move`:
+`{state,graph,backfill}.py` → `application/earnings/{state,pipeline,backfill}.py`;
+`integrations/q4.py` → `application/earnings/q4.py`;
+`agent/{pipeline,period,indexer}.py` → `application/earnings/agents/{extraction,period,indexer}.py`;
+`agent/{prompts,tools,industry,memory,deaccumulate,derive}.py` → `application/earnings/`;
+and `nodes/{fetch,check,concepts,save,save_guidance,q4}.py` → `application/earnings/steps/`.
+Kept back: `cli/*` → S3.15, `nodes/detect.py` → S3.16 (DEAD-11), `progress.py` →
+C13 (D-27), `registry.py` → C11 (D-28). Added the 4th import-linter contract
+`pipelines-are-independent` (`gotham.application.filings` ⊥
+`gotham.application.earnings`), with the 1 pre-existing edge
+(`earnings.pipeline -> filings.steps.guidance`, D-19) recorded in `ignore_imports`
+until S3.14/C8. Zero new `TEMPORARY_EXCEPTIONS` in `test_layer_rules.py`.
+Moving `memory.py` surfaced the pre-existing KB-25 Semgrep finding on its
+non-security SHA1 dedup key (`_learning_key`); an inline `# nosemgrep` comment
+suppresses it with zero behavior change.
+
 **D-34. S3.12 filings pipeline into `application/filings/` and legacy ADK runner into `harness/orchestration/`.**
 29 modules moved byte-identical (except rewritten import lines) with `make move`:
 `adk/{harness,builtin_tools}.py` and `recovery.py` →
