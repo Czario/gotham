@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import logging
 
-from earnings_agents.integrations.normalize import (
+from gotham.infrastructure.storage.mongo.earnings_values import (
     fiscal_period_exists,
     official_filing_period_exists,
 )

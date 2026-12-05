@@ -1082,7 +1082,7 @@ def load_prior_values(
     if not cik or not target_concepts:
         return {}
     try:
-        from earnings_agents.integrations.normalize import (
+        from gotham.infrastructure.storage.mongo.earnings_values import (
             _get_client,
             _NORMALIZE_DB,
             _values_collection,

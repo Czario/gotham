@@ -8,7 +8,7 @@ import pandas as pd
 import time
 from pymongo.database import Database
 
-from database.config.mongodb_config import DatabaseConfig, COLLECTIONS_CONFIG
+from gotham.infrastructure.config.mongodb import DatabaseConfig, COLLECTIONS_CONFIG
 from utilities.helpers.error_handling import safe_database_operation
 from utilities.helpers.logger_config import get_module_logger
 

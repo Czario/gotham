@@ -391,7 +391,9 @@ def detect_period_node(state: EarningsAgentState) -> EarningsAgentState:
     raw_text = state.get("raw_text") or ""
 
     # The period agent needs the company's fiscal year-end as an anchor.
-    from earnings_agents.integrations.normalize import get_company_by_ticker
+    from gotham.infrastructure.storage.mongo.earnings_values import (
+        get_company_by_ticker,
+    )
 
     try:
         company = get_company_by_ticker(ticker)

@@ -39,8 +39,11 @@ from earnings_agents.hooks import (
     set_node_callback,
 )
 from gotham.domain.forms import canonicalize_statement_type
-from db.redis.queue import ReliableQueue
-from earnings_agents.integrations.redis import get_redis_client, serialize_message
+from gotham.infrastructure.storage.redis.queue import ReliableQueue
+from gotham.infrastructure.storage.redis.client import (
+    get_redis_client,
+    serialize_message,
+)
 from earnings_agents.progress import (
     WorkerProgressPublisher,
     make_call_callback,
@@ -160,7 +163,9 @@ def _process_payload(
         return True
 
     # ── 2. Resolve CIK + company name from DB (mirrors CLI path) ────────
-    from earnings_agents.integrations.normalize import get_company_by_ticker
+    from gotham.infrastructure.storage.mongo.earnings_values import (
+        get_company_by_ticker,
+    )
 
     company = get_company_by_ticker(ticker)
     if company is None:

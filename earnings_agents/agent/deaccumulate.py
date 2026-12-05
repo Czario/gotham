@@ -33,7 +33,10 @@ from typing import Any
 
 from bson import ObjectId
 
-from earnings_agents.integrations.normalize import _get_client, _NORMALIZE_DB
+from gotham.infrastructure.storage.mongo.earnings_values import (
+    _get_client,
+    _NORMALIZE_DB,
+)
 
 logger = logging.getLogger(__name__)
 

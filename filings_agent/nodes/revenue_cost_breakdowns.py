@@ -175,7 +175,9 @@ def _load_stored_rev_cost_members(
     if norm_service is None or not cik:
         return rev_stored, cost_stored
     try:
-        from data_normalization_service.database.database import is_polluted_path
+        from gotham.infrastructure.storage.mongo.normalization_repos import (
+            is_polluted_path,
+        )
 
         getter = getattr(norm_service, "_get_concept_repo_by_form_type", None)
         if not callable(getter):

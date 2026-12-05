@@ -609,7 +609,7 @@ def _dry_run_company(
 def _is_already_saved(ticker: str) -> bool:
     """Return True if an earnings document for *ticker* already exists in MongoDB for the current year."""
     from datetime import datetime, timezone
-    from earnings_agents.integrations.mongo import get_collection
+    from gotham.infrastructure.storage.mongo.earnings_docs import get_collection
 
     year = datetime.now(timezone.utc).year
     doc_id = f"{ticker}_{year}_latest"

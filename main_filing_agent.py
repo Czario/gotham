@@ -163,7 +163,9 @@ def run_once(
 
     if persist:
         from filings_agent.graph import build_filing_graph
-        from filings_agent.reports import build_report_store
+        from gotham.infrastructure.storage.mongo.validation_reports import (
+            build_report_store,
+        )
 
         if report_store is None:
             report_store = build_report_store()
@@ -226,7 +228,9 @@ def run_batch_mode(
     from filings_agent.audit import build_audit_log, install_audit
     from filings_agent.batch import run_batch, run_company_stage
     from filings_agent.graph import build_filing_graph, build_guidance_only_graph
-    from filings_agent.reports import build_report_store
+    from gotham.infrastructure.storage.mongo.validation_reports import (
+        build_report_store,
+    )
     from filings_agent.session import build_session
 
     states = load_batch_states(batch_path)

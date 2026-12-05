@@ -24,7 +24,7 @@ import logging
 import re
 
 from gotham.infrastructure.config.earnings import PROMPT_HISTORY_PERIODS
-from earnings_agents.integrations.normalize import (
+from gotham.infrastructure.storage.mongo.earnings_values import (
     bootstrap_quarterly_concepts_from_annual,
     get_company_by_ticker,
     get_recently_valued_concept_ids,

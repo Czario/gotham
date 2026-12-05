@@ -70,7 +70,7 @@ def save_guidance_node(state: EarningsAgentState) -> EarningsAgentState:
     # historical default so existing guidance docs are unchanged.
     form_type = str(state.get("source_form_type") or state.get("form_type") or "8-K")
 
-    from earnings_agents.integrations.guidance import (
+    from gotham.infrastructure.storage.mongo.earnings_guidance import (
         upsert_guidance_records,
         score_guidance_for_cik,
     )

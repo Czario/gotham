@@ -1,6 +1,6 @@
 """Database module initialization."""
 
-from .database import (
+from gotham.infrastructure.storage.mongo.normalization_repos import (
     DatabaseConnection,
     FinancialStatementRepository,
     FilingRepository,
