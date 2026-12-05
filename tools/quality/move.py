@@ -13,8 +13,14 @@ For each pair (paths relative to the repo root):
    ``ruff-baseline.toml``, ``.basedpyright/baseline.json`` and the per-file
    coverage floors in ``tests/coverage_floor.json`` (decisions D-22).
 
-The tool does NOT edit imports inside the moved file or anywhere else: do that
-by hand in the same commit (only import lines may change in a move step).
+4. Production code that imports OLD (absolute or relative ``from ... import``)
+   is rewritten to import NEW: the same module object, so no behavior change,
+   but static tools (basedpyright) need the real path (decisions D-23). Tests
+   keep the old paths until S3.17. Forms that would change a binding
+   (``import old.mod``, ``from old import mod``) stop the tool: fix them by hand.
+
+Relative imports INSIDE the moved file are not rewritten: fix those by hand in
+the same commit (only import lines may change in a move step).
 """
 
 from __future__ import annotations
@@ -40,14 +46,93 @@ alias_module(__name__, "{new_module}")
 '''
 
 
+# Files never rewritten: tests keep old paths until S3.17; tools are not product code.
+REWRITE_EXCLUDE = (
+    "tests/",
+    "normalization/tests/",
+    "tools/",
+    ".venv/",
+    "build/",
+    "dist/",
+)
+
+
 def module_name(path: Path) -> str:
     """``src/gotham/domain/forms.py`` -> ``gotham.domain.forms``."""
     parts = path.with_suffix("").parts
     if parts[0] == "src":
         parts = parts[1:]
+    elif parts[:2] == ("normalization", "src"):
+        parts = parts[2:]
     if parts[-1] == "__init__":
         parts = parts[:-1]
     return ".".join(parts)
+
+
+def _resolve(path: str, level: int, module: str | None) -> str:
+    """Absolute module name of ``from <level dots><module> import`` in ``path``."""
+    package = module_name(Path(path)).split(".")
+    if not path.endswith("__init__.py"):
+        package = package[:-1]
+    base = package[: len(package) - (level - 1)] if level > 1 else package
+    return ".".join(base + ([module] if module else []))
+
+
+_FROM = re.compile(
+    r"^(?P<indent>[ \t]*)from[ \t]+(?P<dots>\.*)(?P<mod>[\w.]*)[ \t]+import\b", re.M
+)
+_IMPORT = re.compile(r"^[ \t]*import[ \t]+(?P<mods>[\w., \t]+?)(?:[ \t]*#.*)?$", re.M)
+
+
+def rewrite_source(path: str, source: str, old: str, new: str) -> str:
+    """Rewrite ``from OLD import`` (absolute or relative) to ``from NEW import``."""
+    parent, _, leaf = old.rpartition(".")
+
+    def repl(m: re.Match) -> str:
+        level, mod = len(m["dots"]), m["mod"] or None
+        target = _resolve(path, level, mod) if level else mod
+        if target == old:
+            return f"{m['indent']}from {new} import"
+        if target == parent and re.match(
+            rf"[ \t(]*{re.escape(leaf)}\b", source[m.end() :]
+        ):
+            raise SystemExit(
+                f"{path}: `from {parent} import {leaf}` binds the module: rewrite by hand"
+            )
+        return m.group(0)
+
+    for m in _IMPORT.finditer(source):
+        names = [n.strip().split(" as ")[0].strip() for n in m["mods"].split(",")]
+        if old in names:
+            raise SystemExit(
+                f"{path}: `import {old}` binds a package name: rewrite by hand"
+            )
+    return _FROM.sub(repl, source)
+
+
+def rewrite_importers(
+    old: str, new: str, root: Path = ROOT, skip: tuple[str, ...] = ()
+) -> list[str]:
+    """Rewrite imports of module ``old`` in production code; return changed files."""
+    files = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.py"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    changed = []
+    for rel in files:
+        if rel.startswith(REWRITE_EXCLUDE) or rel in skip or not (root / rel).is_file():
+            continue
+        text = (root / rel).read_text(encoding="utf-8")
+        if old.rpartition(".")[2] not in text:
+            continue
+        new_text = rewrite_source(rel, text, old, new)
+        if new_text != text:
+            (root / rel).write_text(new_text, encoding="utf-8")
+            changed.append(rel)
+    return changed
 
 
 def validate(old: Path, new: Path, root: Path = ROOT) -> None:
@@ -134,6 +219,14 @@ def move(
             json.loads(cov.read_text()), old.as_posix(), new.as_posix()
         )
         cov.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
+    changed = rewrite_importers(
+        module_name(old), module_name(new), root, skip=(old.as_posix(), new.as_posix())
+    )
+    actions += [f"rewrite imports in {rel}" for rel in changed]
+    if changed:
+        # a longer module path can push an import past the line length:
+        # re-wrap only the files whose import lines were rewritten
+        subprocess.run(["ruff", "format", "--quiet", *changed], cwd=root, check=False)
     return actions
 
 
