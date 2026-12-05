@@ -10,6 +10,7 @@ so each identity is accepted when EITHER the stored signs or the
 absolute-value-of-subtrahends variant reconciles.  This keeps the check free of
 false positives on sign style while still catching genuinely wrong numbers.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -20,7 +21,7 @@ from .findings import HIGH, Finding
 
 # Relative/absolute tolerance for an identity to be considered satisfied.
 # XBRL facts are exact; the slack absorbs ``decimals`` rounding differences.
-REL_TOLERANCE = 0.005   # 0.5 %
+REL_TOLERANCE = 0.005  # 0.5 %
 ABS_TOLERANCE = 1.0
 
 _REVENUE_ALIASES: tuple[str, ...] = (
@@ -92,7 +93,9 @@ _IDENTITIES_BY_STATEMENT = {
 }
 
 
-def _resolve(vmap: dict[str, float], aliases: Sequence[str]) -> tuple[Optional[str], Optional[float]]:
+def _resolve(
+    vmap: dict[str, float], aliases: Sequence[str]
+) -> tuple[Optional[str], Optional[float]]:
     for alias in aliases:
         if alias in vmap:
             return alias, vmap[alias]
@@ -132,12 +135,16 @@ def check_math(bundle: Any) -> list[Finding]:
                 break
             used[term_name] = term_value
             expected_stored += sign * term_value
-            expected_abs_subtrahends += sign * (abs(term_value) if sign < 0 else term_value)
+            expected_abs_subtrahends += sign * (
+                abs(term_value) if sign < 0 else term_value
+            )
 
         if not complete:
             continue
 
-        if _close(target_value, expected_stored) or _close(target_value, expected_abs_subtrahends):
+        if _close(target_value, expected_stored) or _close(
+            target_value, expected_abs_subtrahends
+        ):
             continue
 
         findings.append(

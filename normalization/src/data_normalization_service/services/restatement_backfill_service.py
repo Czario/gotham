@@ -12,6 +12,7 @@ For companies that are **already inserted** in MongoDB:
      where a genuine restatement is detected — leaving unchanged values,
      hierarchies, and concepts 100% untouched.
 """
+
 from __future__ import annotations
 
 import logging
@@ -64,7 +65,11 @@ def backfill_restated_values_for_company(
     display = ticker or cik
 
     if not company_exists_in_db(target_db, cik):
-        logger.info("fill-restated: skipping %s (%s) — company not yet inserted in DB", display, cik)
+        logger.info(
+            "fill-restated: skipping %s (%s) — company not yet inserted in DB",
+            display,
+            cik,
+        )
         return {
             "cik": cik,
             "ticker": display,
@@ -101,21 +106,27 @@ def backfill_restated_values_for_company(
     # BEFORE fiscal-period filtering so prior-year accessions and 8-Ks are visible.
     all_filings_for_company = list(filings_list)
     if hasattr(app._norm_service, "register_filing_dates"):
-        app._norm_service.register_filing_dates({
-            str(f["accessionNumber"]): str(f["filingDate"])[:10]
-            for f in all_filings_for_company
-            if f.get("accessionNumber") and f.get("filingDate")
-        })
+        app._norm_service.register_filing_dates(
+            {
+                str(f["accessionNumber"]): str(f["filingDate"])[:10]
+                for f in all_filings_for_company
+                if f.get("accessionNumber") and f.get("filingDate")
+            }
+        )
     if hasattr(app._norm_service, "register_primary_documents"):
-        app._norm_service.register_primary_documents({
-            str(f["accessionNumber"]): str(f["primaryDocument"])
-            for f in all_filings_for_company
-            if f.get("accessionNumber") and f.get("primaryDocument")
-        })
+        app._norm_service.register_primary_documents(
+            {
+                str(f["accessionNumber"]): str(f["primaryDocument"])
+                for f in all_filings_for_company
+                if f.get("accessionNumber") and f.get("primaryDocument")
+            }
+        )
     if hasattr(app._norm_service, "register_item_402_filings"):
         # Pass raw SEC submissions (company_data) so 8-K Item 4.02 filings are
         # ALWAYS registered even when --form 10k-10q filters financial filings.
-        app._norm_service.register_item_402_filings(cik, company_data or all_filings_for_company)
+        app._norm_service.register_item_402_filings(
+            cik, company_data or all_filings_for_company
+        )
 
     if app.target_fiscal_year or app.target_fiscal_quarter:
         filings_list = app._filter_filings_by_fiscal_period(filings_list, company_data)
@@ -130,7 +141,10 @@ def backfill_restated_values_for_company(
         # Chronological oldest -> newest so original filings anchor as_reported
         # before later comparative columns / amendments apply restatements.
         target_filings.sort(
-            key=lambda f: (str(f.get("filingDate") or ""), str(f.get("accessionNumber") or ""))
+            key=lambda f: (
+                str(f.get("filingDate") or ""),
+                str(f.get("accessionNumber") or ""),
+            )
         )
 
     fye_code = app._get_authoritative_fiscal_year_end(company_data)
@@ -159,21 +173,40 @@ def backfill_restated_values_for_company(
         # Locate or download the SEC HTML filing first so pre-iXBRL legacy
         # filings (without <ix:nonFraction> cells) are skipped cleanly and
         # SecHtmlSignVerifier is constructed only once per filing.
-        html_file = find_local_html(accession_number, ticker=display, html_dir=html_base)
-        if html_file is None and getattr(app, "sec_client", None) is not None and html_base:
+        html_file = find_local_html(
+            accession_number, ticker=display, html_dir=html_base
+        )
+        if (
+            html_file is None
+            and getattr(app, "sec_client", None) is not None
+            and html_base
+        ):
             try:
                 app.sec_client.download_html_filing(
-                    cik, accession_number, filing_date or "2010-01-01", html_base, display, reload=False
+                    cik,
+                    accession_number,
+                    filing_date or "2010-01-01",
+                    html_base,
+                    display,
+                    reload=False,
                 )
-                html_file = find_local_html(accession_number, ticker=display, html_dir=html_base)
+                html_file = find_local_html(
+                    accession_number, ticker=display, html_dir=html_base
+                )
             except Exception as dl_exc:
-                logger.debug("fill-restated: HTML download failed for %s: %s", accession_number, dl_exc)
+                logger.debug(
+                    "fill-restated: HTML download failed for %s: %s",
+                    accession_number,
+                    dl_exc,
+                )
 
         html_text = read_html_file(html_file, max_bytes=None) if html_file else None
         if not html_text or "nonfraction" not in html_text.lower():
             logger.info(
                 "fill-restated: skipping %s (%s %s) — no inline-XBRL HTML cells available",
-                accession_number, form_type, filing_date,
+                accession_number,
+                form_type,
+                filing_date,
             )
             continue
 
@@ -184,7 +217,9 @@ def backfill_restated_values_for_company(
         except SignVerificationError as ver_exc:
             logger.warning(
                 "fill-restated: skipping %s (%s) — SEC HTML sign verifier rejected filing: %s",
-                accession_number, form_type, ver_exc,
+                accession_number,
+                form_type,
+                ver_exc,
             )
             continue
 
@@ -202,7 +237,9 @@ def backfill_restated_values_for_company(
             except Exception:
                 pass
 
-        statements_data = app.financial_processor.process_filing(filing_info, cik, enriched)
+        statements_data = app.financial_processor.process_filing(
+            filing_info, cik, enriched
+        )
         if not statements_data or not statements_data.get("statements"):
             continue
 
@@ -224,7 +261,9 @@ def backfill_restated_values_for_company(
             line_items = app._extract_line_items_from_hierarchy(st_data)
             if not app._validate_statement_has_data(line_items):
                 continue
-            primary_p_str = app._extract_primary_period_string(statements_data, line_items)
+            primary_p_str = app._extract_primary_period_string(
+                statements_data, line_items
+            )
             stmt_doc = app.financial_transformer.transform_statement_data(
                 line_items, filing_id, cik, st_type, reporting_period, primary_p_str
             )
@@ -245,7 +284,12 @@ def backfill_restated_values_for_company(
                     verifier=filing_verifier,
                 )
             except ValueError as persist_exc:
-                logger.debug("fill-restated: skipped unverified statement %s in %s: %s", st_type, accession_number, persist_exc)
+                logger.debug(
+                    "fill-restated: skipped unverified statement %s in %s: %s",
+                    st_type,
+                    accession_number,
+                    persist_exc,
+                )
                 continue
             for r_item in getattr(app._norm_service, "last_restatements", None) or []:
                 all_restatements.append(r_item)
@@ -253,7 +297,9 @@ def backfill_restated_values_for_company(
     restated_cids_by_fy: Dict[int, set] = {}
     for r in all_restatements:
         if isinstance(r.get("fiscal_year"), int) and r.get("concept_id"):
-            restated_cids_by_fy.setdefault(int(r["fiscal_year"]), set()).add(str(r["concept_id"]))
+            restated_cids_by_fy.setdefault(int(r["fiscal_year"]), set()).add(
+                str(r["concept_id"])
+            )
     restated_fys = sorted(restated_cids_by_fy.keys())
     for r_fy in restated_fys:
         try:
@@ -265,7 +311,12 @@ def backfill_restated_values_for_company(
                 only_existing=True,
             )
         except Exception as exc:
-            logger.debug("fill-restated: Q4 recalculation skipped for %s FY%s: %s", cik, r_fy, exc)
+            logger.debug(
+                "fill-restated: Q4 recalculation skipped for %s FY%s: %s",
+                cik,
+                r_fy,
+                exc,
+            )
 
     return {
         "cik": cik,

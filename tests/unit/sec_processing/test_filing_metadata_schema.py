@@ -39,7 +39,9 @@ class _FakeDatabase:
 
 
 def _form_enum(config):
-    return config["filings"]["validator"]["$jsonSchema"]["properties"]["form_type"]["enum"]
+    return config["filings"]["validator"]["$jsonSchema"]["properties"]["form_type"][
+        "enum"
+    ]
 
 
 def test_base_and_dimensional_filing_schemas_allow_20f_and_amendments():

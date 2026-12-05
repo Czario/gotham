@@ -1,4 +1,5 @@
 """Shared Redis queue helpers for worker processes."""
+
 from __future__ import annotations
 
 import json
@@ -122,7 +123,9 @@ class ReliableQueue:
             if key == self.processing or self.client.exists(self._alive_key(key)):
                 continue
             # LMOVE claims one job at a time, so two recoverers cannot both take it.
-            while (raw := self.client.lmove(key, self.processing, "LEFT", "RIGHT")) is not None:
+            while (
+                raw := self.client.lmove(key, self.processing, "LEFT", "RIGHT")
+            ) is not None:
                 self._requeue_abandoned(raw)
 
     def _requeue_abandoned(self, raw: str) -> None:
@@ -139,7 +142,10 @@ class ReliableQueue:
         destination = self.dead_letter_queue if dead else self.queue_name
         logger.warning(
             "Recovered abandoned job for %s (attempt %d/%d) -> %s",
-            payload.get("ticker"), payload["attempts"], self.max_attempts, destination,
+            payload.get("ticker"),
+            payload["attempts"],
+            self.max_attempts,
+            destination,
         )
         self.move_to(raw, destination, json.dumps(payload))
         if dead and self.on_dead_letter:

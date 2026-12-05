@@ -3,6 +3,7 @@
 The model decides structure and equivalence; ``_materialize`` encodes parent /
 position choices. Alias winners are checked against the latest reported period.
 """
+
 from __future__ import annotations
 
 from filings_agent.graph import build_filing_graph
@@ -10,13 +11,25 @@ from filings_agent.nodes.hierarchy_agent import _materialize, _stored_rows_for
 
 
 def test_materialize_encodes_parent_position():
-    rows, _ = _materialize([
-        {"concept": "us-gaap:Revenues", "parent": None, "position": 0},
-        {"concept": "custom:ProductSegmentation", "parent": "us-gaap:Revenues",
-         "position": 0, "abstract": True},
-        {"concept": "aapl:IPhoneMember", "parent": "custom:ProductSegmentation", "position": 0},
-        {"concept": "us-gaap:GrossProfit", "parent": None, "position": 1},
-    ], [], {},)
+    rows, _ = _materialize(
+        [
+            {"concept": "us-gaap:Revenues", "parent": None, "position": 0},
+            {
+                "concept": "custom:ProductSegmentation",
+                "parent": "us-gaap:Revenues",
+                "position": 0,
+                "abstract": True,
+            },
+            {
+                "concept": "aapl:IPhoneMember",
+                "parent": "custom:ProductSegmentation",
+                "position": 0,
+            },
+            {"concept": "us-gaap:GrossProfit", "parent": None, "position": 1},
+        ],
+        [],
+        {},
+    )
 
     by = {r["concept"]: r for r in rows}
     assert by["us-gaap:Revenues"]["path"] == "001"
@@ -29,13 +42,20 @@ def test_legacy_dimensional_row_uses_concept_name_as_parent():
     parent_id = ObjectId()
     stale_parent_id = ObjectId()
     member = {
-        "_id": ObjectId(), "concept": "country:US", "concept_name": "us-gaap:Revenue",
-        "concept_id": stale_parent_id, "dimension_concept": True,
-        "path": "001.001.001", "order_key": "b",
+        "_id": ObjectId(),
+        "concept": "country:US",
+        "concept_name": "us-gaap:Revenue",
+        "concept_id": stale_parent_id,
+        "dimension_concept": True,
+        "path": "001.001.001",
+        "order_key": "b",
     }
     parent = {
-        "_id": parent_id, "concept": "us-gaap:Revenue", "dimension_concept": False,
-        "path": "001", "order_key": "a",
+        "_id": parent_id,
+        "concept": "us-gaap:Revenue",
+        "dimension_concept": False,
+        "path": "001",
+        "order_key": "a",
     }
 
     class _Collection:
@@ -51,26 +71,44 @@ def test_legacy_dimensional_row_uses_concept_name_as_parent():
     )
 
     assert stored[1]["parent_concept"] == "us-gaap:Revenue"
-    assert identity_paths[("country:US", "us-gaap:Revenue", True, None)] == "001.001.001"
+    assert (
+        identity_paths[("country:US", "us-gaap:Revenue", True, None)] == "001.001.001"
+    )
 
 
 def test_materialize_dims_under_grouping_header():
-    rows, dims = _materialize([
-        {"concept": "us-gaap:Revenues", "parent": None, "position": 0},
-        {"concept": "custom:ProductSegmentation", "parent": "us-gaap:Revenues",
-         "position": 0, "abstract": True},
-    ], [
-        {"concept": "aapl:IPhoneMember", "parent_header": "custom:ProductSegmentation",
-         "parent_concept": "us-gaap:Revenues", "position": 0},
-    ], {})
+    rows, dims = _materialize(
+        [
+            {"concept": "us-gaap:Revenues", "parent": None, "position": 0},
+            {
+                "concept": "custom:ProductSegmentation",
+                "parent": "us-gaap:Revenues",
+                "position": 0,
+                "abstract": True,
+            },
+        ],
+        [
+            {
+                "concept": "aapl:IPhoneMember",
+                "parent_header": "custom:ProductSegmentation",
+                "parent_concept": "us-gaap:Revenues",
+                "position": 0,
+            },
+        ],
+        {},
+    )
     assert dims[0]["path"].startswith("001.001.")
 
 
 def test_materialize_respects_explicit_path():
-    rows, _ = _materialize([
-        {"concept": "us-gaap:Revenues", "path": "001", "order_key": "a"},
-        {"concept": "us-gaap:InterestPaidNet", "path": "555", "order_key": "a"},
-    ], [], {})
+    rows, _ = _materialize(
+        [
+            {"concept": "us-gaap:Revenues", "path": "001", "order_key": "a"},
+            {"concept": "us-gaap:InterestPaidNet", "path": "555", "order_key": "a"},
+        ],
+        [],
+        {},
+    )
     by = {r["concept"]: r for r in rows}
     assert by["us-gaap:Revenues"]["path"] == "001"
     assert by["us-gaap:InterestPaidNet"]["path"] == "555"
@@ -128,21 +166,43 @@ class _StubChat:
         if self.step == 1:
             calls = []
             if self.decide is not None:
-                calls.append({"name": "decide_mapping",
-                              "args": {"concept_json": json.dumps(self.decide)}, "id": "m1"})
-            calls.append({"name": "propose_hierarchy",
-                          "args": {"rows_json": json.dumps(self.rows),
-                                   "dims_json": json.dumps(self.dims)}, "id": "p1"})
+                calls.append(
+                    {
+                        "name": "decide_mapping",
+                        "args": {"concept_json": json.dumps(self.decide)},
+                        "id": "m1",
+                    }
+                )
+            calls.append(
+                {
+                    "name": "propose_hierarchy",
+                    "args": {
+                        "rows_json": json.dumps(self.rows),
+                        "dims_json": json.dumps(self.dims),
+                    },
+                    "id": "p1",
+                }
+            )
             return AIMessage(content="", tool_calls=calls)
-        return AIMessage(content="", tool_calls=[
-            {"name": "finalize_hierarchy",
-             "args": {"result_json": json.dumps({"confirmed": True, "notes": "ok"})}, "id": "f1"},
-        ])
+        return AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "finalize_hierarchy",
+                    "args": {
+                        "result_json": json.dumps({"confirmed": True, "notes": "ok"})
+                    },
+                    "id": "f1",
+                },
+            ],
+        )
 
 
 class _Repo:
     def __init__(self, docs):
-        self.collection = type("C", (), {"find": lambda self, q=None, *a, **k: list(docs)})()
+        self.collection = type(
+            "C", (), {"find": lambda self, q=None, *a, **k: list(docs)}
+        )()
 
 
 class _Service:
@@ -160,34 +220,61 @@ class _Service:
 
 def _bundle(concepts, dims=None):
     return StatementBundle(
-        company_cik="0000320193", statement_type="income", form_type="10-Q",
+        company_cik="0000320193",
+        statement_type="income",
+        form_type="10-Q",
         reporting_period={"fiscal_year": 2026, "quarter": 3},
         created_at=datetime.now(timezone.utc),
-        statement_id=ObjectId(), filing_id=ObjectId(),
-        concepts=concepts, abstract_concepts=[], dimensional_concepts=dims or [],
+        statement_id=ObjectId(),
+        filing_id=ObjectId(),
+        concepts=concepts,
+        abstract_concepts=[],
+        dimensional_concepts=dims or [],
     )
 
 
 def test_unified_node_materializes_and_attaches_merge():
-    stored = [{"_id": ObjectId(), "concept": "us-gaap:Revenues", "path": "001",
-               "order_key": "a", "dimension_concept": False}]
-    bundle = _bundle([
-        {"concept": "us-gaap:SalesRevenueNet", "label": "Net sales", "value": 100.0},
-        {"concept": "us-gaap:CostOfRevenue", "label": "Cost", "value": 40.0},
-    ])
+    stored = [
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:Revenues",
+            "path": "001",
+            "order_key": "a",
+            "dimension_concept": False,
+        }
+    ]
+    bundle = _bundle(
+        [
+            {
+                "concept": "us-gaap:SalesRevenueNet",
+                "label": "Net sales",
+                "value": 100.0,
+            },
+            {"concept": "us-gaap:CostOfRevenue", "label": "Cost", "value": 40.0},
+        ]
+    )
     node = make_hierarchy_agent_node(
         _Service(stored),
         chat_llm=_StubChat(
-            decide={"concept": "us-gaap:SalesRevenueNet",
-                    "same_as": "us-gaap:Revenues", "keep_tag": "stored"},
+            decide={
+                "concept": "us-gaap:SalesRevenueNet",
+                "same_as": "us-gaap:Revenues",
+                "keep_tag": "stored",
+            },
             rows=[
                 {"concept": "us-gaap:SalesRevenueNet", "parent": None, "position": 0},
                 {"concept": "us-gaap:CostOfRevenue", "parent": None, "position": 1},
             ],
         ),
     )
-    out = node({"cik": "0000320193", "ticker": "AAPL", "status": "validated",
-                "bundles": [bundle]})
+    out = node(
+        {
+            "cik": "0000320193",
+            "ticker": "AAPL",
+            "status": "validated",
+            "bundles": [bundle],
+        }
+    )
 
     assert out["status"] == "hierarchy_agent_done"
     by = {c["concept"]: c for c in bundle.concepts}
@@ -197,56 +284,120 @@ def test_unified_node_materializes_and_attaches_merge():
 
 
 def test_unified_node_records_newest_tag_promotion():
-    stored = [{"_id": ObjectId(), "concept": "us-gaap:Revenues", "path": "001",
-               "order_key": "a", "dimension_concept": False}]
-    bundle = _bundle([
-        {"concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
-         "label": "Revenue", "value": 100.0},
-    ])
-    service = _Service(stored, values=[{
-        "concept_id": stored[0]["_id"],
-        "cik": "0000320193",
-        "dimension_value": False,
-        "reporting_period": {"period_date": "2025-09-30", "fiscal_year": 2025, "quarter": 3},
-    }])
+    stored = [
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:Revenues",
+            "path": "001",
+            "order_key": "a",
+            "dimension_concept": False,
+        }
+    ]
+    bundle = _bundle(
+        [
+            {
+                "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                "label": "Revenue",
+                "value": 100.0,
+            },
+        ]
+    )
+    service = _Service(
+        stored,
+        values=[
+            {
+                "concept_id": stored[0]["_id"],
+                "cik": "0000320193",
+                "dimension_value": False,
+                "reporting_period": {
+                    "period_date": "2025-09-30",
+                    "fiscal_year": 2025,
+                    "quarter": 3,
+                },
+            }
+        ],
+    )
     node = make_hierarchy_agent_node(
         service,
         chat_llm=_StubChat(
-            decide={"concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
-                    "same_as": "us-gaap:Revenues", "keep_tag": "stored"},
-            rows=[{"concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
-                   "parent": None, "position": 0}],
+            decide={
+                "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                "same_as": "us-gaap:Revenues",
+                "keep_tag": "stored",
+            },
+            rows=[
+                {
+                    "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                    "parent": None,
+                    "position": 0,
+                }
+            ],
         ),
     )
-    out = node({"cik": "0000320193", "ticker": "AAPL", "status": "validated",
-                "bundles": [bundle]})
+    out = node(
+        {
+            "cik": "0000320193",
+            "ticker": "AAPL",
+            "status": "validated",
+            "bundles": [bundle],
+        }
+    )
 
     promos = out.get("concept_promotions") or []
     assert len(promos) == 1
     assert promos[0]["from_concept"] == "us-gaap:Revenues"
-    assert promos[0]["to_concept"] == "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"
+    assert (
+        promos[0]["to_concept"]
+        == "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"
+    )
 
 
 def test_unified_node_keeps_stored_tag_when_incoming_period_is_older():
-    stored = [{"_id": ObjectId(), "concept": "us-gaap:Revenues", "path": "001",
-               "order_key": "a", "dimension_concept": False}]
+    stored = [
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:Revenues",
+            "path": "001",
+            "order_key": "a",
+            "dimension_concept": False,
+        }
+    ]
     incoming = "us-gaap:OldRevenueAlias"
     bundle = _bundle([{"concept": incoming, "label": "Revenue", "value": 100.0}])
-    service = _Service(stored, values=[{
-        "concept_id": stored[0]["_id"],
-        "cik": "0000320193",
-        "dimension_value": False,
-        "reporting_period": {"period_date": "2027-09-30", "fiscal_year": 2027, "quarter": 3},
-    }])
+    service = _Service(
+        stored,
+        values=[
+            {
+                "concept_id": stored[0]["_id"],
+                "cik": "0000320193",
+                "dimension_value": False,
+                "reporting_period": {
+                    "period_date": "2027-09-30",
+                    "fiscal_year": 2027,
+                    "quarter": 3,
+                },
+            }
+        ],
+    )
     node = make_hierarchy_agent_node(
         service,
         chat_llm=_StubChat(
-            decide={"concept": incoming, "same_as": "us-gaap:Revenues", "keep_tag": "incoming"},
+            decide={
+                "concept": incoming,
+                "same_as": "us-gaap:Revenues",
+                "keep_tag": "incoming",
+            },
             rows=[{"concept": incoming, "parent": None, "position": 0}],
         ),
     )
-    out = node({"cik": "0000320193", "ticker": "AAPL", "status": "validated",
-                "bundles": [bundle]})
+    out = node(
+        {
+            "cik": "0000320193",
+            "ticker": "AAPL",
+            "status": "validated",
+            "bundles": [bundle],
+        }
+    )
 
     assert out.get("concept_promotions") == []
     assert bundle.concepts[0].get("_concept_target") == "us-gaap:Revenues"
@@ -256,10 +407,14 @@ def test_unified_node_keeps_stored_tag_when_incoming_period_is_older():
 def test_materialize_preserves_order_field_over_alphabetical():
     # Z-concept comes first in reading order (order 1); A-concept comes second (order 2)
     # Alphabetical sorting would put A at 001 and Z at 002.
-    rows, _ = _materialize([
-        {"concept": "us-gaap:ZRevenues", "parent": None, "order": 1},
-        {"concept": "us-gaap:ACostOfRevenue", "parent": None, "order": 2},
-    ], [], {})
+    rows, _ = _materialize(
+        [
+            {"concept": "us-gaap:ZRevenues", "parent": None, "order": 1},
+            {"concept": "us-gaap:ACostOfRevenue", "parent": None, "order": 2},
+        ],
+        [],
+        {},
+    )
     by = {r["concept"]: r for r in rows}
     assert by["us-gaap:ZRevenues"]["path"] == "001"
     assert by["us-gaap:ACostOfRevenue"]["path"] == "002"
@@ -269,8 +424,17 @@ def test_materialize_promotes_custom_headers_from_dims():
     rows, dims = _materialize(
         [{"concept": "us-gaap:Revenues", "parent": None, "order": 1}],
         [
-            {"member": "custom:ProductSegmentation", "parent": "us-gaap:Revenues", "abstract": True, "order": 1},
-            {"member": "aapl:IPhoneMember", "parent": "custom:ProductSegmentation", "order": 1},
+            {
+                "member": "custom:ProductSegmentation",
+                "parent": "us-gaap:Revenues",
+                "abstract": True,
+                "order": 1,
+            },
+            {
+                "member": "aapl:IPhoneMember",
+                "parent": "custom:ProductSegmentation",
+                "order": 1,
+            },
         ],
         {},
     )
@@ -282,7 +446,6 @@ def test_materialize_promotes_custom_headers_from_dims():
     assert dims[0]["path"] == "001.001.001"
 
 
-
 def test_materialize_keeps_same_header_under_each_parent():
     """Regression: a grouping header (custom:ProductSegmentation) must exist
     once PER PARENT.  Name-only identity used to collapse the two into one row
@@ -290,17 +453,37 @@ def test_materialize_keeps_same_header_under_each_parent():
     rows, dims = _materialize(
         [
             {"concept": "us-gaap:Revenues", "parent": None, "order": 1},
-            {"concept": "us-gaap:CostOfGoodsAndServicesSold", "parent": None, "order": 2},
+            {
+                "concept": "us-gaap:CostOfGoodsAndServicesSold",
+                "parent": None,
+                "order": 2,
+            },
         ],
         [
-            {"concept": "custom:ProductSegmentation", "parent": "us-gaap:Revenues",
-             "abstract": True, "order": 1},
-            {"concept": "aapl:IPhoneMember", "parent_concept": "us-gaap:Revenues",
-             "parent_header": "custom:ProductSegmentation", "order": 1},
-            {"concept": "custom:ProductSegmentation", "parent": "us-gaap:CostOfGoodsAndServicesSold",
-             "abstract": True, "order": 1},
-            {"concept": "us-gaap:ProductMember", "parent_concept": "us-gaap:CostOfGoodsAndServicesSold",
-             "parent_header": "custom:ProductSegmentation", "order": 1},
+            {
+                "concept": "custom:ProductSegmentation",
+                "parent": "us-gaap:Revenues",
+                "abstract": True,
+                "order": 1,
+            },
+            {
+                "concept": "aapl:IPhoneMember",
+                "parent_concept": "us-gaap:Revenues",
+                "parent_header": "custom:ProductSegmentation",
+                "order": 1,
+            },
+            {
+                "concept": "custom:ProductSegmentation",
+                "parent": "us-gaap:CostOfGoodsAndServicesSold",
+                "abstract": True,
+                "order": 1,
+            },
+            {
+                "concept": "us-gaap:ProductMember",
+                "parent_concept": "us-gaap:CostOfGoodsAndServicesSold",
+                "parent_header": "custom:ProductSegmentation",
+                "order": 1,
+            },
         ],
         {},
     )
@@ -317,13 +500,39 @@ def test_materialize_rescopes_mismatched_parent_header_to_actual_parent():
     owned by Revenues, _materialize must re-scope it to OperatingIncomeSegmentSegmentation."""
     rows, dims = _materialize(
         [
-            {"concept": "us-gaap:Revenues", "label": "Net Sales", "parent": None, "order": 1},
-            {"concept": "custom:RevenueSegmentSegmentation", "label": "Net Sales Segment Segmentation", "parent": "us-gaap:Revenues", "abstract": True, "order": 1},
-            {"concept": "us-gaap:OperatingIncomeLoss", "label": "Operating Income", "parent": None, "order": 2},
+            {
+                "concept": "us-gaap:Revenues",
+                "label": "Net Sales",
+                "parent": None,
+                "order": 1,
+            },
+            {
+                "concept": "custom:RevenueSegmentSegmentation",
+                "label": "Net Sales Segment Segmentation",
+                "parent": "us-gaap:Revenues",
+                "abstract": True,
+                "order": 1,
+            },
+            {
+                "concept": "us-gaap:OperatingIncomeLoss",
+                "label": "Operating Income",
+                "parent": None,
+                "order": 2,
+            },
         ],
         [
-            {"concept": "hrl:RetailSegmentMember", "parent_concept": "us-gaap:Revenues", "parent_header": "custom:RevenueSegmentSegmentation", "order": 1},
-            {"concept": "hrl:RetailSegmentMember", "parent_concept": "us-gaap:OperatingIncomeLoss", "parent_header": "custom:RevenueSegmentSegmentation", "order": 1},
+            {
+                "concept": "hrl:RetailSegmentMember",
+                "parent_concept": "us-gaap:Revenues",
+                "parent_header": "custom:RevenueSegmentSegmentation",
+                "order": 1,
+            },
+            {
+                "concept": "hrl:RetailSegmentMember",
+                "parent_concept": "us-gaap:OperatingIncomeLoss",
+                "parent_header": "custom:RevenueSegmentSegmentation",
+                "order": 1,
+            },
         ],
         {},
     )
@@ -337,14 +546,16 @@ def test_materialize_never_reuses_a_stored_path_held_by_an_absent_row():
     """Regression: a newly-added row must not steal the slot of an existing
     row the agent did not re-propose (that is how duplicate paths appear)."""
     rows, _ = _materialize(
-        [{"concept": "us-gaap:Revenues", "parent": None, "order": 1},
-         {"concept": "us-gaap:GrossProfit", "parent": None, "order": 2}],
+        [
+            {"concept": "us-gaap:Revenues", "parent": None, "order": 1},
+            {"concept": "us-gaap:GrossProfit", "parent": None, "order": 2},
+        ],
         [],
         {"us-gaap:Revenues": "001"},
         occupied_paths={"001", "002"},
     )
     by = {r["concept"]: r for r in rows}
-    assert by["us-gaap:Revenues"]["path"] == "001"   # keeps its stored slot
+    assert by["us-gaap:Revenues"]["path"] == "001"  # keeps its stored slot
     assert by["us-gaap:GrossProfit"]["path"] == "003"  # cannot take 002
 
 
@@ -352,14 +563,33 @@ def test_query_hierarchy_diff_and_header_consistency_lint():
     from filings_agent.tools.hierarchy_tools import build_unified_hierarchy_tools
 
     stored = [
-        {"concept": "us-gaap:Revenues", "path": "001", "parent_concept": None, "dimension_concept": False},
-        {"concept": "custom:ProductSegmentation", "path": "001.001", "parent_concept": "us-gaap:Revenues", "abstract": True, "dimension_concept": False},
-        {"concept": "aapl:IPhoneMember", "path": "001.001.001", "parent_concept": "us-gaap:Revenues", "dimension_concept": True},
+        {
+            "concept": "us-gaap:Revenues",
+            "path": "001",
+            "parent_concept": None,
+            "dimension_concept": False,
+        },
+        {
+            "concept": "custom:ProductSegmentation",
+            "path": "001.001",
+            "parent_concept": "us-gaap:Revenues",
+            "abstract": True,
+            "dimension_concept": False,
+        },
+        {
+            "concept": "aapl:IPhoneMember",
+            "path": "001.001.001",
+            "parent_concept": "us-gaap:Revenues",
+            "dimension_concept": True,
+        },
     ]
     filing = [
         {"concept": "us-gaap:Revenues", "dimension_concept": False},
         {"concept": "aapl:IPhoneMember", "dimension_concept": True},
-        {"concept": "us-gaap:CostOfRevenue", "dimension_concept": False},  # new line item
+        {
+            "concept": "us-gaap:CostOfRevenue",
+            "dimension_concept": False,
+        },  # new line item
     ]
     proposal = {}
     tools = build_unified_hierarchy_tools(stored, filing, proposal)
@@ -374,29 +604,53 @@ def test_query_hierarchy_diff_and_header_consistency_lint():
     assert "custom:ProductSegmentation" in diff_output
 
     # Test inline linter inside propose_hierarchy catches duplicate header spelling
-    lint_report = tools_by_name["propose_hierarchy"].invoke({
-        "rows_json": json.dumps([
-            {"concept": "us-gaap:Revenues", "parent": None, "order": 1},
-            {"concept": "custom:ProductSegment", "parent": "us-gaap:Revenues", "order": 1}, # typo/inconsistent header
-        ]),
-        "dims_json": "[]",
-    })
+    lint_report = tools_by_name["propose_hierarchy"].invoke(
+        {
+            "rows_json": json.dumps(
+                [
+                    {"concept": "us-gaap:Revenues", "parent": None, "order": 1},
+                    {
+                        "concept": "custom:ProductSegment",
+                        "parent": "us-gaap:Revenues",
+                        "order": 1,
+                    },  # typo/inconsistent header
+                ]
+            ),
+            "dims_json": "[]",
+        }
+    )
     assert "Reuse existing header" in lint_report
 
 
 def test_propose_hierarchy_incremental_additions_merge():
     from filings_agent.tools.hierarchy_tools import build_unified_hierarchy_tools
+
     stored = [
-        {"concept": "us-gaap:Revenues", "path": "001", "parent_concept": None, "dimension_concept": False},
-        {"concept": "us-gaap:CostOfRevenue", "path": "002", "parent_concept": None, "dimension_concept": False},
-        {"concept": "aapl:IPhoneMember", "path": "001.001", "parent_concept": "us-gaap:Revenues", "dimension_concept": True},
+        {
+            "concept": "us-gaap:Revenues",
+            "path": "001",
+            "parent_concept": None,
+            "dimension_concept": False,
+        },
+        {
+            "concept": "us-gaap:CostOfRevenue",
+            "path": "002",
+            "parent_concept": None,
+            "dimension_concept": False,
+        },
+        {
+            "concept": "aapl:IPhoneMember",
+            "path": "001.001",
+            "parent_concept": "us-gaap:Revenues",
+            "dimension_concept": True,
+        },
     ]
     filing = [
         {"concept": "us-gaap:Revenues", "dimension_concept": False},
         {"concept": "us-gaap:CostOfRevenue", "dimension_concept": False},
         {"concept": "us-gaap:GrossProfit", "dimension_concept": False},  # new line item
         {"concept": "aapl:IPhoneMember", "dimension_concept": True},
-        {"concept": "aapl:MacMember", "dimension_concept": True},        # new dim
+        {"concept": "aapl:MacMember", "dimension_concept": True},  # new dim
     ]
     proposal = {}
     tools = build_unified_hierarchy_tools(stored, filing, proposal)
@@ -415,14 +669,24 @@ def test_propose_hierarchy_incremental_additions_merge():
 
     # Agent passes ONLY the NEW items in propose_hierarchy (partial merge);
     # stored rows are merged back with explicit positional ranks.
-    res = tools_by_name["propose_hierarchy"].invoke({
-        "rows_json": json.dumps([
-            {"concept": "us-gaap:GrossProfit", "parent": None, "order": 3},
-        ]),
-        "dims_json": json.dumps([
-            {"concept": "aapl:MacMember", "parent_concept": "us-gaap:Revenues", "order": 2},
-        ]),
-    })
+    res = tools_by_name["propose_hierarchy"].invoke(
+        {
+            "rows_json": json.dumps(
+                [
+                    {"concept": "us-gaap:GrossProfit", "parent": None, "order": 3},
+                ]
+            ),
+            "dims_json": json.dumps(
+                [
+                    {
+                        "concept": "aapl:MacMember",
+                        "parent_concept": "us-gaap:Revenues",
+                        "order": 2,
+                    },
+                ]
+            ),
+        }
+    )
 
     assert "OK" in res
     # propose accumulates only what the agent passed (stored merge happens at
@@ -433,12 +697,16 @@ def test_propose_hierarchy_incremental_additions_merge():
     assert dim_concepts == ["aapl:MacMember"]
 
     # A second (revision) call must NOT erase the first call's rows.
-    tools_by_name["propose_hierarchy"].invoke({
-        "rows_json": json.dumps([
-            {"concept": "us-gaap:CostOfRevenue", "parent": None, "order": 2},
-        ]),
-        "dims_json": "[]",
-    })
+    tools_by_name["propose_hierarchy"].invoke(
+        {
+            "rows_json": json.dumps(
+                [
+                    {"concept": "us-gaap:CostOfRevenue", "parent": None, "order": 2},
+                ]
+            ),
+            "dims_json": "[]",
+        }
+    )
     row_concepts = [r["concept"] for r in proposal["rows"]]
     assert "us-gaap:GrossProfit" in row_concepts
     assert "us-gaap:CostOfRevenue" in row_concepts
@@ -450,21 +718,23 @@ def test_propose_hierarchy_incremental_additions_merge():
     assert len(proposal["dims"]) == 1
 
 
-
-
 def _stored_context(docs):
     """Mirror _stored_rows_for's sorted read + identity maps for a unit test."""
     main = [d for d in docs if not d.get("dimension_concept")]
-    main.sort(key=lambda s: (
-        str(s.get("parent_concept") or ""),
-        str(s.get("order_key") or ""),
-        str(s.get("path") or ""),
-    ))
+    main.sort(
+        key=lambda s: (
+            str(s.get("parent_concept") or ""),
+            str(s.get("order_key") or ""),
+            str(s.get("path") or ""),
+        )
+    )
     path_by_concept = {}
     for s in main:
         if s.get("concept") and s.get("path"):
             path_by_concept.setdefault(s["concept"], str(s["path"]))
-    occupied = {str(s["path"]) for s in main if s.get("path") and str(s["path"]) != "555"}
+    occupied = {
+        str(s["path"]) for s in main if s.get("path") and str(s["path"]) != "555"
+    }
     identity_paths, identity_order_keys = {}, {}
     for s in main:
         if not s.get("concept") or not s.get("path"):
@@ -493,32 +763,51 @@ def test_incremental_merge_preserves_stored_order_keys_no_drift():
     ]
     rows1, _ = _materialize(seed, [], {})
     docs = [
-        {"concept": r["concept"], "path": r["path"], "order_key": r["order_key"],
-         "parent_concept": r.get("parent"), "dimension_concept": False}
+        {
+            "concept": r["concept"],
+            "path": r["path"],
+            "order_key": r["order_key"],
+            "parent_concept": r.get("parent"),
+            "dimension_concept": False,
+        }
         for r in rows1
     ]
 
     # Filing 2: partial merge adding a new sibling (stored rows have no explicit
     # position, so they must keep their stored order_keys).
     stored, sp, occ, idp, idok = _stored_context(docs)
-    filing = [{"concept": d["concept"]} for d in docs] + [{"concept": "us-gaap:CloudMember"}]
+    filing = [{"concept": d["concept"]} for d in docs] + [
+        {"concept": "us-gaap:CloudMember"}
+    ]
     proposal = {"merges": {}, "rows": [], "dims": []}
     tools = build_unified_hierarchy_tools(
-        stored, filing, proposal,
-        stored_paths=sp, occupied_paths=occ,
-        identity_paths=idp, identity_order_keys=idok,
+        stored,
+        filing,
+        proposal,
+        stored_paths=sp,
+        occupied_paths=occ,
+        identity_paths=idp,
+        identity_order_keys=idok,
         materialize=_materialize,
     )
     tb = {t.name: t for t in tools}
     assert "propose_hierarchy" in tb
     assert "_context_dump" in proposal
 
-    res = tb["propose_hierarchy"].invoke({
-        "rows_json": json.dumps([
-            {"concept": "us-gaap:CloudMember", "parent": "us-gaap:Revenues", "order": 4},
-        ]),
-        "dims_json": "[]",
-    })
+    res = tb["propose_hierarchy"].invoke(
+        {
+            "rows_json": json.dumps(
+                [
+                    {
+                        "concept": "us-gaap:CloudMember",
+                        "parent": "us-gaap:Revenues",
+                        "order": 4,
+                    },
+                ]
+            ),
+            "dims_json": "[]",
+        }
+    )
     assert "Structural check clean" in res
 
     rows = proposal["_preview"]["rows"]
@@ -545,16 +834,37 @@ class _NoPreviewChat:
     def invoke(self, messages):
         self.step += 1
         if self.step == 1:
-            return AIMessage(content="", tool_calls=[
-                {"name": "propose_hierarchy",
-                 "args": {"rows_json": json.dumps([
-                     {"concept": "us-gaap:Revenues", "parent": None, "position": 0},
-                 ]), "dims_json": "[]"}, "id": "p1"},
-            ])
-        return AIMessage(content="", tool_calls=[
-            {"name": "finalize_hierarchy",
-             "args": {"result_json": json.dumps({"status": "done"})}, "id": "f1"},
-        ])
+            return AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "propose_hierarchy",
+                        "args": {
+                            "rows_json": json.dumps(
+                                [
+                                    {
+                                        "concept": "us-gaap:Revenues",
+                                        "parent": None,
+                                        "position": 0,
+                                    },
+                                ]
+                            ),
+                            "dims_json": "[]",
+                        },
+                        "id": "p1",
+                    },
+                ],
+            )
+        return AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "finalize_hierarchy",
+                    "args": {"result_json": json.dumps({"status": "done"})},
+                    "id": "f1",
+                },
+            ],
+        )
 
 
 class _NoProposalChat:
@@ -564,20 +874,34 @@ class _NoProposalChat:
         return self
 
     def invoke(self, messages):
-        return AIMessage(content="", tool_calls=[
-            {"name": "finalize_hierarchy",
-             "args": {"result_json": json.dumps({"status": "done"})}, "id": "f1"},
-        ])
+        return AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "finalize_hierarchy",
+                    "args": {"result_json": json.dumps({"status": "done"})},
+                    "id": "f1",
+                },
+            ],
+        )
 
 
 def test_node_materializes_on_single_pass_without_preview():
     """Single-pass prediction: propose_hierarchy() materializes immediately without requiring preview_hierarchy()."""
-    bundle = _bundle([
-        {"concept": "us-gaap:Revenues", "label": "Revenue", "value": 100.0},
-    ])
+    bundle = _bundle(
+        [
+            {"concept": "us-gaap:Revenues", "label": "Revenue", "value": 100.0},
+        ]
+    )
     node = make_hierarchy_agent_node(_Service([]), chat_llm=_NoPreviewChat())
-    out = node({"cik": "0000320193", "ticker": "AAPL", "status": "validated",
-                "bundles": [bundle]})
+    out = node(
+        {
+            "cik": "0000320193",
+            "ticker": "AAPL",
+            "status": "validated",
+            "bundles": [bundle],
+        }
+    )
 
     assert out["status"] == "hierarchy_agent_done"
     assert bundle.concepts[0].get("_hierarchy_resolved") is True
@@ -587,12 +911,20 @@ def test_node_materializes_on_single_pass_without_preview():
 
 def test_node_skips_bundle_when_agent_never_proposes():
     """If the agent never proposes any hierarchy rows at all, nothing is written."""
-    bundle = _bundle([
-        {"concept": "us-gaap:Revenues", "label": "Revenue", "value": 100.0},
-    ])
+    bundle = _bundle(
+        [
+            {"concept": "us-gaap:Revenues", "label": "Revenue", "value": 100.0},
+        ]
+    )
     node = make_hierarchy_agent_node(_Service([]), chat_llm=_NoProposalChat())
-    out = node({"cik": "0000320193", "ticker": "AAPL", "status": "validated",
-                "bundles": [bundle]})
+    out = node(
+        {
+            "cik": "0000320193",
+            "ticker": "AAPL",
+            "status": "validated",
+            "bundles": [bundle],
+        }
+    )
 
     assert out["status"] == "hierarchy_agent_done"
     assert not bundle.concepts[0].get("_hierarchy_resolved")
@@ -605,14 +937,23 @@ def test_agentic_critic_and_move_remove_tools():
     from filings_agent.tools.hierarchy_tools import build_unified_hierarchy_tools
 
     proposal = {"merges": {}, "rows": [], "dims": []}
-    filing = [{"concept": c} for c in [
-        "us-gaap:NetCashProvidedByUsedInOperatingActivities",
-        "us-gaap:NetIncomeLoss",
-        "us-gaap:DepreciationDepletionAndAmortization",
-    ]]
+    filing = [
+        {"concept": c}
+        for c in [
+            "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+            "us-gaap:NetIncomeLoss",
+            "us-gaap:DepreciationDepletionAndAmortization",
+        ]
+    ]
     tools = build_unified_hierarchy_tools(
-        [], filing, proposal, statement_type="cashflow",
-        stored_paths={}, occupied_paths=set(), identity_paths={}, identity_order_keys={},
+        [],
+        filing,
+        proposal,
+        statement_type="cashflow",
+        stored_paths={},
+        occupied_paths=set(),
+        identity_paths={},
+        identity_order_keys={},
         materialize=_materialize,
     )
     tb = {t.name: t for t in tools}
@@ -620,28 +961,60 @@ def test_agentic_critic_and_move_remove_tools():
 
     # Agent proposes a spurious whole-statement wrapper ROOT and a missing parent;
     # propose_hierarchy runs the inline structural critic automatically.
-    report = tb["propose_hierarchy"].invoke({
-        "rows_json": json.dumps([
-            {"concept": "custom:OperatingActivitiesSection", "parent": None, "order": 1, "abstract": True},
-            {"concept": "us-gaap:NetCashProvidedByUsedInOperatingActivities",
-             "parent": "custom:OperatingActivitiesSection", "order": 1},
-            {"concept": "us-gaap:DepreciationDepletionAndAmortization",
-             "parent": "us-gaap:GhostParent", "order": 2},
-        ]),
-        "dims_json": "[]",
-    })
+    report = tb["propose_hierarchy"].invoke(
+        {
+            "rows_json": json.dumps(
+                [
+                    {
+                        "concept": "custom:OperatingActivitiesSection",
+                        "parent": None,
+                        "order": 1,
+                        "abstract": True,
+                    },
+                    {
+                        "concept": "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+                        "parent": "custom:OperatingActivitiesSection",
+                        "order": 1,
+                    },
+                    {
+                        "concept": "us-gaap:DepreciationDepletionAndAmortization",
+                        "parent": "us-gaap:GhostParent",
+                        "order": 2,
+                    },
+                ]
+            ),
+            "dims_json": "[]",
+        }
+    )
     assert "whole-statement wrapper" in report
     assert "GhostParent" in report
 
     # Agent fixes: remove the wrapper, move the rows to real placements.
-    tb["remove_row"].invoke({"row_json": json.dumps({"concept": "custom:OperatingActivitiesSection"})})
-    tb["move_row"].invoke({"row_json": json.dumps({
-        "concept": "us-gaap:NetCashProvidedByUsedInOperatingActivities", "parent": None, "position": 1,
-    })})
-    report2 = tb["move_row"].invoke({"row_json": json.dumps({
-        "concept": "us-gaap:DepreciationDepletionAndAmortization",
-        "parent": "us-gaap:NetCashProvidedByUsedInOperatingActivities", "position": 2,
-    })})
+    tb["remove_row"].invoke(
+        {"row_json": json.dumps({"concept": "custom:OperatingActivitiesSection"})}
+    )
+    tb["move_row"].invoke(
+        {
+            "row_json": json.dumps(
+                {
+                    "concept": "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+                    "parent": None,
+                    "position": 1,
+                }
+            )
+        }
+    )
+    report2 = tb["move_row"].invoke(
+        {
+            "row_json": json.dumps(
+                {
+                    "concept": "us-gaap:DepreciationDepletionAndAmortization",
+                    "parent": "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+                    "position": 2,
+                }
+            )
+        }
+    )
     assert "whole-statement wrapper" not in report2
     assert "GhostParent" not in report2
 
@@ -653,48 +1026,87 @@ def test_reproposal_does_not_resurrect_a_removed_row():
     from filings_agent.tools.hierarchy_tools import build_unified_hierarchy_tools
 
     proposal = {"merges": {}, "rows": [], "dims": []}
-    filing = [{"concept": c} for c in [
-        "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
-        "custom:GeographicSegmentation",
-    ]]
+    filing = [
+        {"concept": c}
+        for c in [
+            "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+            "custom:GeographicSegmentation",
+        ]
+    ]
     tools = build_unified_hierarchy_tools(
-        [], filing, proposal, statement_type="income",
-        stored_paths={}, occupied_paths=set(), identity_paths={}, identity_order_keys={},
+        [],
+        filing,
+        proposal,
+        statement_type="income",
+        stored_paths={},
+        occupied_paths=set(),
+        identity_paths={},
+        identity_order_keys={},
         materialize=_materialize,
     )
     tb = {t.name: t for t in tools}
 
-    tb["propose_hierarchy"].invoke({
-        "rows_json": json.dumps([
-            {"concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
-             "parent": None, "order": 1, "abstract": True},
-            {"concept": "custom:GeographicSegmentation",
-             "parent": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", "order": 1},
-        ]),
-        "dims_json": "[]",
-    })
-    tb["remove_row"].invoke({"row_json": json.dumps({"concept": "custom:GeographicSegmentation"})})
+    tb["propose_hierarchy"].invoke(
+        {
+            "rows_json": json.dumps(
+                [
+                    {
+                        "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                        "parent": None,
+                        "order": 1,
+                        "abstract": True,
+                    },
+                    {
+                        "concept": "custom:GeographicSegmentation",
+                        "parent": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                        "order": 1,
+                    },
+                ]
+            ),
+            "dims_json": "[]",
+        }
+    )
+    tb["remove_row"].invoke(
+        {"row_json": json.dumps({"concept": "custom:GeographicSegmentation"})}
+    )
 
     # A revision that still carries the removed row (the bundle's full list).
-    tb["propose_hierarchy"].invoke({
-        "rows_json": json.dumps([
-            {"concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
-             "parent": None, "order": 1, "abstract": True},
-            {"concept": "custom:GeographicSegmentation",
-             "parent": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", "order": 1},
-        ]),
-        "dims_json": "[]",
-    })
+    tb["propose_hierarchy"].invoke(
+        {
+            "rows_json": json.dumps(
+                [
+                    {
+                        "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                        "parent": None,
+                        "order": 1,
+                        "abstract": True,
+                    },
+                    {
+                        "concept": "custom:GeographicSegmentation",
+                        "parent": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                        "order": 1,
+                    },
+                ]
+            ),
+            "dims_json": "[]",
+        }
+    )
     assert "custom:GeographicSegmentation" not in {
         r.get("concept") for r in proposal["rows"]
     }
 
     # …but an explicit move_row() re-adds it deliberately.
-    tb["move_row"].invoke({"row_json": json.dumps({
-        "concept": "custom:GeographicSegmentation",
-        "parent": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
-        "position": 1,
-    })})
+    tb["move_row"].invoke(
+        {
+            "row_json": json.dumps(
+                {
+                    "concept": "custom:GeographicSegmentation",
+                    "parent": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                    "position": 1,
+                }
+            )
+        }
+    )
     assert "custom:GeographicSegmentation" in {
         r.get("concept") for r in proposal["rows"]
     }
@@ -706,6 +1118,7 @@ def test_incremental_new_dims_route_to_agent_with_html_tools(monkeypatch):
     from filings_agent.nodes import hierarchy_agent
 
     seen_tools = []
+
     def _fake_loop(system, task, tools, **kwargs):
         seen_tools.extend(t.name for t in tools)
         return {"status": "done"}
@@ -713,19 +1126,34 @@ def test_incremental_new_dims_route_to_agent_with_html_tools(monkeypatch):
     monkeypatch.setattr(hierarchy_agent, "run_agent_loop", _fake_loop)
 
     stored = [
-        {"_id": ObjectId(), "concept": "us-gaap:Revenues", "path": "001",
-         "order_key": "a", "dimension_concept": False},
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:Revenues",
+            "path": "001",
+            "order_key": "a",
+            "dimension_concept": False,
+        },
     ]
     bundle = _bundle(
         concepts=[{"concept": "us-gaap:Revenues", "label": "Revenues", "value": 100.0}],
         dims=[
-            {"concept": "country:US", "label": "United States",
-             "parent_concept": "us-gaap:Revenues", "segment_type": "geographic"},
+            {
+                "concept": "country:US",
+                "label": "United States",
+                "parent_concept": "us-gaap:Revenues",
+                "segment_type": "geographic",
+            },
         ],
     )
     node = make_hierarchy_agent_node(_Service(stored))
-    out = node({"cik": "0000320193", "ticker": "AAPL", "status": "validated",
-                "bundles": [bundle]})
+    out = node(
+        {
+            "cik": "0000320193",
+            "ticker": "AAPL",
+            "status": "validated",
+            "bundles": [bundle],
+        }
+    )
 
     assert out["status"] == "hierarchy_agent_done"
     assert "find_html_table_by_value" in seen_tools
@@ -734,7 +1162,9 @@ def test_incremental_new_dims_route_to_agent_with_html_tools(monkeypatch):
     assert "search_html_text" not in seen_tools
 
 
-def test_programmatic_incremental_fast_path_hands_over_to_llm_on_alias_candidate(monkeypatch):
+def test_programmatic_incremental_fast_path_hands_over_to_llm_on_alias_candidate(
+    monkeypatch,
+):
     """When a new line item shares semantic tokens with an absent stored concept,
     programmatic fast-path yields to the LLM agent for alias/mapping resolution."""
     from filings_agent.nodes import hierarchy_agent
@@ -748,19 +1178,49 @@ def test_programmatic_incremental_fast_path_hands_over_to_llm_on_alias_candidate
     monkeypatch.setattr(hierarchy_agent, "run_agent_loop", _fake_loop)
 
     stored = [
-        {"_id": ObjectId(), "concept": "us-gaap:OperatingExpenses", "path": "001",
-         "order_key": "a", "dimension_concept": False, "abstract": True},
-        {"_id": ObjectId(), "concept": "us-gaap:ResearchAndDevelopmentExpense", "path": "001.001",
-         "order_key": "a", "parent_concept": "us-gaap:OperatingExpenses", "dimension_concept": False},
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:OperatingExpenses",
+            "path": "001",
+            "order_key": "a",
+            "dimension_concept": False,
+            "abstract": True,
+        },
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:ResearchAndDevelopmentExpense",
+            "path": "001.001",
+            "order_key": "a",
+            "parent_concept": "us-gaap:OperatingExpenses",
+            "dimension_concept": False,
+        },
     ]
     # ResearchAndDevelopmentExpense is absent from the filing, replaced by a likely alias under the same parent
-    bundle = _bundle([
-        {"concept": "us-gaap:OperatingExpenses", "label": "Operating expenses", "path": "001", "abstract": True},
-        {"concept": "us-gaap:ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost",
-         "label": "Research and development", "path": "001.001", "value": 50.0},
-    ])
+    bundle = _bundle(
+        [
+            {
+                "concept": "us-gaap:OperatingExpenses",
+                "label": "Operating expenses",
+                "path": "001",
+                "abstract": True,
+            },
+            {
+                "concept": "us-gaap:ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost",
+                "label": "Research and development",
+                "path": "001.001",
+                "value": 50.0,
+            },
+        ]
+    )
     node = make_hierarchy_agent_node(_Service(stored))
-    node({"cik": "0000320193", "ticker": "AAPL", "status": "validated", "bundles": [bundle]})
+    node(
+        {
+            "cik": "0000320193",
+            "ticker": "AAPL",
+            "status": "validated",
+            "bundles": [bundle],
+        }
+    )
 
     assert called == [1]  # handed over to LLM agent!
 
@@ -774,29 +1234,87 @@ def test_existing_hierarchy_never_changed_and_new_child_gets_incremental_order_k
     """
     # Existing DB hierarchy for Revenue and its 3 children
     stored = [
-        {"_id": ObjectId(), "concept": "us-gaap:Revenues", "path": "001", "order_key": "a",
-         "parent_concept": None, "dimension_concept": False},
-        {"_id": ObjectId(), "concept": "us-gaap:ProductRevenueNet", "path": "001.00100", "order_key": "a",
-         "parent_concept": "us-gaap:Revenues", "dimension_concept": False},
-        {"_id": ObjectId(), "concept": "us-gaap:ServiceRevenueNet", "path": "001.002", "order_key": "b",
-         "parent_concept": "us-gaap:Revenues", "dimension_concept": False},
-        {"_id": ObjectId(), "concept": "custom:CloudRevenue", "path": "001.003", "order_key": "c",
-         "parent_concept": "us-gaap:Revenues", "dimension_concept": False},
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:Revenues",
+            "path": "001",
+            "order_key": "a",
+            "parent_concept": None,
+            "dimension_concept": False,
+        },
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:ProductRevenueNet",
+            "path": "001.00100",
+            "order_key": "a",
+            "parent_concept": "us-gaap:Revenues",
+            "dimension_concept": False,
+        },
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:ServiceRevenueNet",
+            "path": "001.002",
+            "order_key": "b",
+            "parent_concept": "us-gaap:Revenues",
+            "dimension_concept": False,
+        },
+        {
+            "_id": ObjectId(),
+            "concept": "custom:CloudRevenue",
+            "path": "001.003",
+            "order_key": "c",
+            "parent_concept": "us-gaap:Revenues",
+            "dimension_concept": False,
+        },
     ]
 
     # Incoming filing has the 4 existing concepts PLUS 2 new child concepts under Revenues
-    bundle = _bundle([
-        {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 1000.0},
-        {"concept": "us-gaap:ProductRevenueNet", "label": "Product", "parent_concept": "us-gaap:Revenues", "value": 500.0},
-        {"concept": "us-gaap:ServiceRevenueNet", "label": "Service", "parent_concept": "us-gaap:Revenues", "value": 300.0},
-        {"concept": "custom:CloudRevenue", "label": "Cloud", "parent_concept": "us-gaap:Revenues", "value": 100.0},
-        {"concept": "custom:NewHardwareChild", "label": "New Hardware", "parent_concept": "us-gaap:Revenues", "value": 50.0},
-        {"concept": "custom:NewAiChild", "label": "New AI", "parent_concept": "us-gaap:Revenues", "value": 50.0},
-    ])
+    bundle = _bundle(
+        [
+            {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 1000.0},
+            {
+                "concept": "us-gaap:ProductRevenueNet",
+                "label": "Product",
+                "parent_concept": "us-gaap:Revenues",
+                "value": 500.0,
+            },
+            {
+                "concept": "us-gaap:ServiceRevenueNet",
+                "label": "Service",
+                "parent_concept": "us-gaap:Revenues",
+                "value": 300.0,
+            },
+            {
+                "concept": "custom:CloudRevenue",
+                "label": "Cloud",
+                "parent_concept": "us-gaap:Revenues",
+                "value": 100.0,
+            },
+            {
+                "concept": "custom:NewHardwareChild",
+                "label": "New Hardware",
+                "parent_concept": "us-gaap:Revenues",
+                "value": 50.0,
+            },
+            {
+                "concept": "custom:NewAiChild",
+                "label": "New AI",
+                "parent_concept": "us-gaap:Revenues",
+                "value": 50.0,
+            },
+        ]
+    )
 
     service = _Service(stored)
     node = make_hierarchy_agent_node(service)
-    out = node({"cik": "0000320193", "ticker": "AAPL", "status": "validated", "bundles": [bundle]})
+    out = node(
+        {
+            "cik": "0000320193",
+            "ticker": "AAPL",
+            "status": "validated",
+            "bundles": [bundle],
+        }
+    )
 
     assert out["status"] == "hierarchy_agent_done"
     plan = out.get("hierarchy_plan") or {}
@@ -831,21 +1349,55 @@ def test_existing_hierarchy_never_changed_and_new_parent_gets_incremental_order_
     3. New children under that new parent receive incremental child paths and order keys under it.
     """
     stored = [
-        {"_id": ObjectId(), "concept": "us-gaap:Revenues", "path": "001", "order_key": "a",
-         "parent_concept": None, "dimension_concept": False},
-        {"_id": ObjectId(), "concept": "us-gaap:CostOfRevenue", "path": "002", "order_key": "b",
-         "parent_concept": None, "dimension_concept": False},
-        {"_id": ObjectId(), "concept": "us-gaap:GrossProfit", "path": "003", "order_key": "c",
-         "parent_concept": None, "dimension_concept": False},
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:Revenues",
+            "path": "001",
+            "order_key": "a",
+            "parent_concept": None,
+            "dimension_concept": False,
+        },
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:CostOfRevenue",
+            "path": "002",
+            "order_key": "b",
+            "parent_concept": None,
+            "dimension_concept": False,
+        },
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:GrossProfit",
+            "path": "003",
+            "order_key": "c",
+            "parent_concept": None,
+            "dimension_concept": False,
+        },
     ]
 
-    bundle = _bundle([
-        {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 1000.0},
-        {"concept": "us-gaap:CostOfRevenue", "label": "Cost of Revenue", "value": 600.0},
-        {"concept": "us-gaap:GrossProfit", "label": "Gross Profit", "value": 400.0},
-        {"concept": "us-gaap:OperatingExpenses", "label": "Operating Expenses", "parent_concept": None, "value": 200.0},
-        {"concept": "us-gaap:ResearchAndDevelopmentExpense", "label": "R&D", "parent_concept": "us-gaap:OperatingExpenses", "value": 120.0},
-    ])
+    bundle = _bundle(
+        [
+            {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 1000.0},
+            {
+                "concept": "us-gaap:CostOfRevenue",
+                "label": "Cost of Revenue",
+                "value": 600.0,
+            },
+            {"concept": "us-gaap:GrossProfit", "label": "Gross Profit", "value": 400.0},
+            {
+                "concept": "us-gaap:OperatingExpenses",
+                "label": "Operating Expenses",
+                "parent_concept": None,
+                "value": 200.0,
+            },
+            {
+                "concept": "us-gaap:ResearchAndDevelopmentExpense",
+                "label": "R&D",
+                "parent_concept": "us-gaap:OperatingExpenses",
+                "value": 120.0,
+            },
+        ]
+    )
 
     service = _Service(stored)
     node = make_hierarchy_agent_node(
@@ -853,11 +1405,22 @@ def test_existing_hierarchy_never_changed_and_new_parent_gets_incremental_order_
         chat_llm=_StubChat(
             rows=[
                 {"concept": "us-gaap:OperatingExpenses", "parent": None, "position": 3},
-                {"concept": "us-gaap:ResearchAndDevelopmentExpense", "parent": "us-gaap:OperatingExpenses", "position": 0},
+                {
+                    "concept": "us-gaap:ResearchAndDevelopmentExpense",
+                    "parent": "us-gaap:OperatingExpenses",
+                    "position": 0,
+                },
             ]
         ),
     )
-    out = node({"cik": "0000320193", "ticker": "AAPL", "status": "validated", "bundles": [bundle]})
+    out = node(
+        {
+            "cik": "0000320193",
+            "ticker": "AAPL",
+            "status": "validated",
+            "bundles": [bundle],
+        }
+    )
 
     assert out["status"] == "hierarchy_agent_done"
     plan = out.get("hierarchy_plan") or {}
@@ -880,7 +1443,10 @@ def test_existing_hierarchy_never_changed_and_new_parent_gets_incremental_order_
     # New child under the new parent gets incremental path (004.001) and order key (a):
     assert by["us-gaap:ResearchAndDevelopmentExpense"]["path"] == "004.001"
     assert by["us-gaap:ResearchAndDevelopmentExpense"]["order_key"] == "a"
-    assert by["us-gaap:ResearchAndDevelopmentExpense"]["parent_concept"] == "us-gaap:OperatingExpenses"
+    assert (
+        by["us-gaap:ResearchAndDevelopmentExpense"]["parent_concept"]
+        == "us-gaap:OperatingExpenses"
+    )
 
 
 def test_new_root_between_existing_roots_uses_fractional_lexicographic_order_key():
@@ -890,30 +1456,82 @@ def test_new_root_between_existing_roots_uses_fractional_lexicographic_order_key
     3. New child concept under an existing parent keeps using next incremental order key ('d').
     """
     stored = [
-        {"_id": ObjectId(), "concept": "us-gaap:Revenues", "path": "001", "order_key": "a",
-         "parent_concept": None, "dimension_concept": False},
-        {"_id": ObjectId(), "concept": "us-gaap:CostOfRevenue", "path": "002", "order_key": "b",
-         "parent_concept": None, "dimension_concept": False},
-        {"_id": ObjectId(), "concept": "us-gaap:GrossProfit", "path": "003", "order_key": "c",
-         "parent_concept": None, "dimension_concept": False},
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:Revenues",
+            "path": "001",
+            "order_key": "a",
+            "parent_concept": None,
+            "dimension_concept": False,
+        },
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:CostOfRevenue",
+            "path": "002",
+            "order_key": "b",
+            "parent_concept": None,
+            "dimension_concept": False,
+        },
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:GrossProfit",
+            "path": "003",
+            "order_key": "c",
+            "parent_concept": None,
+            "dimension_concept": False,
+        },
         # Existing children under Revenues
-        {"_id": ObjectId(), "concept": "us-gaap:ProductRevenueNet", "path": "001.001", "order_key": "a",
-         "parent_concept": "us-gaap:Revenues", "dimension_concept": False},
-        {"_id": ObjectId(), "concept": "us-gaap:ServiceRevenueNet", "path": "001.002", "order_key": "b",
-         "parent_concept": "us-gaap:Revenues", "dimension_concept": False},
-        {"_id": ObjectId(), "concept": "custom:CloudRevenue", "path": "001.003", "order_key": "c",
-         "parent_concept": "us-gaap:Revenues", "dimension_concept": False},
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:ProductRevenueNet",
+            "path": "001.001",
+            "order_key": "a",
+            "parent_concept": "us-gaap:Revenues",
+            "dimension_concept": False,
+        },
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:ServiceRevenueNet",
+            "path": "001.002",
+            "order_key": "b",
+            "parent_concept": "us-gaap:Revenues",
+            "dimension_concept": False,
+        },
+        {
+            "_id": ObjectId(),
+            "concept": "custom:CloudRevenue",
+            "path": "001.003",
+            "order_key": "c",
+            "parent_concept": "us-gaap:Revenues",
+            "dimension_concept": False,
+        },
     ]
 
-    bundle = _bundle([
-        {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 1000.0},
-        {"concept": "us-gaap:CostOfRevenue", "label": "Cost of Revenue", "value": 600.0},
-        {"concept": "us-gaap:GrossProfit", "label": "Gross Profit", "value": 400.0},
-        # New root positioned between Revenues (pos 0) and CostOfRevenue (pos 1):
-        {"concept": "custom:ExciseTaxes", "label": "Excise Taxes", "parent_concept": None, "value": 50.0},
-        # New child under Revenues:
-        {"concept": "custom:NewHardwareRevenue", "label": "Hardware", "parent_concept": "us-gaap:Revenues", "value": 200.0},
-    ])
+    bundle = _bundle(
+        [
+            {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 1000.0},
+            {
+                "concept": "us-gaap:CostOfRevenue",
+                "label": "Cost of Revenue",
+                "value": 600.0,
+            },
+            {"concept": "us-gaap:GrossProfit", "label": "Gross Profit", "value": 400.0},
+            # New root positioned between Revenues (pos 0) and CostOfRevenue (pos 1):
+            {
+                "concept": "custom:ExciseTaxes",
+                "label": "Excise Taxes",
+                "parent_concept": None,
+                "value": 50.0,
+            },
+            # New child under Revenues:
+            {
+                "concept": "custom:NewHardwareRevenue",
+                "label": "Hardware",
+                "parent_concept": "us-gaap:Revenues",
+                "value": 200.0,
+            },
+        ]
+    )
 
     service = _Service(stored)
     node = make_hierarchy_agent_node(
@@ -922,11 +1540,22 @@ def test_new_root_between_existing_roots_uses_fractional_lexicographic_order_key
             rows=[
                 # Position 1 puts it between Revenues (0) and CostOfRevenue (1)
                 {"concept": "custom:ExciseTaxes", "parent": None, "position": 1},
-                {"concept": "custom:NewHardwareRevenue", "parent": "us-gaap:Revenues", "position": 3},
+                {
+                    "concept": "custom:NewHardwareRevenue",
+                    "parent": "us-gaap:Revenues",
+                    "position": 3,
+                },
             ]
         ),
     )
-    out = node({"cik": "0000320193", "ticker": "AAPL", "status": "validated", "bundles": [bundle]})
+    out = node(
+        {
+            "cik": "0000320193",
+            "ticker": "AAPL",
+            "status": "validated",
+            "bundles": [bundle],
+        }
+    )
 
     assert out["status"] == "hierarchy_agent_done"
     plan = out.get("hierarchy_plan") or {}
@@ -967,26 +1596,47 @@ class _MappingOnlyStubChat:
         self.step += 1
         if self.step == 1 and self.decisions:
             calls = [
-                {"name": "decide_mapping", "args": {"concept_json": json.dumps(d)}, "id": f"m{i}"}
+                {
+                    "name": "decide_mapping",
+                    "args": {"concept_json": json.dumps(d)},
+                    "id": f"m{i}",
+                }
                 for i, d in enumerate(self.decisions)
             ]
             return AIMessage(content="", tool_calls=calls)
-        return AIMessage(content="", tool_calls=[
-            {"name": "finalize_hierarchy",
-             "args": {"result_json": json.dumps({"confirmed": True, "notes": "mapped"})}, "id": "f1"},
-        ])
+        return AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "finalize_hierarchy",
+                    "args": {
+                        "result_json": json.dumps(
+                            {"confirmed": True, "notes": "mapped"}
+                        )
+                    },
+                    "id": "f1",
+                },
+            ],
+        )
 
 
 def test_no_new_concept_blocks_when_no_stored_hierarchy():
-    bundle = _bundle([
-        {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 1000.0},
-    ])
+    bundle = _bundle(
+        [
+            {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 1000.0},
+        ]
+    )
     llm = _MappingOnlyStubChat()
     node = make_hierarchy_agent_node(_Service([]), chat_llm=llm)
-    out = node({
-        "cik": "0000320193", "ticker": "AAPL", "status": "validated",
-        "no_new_concept": True, "bundles": [bundle],
-    })
+    out = node(
+        {
+            "cik": "0000320193",
+            "ticker": "AAPL",
+            "status": "validated",
+            "no_new_concept": True,
+            "bundles": [bundle],
+        }
+    )
     assert out["status"] == "hierarchy_agent_done"
     assert (out.get("hierarchy_plan") or {}).get("unresolved_statements") == ["income"]
     assert llm.step == 0  # never invokes LLM when there is no stored hierarchy
@@ -994,12 +1644,30 @@ def test_no_new_concept_blocks_when_no_stored_hierarchy():
 
 def test_no_new_concept_maps_aliases_and_skips_genuinely_new_concepts():
     stored = [
-        {"_id": ObjectId(), "concept": "us-gaap:Revenues", "path": "001", "order_key": "a",
-         "parent_concept": None, "dimension_concept": False},
-        {"_id": ObjectId(), "concept": "custom:PollutedOld", "path": "404", "order_key": "z",
-         "parent_concept": None, "dimension_concept": False},
-        {"_id": ObjectId(), "concept": "aapl:IPhoneMember", "path": "001.001", "order_key": "a",
-         "parent_concept": "us-gaap:Revenues", "dimension_concept": True},
+        {
+            "_id": ObjectId(),
+            "concept": "us-gaap:Revenues",
+            "path": "001",
+            "order_key": "a",
+            "parent_concept": None,
+            "dimension_concept": False,
+        },
+        {
+            "_id": ObjectId(),
+            "concept": "custom:PollutedOld",
+            "path": "404",
+            "order_key": "z",
+            "parent_concept": None,
+            "dimension_concept": False,
+        },
+        {
+            "_id": ObjectId(),
+            "concept": "aapl:IPhoneMember",
+            "path": "001.001",
+            "order_key": "a",
+            "parent_concept": "us-gaap:Revenues",
+            "dimension_concept": True,
+        },
     ]
     service = _Service(stored)
     # _Service._get_concept_repo_by_form_type filters out dim rows in the default helper;
@@ -1008,25 +1676,56 @@ def test_no_new_concept_maps_aliases_and_skips_genuinely_new_concepts():
 
     bundle = _bundle(
         concepts=[
-            {"concept": "us-gaap:SalesRevenueNet", "label": "Net sales", "value": 100.0},
-            {"concept": "us-gaap:BrandNewExpense", "label": "Brand New Expense", "value": 25.0},
+            {
+                "concept": "us-gaap:SalesRevenueNet",
+                "label": "Net sales",
+                "value": 100.0,
+            },
+            {
+                "concept": "us-gaap:BrandNewExpense",
+                "label": "Brand New Expense",
+                "value": 25.0,
+            },
         ],
         dims=[
-            {"concept": "aapl:IPhoneMember", "parent_concept": "us-gaap:Revenues",
-             "dimension_data": {"concept_name": "us-gaap:Revenues", "dimensions": {"P": "iPhone"}}},
-            {"concept": "aapl:VisionProMember", "parent_concept": "us-gaap:Revenues",
-             "dimension_data": {"concept_name": "us-gaap:Revenues", "dimensions": {"P": "VisionPro"}}},
+            {
+                "concept": "aapl:IPhoneMember",
+                "parent_concept": "us-gaap:Revenues",
+                "dimension_data": {
+                    "concept_name": "us-gaap:Revenues",
+                    "dimensions": {"P": "iPhone"},
+                },
+            },
+            {
+                "concept": "aapl:VisionProMember",
+                "parent_concept": "us-gaap:Revenues",
+                "dimension_data": {
+                    "concept_name": "us-gaap:Revenues",
+                    "dimensions": {"P": "VisionPro"},
+                },
+            },
         ],
     )
-    llm = _MappingOnlyStubChat(decisions=[
-        # Even if LLM proposes keep_tag="incoming", --no-new-concept forces keep_tag="stored".
-        {"concept": "us-gaap:SalesRevenueNet", "same_as": "us-gaap:Revenues", "keep_tag": "incoming"},
-    ])
+    llm = _MappingOnlyStubChat(
+        decisions=[
+            # Even if LLM proposes keep_tag="incoming", --no-new-concept forces keep_tag="stored".
+            {
+                "concept": "us-gaap:SalesRevenueNet",
+                "same_as": "us-gaap:Revenues",
+                "keep_tag": "incoming",
+            },
+        ]
+    )
     node = make_hierarchy_agent_node(service, chat_llm=llm)
-    out = node({
-        "cik": "0000320193", "ticker": "AAPL", "status": "validated",
-        "no_new_concept": True, "bundles": [bundle],
-    })
+    out = node(
+        {
+            "cik": "0000320193",
+            "ticker": "AAPL",
+            "status": "validated",
+            "no_new_concept": True,
+            "bundles": [bundle],
+        }
+    )
 
     assert out["status"] == "hierarchy_agent_done"
     assert (out.get("hierarchy_plan") or {}).get("unresolved_statements") == []
@@ -1071,58 +1770,68 @@ def test_persist_node_respects_no_new_concept_skips_promotions_and_passes_flag()
             allow_new_concepts: bool = True,
             **kwargs,
         ) -> bool:
-            self.calls.append({
-                "statement_type": bundle.statement_type,
-                "allow_new_concepts": allow_new_concepts,
-            })
+            self.calls.append(
+                {
+                    "statement_type": bundle.statement_type,
+                    "allow_new_concepts": allow_new_concepts,
+                }
+            )
             return True
 
     ns = _RecordingNormService()
     persist_node = make_persist_node(ns, enforce_allowed_types=True)
-    bundle = _bundle([
-        {
-            "concept": "us-gaap:Revenues",
-            "label": "Revenues",
-            "value": 100.0,
-            "fact_id": "f1",
-            "context_id": "c1",
-        }
-    ])
+    bundle = _bundle(
+        [
+            {
+                "concept": "us-gaap:Revenues",
+                "label": "Revenues",
+                "value": 100.0,
+                "fact_id": "f1",
+                "context_id": "c1",
+            }
+        ]
+    )
     bundle.reporting_period = {
         "fiscal_year": 2026,
         "quarter": 3,
         "start_date": "2026-03-29",
         "end_date": "2026-06-27",
     }
-    out = persist_node({
-        "cik": "0000320193",
-        "no_new_concept": True,
-        "bundles": [bundle],
-        "html_text": (
-            '<html><body>'
-            '<xbrli:context id="c1"><xbrli:period>'
-            '<xbrli:startDate>2026-03-29</xbrli:startDate>'
-            '<xbrli:endDate>2026-06-27</xbrli:endDate>'
-            '</xbrli:period></xbrli:context>'
-            '<table><tr><td>Revenues</td>'
-            '<td><ix:nonFraction id="f1" contextRef="c1" name="us-gaap:Revenues">'
-            '100</ix:nonFraction></td></tr></table></body></html>'
-        ),
-        "concept_promotions": [{
-            "statement_type": "income",
-            "form_type": "10-Q",
-            "from_concept": "us-gaap:Revenues",
-            "to_concept": "us-gaap:SalesRevenueNet",
-        }],
-        "write_decision": {"action": "write", "allowed_statements": ["income"]},
-    })
+    out = persist_node(
+        {
+            "cik": "0000320193",
+            "no_new_concept": True,
+            "bundles": [bundle],
+            "html_text": (
+                "<html><body>"
+                '<xbrli:context id="c1"><xbrli:period>'
+                "<xbrli:startDate>2026-03-29</xbrli:startDate>"
+                "<xbrli:endDate>2026-06-27</xbrli:endDate>"
+                "</xbrli:period></xbrli:context>"
+                "<table><tr><td>Revenues</td>"
+                '<td><ix:nonFraction id="f1" contextRef="c1" name="us-gaap:Revenues">'
+                "100</ix:nonFraction></td></tr></table></body></html>"
+            ),
+            "concept_promotions": [
+                {
+                    "statement_type": "income",
+                    "form_type": "10-Q",
+                    "from_concept": "us-gaap:Revenues",
+                    "to_concept": "us-gaap:SalesRevenueNet",
+                }
+            ],
+            "write_decision": {"action": "write", "allowed_statements": ["income"]},
+        }
+    )
     assert ns.promoted is False
     assert ns.calls == [{"statement_type": "income", "allow_new_concepts": False}]
     assert out["persist_receipt"]["statements_written"] == 1
 
 
 def test_html_extract_submit_drops_unstored_concepts_when_no_new_concept():
-    from filings_agent.nodes.html_extract_agent import extract_statements_from_html_agent
+    from filings_agent.nodes.html_extract_agent import (
+        extract_statements_from_html_agent,
+    )
 
     class _HtmlStubChat:
         def __init__(self):
@@ -1134,24 +1843,44 @@ def test_html_extract_submit_drops_unstored_concepts_when_no_new_concept():
         def invoke(self, messages):
             self.step += 1
             if self.step == 1:
-                return AIMessage(content="", tool_calls=[{
-                    "name": "submit_html_statement",
-                    "args": {
-                        "statement_type": "income",
-                        "unit_multiplier": 1000.0,
-                        "period_date": "2026-06-30",
-                        "items_json": json.dumps([
-                            {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 10},
-                            {"concept": "custom:BrandNewLine", "label": "Brand New Line", "value": 5},
-                        ]),
-                    },
-                    "id": "s1",
-                }])
-            return AIMessage(content="", tool_calls=[{
-                "name": "finalize_html_extraction",
-                "args": {"result_json": json.dumps({"done": True})},
-                "id": "f1",
-            }])
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "submit_html_statement",
+                            "args": {
+                                "statement_type": "income",
+                                "unit_multiplier": 1000.0,
+                                "period_date": "2026-06-30",
+                                "items_json": json.dumps(
+                                    [
+                                        {
+                                            "concept": "us-gaap:Revenues",
+                                            "label": "Revenues",
+                                            "value": 10,
+                                        },
+                                        {
+                                            "concept": "custom:BrandNewLine",
+                                            "label": "Brand New Line",
+                                            "value": 5,
+                                        },
+                                    ]
+                                ),
+                            },
+                            "id": "s1",
+                        }
+                    ],
+                )
+            return AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "finalize_html_extraction",
+                        "args": {"result_json": json.dumps({"done": True})},
+                        "id": "f1",
+                    }
+                ],
+            )
 
     extracted = extract_statements_from_html_agent(
         html_text="<html><body><table><tr><td>Revenues</td><td>10</td></tr></table></body></html>",
@@ -1160,7 +1889,14 @@ def test_html_extract_submit_drops_unstored_concepts_when_no_new_concept():
         cik="0000320193",
         form_type="10-Q",
         existing_concepts={
-            "income": [{"concept": "us-gaap:Revenues", "label": "Revenues", "path": "001", "abstract": False}],
+            "income": [
+                {
+                    "concept": "us-gaap:Revenues",
+                    "label": "Revenues",
+                    "path": "001",
+                    "abstract": False,
+                }
+            ],
             "balancesheet": [],
             "cashflow": [],
         },
@@ -1169,7 +1905,3 @@ def test_html_extract_submit_drops_unstored_concepts_when_no_new_concept():
     )
     assert [it["concept"] for it in extracted.get("income", [])] == ["us-gaap:Revenues"]
     assert extracted["income"][0]["value"] == 10_000.0
-
-
-
-

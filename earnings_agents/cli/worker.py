@@ -15,6 +15,7 @@ Pipeline mirrors ``uv run earnings --ticker X`` exactly:
 Progress events are published to the ``sec:worker:events`` Redis pub/sub
 channel so admin_backend can stream them to the frontend in real time.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -32,11 +33,20 @@ from pymongo import MongoClient
 from redis import Redis
 
 from earnings_agents.config import REDIS_URL, TARGET_STATEMENTS
-from earnings_agents.hooks import set_call_callback, set_detail_callback, set_node_callback
+from earnings_agents.hooks import (
+    set_call_callback,
+    set_detail_callback,
+    set_node_callback,
+)
 from cli.forms import canonicalize_statement_type
 from db.redis.queue import ReliableQueue
 from earnings_agents.integrations.redis import get_redis_client, serialize_message
-from earnings_agents.progress import WorkerProgressPublisher, make_call_callback, make_node_callback, WorkerHeartbeat
+from earnings_agents.progress import (
+    WorkerProgressPublisher,
+    make_call_callback,
+    make_node_callback,
+    WorkerHeartbeat,
+)
 from earnings_agents.graph import build_graph
 
 logging.basicConfig(
@@ -59,13 +69,19 @@ _SUPPORTED_FORMS: frozenset[str] = frozenset({"8-K", "8-K/A", "6-K", "6-K/A"})
 # and DB write conflicts).  Everything else (timeouts, connection resets, 5xx)
 # stays retryable at the job level.
 _NON_RETRYABLE_MARKERS = (
-    "402", "insufficient balance", "payment required",
-    "invalid api key", "authentication", "unauthorized",
-    "duplicate key", "e11000",
+    "402",
+    "insufficient balance",
+    "payment required",
+    "invalid api key",
+    "authentication",
+    "unauthorized",
+    "duplicate key",
+    "e11000",
 )
 
 
 # ── MongoDB helper ─────────────────────────────────────────────────────────────
+
 
 def _update_load_request_status(
     payload: dict[str, Any],
@@ -108,6 +124,7 @@ def _cleanup_temporary_filing(payload: dict[str, Any]) -> None:
 
 
 # ── Core processing — mirrors CLI's _build_initial_state + _run_company ───────
+
 
 def _process_payload(
     graph,
@@ -174,9 +191,13 @@ def _process_payload(
     target_statements: list[str] | None = None
     if raw_statements:
         if isinstance(raw_statements, str):
-            raw_list = [s.strip().lower() for s in raw_statements.split(",") if s.strip()]
+            raw_list = [
+                s.strip().lower() for s in raw_statements.split(",") if s.strip()
+            ]
         elif isinstance(raw_statements, list):
-            raw_list = [str(s).strip().lower() for s in raw_statements if str(s).strip()]
+            raw_list = [
+                str(s).strip().lower() for s in raw_statements if str(s).strip()
+            ]
         else:
             raw_list = []
         if raw_list:
@@ -211,7 +232,9 @@ def _process_payload(
 
     # Optional target fiscal_year / quarter from manual trigger
     raw_fy = payload.get("fiscal_year")
-    target_fy = int(raw_fy) if raw_fy is not None and str(raw_fy).strip().isdigit() else None
+    target_fy = (
+        int(raw_fy) if raw_fy is not None and str(raw_fy).strip().isdigit() else None
+    )
     raw_q = payload.get("quarter")
     target_q: int | None = None
     if raw_q is not None and str(raw_q).strip():
@@ -223,9 +246,15 @@ def _process_payload(
     manual_filing_url = payload.get("filing_url") if not temporary_filing_id else None
     # When fiscal_year (and optional quarter) is specified without a pinned URL
     # or accession, resolve the matching 8-K/6-K accession from the EDGAR manifest.
-    if target_fy is not None and not accession and not manual_filing_url and not local_filing_path:
+    if (
+        target_fy is not None
+        and not accession
+        and not manual_filing_url
+        and not local_filing_path
+    ):
         try:
             from earnings_agents.integrations.edgar import build_earnings_manifest
+
             base_form = source_form_type.replace("/A", "") or "8-K"
             cands = build_earnings_manifest(
                 cik,
@@ -243,7 +272,13 @@ def _process_payload(
                     + f" → {accession}",
                 )
         except Exception as exc:  # noqa: BLE001
-            logger.warning("Manifest resolution failed for %s FY%s Q%s: %s", ticker, target_fy, target_q, exc)
+            logger.warning(
+                "Manifest resolution failed for %s FY%s Q%s: %s",
+                ticker,
+                target_fy,
+                target_q,
+                exc,
+            )
 
     state = _build_initial_state(
         {
@@ -312,7 +347,7 @@ def _process_payload(
     llm_call_count: list[int] = [0]
     set_node_callback(make_node_callback(pub, ticker))
     set_call_callback(make_call_callback(pub, ticker, llm_call_count))
-    set_detail_callback(None)   # spinner text — not needed in worker
+    set_detail_callback(None)  # spinner text — not needed in worker
 
     from datetime import datetime, timezone
     from shared.run_report import (
@@ -377,6 +412,7 @@ def _process_payload(
     # external status metadata from that record; never read a duplicate date
     # or period field from state.
     from earnings_agents.agent.period import require_detected_period
+
     try:
         detected_period = require_detected_period(final)
     except Exception:
@@ -404,25 +440,35 @@ def _process_payload(
         n = len(final.get("concept_metrics") or {})
         period_out = (
             detected_period.period_end.isoformat()
-            if detected_period is not None else ""
+            if detected_period is not None
+            else ""
         )
         year = str(detected_period.fiscal_year) if detected_period else "?"
-        summary = f"✓ {ticker}_{year}_latest saved  ({n} concepts){llm_tag}  {elapsed_str}"
+        summary = (
+            f"✓ {ticker}_{year}_latest saved  ({n} concepts){llm_tag}  {elapsed_str}"
+        )
         log_path_str = str(getattr(getattr(pub, "_log_file", None), "path", "") or "")
         # Close the publisher now — the summary is the log file's final line.
         pub.close(summary=summary)
         # Persist structured run summary into normalize_data.gotham_run_reports
         try:
             _fy = detected_period.fiscal_year if detected_period else None
-            _fq = f"Q{detected_period.quarter}" if (detected_period and detected_period.quarter) else None
+            _fq = (
+                f"Q{detected_period.quarter}"
+                if (detected_period and detected_period.quarter)
+                else None
+            )
             snap_after = snapshot_company_state(report_db, cik)
             stage = diff_stage(
-                snap_before, snap_after,
+                snap_before,
+                snap_after,
                 stage_name=source_form_type or "8-K",
                 stage_forms=[source_form_type or "8-K"],
                 duration_seconds=elapsed_s,
             )
-            serial_tag = Path(log_path_str).name.split("-")[0] if log_path_str else "0000"
+            serial_tag = (
+                Path(log_path_str).name.split("-")[0] if log_path_str else "0000"
+            )
             rep = build_run_report(
                 serial_number=serial_tag,
                 ticker=ticker,
@@ -439,26 +485,36 @@ def _process_payload(
             )
             save_run_report(report_db, rep)
         except Exception as exc:  # noqa: BLE001
-            logger.warning("Failed to record gotham_run_reports for %s: %s", ticker, exc)
+            logger.warning(
+                "Failed to record gotham_run_reports for %s: %s", ticker, exc
+            )
         # Best-effort continuous company_profiles sync after 8-K / 6-K saves
         try:
             from shared.company_profile import refresh_company_profile
+
             refresh_company_profile(cik, db=report_db, mode="default")
         except Exception as exc:  # noqa: BLE001
-            logger.debug("Post-save company profile refresh skipped for %s: %s", ticker, exc)
+            logger.debug(
+                "Post-save company profile refresh skipped for %s: %s", ticker, exc
+            )
         # Use the exact canonical period context produced by the period agent.
         # Do not re-query the latest database row: another job could win that
         # race and relabel this filing with a different period.
         _period_label: str | None = None
         if detected_period is not None:
             from earnings_agents.agent.period import format_period_label
+
             _period_label = format_period_label(detected_period)
         # Store in payload so main() passes it to _update_load_request_status.
         if _period_label:
             payload["_sec_period_label"] = _period_label
         logger.info(
             "8-K saved for %s — period=%s  concepts=%d  llm_calls=%d  elapsed=%s",
-            ticker, period_out, n, llm_call_count[0], elapsed_str,
+            ticker,
+            period_out,
+            n,
+            llm_call_count[0],
+            elapsed_str,
         )
         return True
 
@@ -467,10 +523,14 @@ def _process_payload(
         pub.close(summary=f"skipped — {final.get('error') or status}")
         return True
 
-    payload["last_error"] = str(final.get("error") or f"pipeline ended with status={status}")
+    payload["last_error"] = str(
+        final.get("error") or f"pipeline ended with status={status}"
+    )
     logger.warning(
         "8-K pipeline ended with status=%s  error=%s  for %s",
-        status, final.get("error"), ticker,
+        status,
+        final.get("error"),
+        ticker,
     )
     pub.close(
         summary=f"✗ {status} — {str(final.get('error') or 'pipeline failed')[:120]}  {elapsed_str}"
@@ -480,24 +540,43 @@ def _process_payload(
 
 # ── CLI argument parsing ───────────────────────────────────────────────────────
 
+
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="earnings-8k-worker",
         description="Consume 8-K filing jobs from Redis and run the earnings extraction pipeline.",
     )
     parser.add_argument("--redis-url", default=os.getenv("REDIS_URL", REDIS_URL))
-    parser.add_argument("--queue-name", default=os.getenv("REDIS_QUEUE_NAME", _DEFAULT_QUEUE))
-    parser.add_argument("--dead-letter-queue", default=os.getenv("REDIS_DEAD_LETTER_QUEUE", "sec:filings:dlq:8k"))
-    parser.add_argument("--poll-timeout", type=int, default=5,
-                        help="Seconds to block-wait for a Redis message.")
-    parser.add_argument("--max-attempts", type=int,
-                        default=int(os.getenv("REDIS_MAX_ATTEMPTS", "3")),
-                        help="Retry limit before moving a job to the dead-letter queue.")
-    parser.add_argument("--retry-delay", type=int,
-                        default=int(os.getenv("REDIS_RETRY_DELAY_SECONDS", "5")),
-                        help="Seconds to wait between retries.")
-    parser.add_argument("--once", action="store_true",
-                        help="Process one message then exit (useful for testing).")
+    parser.add_argument(
+        "--queue-name", default=os.getenv("REDIS_QUEUE_NAME", _DEFAULT_QUEUE)
+    )
+    parser.add_argument(
+        "--dead-letter-queue",
+        default=os.getenv("REDIS_DEAD_LETTER_QUEUE", "sec:filings:dlq:8k"),
+    )
+    parser.add_argument(
+        "--poll-timeout",
+        type=int,
+        default=5,
+        help="Seconds to block-wait for a Redis message.",
+    )
+    parser.add_argument(
+        "--max-attempts",
+        type=int,
+        default=int(os.getenv("REDIS_MAX_ATTEMPTS", "3")),
+        help="Retry limit before moving a job to the dead-letter queue.",
+    )
+    parser.add_argument(
+        "--retry-delay",
+        type=int,
+        default=int(os.getenv("REDIS_RETRY_DELAY_SECONDS", "5")),
+        help="Seconds to wait between retries.",
+    )
+    parser.add_argument(
+        "--once",
+        action="store_true",
+        help="Process one message then exit (useful for testing).",
+    )
     parser.add_argument(
         "-s",
         "--statements",
@@ -508,6 +587,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 # ── Main loop ──────────────────────────────────────────────────────────────────
+
 
 def _make_client(redis_url: str, poll_timeout: int) -> Redis:
     """Create a Redis client suitable for blocking pops.
@@ -551,6 +631,7 @@ def main(argv: list[str] | None = None) -> None:
     logging.getLogger("shared.sec_html_sign").setLevel(logging.INFO)
     logging.getLogger("earnings_agents.integrations.playwright").setLevel(logging.INFO)
     from shared.sec_html_sign import log_chromium_sandbox_status
+
     log_chromium_sandbox_status("worker-8k", keep_warm=False)
     logger.info(
         "Gotham earnings worker (8-K, 8-K/A, 6-K, 6-K/A, IR PDFs) listening on Redis queue '%s'",
@@ -596,7 +677,9 @@ def main(argv: list[str] | None = None) -> None:
                     break
                 continue
 
-            form_type = (payload.get("filing_type") or payload.get("form_type") or "").upper()
+            form_type = (
+                payload.get("filing_type") or payload.get("form_type") or ""
+            ).upper()
 
             # The source form is mandatory — a payload without one is rejected
             # rather than silently defaulting to 8-K.
@@ -618,7 +701,9 @@ def main(argv: list[str] | None = None) -> None:
             _update_load_request_status(payload, "processing")
 
             try:
-                success = _process_payload(graph, payload, default_statements=default_statements)
+                success = _process_payload(
+                    graph, payload, default_statements=default_statements
+                )
             except (KeyboardInterrupt, SystemExit):
                 # Worker is shutting down (Ctrl-C or docker stop) mid-job.
                 # _process_payload already published the ✗ summary event; requeue
@@ -633,7 +718,8 @@ def main(argv: list[str] | None = None) -> None:
                 payload["last_error"] = f"{type(exc).__name__}: {exc}"
                 logger.exception(
                     "Unhandled error processing 8-K job for %s — %s",
-                    payload.get("ticker"), payload["last_error"],
+                    payload.get("ticker"),
+                    payload["last_error"],
                 )
 
             if success:
@@ -644,7 +730,9 @@ def main(argv: list[str] | None = None) -> None:
                 # Do not fall back to EDGAR/report dates here; a completed job
                 # without the agent label must remain unlabeled, not misclassified.
                 _period = payload.pop("_sec_period_label", None) or ""
-                _update_load_request_status(payload, "completed", period_of_report=_period)
+                _update_load_request_status(
+                    payload, "completed", period_of_report=_period
+                )
                 jobs.ack(raw_message)
                 _cleanup_temporary_filing(payload)
             else:
@@ -667,26 +755,35 @@ def main(argv: list[str] | None = None) -> None:
                     logger.error(
                         "8-K job has non-retryable provider failure; moving directly "
                         "to dead-letter queue for %s: %s",
-                        payload.get("ticker"), payload.get("last_error"),
+                        payload.get("ticker"),
+                        payload.get("last_error"),
                     )
                     _update_load_request_status(payload, "failed")
                     _cleanup_temporary_filing(payload)
-                    jobs.move_to(raw_message, dead_letter_queue, serialize_message(payload))
+                    jobs.move_to(
+                        raw_message, dead_letter_queue, serialize_message(payload)
+                    )
                 elif payload["attempts"] < args.max_attempts:
                     logger.warning(
                         "8-K job failed; retrying attempt %d/%d for %s",
-                        payload["attempts"], args.max_attempts, payload.get("ticker"),
+                        payload["attempts"],
+                        args.max_attempts,
+                        payload.get("ticker"),
                     )
                     time.sleep(max(0, args.retry_delay))
                     jobs.move_to(raw_message, queue_name, serialize_message(payload))
                 else:
                     logger.error(
                         "8-K job exhausted %d retries; moving to dead-letter queue '%s' for %s",
-                        args.max_attempts, dead_letter_queue, payload.get("ticker"),
+                        args.max_attempts,
+                        dead_letter_queue,
+                        payload.get("ticker"),
                     )
                     _update_load_request_status(payload, "failed")
                     _cleanup_temporary_filing(payload)
-                    jobs.move_to(raw_message, dead_letter_queue, serialize_message(payload))
+                    jobs.move_to(
+                        raw_message, dead_letter_queue, serialize_message(payload)
+                    )
 
             if args.once:
                 break

@@ -14,6 +14,7 @@ existing-filing check); the session ledger is what makes the *headless batch*
 resumable and gives every run a durable summary.  Writes are lock-protected
 because companies can be processed in parallel threads.
 """
+
 from __future__ import annotations
 
 import json
@@ -31,7 +32,9 @@ DEFAULT_STATE_DIR = ".filings_agent"
 
 
 def default_session_path() -> str:
-    return str(Path(os.getenv("AGENT_STATE_DIR") or DEFAULT_STATE_DIR) / "session.jsonl")
+    return str(
+        Path(os.getenv("AGENT_STATE_DIR") or DEFAULT_STATE_DIR) / "session.jsonl"
+    )
 
 
 class RunSession:

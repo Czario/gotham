@@ -23,6 +23,7 @@ Usage::
     pub.publish("summary", "✓ saved  (45.2s)", kind="summary")
     pub.close()
 """
+
 from __future__ import annotations
 
 import json
@@ -76,14 +77,14 @@ class WorkerProgressPublisher:
         if not self._client:
             return
         event: dict[str, Any] = {
-            "event":           "worker_progress",
-            "ticker":          self._ticker,
+            "event": "worker_progress",
+            "ticker": self._ticker,
             "load_request_id": self._load_request_id,
-            "node":            node_name,
-            "message":         message,
-            "kind":            kind,
-            "elapsed_ms":      round(elapsed_ms, 1) if elapsed_ms is not None else None,
-            "timestamp":       datetime.now(timezone.utc).isoformat(),
+            "node": node_name,
+            "message": message,
+            "kind": kind,
+            "elapsed_ms": round(elapsed_ms, 1) if elapsed_ms is not None else None,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
         try:
             self._client.publish(EVENTS_CHANNEL, json.dumps(event))

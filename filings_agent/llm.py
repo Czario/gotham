@@ -9,6 +9,7 @@ Provider is selected via the ``LLM_PROVIDER`` env var (``"ollama"`` default,
 
 Both backends are wrapped so ``llm.invoke(str) -> str`` works identically.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -61,8 +62,8 @@ class _GroqRateLimiter:
         self._rpm = rpm
         self._tpm = tpm
         self._lock = threading.Lock()
-        self._req_times: deque[float] = deque()      # request timestamps
-        self._tok_log: list[list] = []               # mutable [timestamp, token_count] pairs
+        self._req_times: deque[float] = deque()  # request timestamps
+        self._tok_log: list[list] = []  # mutable [timestamp, token_count] pairs
 
     def _expire(self, now: float) -> None:
         """Drop entries older than the sliding window."""
@@ -77,7 +78,9 @@ class _GroqRateLimiter:
         Returns a mutable ``[timestamp, token_count]`` entry that can be
         corrected later via :meth:`update_actual`.
         """
-        effective_tokens = min(estimated_tokens, self._tpm) if self._tpm > 0 else estimated_tokens
+        effective_tokens = (
+            min(estimated_tokens, self._tpm) if self._tpm > 0 else estimated_tokens
+        )
         entry: list = [0.0, effective_tokens]
         for _ in range(3):
             with self._lock:
@@ -107,7 +110,11 @@ class _GroqRateLimiter:
                 logger.info(
                     "Groq rate limit: waiting %.1fs "
                     "(window=%d req/%d tok, budget=%d rpm/%d tpm)",
-                    wait, current_rpm, current_tpm, self._rpm, self._tpm,
+                    wait,
+                    current_rpm,
+                    current_tpm,
+                    self._rpm,
+                    self._tpm,
                 )
             time.sleep(wait)
         with self._lock:
@@ -369,7 +376,9 @@ def build_llm(
             "temperature": 0,
             "api_key": GROQ_API_KEY,
             "base_url": GROQ_BASE_URL,
-            "timeout": request_timeout if request_timeout is not None else GROQ_REQUEST_TIMEOUT,
+            "timeout": request_timeout
+            if request_timeout is not None
+            else GROQ_REQUEST_TIMEOUT,
             "max_retries": max_retries,
         }
         if json_schema is not None or format_json:
@@ -396,7 +405,9 @@ def build_llm(
             "temperature": 0,
             "api_key": DEEPSEEK_API_KEY,
             "base_url": DEEPSEEK_BASE_URL,
-            "timeout": request_timeout if request_timeout is not None else DEEPSEEK_REQUEST_TIMEOUT,
+            "timeout": request_timeout
+            if request_timeout is not None
+            else DEEPSEEK_REQUEST_TIMEOUT,
             "max_retries": max_retries,
             **_deepseek_thinking_kwargs(),
         }
@@ -507,7 +518,10 @@ def build_chat_llm(
         retries = _configured_chat_retries()
     else:
         from filings_agent import config
-        retries = min(int(getattr(config, "MAX_RETRY_LIMIT", 3)), max(0, int(max_retries)))
+
+        retries = min(
+            int(getattr(config, "MAX_RETRY_LIMIT", 3)), max(0, int(max_retries))
+        )
 
     if effective_provider in ("groq", "deepseek"):
         model_name = get_model_name(effective_provider, role=role)
@@ -524,16 +538,18 @@ def build_chat_llm(
             base_url = GROQ_BASE_URL
             api_key = GROQ_API_KEY
             timeout = (
-                request_timeout if request_timeout is not None
-                else GROQ_REQUEST_TIMEOUT
+                request_timeout if request_timeout is not None else GROQ_REQUEST_TIMEOUT
             )
         else:
             if not DEEPSEEK_API_KEY:
-                raise ValueError("LLM_PROVIDER=deepseek but DEEPSEEK_API_KEY is not set")
+                raise ValueError(
+                    "LLM_PROVIDER=deepseek but DEEPSEEK_API_KEY is not set"
+                )
             base_url = DEEPSEEK_BASE_URL
             api_key = DEEPSEEK_API_KEY
             timeout = (
-                request_timeout if request_timeout is not None
+                request_timeout
+                if request_timeout is not None
                 else DEEPSEEK_REQUEST_TIMEOUT
             )
 

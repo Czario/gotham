@@ -10,6 +10,7 @@ Compares a normalized ``StatementBundle`` against the ground-truth
   3. Hierarchy parent / ordering drift between the SEC presentation tree and
      the bundle's hierarchy placement.
 """
+
 from __future__ import annotations
 
 from collections import defaultdict
@@ -102,7 +103,8 @@ def check_sec_presentation_diff(
             )
         # 4. Check dimensional breakdown completeness for this line item
         sec_dims = [
-            dm for dm in (node.get("dimensional_members") or [])
+            dm
+            for dm in (node.get("dimensional_members") or [])
             if isinstance(dm, dict) and dm.get("value") is not None
         ]
         if sec_dims:

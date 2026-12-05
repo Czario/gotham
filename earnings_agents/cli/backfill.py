@@ -14,6 +14,7 @@ Period identity is never inferred here: the year/quarter options only SELECT
 which filings to consider; the period agent decides the reporting period from
 each document.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -55,54 +56,135 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=["8-K", "6-K"],
         help="Source form to include (repeatable). Default: 8-K.",
     )
-    parser.add_argument("--from-year", type=int, default=None, metavar="YEAR",
-                        help="Earliest FISCAL year to include (the period the filing "
-                             "reports on, from SEC reportDate). Selection only — the "
-                             "period agent still decides the reporting period.")
-    parser.add_argument("--to-year", type=int, default=None, metavar="YEAR",
-                        help="Latest FISCAL year to include (default: no upper bound).")
-    parser.add_argument("--fiscal-year", type=int, default=None, metavar="YEAR",
-                        help="Only this exact fiscal year (stronger than --from/--to-year).")
-    parser.add_argument("--fiscal-quarter", type=int, choices=[1, 2, 3, 4], default=None,
-                        help="Only this fiscal quarter (approximate: uses the reportDate "
-                             "month; requires --fiscal-year).")
-    parser.add_argument("--latest", action="store_true", default=False,
-                        help="Process only the single newest matching filing per company.")
-    parser.add_argument("--oldest-first", action="store_true", default=False,
-                        help="Process oldest → newest. Default is newest → oldest (like a "
-                             "live run); this only changes processing order, since annual "
-                             "periods are skipped in backfill mode.")
-    parser.add_argument("--quiet", action="store_true", default=False,
-                        help="Print only per-filing result lines (suppress pipeline "
-                             "[llm]/[tool]/[db] progress lines).")
-    parser.add_argument("--limit", type=int, default=None, metavar="N",
-                        help="Cap the number of filings processed per company.")
-    parser.add_argument("--accession", nargs="+", default=None, metavar="ACCESSION",
-                        help="Pin exact accession numbers (skips discovery) — the "
-                             "reliable path for 6-K filings.")
-    parser.add_argument("--include-unverified", action="store_true", default=False,
-                        help="Also include low-confidence candidates (8-K without "
-                             "Item 2.02, 6-K with EX-99 exhibits that do not look like "
-                             "earnings). Off by default so unrelated filings are not "
-                             "silently processed.")
-    parser.add_argument("--dry-run", action="store_true", default=False,
-                        help="Print the manifest and exit — no LLM calls, no writes.")
-    parser.add_argument("--json", action="store_true", default=False,
-                        help="Emit the manifest as JSON (with --dry-run).")
-    parser.add_argument("--upsert", action="store_true", dest="upsert", default=False,
-                        help="Re-run filings whose values are already saved and upsert in place (ignore resume).")
-    parser.add_argument("--replace", action="store_true", dest="replace", default=False,
-                        help="Hard replace: delete all existing values for the target period first, then insert fresh.")
-    parser.add_argument("--no-resume", action="store_true", default=False,
-                        help="Process every candidate, ignoring the resume check.")
-    parser.add_argument("--statements", metavar="STATEMENTS", default=None,
-                        help="Comma-separated statements (default: TARGET_STATEMENTS).")
-    parser.add_argument("--allow-inconsistent", action="store_true", default=False,
-                        help="Save despite unresolved high-severity findings (currency "
-                             "values are still omitted when unconfirmed).")
-    parser.add_argument("--guidance-only", "--guidence-only", action="store_true",
-                        dest="guidance_only", default=False,
-                        help="Extract and save forward-looking guidance only (no financial statement writes).")
+    parser.add_argument(
+        "--from-year",
+        type=int,
+        default=None,
+        metavar="YEAR",
+        help="Earliest FISCAL year to include (the period the filing "
+        "reports on, from SEC reportDate). Selection only — the "
+        "period agent still decides the reporting period.",
+    )
+    parser.add_argument(
+        "--to-year",
+        type=int,
+        default=None,
+        metavar="YEAR",
+        help="Latest FISCAL year to include (default: no upper bound).",
+    )
+    parser.add_argument(
+        "--fiscal-year",
+        type=int,
+        default=None,
+        metavar="YEAR",
+        help="Only this exact fiscal year (stronger than --from/--to-year).",
+    )
+    parser.add_argument(
+        "--fiscal-quarter",
+        type=int,
+        choices=[1, 2, 3, 4],
+        default=None,
+        help="Only this fiscal quarter (approximate: uses the reportDate "
+        "month; requires --fiscal-year).",
+    )
+    parser.add_argument(
+        "--latest",
+        action="store_true",
+        default=False,
+        help="Process only the single newest matching filing per company.",
+    )
+    parser.add_argument(
+        "--oldest-first",
+        action="store_true",
+        default=False,
+        help="Process oldest → newest. Default is newest → oldest (like a "
+        "live run); this only changes processing order, since annual "
+        "periods are skipped in backfill mode.",
+    )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        default=False,
+        help="Print only per-filing result lines (suppress pipeline "
+        "[llm]/[tool]/[db] progress lines).",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Cap the number of filings processed per company.",
+    )
+    parser.add_argument(
+        "--accession",
+        nargs="+",
+        default=None,
+        metavar="ACCESSION",
+        help="Pin exact accession numbers (skips discovery) — the "
+        "reliable path for 6-K filings.",
+    )
+    parser.add_argument(
+        "--include-unverified",
+        action="store_true",
+        default=False,
+        help="Also include low-confidence candidates (8-K without "
+        "Item 2.02, 6-K with EX-99 exhibits that do not look like "
+        "earnings). Off by default so unrelated filings are not "
+        "silently processed.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=False,
+        help="Print the manifest and exit — no LLM calls, no writes.",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        default=False,
+        help="Emit the manifest as JSON (with --dry-run).",
+    )
+    parser.add_argument(
+        "--upsert",
+        action="store_true",
+        dest="upsert",
+        default=False,
+        help="Re-run filings whose values are already saved and upsert in place (ignore resume).",
+    )
+    parser.add_argument(
+        "--replace",
+        action="store_true",
+        dest="replace",
+        default=False,
+        help="Hard replace: delete all existing values for the target period first, then insert fresh.",
+    )
+    parser.add_argument(
+        "--no-resume",
+        action="store_true",
+        default=False,
+        help="Process every candidate, ignoring the resume check.",
+    )
+    parser.add_argument(
+        "--statements",
+        metavar="STATEMENTS",
+        default=None,
+        help="Comma-separated statements (default: TARGET_STATEMENTS).",
+    )
+    parser.add_argument(
+        "--allow-inconsistent",
+        action="store_true",
+        default=False,
+        help="Save despite unresolved high-severity findings (currency "
+        "values are still omitted when unconfirmed).",
+    )
+    parser.add_argument(
+        "--guidance-only",
+        "--guidence-only",
+        action="store_true",
+        dest="guidance_only",
+        default=False,
+        help="Extract and save forward-looking guidance only (no financial statement writes).",
+    )
     parser.add_argument("-v", "--verbose", action="store_true", default=False)
     return parser
 
@@ -114,7 +196,9 @@ def main(argv: list[str] | None = None) -> None:
         print("error: --fiscal-quarter requires --fiscal-year")
         sys.exit(2)
     if args.from_year and args.to_year and args.to_year < args.from_year:
-        print(f"error: --to-year ({args.to_year}) is earlier than --from-year ({args.from_year})")
+        print(
+            f"error: --to-year ({args.to_year}) is earlier than --from-year ({args.from_year})"
+        )
         sys.exit(2)
     if args.json and not args.dry_run:
         print("error: --json is only meaningful with --dry-run")
@@ -124,7 +208,9 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(2)
 
     # Preserve any pre-attached FileHandler (e.g. unified RunLogSession from sec_scraper_cli)
-    if not any(isinstance(h, logging.FileHandler) for h in logging.getLogger().handlers):
+    if not any(
+        isinstance(h, logging.FileHandler) for h in logging.getLogger().handlers
+    ):
         logging.basicConfig(
             level=logging.DEBUG if args.verbose else logging.WARNING,
             format="%(levelname)s %(name)s: %(message)s",
@@ -132,12 +218,15 @@ def main(argv: list[str] | None = None) -> None:
 
     if args.allow_inconsistent:
         import earnings_agents.config as _cfg
+
         _cfg.STRICT_ACCURACY = False
         print("  [config]  --allow-inconsistent: STRICT_ACCURACY disabled")
 
     try:
         target_statements: list[str] = (
-            parse_statement_list(args.statements) if args.statements else TARGET_STATEMENTS
+            parse_statement_list(args.statements)
+            if args.statements
+            else TARGET_STATEMENTS
         )
     except ValueError as exc:
         print(f"error: --statements: {exc}")
@@ -212,7 +301,9 @@ def main(argv: list[str] | None = None) -> None:
                     f"{cand['accession']}  "
                     f"{cand.get('confidence')}/{cand.get('reason')}"
                 )
-            payload.append({"ticker": ticker, "cik": info["cik"], "candidates": candidates})
+            payload.append(
+                {"ticker": ticker, "cik": info["cik"], "candidates": candidates}
+            )
         if args.json:
             print(json.dumps(payload, indent=2, default=str))
         return
@@ -274,9 +365,11 @@ def main(argv: list[str] | None = None) -> None:
             desc, _ok = presenter.result_description(result)
             # ``result_description`` starts with the presenter's name; swap in the
             # richer per-filing row so the completed line keeps the [i/N] context.
-            desc = desc.replace(f"[green]{name}[/]", row).replace(
-                f"[red]{name}[/]", row
-            ).replace(f"[yellow]{name}[/]", row)
+            desc = (
+                desc.replace(f"[green]{name}[/]", row)
+                .replace(f"[red]{name}[/]", row)
+                .replace(f"[yellow]{name}[/]", row)
+            )
             progress.update(task, total=1, completed=1, description=desc)
 
         summary = run_backfill(

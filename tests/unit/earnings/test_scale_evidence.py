@@ -1,4 +1,5 @@
 """Tests for scale detection and the per-value evidence contract."""
+
 from __future__ import annotations
 
 import unittest

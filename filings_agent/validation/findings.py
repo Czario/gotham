@@ -5,6 +5,7 @@ live on the graph state, be stored in MongoDB, and be read back without any
 class coupling.  Severity drives the persist gate: only ``high`` findings block,
 and only when the finding records corrupt data (see ``ABSENCE_ONLY_TYPES``).
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -19,23 +20,27 @@ SEVERITIES = (HIGH, MEDIUM, LOW)
 # Finding types that record an ABSENCE (something the filing legitimately does
 # not contain) rather than corrupting stored data.  Mirrors the earning_agent's
 # absence-only exemption: these never block persistence, whatever their severity.
-ABSENCE_ONLY_TYPES = frozenset({
-    "missing_concept",
-    "empty_statement",
-})
+ABSENCE_ONLY_TYPES = frozenset(
+    {
+        "missing_concept",
+        "empty_statement",
+    }
+)
 
 # Hierarchy finding types: structural/hierarchy placement issues must NEVER stop
 # the process or block writing to the database. The hierarchy agent attempts to fix
 # them, but remaining hierarchy issues are advisory and non-blocking.
-HIERARCHY_FINDING_TYPES = frozenset({
-    "duplicate_path_order",
-    "orphan_hierarchy_path",
-    "missing_hierarchy_path",
-    "negative_hierarchy_level",
-    "missing_concept_name",
-    "abstract_in_concrete_set",
-    "duplicate_concept",
-})
+HIERARCHY_FINDING_TYPES = frozenset(
+    {
+        "duplicate_path_order",
+        "orphan_hierarchy_path",
+        "missing_hierarchy_path",
+        "negative_hierarchy_level",
+        "missing_concept_name",
+        "abstract_in_concrete_set",
+        "duplicate_concept",
+    }
+)
 
 NON_BLOCKING_TYPES = ABSENCE_ONLY_TYPES | HIERARCHY_FINDING_TYPES
 
@@ -74,7 +79,8 @@ class Finding:
 def blocking_findings(findings: Iterable[dict]) -> list[dict]:
     """Return the findings that must refuse persistence."""
     return [
-        f for f in findings
+        f
+        for f in findings
         if f.get("severity") == HIGH and f.get("type") not in NON_BLOCKING_TYPES
     ]
 

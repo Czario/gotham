@@ -2,6 +2,7 @@
 
 Canonical implementation has moved to `workers.queue_worker`.
 """
+
 from __future__ import annotations
 
 import sys

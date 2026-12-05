@@ -4,8 +4,14 @@
 def test_recovery_classifies_transient_and_permanent_errors_deterministically():
     from filings_agent.recovery import _classify_error_deterministically, with_recovery
 
-    assert _classify_error_deterministically("TimeoutError: request timed out")["action"] == "retry"
-    assert _classify_error_deterministically("KeyError: 'missing_key'")["action"] == "escalate"
+    assert (
+        _classify_error_deterministically("TimeoutError: request timed out")["action"]
+        == "retry"
+    )
+    assert (
+        _classify_error_deterministically("KeyError: 'missing_key'")["action"]
+        == "escalate"
+    )
     assert _classify_error_deterministically("SomeNovelAmbiguousFailure") is None
 
     judge_calls = []

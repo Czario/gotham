@@ -1,4 +1,5 @@
 """Unit tests for per-run UTC serial log files and DB/console run summary reports."""
+
 from __future__ import annotations
 
 import logging
@@ -94,12 +95,38 @@ def test_run_log_session_captures_pipeline_trace(tmp_path: Path):
 
 def test_two_stage_8k_then_10q_snapshot_diff_and_report():
     db = {
-        "normalized_concepts_quarterly": _MemCollection([
-            {"_id": "c_rev", "cik": "0000320193", "concept": "us-gaap:Revenues", "label": "Total Revenue", "statement_type": "income"},
-            {"_id": "c_ni", "cik": "0000320193", "concept": "us-gaap:NetIncomeLoss", "label": "Net Income", "statement_type": "income"},
-            {"_id": "c_book", "cik": "0000320193", "concept": "custom:Bookings", "label": "Bookings", "statement_type": "income"},
-            {"_id": "c_oi", "cik": "0000320193", "concept": "us-gaap:OperatingIncomeLoss", "label": "Operating Income", "statement_type": "income"},
-        ]),
+        "normalized_concepts_quarterly": _MemCollection(
+            [
+                {
+                    "_id": "c_rev",
+                    "cik": "0000320193",
+                    "concept": "us-gaap:Revenues",
+                    "label": "Total Revenue",
+                    "statement_type": "income",
+                },
+                {
+                    "_id": "c_ni",
+                    "cik": "0000320193",
+                    "concept": "us-gaap:NetIncomeLoss",
+                    "label": "Net Income",
+                    "statement_type": "income",
+                },
+                {
+                    "_id": "c_book",
+                    "cik": "0000320193",
+                    "concept": "custom:Bookings",
+                    "label": "Bookings",
+                    "statement_type": "income",
+                },
+                {
+                    "_id": "c_oi",
+                    "cik": "0000320193",
+                    "concept": "us-gaap:OperatingIncomeLoss",
+                    "label": "Operating Income",
+                    "statement_type": "income",
+                },
+            ]
+        ),
         "normalized_concepts_annual": _MemCollection([]),
         "concept_values_quarterly": _MemCollection([]),
         "concept_values_annual": _MemCollection([]),
@@ -111,39 +138,71 @@ def test_two_stage_8k_then_10q_snapshot_diff_and_report():
     s0 = snapshot_company_state(db, "0000320193", fiscal_year=2026, quarter="Q3")
 
     # Stage 1: 8-K inserts Revenue, Net Income, Bookings + 2 guidance items
-    db["concept_values_quarterly"].docs.extend([
-        {
-            "cik": "0000320193", "concept_id": "c_rev", "statement_type": "income",
-            "form_type": "8-K", "earning_data": True, "value": 100.0,
-            "reporting_period": {"fiscal_year": 2026, "quarter": 3},
-        },
-        {
-            "cik": "0000320193", "concept_id": "c_ni", "statement_type": "income",
-            "form_type": "8-K", "earning_data": True, "value": 50.0,
-            "reporting_period": {"fiscal_year": 2026, "quarter": 3},
-        },
-        {
-            "cik": "0000320193", "concept_id": "c_book", "statement_type": "income",
-            "form_type": "8-K", "earning_data": True, "value": 30.0,
-            "reporting_period": {"fiscal_year": 2026, "quarter": 3},
-        },
-    ])
-    db["guidance_values"].docs.extend([
-        {
-            "cik": "0000320193", "metric": "revenue", "standard_label": "Total Revenue",
-            "basis": "gaap", "period": {"fiscal_year": 2026, "quarter": 4},
-            "period_type": "quarterly", "midpoint": 110.0, "unit": "USD",
-            "form_type": "8-K", "accession_number": "acc-8k", "is_current": True,
-        },
-        {
-            "cik": "0000320193", "metric": "capex", "standard_label": "Capital Expenditure",
-            "basis": "gaap", "period": {"fiscal_year": 2026, "quarter": 4},
-            "period_type": "quarterly", "midpoint": 20.0, "unit": "USD",
-            "form_type": "8-K", "accession_number": "acc-8k", "is_current": True,
-        },
-    ])
+    db["concept_values_quarterly"].docs.extend(
+        [
+            {
+                "cik": "0000320193",
+                "concept_id": "c_rev",
+                "statement_type": "income",
+                "form_type": "8-K",
+                "earning_data": True,
+                "value": 100.0,
+                "reporting_period": {"fiscal_year": 2026, "quarter": 3},
+            },
+            {
+                "cik": "0000320193",
+                "concept_id": "c_ni",
+                "statement_type": "income",
+                "form_type": "8-K",
+                "earning_data": True,
+                "value": 50.0,
+                "reporting_period": {"fiscal_year": 2026, "quarter": 3},
+            },
+            {
+                "cik": "0000320193",
+                "concept_id": "c_book",
+                "statement_type": "income",
+                "form_type": "8-K",
+                "earning_data": True,
+                "value": 30.0,
+                "reporting_period": {"fiscal_year": 2026, "quarter": 3},
+            },
+        ]
+    )
+    db["guidance_values"].docs.extend(
+        [
+            {
+                "cik": "0000320193",
+                "metric": "revenue",
+                "standard_label": "Total Revenue",
+                "basis": "gaap",
+                "period": {"fiscal_year": 2026, "quarter": 4},
+                "period_type": "quarterly",
+                "midpoint": 110.0,
+                "unit": "USD",
+                "form_type": "8-K",
+                "accession_number": "acc-8k",
+                "is_current": True,
+            },
+            {
+                "cik": "0000320193",
+                "metric": "capex",
+                "standard_label": "Capital Expenditure",
+                "basis": "gaap",
+                "period": {"fiscal_year": 2026, "quarter": 4},
+                "period_type": "quarterly",
+                "midpoint": 20.0,
+                "unit": "USD",
+                "form_type": "8-K",
+                "accession_number": "acc-8k",
+                "is_current": True,
+            },
+        ]
+    )
     s1 = snapshot_company_state(db, "0000320193", fiscal_year=2026, quarter="Q3")
-    stage_8k = diff_stage(s0, s1, stage_name="8-K", stage_forms=["8-K"], duration_seconds=12.3)
+    stage_8k = diff_stage(
+        s0, s1, stage_name="8-K", stage_forms=["8-K"], duration_seconds=12.3
+    )
 
     assert stage_8k["concepts"]["inserted_count"] == 3
     assert stage_8k["concepts"]["updated_count"] == 0
@@ -160,11 +219,17 @@ def test_two_stage_8k_then_10q_snapshot_diff_and_report():
         elif doc["concept_id"] == "c_ni":
             doc["form_type"] = "10-Q"
             doc["earning_data"] = False
-    db["concept_values_quarterly"].docs.append({
-        "cik": "0000320193", "concept_id": "c_oi", "statement_type": "income",
-        "form_type": "10-Q", "earning_data": False, "value": 60.0,
-        "reporting_period": {"fiscal_year": 2026, "quarter": 3},
-    })
+    db["concept_values_quarterly"].docs.append(
+        {
+            "cik": "0000320193",
+            "concept_id": "c_oi",
+            "statement_type": "income",
+            "form_type": "10-Q",
+            "earning_data": False,
+            "value": 60.0,
+            "reporting_period": {"fiscal_year": 2026, "quarter": 3},
+        }
+    )
     for gdoc in db["guidance_values"].docs:
         if gdoc["metric"] == "revenue":
             gdoc["midpoint"] = 112.0
@@ -172,7 +237,13 @@ def test_two_stage_8k_then_10q_snapshot_diff_and_report():
             gdoc["accession_number"] = "acc-10q"
 
     s2 = snapshot_company_state(db, "0000320193", fiscal_year=2026, quarter="Q3")
-    stage_10q = diff_stage(s1, s2, stage_name="10-K/10-Q", stage_forms=["10-K", "10-Q"], duration_seconds=9.5)
+    stage_10q = diff_stage(
+        s1,
+        s2,
+        stage_name="10-K/10-Q",
+        stage_forms=["10-K", "10-Q"],
+        duration_seconds=9.5,
+    )
 
     assert stage_10q["concepts"]["inserted_count"] == 1
     assert stage_10q["concepts"]["inserted"][0]["label"] == "Operating Income"

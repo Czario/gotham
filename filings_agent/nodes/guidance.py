@@ -11,6 +11,7 @@ Two nodes, both deliberately non-fatal (guidance must never fail a filing run):
 Both preserve the incoming ``status`` so the graph's post-save routing and the
 persist receipt are unaffected.
 """
+
 from __future__ import annotations
 
 import logging
@@ -81,12 +82,20 @@ def make_guidance_extract_node(
         from ..mda import default_mda_provider
 
         if not force_enabled and not config.GUIDANCE_ENABLED:
-            return {**state, "guidance_records": [], "guidance_extract": {"status": "disabled"}}
+            return {
+                **state,
+                "guidance_records": [],
+                "guidance_extract": {"status": "disabled"},
+            }
 
         period = _filing_period(state)
         if period is None:
             logger.info("guidance: no usable reporting period for %s", state.get("cik"))
-            return {**state, "guidance_records": [], "guidance_extract": {"status": "no_period"}}
+            return {
+                **state,
+                "guidance_records": [],
+                "guidance_extract": {"status": "no_period"},
+            }
 
         text = state.get("mda_text")
         if not text:
@@ -153,7 +162,9 @@ def make_guidance_extract_node(
                     raw_records = result.get("guidance")
             except Exception as exc:  # noqa: BLE001
                 error = f"{type(exc).__name__}: {exc}"
-                logger.warning("guidance: agent pass failed for %s: %s", state.get("cik"), exc)
+                logger.warning(
+                    "guidance: agent pass failed for %s: %s", state.get("cik"), exc
+                )
 
         records: list[dict] = []
         issues: list[str] = []
@@ -164,11 +175,15 @@ def make_guidance_extract_node(
                 )
             except Exception as exc:  # noqa: BLE001
                 error = f"{type(exc).__name__}: {exc}"
-                logger.warning("guidance: normalization failed for %s: %s", state.get("cik"), exc)
+                logger.warning(
+                    "guidance: normalization failed for %s: %s", state.get("cik"), exc
+                )
 
         logger.info(
             "guidance: %d record(s) extracted for CIK %s (%d dropped)",
-            len(records), state.get("cik"), len(issues),
+            len(records),
+            state.get("cik"),
+            len(issues),
         )
         return {
             **state,
@@ -204,7 +219,10 @@ def make_guidance_save_node(*, force_enabled: bool = False) -> Callable[[dict], 
         records = state.get("guidance_records") or []
         cik = state.get("cik")
         if not records or not cik:
-            return {**state, "guidance_save": {"status": "no_records", "records": len(records)}}
+            return {
+                **state,
+                "guidance_save": {"status": "no_records", "records": len(records)},
+            }
 
         period = _filing_period(state)
         if period is None:

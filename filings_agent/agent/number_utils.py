@@ -5,6 +5,7 @@ agent's number-handling code (``agent/loop.py``, ``agent/currency.py``,
 ``agent/derive.py``).  They are kept here (rather than pulling in those large
 modules) so the filings agent stays free of 8-K extraction machinery.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -53,12 +54,7 @@ def coerce_number(v: Any) -> float | None:
     if s.startswith("(") and s.endswith(")"):
         negative = True
         s = s[1:-1].strip()
-    s = (
-        s.replace("$", "")
-        .replace(",", "")
-        .replace("\xa0", "")
-        .replace(" ", "")
-    )
+    s = s.replace("$", "").replace(",", "").replace("\xa0", "").replace(" ", "")
     if not s:
         return None
     try:

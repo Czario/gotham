@@ -40,7 +40,9 @@ def test_foreign_filing_ledger_upserts_each_accession_with_original_form():
     app.filing_transformer.transform_filing_data.return_value["form_type"] = "20-F/A"
     assert app._record_foreign_annual_filing("937966", filing)
 
-    app.filing_transformer.transform_filing_data.assert_called_once_with(filing, "0000937966")
+    app.filing_transformer.transform_filing_data.assert_called_once_with(
+        filing, "0000937966"
+    )
     app.db["filings"].update_one.assert_called_once()
     query, update = app.db["filings"].update_one.call_args.args
     assert query == {

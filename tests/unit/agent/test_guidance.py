@@ -1,4 +1,5 @@
 """P6 — forward-looking MD&A guidance extraction and persistence."""
+
 from datetime import datetime, timezone
 
 import pytest
@@ -9,7 +10,11 @@ from data_normalization_service.core.models import StatementBundle
 from filings_agent.agent.guidance import normalize_guidance_records
 from filings_agent.agent.prompts import GUIDANCE_SYSTEM_PROMPT
 from filings_agent.mda import (
-    extract_mda_section, fetch_mda_text, find_local_html, html_to_text, read_html_file,
+    extract_mda_section,
+    fetch_mda_text,
+    find_local_html,
+    html_to_text,
+    read_html_file,
 )
 from filings_agent.nodes.guidance import (
     filing_currency,
@@ -51,7 +56,9 @@ def test_build_detected_period_without_end_date_is_none():
 
 
 def test_html_to_text_strips_markup():
-    text = html_to_text("<html><body><p>Hello&nbsp;world</p><script>x</script></body></html>")
+    text = html_to_text(
+        "<html><body><p>Hello&nbsp;world</p><script>x</script></body></html>"
+    )
     assert "Hello world" in text
     assert "script" not in text
 
@@ -92,9 +99,10 @@ def test_fetch_mda_text_from_html_text():
 
 def test_fetch_mda_text_returns_none_without_html(monkeypatch, tmp_path):
     monkeypatch.setenv("SEC_HTML_DOWNLOAD_PATH", str(tmp_path))
-    assert fetch_mda_text(
-        accession_number="0000000000-00-000000", form_type="10-K"
-    ) is None
+    assert (
+        fetch_mda_text(accession_number="0000000000-00-000000", form_type="10-K")
+        is None
+    )
 
 
 def test_cached_html_prefers_htm_and_reads_legacy_gzip(tmp_path):
@@ -106,7 +114,9 @@ def test_cached_html_prefers_htm_and_reads_legacy_gzip(tmp_path):
     compressed = folder / f"{accession}.html.gz"
     with gzip.open(compressed, "wt", encoding="utf-8") as file:
         file.write("<html>older</html>")
-    assert find_local_html(accession, ticker="AAPL", html_dir=str(tmp_path)) == compressed
+    assert (
+        find_local_html(accession, ticker="AAPL", html_dir=str(tmp_path)) == compressed
+    )
     assert read_html_file(compressed, max_bytes=None) == "<html>older</html>"
 
     htm = folder / f"{accession}.htm"
@@ -259,13 +269,15 @@ def _bundle():
         created_at=datetime.now(tz=timezone.utc),
         statement_id=ObjectId(),
         filing_id=ObjectId(),
-        concepts=[{
-            "concept": "us-gaap:Revenues",
-            "value": 1.0,
-            "unit": "USD",
-            "fact_id": "f1",
-            "context_id": "c1",
-        }],
+        concepts=[
+            {
+                "concept": "us-gaap:Revenues",
+                "value": 1.0,
+                "unit": "USD",
+                "fact_id": "f1",
+                "context_id": "c1",
+            }
+        ],
     )
 
 
@@ -497,7 +509,7 @@ def test_graph_skips_guidance_when_persist_writes_nothing(monkeypatch):
 
     final = graph.invoke(_graph_state())
 
-    assert final["status"] == "skipped"           # non-fatal, guidance skipped
+    assert final["status"] == "skipped"  # non-fatal, guidance skipped
     assert called == []
     assert not final.get("guidance_records")
 
@@ -612,6 +624,10 @@ def test_resolve_concept_unknown_company_returns_none():
     from filings_agent.integrations.guidance import _resolve_concept
 
     db, _q, _a = _resolution_db()
-    doc = {"cik": "999", "statement_type": "income", "concept": "us-gaap:Revenues",
-           "period": {"fiscal_year": 2025, "period_type": "annual"}}
+    doc = {
+        "cik": "999",
+        "statement_type": "income",
+        "concept": "us-gaap:Revenues",
+        "period": {"fiscal_year": 2025, "period_type": "annual"},
+    }
     assert _resolve_concept(db, doc) is None

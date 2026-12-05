@@ -4,6 +4,7 @@ Regression tests for dirty labels such as ``"Rest Of World [Member]"`` and
 ``"Rest of Asia Pacific Segment [Member]"`` that were persisted verbatim from
 the taxonomy label linkbase.
 """
+
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -22,12 +23,15 @@ from data_normalization_service.utils.label_cleaning import (
 
 # ── clean_label ─────────────────────────────────────────────────────────────
 
+
 def test_removes_member_tag():
     assert clean_label("Rest Of World [Member]") == "Rest Of World"
 
 
 def test_removes_segment_word_before_member_tag():
-    assert clean_label("Rest of Asia Pacific Segment [Member]") == "Rest of Asia Pacific"
+    assert (
+        clean_label("Rest of Asia Pacific Segment [Member]") == "Rest of Asia Pacific"
+    )
 
 
 def test_removes_plural_segment_word_before_member_tag():
@@ -43,7 +47,10 @@ def test_keeps_generic_segment_label_intact():
 
 def test_removes_other_xbrl_tags():
     assert clean_label("Revenue [Text Block]") == "Revenue"
-    assert clean_label("Statement Business Segments [Axis]") == "Statement Business Segments"
+    assert (
+        clean_label("Statement Business Segments [Axis]")
+        == "Statement Business Segments"
+    )
     assert clean_label("Rest Of World [Domain]") == "Rest Of World"
 
 
@@ -70,10 +77,14 @@ def test_unknown_bracket_content_is_preserved():
 
 
 def test_collapses_whitespace():
-    assert clean_label("Rest   of\nAsia Pacific  Segment [Member]") == "Rest of Asia Pacific"
+    assert (
+        clean_label("Rest   of\nAsia Pacific  Segment [Member]")
+        == "Rest of Asia Pacific"
+    )
 
 
 # ── clean_labels_in_item ────────────────────────────────────────────────────
+
 
 def test_cleans_nested_member_label():
     item = {
@@ -96,6 +107,7 @@ def test_cleans_nested_member_label():
 
 
 # ── bundle construction ─────────────────────────────────────────────────────
+
 
 def _service() -> FinancialNormalizationService:
     service = object.__new__(FinancialNormalizationService)
@@ -136,7 +148,9 @@ def test_build_bundle_cleans_line_item_and_dimensional_labels():
                     "value": 40.0,
                     "period": "2025-01-01 00:00:00 to 2025-03-31 00:00:00",
                     "fact_label": "Revenues",
-                    "dimensions": {"StatementGeographicalAxis": "country:RestOfWorldMember"},
+                    "dimensions": {
+                        "StatementGeographicalAxis": "country:RestOfWorldMember"
+                    },
                     "dimension_details": {
                         "StatementGeographicalAxis": {
                             "type": "explicit",

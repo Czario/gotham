@@ -8,6 +8,7 @@ optional **audit** (JSONL).  Also exposes the company-stage entry point.
 runner: ``agent_review`` is skipped unless validation flagged a decision, and
 the guidance pass only runs when MD&A text is available and enabled.
 """
+
 from __future__ import annotations
 
 import logging
@@ -86,7 +87,11 @@ def run_batch(
             final = graph.invoke(state)
         except Exception as exc:  # noqa: BLE001 — one filing must not kill a batch
             logger.error("batch: filing %s failed: %s", accession, exc, exc_info=True)
-            final = {**state, "status": "failed", "error": f"{type(exc).__name__}: {exc}"}
+            final = {
+                **state,
+                "status": "failed",
+                "error": f"{type(exc).__name__}: {exc}",
+            }
         elapsed = round(time.perf_counter() - started, 2)
 
         findings = len(final.get("findings") or [])
@@ -142,9 +147,7 @@ def run_company_stage(
     """Run the company-level stage graph for one company."""
     from .state import new_company_state
 
-    state = new_company_state(
-        cik=cik, ticker=ticker, quarterly_statements=statements
-    )
+    state = new_company_state(cik=cik, ticker=ticker, quarterly_statements=statements)
     if audit is not None:
         audit.emit(
             "company_start",

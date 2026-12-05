@@ -17,6 +17,7 @@ Period typing comes from the agent: an ANNUAL period is checked and replaced
 in ``concept_values_annual`` only — a quarterly Q4 record for the same fiscal
 year is never checked, deleted, or touched.
 """
+
 from __future__ import annotations
 
 import logging
@@ -93,7 +94,9 @@ def check_period_node(state: EarningsAgentState) -> EarningsAgentState:
         label = format_period_label(period)
         # Never allow an 8-K / 6-K press release to overwrite official 10-K/10-Q/20-F XBRL data
         # unless the caller explicitly passed --replace.
-        if not state.get("force_replace") and official_filing_period_exists(cik, period):
+        if not state.get("force_replace") and official_filing_period_exists(
+            cik, period
+        ):
             reason = f"period {label} already has official 10-K/10-Q/20-F data — skipping 8-K/6-K overwrite"
             report_call(f"  [check]  skipped — {reason}")
             return {
@@ -115,7 +118,6 @@ def check_period_node(state: EarningsAgentState) -> EarningsAgentState:
         }
 
     report_call(
-        f"  [check]  new period — {period_label or '?'} "
-        f"({format_period_label(period)})"
+        f"  [check]  new period — {period_label or '?'} ({format_period_label(period)})"
     )
     return {**state, "_pending_replace": None}

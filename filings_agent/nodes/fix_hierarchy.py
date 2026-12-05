@@ -6,6 +6,7 @@ existing ``normalized_concepts_quarterly`` / ``normalized_concepts_annual``
 documents using the ADK Hierarchy Agent + SEC ``.htm`` table tools, without
 deleting or re-scraping any values in ``concept_values_*``.
 """
+
 from __future__ import annotations
 
 import json
@@ -22,7 +23,9 @@ from .hierarchy_agent import _materialize
 logger = logging.getLogger(__name__)
 
 
-def _latest_accession_for(db: Any, cadence: str, cik: str, statement_type: str) -> Optional[str]:
+def _latest_accession_for(
+    db: Any, cadence: str, cik: str, statement_type: str
+) -> Optional[str]:
     vcol = db[f"concept_values_{cadence}"]
     doc = vcol.find_one(
         {
@@ -54,7 +57,9 @@ def fix_company_statement_hierarchy(
     if not stored:
         return {"updated": 0, "merged": 0, "skipped": True}
 
-    stored.sort(key=lambda r: (str(r.get("order_key") or "z"), str(r.get("path") or "")))
+    stored.sort(
+        key=lambda r: (str(r.get("order_key") or "z"), str(r.get("path") or ""))
+    )
     main_docs = [d for d in stored if not d.get("dimension_concept")]
     dim_docs = [d for d in stored if d.get("dimension_concept")]
     by_concept_main = {d.get("concept"): d for d in main_docs if d.get("concept")}
@@ -83,7 +88,9 @@ def fix_company_statement_hierarchy(
         src = parsed.get("concept")
         tgt = parsed.get("same_as")
         if not src or not tgt or src == tgt:
-            return "Error: provide distinct 'concept' and 'same_as' stored concept names."
+            return (
+                "Error: provide distinct 'concept' and 'same_as' stored concept names."
+            )
         if tgt not in by_concept_main:
             return f"Error: '{tgt}' is not in stored main concepts."
         proposal["merges"][src] = tgt
@@ -104,7 +111,7 @@ def fix_company_statement_hierarchy(
         StructuredTool.from_function(
             func=decide_mapping,
             name="decide_mapping",
-            description="Optionally merge a duplicate stored concept into another stored concept: {\"concept\": \"...\", \"same_as\": \"...\"}.",
+            description='Optionally merge a duplicate stored concept into another stored concept: {"concept": "...", "same_as": "..."}.',
         ),
     ] + list(html_tools)
 
@@ -120,14 +127,18 @@ def fix_company_statement_hierarchy(
     task = (
         f"FIX STORED HIERARCHY for {statement_type} ({cadence}) of {ticker} (CIK {cik}).\n"
         f"Latest filing accession: {accession or 'unknown'}.\n\n"
-        f"Stored main/header concepts ({len(main_docs)}):\n" + "\n".join(main_lines) + "\n\n"
-        f"Stored dimensional concepts ({len(dim_docs)}):\n" + ("\n".join(dim_lines) if dim_lines else "  (none)") + "\n\n"
+        f"Stored main/header concepts ({len(main_docs)}):\n"
+        + "\n".join(main_lines)
+        + "\n\n"
+        f"Stored dimensional concepts ({len(dim_docs)}):\n"
+        + ("\n".join(dim_lines) if dim_lines else "  (none)")
+        + "\n\n"
         f"Instructions:\n"
         f"1. Call list_html_tables(statement_hint={statement_type!r}) and read_html_table(...) to inspect the human-visible SEC .htm table.\n"
         f"2. Call propose_hierarchy(rows_json, dims_json) placing EVERY stored concept in exact top-down SEC HTML order with accurate parent-child nesting.\n"
         f"   - Do NOT nest a single child under a redundant parent header (only group when a parent genuinely has 2+ children in the statement, or matches the SEC HTML indentation).\n"
         f"   - On Income Statement, keep Revenue, Cost of goods sold, Gross Profit, SG&A (if alone), Operating Income, EBT, Tax, and Net Income at root level.\n"
-        f"3. Call finalize_hierarchy({{\"status\": \"done\"}})."
+        f'3. Call finalize_hierarchy({{"status": "done"}}).'
     )
 
     run_agent_loop(
@@ -136,7 +147,7 @@ def fix_company_statement_hierarchy(
         tools,
         ticker=ticker or cik,
         finalize_name="finalize_hierarchy",
-        finalize_description="Call once propose_hierarchy has been recorded. Pass {\"status\": \"done\"}.",
+        finalize_description='Call once propose_hierarchy has been recorded. Pass {"status": "done"}.',
         chat_llm=chat_llm,
         max_steps=6,
         role="hierarchy",
@@ -165,14 +176,20 @@ def fix_company_statement_hierarchy(
             if vcol.find_one(dup_q):
                 vcol.delete_one({"_id": sv["_id"]})
             else:
-                vcol.update_one({"_id": sv["_id"]}, {"$set": {"concept_id": tgt_doc["_id"]}})
+                vcol.update_one(
+                    {"_id": sv["_id"]}, {"$set": {"concept_id": tgt_doc["_id"]}}
+                )
         aliases = list(dict.fromkeys((tgt_doc.get("aliases") or []) + [src_c]))
         ccol.update_one({"_id": tgt_doc["_id"]}, {"$set": {"aliases": aliases}})
         ccol.delete_one({"_id": src_doc["_id"]})
         merged_count += 1
 
     mat_rows, mat_dims = _materialize(proposal["rows"], proposal["dims"] or [], {})
-    id_by_concept = {d.get("concept"): d["_id"] for d in main_docs if d.get("concept") not in proposal["merges"]}
+    id_by_concept = {
+        d.get("concept"): d["_id"]
+        for d in main_docs
+        if d.get("concept") not in proposal["merges"]
+    }
 
     updated_count = 0
     for mr in mat_rows:

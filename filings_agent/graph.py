@@ -8,6 +8,7 @@ and ``InMemoryMemoryService``:
     hierarchy_agent → validate →
     decide → persist → (guidance if configured) → END
 """
+
 from __future__ import annotations
 
 import logging
@@ -94,8 +95,10 @@ def build_filing_graph(
         out = _norm_node(state)
         if out.get("status") == "normalized":
             from . import config
+
             if config.GUIDANCE_ENABLED:
                 from concurrent.futures import ThreadPoolExecutor
+
                 pool = ThreadPoolExecutor(max_workers=1)
                 fut = pool.submit(guidance_extract_fn, dict(out))
                 pool.shutdown(wait=False)
@@ -114,7 +117,9 @@ def build_filing_graph(
                     "guidance_extract": res.get("guidance_extract", {}),
                 }
             except Exception as exc:  # noqa: BLE001
-                logger.warning("parallel guidance future failed (%s); falling back to sync", exc)
+                logger.warning(
+                    "parallel guidance future failed (%s); falling back to sync", exc
+                )
                 return guidance_extract_fn(clean_state)
         return guidance_extract_fn(state)
 
@@ -122,7 +127,9 @@ def build_filing_graph(
         ADKStepAgent(
             "fetch_filing",
             _wrap(
-                make_fetch_filing_node(sec_client=sec_client, db_collections=db_collections),
+                make_fetch_filing_node(
+                    sec_client=sec_client, db_collections=db_collections
+                ),
                 "fetch_filing_node",
                 decision_chat_llm,
             ),
@@ -142,14 +149,20 @@ def build_filing_graph(
         ),
         ADKStepAgent(
             "normalize_bundle",
-            _wrap(_normalize_and_start_guidance, "normalize_bundle_node", decision_chat_llm),
+            _wrap(
+                _normalize_and_start_guidance,
+                "normalize_bundle_node",
+                decision_chat_llm,
+            ),
             description="Normalize extracted statement documents into in-memory bundles.",
         ),
         ADKStepAgent(
             "revenue_cost_breakdowns",
             _wrap(
                 make_revenue_cost_breakdown_node(
-                    norm_service, chat_llm=review_chat_llm or decision_chat_llm, on_event=on_event
+                    norm_service,
+                    chat_llm=review_chat_llm or decision_chat_llm,
+                    on_event=on_event,
                 ),
                 "revenue_cost_breakdown_node",
                 decision_chat_llm,
@@ -174,7 +187,11 @@ def build_filing_graph(
         ),
         ADKStepAgent(
             "validate_final",
-            _wrap(make_validate_node(report_store), "validate_final_node", decision_chat_llm),
+            _wrap(
+                make_validate_node(report_store),
+                "validate_final_node",
+                decision_chat_llm,
+            ),
             description="Post-hierarchy validation.",
         ),
         ADKStepAgent(
@@ -193,7 +210,9 @@ def build_filing_graph(
         ADKStepAgent(
             "persist",
             _wrap(
-                make_persist_node(norm_service, enforce_allowed_types=enforce_allowed_types),
+                make_persist_node(
+                    norm_service, enforce_allowed_types=enforce_allowed_types
+                ),
                 "persist_node",
                 decision_chat_llm,
             ),

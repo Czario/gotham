@@ -1,4 +1,5 @@
 """Tests for Phase 2: Multi-statement concept loading, hierarchy disambiguation, and CALC formulas."""
+
 from __future__ import annotations
 
 import unittest
@@ -45,12 +46,20 @@ class TestPhase2MultiStatementHierarchy(unittest.TestCase):
         concepts = [
             # Income statement hierarchy
             _make_concept("is_p", "Total Revenues", "001", statement_type="income"),
-            _make_concept("is_c1", "Product Revenue", "001.001", statement_type="income"),
-            _make_concept("is_c2", "Service Revenue", "001.002", statement_type="income"),
+            _make_concept(
+                "is_c1", "Product Revenue", "001.001", statement_type="income"
+            ),
+            _make_concept(
+                "is_c2", "Service Revenue", "001.002", statement_type="income"
+            ),
             # Balance sheet hierarchy with IDENTICAL paths
             _make_concept("bs_p", "Total Assets", "001", statement_type="balancesheet"),
-            _make_concept("bs_c1", "Current Assets", "001.001", statement_type="balancesheet"),
-            _make_concept("bs_c2", "Non-Current Assets", "001.002", statement_type="balancesheet"),
+            _make_concept(
+                "bs_c1", "Current Assets", "001.001", statement_type="balancesheet"
+            ),
+            _make_concept(
+                "bs_c2", "Non-Current Assets", "001.002", statement_type="balancesheet"
+            ),
         ]
 
         parent_children, ambiguous_paths = _build_hierarchy(concepts)
@@ -67,8 +76,12 @@ class TestPhase2MultiStatementHierarchy(unittest.TestCase):
     def test_same_statement_duplicate_path_is_still_ambiguous(self):
         """Two parent nodes sharing path '001' in the SAME statement must still be marked ambiguous."""
         concepts = [
-            _make_concept("is_p1", "Rev Option 1", "001", statement_type="income", order_key=0),
-            _make_concept("is_p2", "Rev Option 2", "001", statement_type="income", order_key=1),
+            _make_concept(
+                "is_p1", "Rev Option 1", "001", statement_type="income", order_key=0
+            ),
+            _make_concept(
+                "is_p2", "Rev Option 2", "001", statement_type="income", order_key=1
+            ),
             _make_concept("is_c", "Child Rev", "001.001", statement_type="income"),
         ]
         parent_children, ambiguous_paths = _build_hierarchy(concepts)
@@ -79,14 +92,25 @@ class TestPhase2MultiStatementHierarchy(unittest.TestCase):
     def test_gross_profit_shortcut_only_applies_to_income_statement(self):
         """Gross Profit = Revenue - |Cost of Revenue| must only trigger for income statement concepts."""
         concepts = [
-            _make_concept("c_is", "Gross Profit", "001", statement_type="income", calculated=True),
-            _make_concept("c_bs", "Gross Profit Metric", "002", statement_type="balancesheet", calculated=True),
+            _make_concept(
+                "c_is", "Gross Profit", "001", statement_type="income", calculated=True
+            ),
+            _make_concept(
+                "c_bs",
+                "Gross Profit Metric",
+                "002",
+                statement_type="balancesheet",
+                calculated=True,
+            ),
         ]
         block, _ = build_calc_derivation_block(concepts)
         # Income row gets the Revenue - |Cost of Revenue| rule
         self.assertIn("Gross Profit = Revenue − |Cost of Revenue|", block)
         # Balance sheet row does not get the GP formula; it falls back to general compute
-        self.assertIn('"Gross Profit Metric"  ← COMPUTE from the related rows you extracted.', block)
+        self.assertIn(
+            '"Gross Profit Metric"  ← COMPUTE from the related rows you extracted.',
+            block,
+        )
 
 
 class TestPhase2ConceptLoading(unittest.TestCase):
@@ -133,6 +157,7 @@ class TestPhase2ConceptLoading(unittest.TestCase):
 
         new_state = load_company_concepts_node(state)
         from earnings_agents.agent.period import require_detected_period
+
         expected_period = require_detected_period(state)
 
         # Quarterly runs run the bootstrap before the regular period-specific lookup.

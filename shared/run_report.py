@@ -14,6 +14,7 @@ breakdown of:
 The exact report document is saved to ``normalize_data.gotham_run_reports`` and
 rendered identically to the console (and appended to the run's log file).
 """
+
 from __future__ import annotations
 
 import logging
@@ -110,8 +111,12 @@ class CompanyStateSnapshot:
     """Point-in-time snapshot of one company's stored concept & guidance values."""
 
     cik: str
-    concepts: dict[tuple[str, str, Any, Any], dict[str, Any]] = field(default_factory=dict)
-    guidance: dict[tuple[str, str, Any, Any, str], dict[str, Any]] = field(default_factory=dict)
+    concepts: dict[tuple[str, str, Any, Any], dict[str, Any]] = field(
+        default_factory=dict
+    )
+    guidance: dict[tuple[str, str, Any, Any, str], dict[str, Any]] = field(
+        default_factory=dict
+    )
 
 
 def snapshot_company_state(
@@ -123,7 +128,9 @@ def snapshot_company_state(
     statement_type: Optional[str] = None,
 ) -> CompanyStateSnapshot:
     """Capture current concept values and guidance values for *cik* in *db*."""
-    snap = CompanyStateSnapshot(cik=str(cik).zfill(10) if str(cik).isdigit() else str(cik))
+    snap = CompanyStateSnapshot(
+        cik=str(cik).zfill(10) if str(cik).isdigit() else str(cik)
+    )
     if db is None:
         return snap
 
@@ -148,7 +155,9 @@ def snapshot_company_state(
                     "statement_type": str(doc.get("statement_type") or ""),
                 }
         except Exception as exc:  # noqa: BLE001
-            logger.debug("run_report: concept meta lookup failed on %s: %s", col_name, exc)
+            logger.debug(
+                "run_report: concept meta lookup failed on %s: %s", col_name, exc
+            )
 
     # 2. Snapshot concept_values_quarterly and concept_values_annual
     val_collections = [
@@ -187,7 +196,9 @@ def snapshot_company_state(
                 fy = rp.get("fiscal_year")
                 q = rp.get("quarter") if cadence == "quarterly" else None
                 meta = concept_meta.get(cid, {})
-                stmt = str(doc.get("statement_type") or meta.get("statement_type") or "")
+                stmt = str(
+                    doc.get("statement_type") or meta.get("statement_type") or ""
+                )
                 form_type = str(doc.get("form_type") or "")
                 is_earning = bool(doc.get("earning_data")) or (
                     form_type.upper() in _EARNINGS_FORMS
@@ -327,7 +338,9 @@ def diff_stage(
                         "new_form": cur["form_type"],
                     }
                 )
-                touched_periods.add((cur["cadence"], cur["fiscal_year"], cur["quarter"]))
+                touched_periods.add(
+                    (cur["cadence"], cur["fiscal_year"], cur["quarter"])
+                )
             else:
                 c_unchanged += 1
 
@@ -365,7 +378,11 @@ def diff_stage(
             )
 
     # Sort lists deterministically by (period, statement_type, label)
-    _sort_c = lambda r: (str(r.get("period", "")), str(r.get("statement_type", "")), str(r.get("label", "")))
+    _sort_c = lambda r: (
+        str(r.get("period", "")),
+        str(r.get("statement_type", "")),
+        str(r.get("label", "")),
+    )
     c_inserted.sort(key=_sort_c)
     c_updated.sort(key=_sort_c)
     c_deleted.sort(key=_sort_c)
@@ -440,7 +457,11 @@ def diff_stage(
                     }
                 )
 
-    _sort_g = lambda r: (str(r.get("period", "")), str(r.get("metric", "")), str(r.get("basis", "")))
+    _sort_g = lambda r: (
+        str(r.get("period", "")),
+        str(r.get("metric", "")),
+        str(r.get("basis", "")),
+    )
     g_inserted.sort(key=_sort_g)
     g_updated.sort(key=_sort_g)
     g_deleted.sort(key=_sort_g)
@@ -518,8 +539,12 @@ def build_run_report(
         "target_fiscal_year": target_fiscal_year,
         "target_quarter": target_quarter,
         "target_statement": target_statement,
-        "started_at_utc": started_at_utc.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "finished_at_utc": finished_at_utc.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "started_at_utc": started_at_utc.astimezone(timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
+        "finished_at_utc": finished_at_utc.astimezone(timezone.utc).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
         "duration_seconds": round(duration, 2),
         "log_file": str(log_file),
         "status": status,
@@ -678,7 +703,9 @@ def format_run_report_text(report: dict[str, Any]) -> str:
             and not g["retained_from_earnings"]
             and not g["deleted"]
         ):
-            lines.append(f"  (no changes — {c['unchanged_count']} concept(s), {g['unchanged_count']} guidance unchanged)")
+            lines.append(
+                f"  (no changes — {c['unchanged_count']} concept(s), {g['unchanged_count']} guidance unchanged)"
+            )
 
     lines.append(sep)
     return "\n".join(lines)

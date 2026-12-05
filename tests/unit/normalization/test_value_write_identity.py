@@ -18,6 +18,7 @@ AAPL's FY2026 Q3 10-Q:
 These tests pin the fixes: the dedup must use the index-aligned repository
 finder, and a reload must replace in place.
 """
+
 from datetime import datetime, timezone
 from unittest.mock import Mock
 
@@ -33,8 +34,12 @@ from data_normalization_service.services.normalization_service import (
 
 @pytest.fixture
 def service(mocker):
-    mocker.patch("data_normalization_service.services.normalization_service.DatabaseConnection")
-    mocker.patch("data_normalization_service.services.normalization_service.DatabaseTracker")
+    mocker.patch(
+        "data_normalization_service.services.normalization_service.DatabaseConnection"
+    )
+    mocker.patch(
+        "data_normalization_service.services.normalization_service.DatabaseTracker"
+    )
     config = Mock(spec=AppConfig)
     config.database = Mock()
     return FinancialNormalizationService(config)
@@ -57,8 +62,12 @@ def _filing(form_type="10-Q"):
     return Filing(id=ObjectId(), form_type=form_type, accession_number="acc-1")
 
 
-ITEM = {"concept": "us-gaap:Revenues", "label": "Revenue", "value": 999.0,
-        "period": "2026-03-29 00:00:00 to 2026-06-27 00:00:00"}
+ITEM = {
+    "concept": "us-gaap:Revenues",
+    "label": "Revenue",
+    "value": 999.0,
+    "period": "2026-03-29 00:00:00 to 2026-06-27 00:00:00",
+}
 
 
 def test_dedup_uses_the_unique_index_aligned_finder(service):
@@ -67,7 +76,9 @@ def test_dedup_uses_the_unique_index_aligned_finder(service):
     repo = Mock()
     existing_id = ObjectId()
     repo.find_existing_value.return_value = {
-        "_id": existing_id, "value": 111111.0, "accession_number": "acc-0",
+        "_id": existing_id,
+        "value": 111111.0,
+        "accession_number": "acc-0",
     }
     service._get_value_repo_by_form_type = Mock(return_value=repo)
 
@@ -94,7 +105,9 @@ def test_dedup_finder_ignores_drifting_metadata(service):
     repo.find_existing_value.return_value = {"_id": existing_id}
     service._get_value_repo_by_form_type = Mock(return_value=repo)
 
-    statement = _statement({"fiscal_year": 2026, "quarter": 3, "period_date": "2026-06-28"})
+    statement = _statement(
+        {"fiscal_year": 2026, "quarter": 3, "period_date": "2026-06-28"}
+    )
     service._create_value_record(ObjectId(), statement, _filing(), dict(ITEM), 999.0)
 
     # Even though the stored row's period_date differs, the finder (not a
@@ -103,18 +116,28 @@ def test_dedup_finder_ignores_drifting_metadata(service):
     repo.collection.insert_one.assert_not_called()
 
 
-def test_extracted_document_upserts_with_priority_and_updates_dates_and_accession(service):
+def test_extracted_document_upserts_with_priority_and_updates_dates_and_accession(
+    service,
+):
     """When a document is extracted from a filing, it always takes priority over existing data,
     updating dates, values, accession numbers, and all other fields."""
     repo = Mock()
     existing_id = ObjectId()
     repo.find_existing_value.return_value = {
-        "_id": existing_id, "value": 111111.0, "accession_number": "acc-0",
-        "reporting_period": {"fiscal_year": 2026, "quarter": 3, "period_date": "2026-06-28"},
+        "_id": existing_id,
+        "value": 111111.0,
+        "accession_number": "acc-0",
+        "reporting_period": {
+            "fiscal_year": 2026,
+            "quarter": 3,
+            "period_date": "2026-06-28",
+        },
     }
     service._get_value_repo_by_form_type = Mock(return_value=repo)
 
-    result = service._create_value_record(ObjectId(), _statement(), _filing(), dict(ITEM), 999.0)
+    result = service._create_value_record(
+        ObjectId(), _statement(), _filing(), dict(ITEM), 999.0
+    )
 
     assert result == existing_id
     repo.collection.insert_one.assert_not_called()
@@ -132,7 +155,9 @@ def test_reload_replaces_the_existing_period_row(service):
     repo = Mock()
     existing_id = ObjectId()
     repo.find_existing_value.return_value = {
-        "_id": existing_id, "value": 111111.0, "accession_number": "acc-0",
+        "_id": existing_id,
+        "value": 111111.0,
+        "accession_number": "acc-0",
     }
     service._get_value_repo_by_form_type = Mock(return_value=repo)
 
@@ -160,7 +185,11 @@ def test_extracted_document_updates_dates_and_accession_when_value_same(service)
         "_id": existing_id,
         "value": 999.0,
         "accession_number": "acc-0",
-        "reporting_period": {"fiscal_year": 2026, "quarter": 3, "period_date": "2026-06-28"},
+        "reporting_period": {
+            "fiscal_year": 2026,
+            "quarter": 3,
+            "period_date": "2026-06-28",
+        },
     }
     service._get_value_repo_by_form_type = Mock(return_value=repo)
 
@@ -196,7 +225,11 @@ def test_reload_dimensional_value_updates_dates_and_accession(service):
         "_id": existing_id,
         "value": 500.0,
         "accession_number": "old-acc",
-        "reporting_period": {"fiscal_year": 2026, "quarter": 3, "period_date": "2026-06-28"},
+        "reporting_period": {
+            "fiscal_year": 2026,
+            "quarter": 3,
+            "period_date": "2026-06-28",
+        },
     }
     service._get_value_repo_by_form_type = Mock(return_value=repo)
 
@@ -251,7 +284,9 @@ def test_20f_amendment_replaces_annual_value_and_keeps_amendment_provenance(serv
     repo = Mock()
     existing_id = ObjectId()
     repo.find_existing_value.return_value = {
-        "_id": existing_id, "value": 111.0, "accession_number": "original-20f",
+        "_id": existing_id,
+        "value": 111.0,
+        "accession_number": "original-20f",
     }
     service._get_value_repo_by_form_type = Mock(return_value=repo)
     annual_statement = _statement(
@@ -259,7 +294,11 @@ def test_20f_amendment_replaces_annual_value_and_keeps_amendment_provenance(serv
     )
 
     result = service._create_value_record(
-        ObjectId(), annual_statement, _filing("20-F/A"), dict(ITEM), 123.0,
+        ObjectId(),
+        annual_statement,
+        _filing("20-F/A"),
+        dict(ITEM),
+        123.0,
         replace_existing=True,
     )
 
@@ -299,9 +338,17 @@ def test_reload_flag_threads_through_persist_statement_bundle(service, mocker):
         created_at=datetime.now(tz=timezone.utc),
         statement_id=ObjectId(),
         filing_id=ObjectId(),
-        concepts=[{"concept": "us-gaap:Revenues", "label": "Revenue", "value": 999.0,
-                   "period": "2026-03-29 00:00:00 to 2026-06-27 00:00:00",
-                   "path": "001", "order_key": "a", "abstract": False}],
+        concepts=[
+            {
+                "concept": "us-gaap:Revenues",
+                "label": "Revenue",
+                "value": 999.0,
+                "period": "2026-03-29 00:00:00 to 2026-06-27 00:00:00",
+                "path": "001",
+                "order_key": "a",
+                "abstract": False,
+            }
+        ],
         company_doc={"cik": "0000320193"},
     )
 
@@ -341,24 +388,42 @@ def test_conflicting_period_row_no_longer_crashes(mocker):
     client, db = _mongo_db_or_skip("filings_agent_dedup_regression")
     try:
         db["concept_values_quarterly"].create_index(
-            [("cik", ASCENDING), ("concept_id", ASCENDING),
-             ("reporting_period.fiscal_year", ASCENDING),
-             ("reporting_period.quarter", ASCENDING)],
-            unique=True, name="idx_unique_value",
+            [
+                ("cik", ASCENDING),
+                ("concept_id", ASCENDING),
+                ("reporting_period.fiscal_year", ASCENDING),
+                ("reporting_period.quarter", ASCENDING),
+            ],
+            unique=True,
+            name="idx_unique_value",
         )
         concept_id = ObjectId()
-        db["normalized_concepts_quarterly"].insert_one({
-            "_id": concept_id, "cik": "0000320193", "statement_type": "income",
-            "concept": "us-gaap:Revenues", "dimension_concept": False,
-            "path": "001", "order_key": "a",
-        })
-        db["concept_values_quarterly"].insert_one({
-            "cik": "0000320193", "concept_id": concept_id, "dimension_value": False,
-            "statement_type": "income", "value": 111111.0,
-            "accession_number": "acc-old",
-            "reporting_period": {"fiscal_year": 2026, "quarter": 3,
-                                 "period_date": "2026-06-28"},
-        })
+        db["normalized_concepts_quarterly"].insert_one(
+            {
+                "_id": concept_id,
+                "cik": "0000320193",
+                "statement_type": "income",
+                "concept": "us-gaap:Revenues",
+                "dimension_concept": False,
+                "path": "001",
+                "order_key": "a",
+            }
+        )
+        db["concept_values_quarterly"].insert_one(
+            {
+                "cik": "0000320193",
+                "concept_id": concept_id,
+                "dimension_value": False,
+                "statement_type": "income",
+                "value": 111111.0,
+                "accession_number": "acc-old",
+                "reporting_period": {
+                    "fiscal_year": 2026,
+                    "quarter": 3,
+                    "period_date": "2026-06-28",
+                },
+            }
+        )
 
         # A REAL connection to the throwaway database — mocking the connection
         # here would send the writes to Mock objects and prove nothing.
@@ -379,16 +444,30 @@ def test_conflicting_period_row_no_longer_crashes(mocker):
 
         def bundle():
             return StatementBundle(
-                company_cik="0000320193", statement_type="income", form_type="10-Q",
-                reporting_period={"fiscal_year": 2026, "quarter": 3,
-                                  "period_date": "2026-06-30"},
+                company_cik="0000320193",
+                statement_type="income",
+                form_type="10-Q",
+                reporting_period={
+                    "fiscal_year": 2026,
+                    "quarter": 3,
+                    "period_date": "2026-06-30",
+                },
                 created_at=datetime.now(tz=timezone.utc),
-                statement_id=ObjectId(), filing_id=ObjectId(),
-                concepts=[{"concept": "us-gaap:Revenues", "label": "Revenue",
-                           "value": 999.0,
-                           "period": "2026-03-29 00:00:00 to 2026-06-27 00:00:00",
-                           "level": 1, "order": 1, "abstract": False,
-                           "path": "001", "order_key": "a"}],
+                statement_id=ObjectId(),
+                filing_id=ObjectId(),
+                concepts=[
+                    {
+                        "concept": "us-gaap:Revenues",
+                        "label": "Revenue",
+                        "value": 999.0,
+                        "period": "2026-03-29 00:00:00 to 2026-06-27 00:00:00",
+                        "level": 1,
+                        "order": 1,
+                        "abstract": False,
+                        "path": "001",
+                        "order_key": "a",
+                    }
+                ],
                 company_doc={"cik": "0000320193", "name": "Apple Inc."},
             )
 
@@ -396,7 +475,12 @@ def test_conflicting_period_row_no_longer_crashes(mocker):
         assert service.persist_statement_bundle(bundle()) is True
         assert db["concept_values_quarterly"].count_documents({}) == 1
         assert db["concept_values_quarterly"].find_one({})["value"] == 999.0
-        assert db["concept_values_quarterly"].find_one({})["reporting_period"]["period_date"] == "2026-06-30"
+        assert (
+            db["concept_values_quarterly"].find_one({})["reporting_period"][
+                "period_date"
+            ]
+            == "2026-06-30"
+        )
 
         # B) reload: no crash, the row is REPLACED in place
         assert service.persist_statement_bundle(bundle(), replace_existing=True) is True
@@ -407,27 +491,31 @@ def test_conflicting_period_row_no_longer_crashes(mocker):
 
         # C) Existing 8-K record not in the 10-Q has its accession_number and dates aligned to the 10-Q
         other_concept_id = ObjectId()
-        db["concept_values_quarterly"].insert_one({
-            "cik": "0000320193",
-            "concept_id": other_concept_id,
-            "statement_type": "income",
-            "form_type": "8-K",
-            "accession_number": "0000320193-26-000001-8k",
-            "value": 123.0,
-            "reporting_period": {
-                "fiscal_year": 2026,
-                "quarter": 3,
-                "period_date": "2026-06-28",  # off-by-two dates from preliminary 8-K
-                "end_date": datetime(2026, 6, 28, tzinfo=timezone.utc),
-            },
-            "earning_data": True,
-        })
+        db["concept_values_quarterly"].insert_one(
+            {
+                "cik": "0000320193",
+                "concept_id": other_concept_id,
+                "statement_type": "income",
+                "form_type": "8-K",
+                "accession_number": "0000320193-26-000001-8k",
+                "value": 123.0,
+                "reporting_period": {
+                    "fiscal_year": 2026,
+                    "quarter": 3,
+                    "period_date": "2026-06-28",  # off-by-two dates from preliminary 8-K
+                    "end_date": datetime(2026, 6, 28, tzinfo=timezone.utc),
+                },
+                "earning_data": True,
+            }
+        )
         b10q = bundle()
         b10q.accession_number = "0000320193-26-000020-10q"
         assert service.persist_statement_bundle(b10q) is True
-        
+
         # The 8-K row survives (was not deleted/dropped) AND its accession_number & period_date are updated
-        row_8k = db["concept_values_quarterly"].find_one({"concept_id": other_concept_id})
+        row_8k = db["concept_values_quarterly"].find_one(
+            {"concept_id": other_concept_id}
+        )
         assert row_8k is not None
         assert row_8k["accession_number"] == "0000320193-26-000020-10q"
         assert row_8k["reporting_period"]["period_date"] == "2026-06-30"

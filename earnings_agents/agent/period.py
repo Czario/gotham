@@ -14,6 +14,7 @@ Design rules:
     When a release shows both a Q4 and a fiscal-year column, the fiscal-year
     (annual) column is authoritative — Q4 is never extracted.
 """
+
 from __future__ import annotations
 
 import json
@@ -94,7 +95,7 @@ FINALIZE_PERIOD_DESCRIPTION = (
     '  - period_end: "YYYY-MM-DD" (current period end date, e.g. "2026-07-26")\n'
     "  - quarter: 1, 2, 3, or null (null for annual)\n"
     "  - fiscal_year: the company fiscal year shown by the filing, as an integer\n"
-    '  - period_label: the exact current column header text with full month '
+    "  - period_label: the exact current column header text with full month "
     'name and year (e.g. "Three Months Ended July 26, 2026")'
 )
 
@@ -152,9 +153,7 @@ def require_detected_period(state: Any) -> DetectedPeriod:
     """
     raw = state.get("detected_period")
     if not isinstance(raw, dict):
-        raise PeriodDetectionError(
-            "period-agent result missing detected_period"
-        )
+        raise PeriodDetectionError("period-agent result missing detected_period")
 
     period_type = raw.get("period_type")
     if period_type not in ("annual", "quarterly"):
@@ -244,6 +243,7 @@ def parse_detected_period_end(state: Any) -> date | None:
 
 
 # ── Result parsing + business rules ─────────────────────────────────────────
+
 
 def _parse_period_end(raw: Any) -> date | None:
     """Parse an agent-supplied period end, accepting common formats:
@@ -382,7 +382,8 @@ def apply_period_business_rules(
         )
         logger.warning(
             "period rules: label %r has no parseable date — normalized to %r",
-            label, normalized,
+            label,
+            normalized,
         )
         label = normalized
 
@@ -399,6 +400,7 @@ def apply_period_business_rules(
 
 
 # ── Agent run ────────────────────────────────────────────────────────────────
+
 
 def run_period_detection(
     raw_text: str,
@@ -435,11 +437,13 @@ def run_period_detection(
     if cik:
         try:
             from earnings_agents.config import MEMORY_ENABLED
+
             if MEMORY_ENABLED:
                 from earnings_agents.agent.memory import (
                     build_remember_period_tool,
                     recall_memory,
                 )
+
                 mem = recall_memory(cik, types={"period"})
                 if mem["local_block"]:
                     system_prompt += "\n\n" + mem["local_block"]
@@ -466,7 +470,9 @@ def run_period_detection(
     )
 
     tools = build_pi_tools(
-        raw_text, cik=cik, company_name=company_name,
+        raw_text,
+        cik=cik,
+        company_name=company_name,
         company_industry=company_industry,
         document_map=document_map,
         include_find_sections=False,
@@ -497,14 +503,18 @@ def run_period_detection(
 
     logger.info(
         "period detection for %s: type=%s end=%s FY=%s quarter=%s label=%r",
-        ticker, validated["period_type"], validated["period_end"],
-        validated["fiscal_year"], validated["quarter"],
+        ticker,
+        validated["period_type"],
+        validated["period_end"],
+        validated["fiscal_year"],
+        validated["quarter"],
         validated["period_label"],
     )
     return validated
 
 
 # ── Graph node ───────────────────────────────────────────────────────────────
+
 
 def detect_period_node(state: EarningsAgentState) -> EarningsAgentState:
     """Agent-only period detection.  Failure → ``status="failed"`` (no fallback)."""
@@ -515,13 +525,16 @@ def detect_period_node(state: EarningsAgentState) -> EarningsAgentState:
 
     # The period agent needs the company's fiscal year-end as an anchor.
     from earnings_agents.integrations.normalize import get_company_by_ticker
+
     try:
         company = get_company_by_ticker(ticker)
     except Exception as exc:  # noqa: BLE001
         company = None
         report_call(f"  [period]  ✗ company lookup failed — {str(exc)[:60]}")
     if company is None:
-        report_call(f"  [period]  ✗ {ticker} not in normalize_data — cannot anchor period")
+        report_call(
+            f"  [period]  ✗ {ticker} not in normalize_data — cannot anchor period"
+        )
         return {
             **state,
             "status": "skipped",

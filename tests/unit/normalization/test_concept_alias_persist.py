@@ -1,4 +1,5 @@
 """Persister honours agent-decided concept aliases (no duplicate creation)."""
+
 from unittest.mock import Mock, patch
 
 from bson import ObjectId
@@ -29,7 +30,9 @@ def test_item_annotation_routes_to_existing_concept(mocker):
     target_id = ObjectId()
     mock_repo = Mock()
     mock_repo.find_existing.return_value = {"_id": target_id, "concept": OLD_TAG}
-    mocker.patch.object(service, "_get_concept_repo_by_form_type", return_value=mock_repo)
+    mocker.patch.object(
+        service, "_get_concept_repo_by_form_type", return_value=mock_repo
+    )
 
     item = {"concept": NEW_TAG, "label": "Revenue", "_concept_target": OLD_TAG}
 
@@ -48,7 +51,9 @@ def test_annotation_never_creates_a_new_concept(mocker):
     target_id = ObjectId()
     mock_repo = Mock()
     mock_repo.find_existing.side_effect = [{"_id": target_id, "concept": OLD_TAG}]
-    mocker.patch.object(service, "_get_concept_repo_by_form_type", return_value=mock_repo)
+    mocker.patch.object(
+        service, "_get_concept_repo_by_form_type", return_value=mock_repo
+    )
     create = mocker.patch.object(service, "_create_concept")
 
     item = {"concept": NEW_TAG, "_concept_target": OLD_TAG}
@@ -67,7 +72,9 @@ def test_stale_alias_target_falls_back_to_normal_creation(mocker):
         None,  # alias target not found
         {"_id": ObjectId(), "concept": NEW_TAG},  # incoming name exists
     ]
-    mocker.patch.object(service, "_get_concept_repo_by_form_type", return_value=mock_repo)
+    mocker.patch.object(
+        service, "_get_concept_repo_by_form_type", return_value=mock_repo
+    )
 
     item = {"concept": NEW_TAG, "_concept_target": OLD_TAG}
     cid = service._get_or_create_concept(
@@ -81,7 +88,9 @@ def test_no_annotation_creates_normally(mocker):
     new_id = ObjectId()
     mock_repo = Mock()
     mock_repo.find_existing.return_value = {"_id": new_id, "concept": NEW_TAG}
-    mocker.patch.object(service, "_get_concept_repo_by_form_type", return_value=mock_repo)
+    mocker.patch.object(
+        service, "_get_concept_repo_by_form_type", return_value=mock_repo
+    )
 
     item = {"concept": NEW_TAG}
     cid = service._get_or_create_concept(
@@ -108,7 +117,9 @@ def test_quarterly_concept_fallback_missing_resolves_none(mocker):
     service.quarterly_concept_repo = q_repo
     service.annual_concept_repo = a_repo
 
-    assert service._find_concept_in_any_collection("0001234567", "income", NEW_TAG) is None
+    assert (
+        service._find_concept_in_any_collection("0001234567", "income", NEW_TAG) is None
+    )
 
 
 def test_in_place_concept_update_reuses_id_and_records_aliases(mocker):
@@ -128,7 +139,9 @@ def test_in_place_concept_update_reuses_id_and_records_aliases(mocker):
     }
     mock_repo = Mock()
     mock_repo.find_existing.return_value = existing_doc
-    mocker.patch.object(service, "_get_concept_repo_by_form_type", return_value=mock_repo)
+    mocker.patch.object(
+        service, "_get_concept_repo_by_form_type", return_value=mock_repo
+    )
 
     item = {
         "concept": "us-gaap:CostOfGoodsAndServicesSold",
@@ -163,7 +176,10 @@ def test_concept_repository_find_existing_with_canonical_and_aliases(mocker):
     repo = ConceptRepository(mock_db_conn, "quarterly_concepts")
 
     # 1. Exact match
-    mock_coll.find_one.return_value = {"_id": ObjectId(), "concept": "us-gaap:CostOfRevenue"}
+    mock_coll.find_one.return_value = {
+        "_id": ObjectId(),
+        "concept": "us-gaap:CostOfRevenue",
+    }
     res1 = repo.find_existing("0001818874", "income", "us-gaap:CostOfRevenue")
     assert res1 is not None
     assert res1["concept"] == "us-gaap:CostOfRevenue"
@@ -174,9 +190,16 @@ def test_concept_repository_find_existing_with_canonical_and_aliases(mocker):
     mock_coll.find_one.side_effect = [
         None,  # exact
         None,  # alias
-        {"_id": doc_id, "concept": "us-gaap:CostOfRevenue", "path": "003.003", "order_key": "ba"},
+        {
+            "_id": doc_id,
+            "concept": "us-gaap:CostOfRevenue",
+            "path": "003.003",
+            "order_key": "ba",
+        },
     ]
-    res2 = repo.find_existing("0001818874", "income", "us-gaap:CostOfGoodsAndServicesSold")
+    res2 = repo.find_existing(
+        "0001818874", "income", "us-gaap:CostOfGoodsAndServicesSold"
+    )
     assert res2 is not None
     assert res2["_id"] == doc_id
     assert res2["path"] == "003.003"
@@ -203,7 +226,9 @@ def test_dimensional_merge_updates_concept_and_label_keeps_everything_else(mocke
     mock_repo.find_dimensional_existing.return_value = existing_doc
     mock_repo.find_dimensional_candidates_by_parent_name.return_value = [existing_doc]
     mock_repo.collection = Mock()
-    mocker.patch.object(service, "_get_concept_repo_by_form_type", return_value=mock_repo)
+    mocker.patch.object(
+        service, "_get_concept_repo_by_form_type", return_value=mock_repo
+    )
 
     parent_id = ObjectId()
     dimension_data = {
@@ -239,6 +264,3 @@ def test_dimensional_merge_updates_concept_and_label_keeps_everything_else(mocke
     # CRITICAL: path and order_key must NEVER be overwritten! They must remain as is!
     assert "path" not in combined_set
     assert "order_key" not in combined_set
-
-
-

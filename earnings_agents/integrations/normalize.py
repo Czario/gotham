@@ -4,6 +4,7 @@ Used when EARNINGS_SAVE_TARGET=normalize_data.  The module keeps a single
 shared MongoClient instance (same pattern as mongodb_client.py) and registers
 an atexit handler for clean shutdown.
 """
+
 from __future__ import annotations
 
 import atexit
@@ -37,6 +38,7 @@ def _get_client() -> MongoClient:  # type: ignore[type-arg]
 
 # ── Company lookup ───────────────────────────────────────────────────────────
 
+
 def get_company_by_ticker(ticker: str) -> dict[str, Any] | None:
     """Return ``{cik, name, fiscal_year_end_month, industry}`` for *ticker*.
 
@@ -53,7 +55,9 @@ def get_company_by_ticker(ticker: str) -> dict[str, Any] | None:
     )
     if doc is None:
         return None
-    fy_code: str = (doc.get("corporate_info") or {}).get("fiscal_year_end", "1231") or "1231"
+    fy_code: str = (doc.get("corporate_info") or {}).get(
+        "fiscal_year_end", "1231"
+    ) or "1231"
     try:
         fy_end_month = int(fy_code[:2])
         if not (1 <= fy_end_month <= 12):
@@ -81,7 +85,10 @@ def get_company_by_ticker(ticker: str) -> dict[str, Any] | None:
 # `source_form_type` is folded into `form_type` (the real filed SEC form), and
 # `extraction_status` was per-row bookkeeping nothing reads.
 _RETIRED_VALUE_FIELDS = (
-    "save_token", "source_lines", "source_form_type", "extraction_status",
+    "save_token",
+    "source_lines",
+    "source_form_type",
+    "extraction_status",
 )
 
 _SEC_FORM_RX = re.compile(r"^[A-Z0-9]{1,5}(?:-[A-Z0-9]{1,3})?(?:/A)?$")
@@ -195,13 +202,15 @@ def bootstrap_quarterly_concepts_from_annual(cik: str) -> int:
         quarterly.bulk_write(ref_updates, ordered=False)
 
     from earnings_agents.hooks import report_call
+
     report_call(
         f"  [db]  bootstrapped {len(new_ids)} quarterly concept(s) from annual "
         f"concepts for CIK {cik}"
     )
     logger.info(
         "quarterly concept bootstrap: copied %d annual concept row(s) for CIK %s",
-        len(new_ids), cik,
+        len(new_ids),
+        cik,
     )
     return len(new_ids)
 
@@ -384,6 +393,7 @@ def get_statement_concepts(
     collection_name = _concepts_collection(period)
     db = _get_client()[_NORMALIZE_DB]
     from earnings_agents.hooks import report_call as _report_call
+
     _report_call(f"  [db]  query {collection_name}  concepts for CIK {cik}")
 
     query: dict[str, Any] = {
@@ -413,36 +423,44 @@ def get_statement_concepts(
         # Recent-window filter with the system:/calculated exemption — those
         # concepts are always loaded (derivation targets), everything else
         # must be inside the recent-value window.
-        query["$and"] = [{
-            "$or": [
-                {"_id": {"$in": oids}},
-                {"concept": {"$regex": "^system:", "$options": "i"}},
-                {"calculated": {"$in": [True, "True", "true"]}},
-            ],
-        }]
+        query["$and"] = [
+            {
+                "$or": [
+                    {"_id": {"$in": oids}},
+                    {"concept": {"$regex": "^system:", "$options": "i"}},
+                    {"calculated": {"$in": [True, "True", "true"]}},
+                ],
+            }
+        ]
 
-    cursor = db[collection_name].find(
-        query,
-        {
-            "_id": 1,
-            "concept": 1,
-            "label": 1,
-            "path": 1,
-            "order_key": 1,
-            "statement_type": 1,
-            "dimension": 1,
-            "dimension_concept": 1,
-            "dimension_member": 1,
-            "dimension_member_label": 1,
-            "dimension_axis": 1,
-            "calculated": 1,
-        },
-    # path alone is not unique (sibling rows can share a path, disambiguated
-    # by order_key) — sort by both so row order is deterministic across runs.
-    ).sort([("path", 1), ("order_key", 1)])
+    cursor = (
+        db[collection_name]
+        .find(
+            query,
+            {
+                "_id": 1,
+                "concept": 1,
+                "label": 1,
+                "path": 1,
+                "order_key": 1,
+                "statement_type": 1,
+                "dimension": 1,
+                "dimension_concept": 1,
+                "dimension_member": 1,
+                "dimension_member_label": 1,
+                "dimension_axis": 1,
+                "calculated": 1,
+            },
+            # path alone is not unique (sibling rows can share a path, disambiguated
+            # by order_key) — sort by both so row order is deterministic across runs.
+        )
+        .sort([("path", 1), ("order_key", 1)])
+    )
 
     # First pass: collect rows with cleaned labels.
-    parsed: list[tuple[dict[str, Any], str, str, str, str]] = []  # (doc, head, member, member_tag, path)
+    parsed: list[
+        tuple[dict[str, Any], str, str, str, str]
+    ] = []  # (doc, head, member, member_tag, path)
     base_counts: dict[tuple[str, str], int] = {}
     base_key_counts: dict[tuple[str, str], int] = {}
     stmt_types_per_key: dict[str, set[str]] = {}
@@ -456,7 +474,9 @@ def get_statement_concepts(
             logger.debug(
                 "get_statement_concepts: dropping concept with empty label "
                 "(cik=%s concept=%s raw_label=%r)",
-                cik, concept, raw_label,
+                cik,
+                concept,
+                raw_label,
             )
             continue
         member_tag = d.get("dimension_member") or _extract_member_tag(raw_label)
@@ -466,7 +486,9 @@ def get_statement_concepts(
             logger.info(
                 "get_statement_concepts: skipping page-number path row "
                 "(cik=%s concept=%s path=%r)",
-                cik, concept, path,
+                cik,
+                concept,
+                path,
             )
             continue
         st = d.get("statement_type", "")
@@ -476,7 +498,8 @@ def get_statement_concepts(
         label_groups.setdefault(key, []).append(path)
         tkey = (
             f"{concept}|{member_tag}"
-            if member_tag and member_tag != concept else concept
+            if member_tag and member_tag != concept
+            else concept
         ).lower()
         base_key_counts[(st, tkey)] = base_key_counts.get((st, tkey), 0) + 1
         stmt_types_per_key.setdefault(tkey, set()).add(st)
@@ -517,7 +540,8 @@ def get_statement_concepts(
         # or us-gaap:NetIncomeLoss across income and cashflow).
         taxonomy_key = (
             f"{concept}|{member_tag}"
-            if member_tag and member_tag != concept else concept
+            if member_tag and member_tag != concept
+            else concept
         )
         tkey = taxonomy_key.lower()
         has_cross_stmt = len(stmt_types_per_key.get(tkey, set())) > 1
@@ -536,7 +560,11 @@ def get_statement_concepts(
             logger.debug(
                 "get_statement_concepts: dropping exact duplicate concept/path/order "
                 "%r (cik=%s concept=%s path=%r order_key=%r)",
-                final_label, cik, concept, path, order_key,
+                final_label,
+                cik,
+                concept,
+                path,
+                order_key,
             )
             continue
         seen_final.add(dedup_key)
@@ -585,32 +613,37 @@ def get_calculated_concepts(
     collection_name = _concepts_collection(period)
     db = _get_client()[_NORMALIZE_DB]
     from earnings_agents.hooks import report_call as _report_call
+
     _report_call(f"  [db]  query {collection_name}  calculated concepts for CIK {cik}")
-    cursor = db[collection_name].find(
-        {
-            "cik": cik,
-            "statement_type": {"$in": statement_types},
-            "abstract": {"$ne": True},
-            "hide": {"$ne": True},
-            "active": {"$ne": False},
-            "path": {"$not": _POLLUTED_PATH_RX},
-            "$or": [
-                {"concept": {"$regex": "^system:", "$options": "i"}},
-                {"calculated": {"$in": [True, "True", "true"]}},
-            ],
-        },
-        {
-            "_id": 1,
-            "concept": 1,
-            "label": 1,
-            "path": 1,
-            "order_key": 1,
-            "statement_type": 1,
-            "dimension": 1,
-            "dimension_concept": 1,
-            "calculated": 1,
-        },
-    ).sort([("path", 1), ("order_key", 1)])
+    cursor = (
+        db[collection_name]
+        .find(
+            {
+                "cik": cik,
+                "statement_type": {"$in": statement_types},
+                "abstract": {"$ne": True},
+                "hide": {"$ne": True},
+                "active": {"$ne": False},
+                "path": {"$not": _POLLUTED_PATH_RX},
+                "$or": [
+                    {"concept": {"$regex": "^system:", "$options": "i"}},
+                    {"calculated": {"$in": [True, "True", "true"]}},
+                ],
+            },
+            {
+                "_id": 1,
+                "concept": 1,
+                "label": 1,
+                "path": 1,
+                "order_key": 1,
+                "statement_type": 1,
+                "dimension": 1,
+                "dimension_concept": 1,
+                "calculated": 1,
+            },
+        )
+        .sort([("path", 1), ("order_key", 1)])
+    )
 
     out: list[dict[str, Any]] = []
     for d in cursor:
@@ -620,14 +653,18 @@ def get_calculated_concepts(
             logger.debug(
                 "get_calculated_concepts: dropping concept with empty label "
                 "(cik=%s concept=%s raw_label=%r)",
-                cik, d.get("concept", ""), raw_label,
+                cik,
+                d.get("concept", ""),
+                raw_label,
             )
             continue
         if _is_polluted_path(d.get("path", "") or ""):
             logger.info(
                 "get_calculated_concepts: skipping page-number path row "
                 "(cik=%s concept=%s path=%r)",
-                cik, d.get("concept", ""), d.get("path", ""),
+                cik,
+                d.get("concept", ""),
+                d.get("path", ""),
             )
             continue
         out.append(
@@ -646,7 +683,9 @@ def get_calculated_concepts(
 
     logger.debug(
         "get_calculated_concepts: found %d calculated concept(s) for cik=%s (%s)",
-        len(out), cik, period.period_type,
+        len(out),
+        cik,
+        period.period_type,
     )
     return out
 
@@ -674,6 +713,7 @@ _DURATION_RE = re.compile(
     r"\s+(weeks?|months?)\b",
     re.IGNORECASE,
 )
+
 
 def _extract_duration(period_str: str) -> tuple[int, str] | None:
     """Return ``(count, unit)`` parsed from *period_str*, or ``None``.
@@ -728,6 +768,7 @@ def parse_period_start_date(period: DetectedPeriod) -> date | None:
 
 # ── Exact-period operations ──────────────────────────────────────────────────
 
+
 def fiscal_period_exists(cik: str, period: DetectedPeriod) -> bool:
     """Return whether the canonical agent period already has values."""
     db = _get_client()[_NORMALIZE_DB]
@@ -738,9 +779,7 @@ def fiscal_period_exists(cik: str, period: DetectedPeriod) -> bool:
     }
     if period.quarter is not None:
         filt["reporting_period.quarter"] = period.quarter
-    return db[_values_collection(period)].count_documents(
-        filt, limit=1
-    ) > 0
+    return db[_values_collection(period)].count_documents(filt, limit=1) > 0
 
 
 def official_filing_period_exists(cik: str, period: DetectedPeriod) -> bool:
@@ -866,8 +905,9 @@ def upsert_concept_values(
     period_str = period.period_label or ""
     start_date = parse_period_start_date(period) if period_str else None
     # Store end_date as a native UTC datetime to match the existing collection schema.
-    end_datetime = datetime(end_date.year, end_date.month, end_date.day, 0, 0, 0,
-                            tzinfo=timezone.utc)
+    end_datetime = datetime(
+        end_date.year, end_date.month, end_date.day, 0, 0, 0, tzinfo=timezone.utc
+    )
     period_date_str = end_date.strftime("%Y-%m-%d")
     now = datetime.now(tz=timezone.utc)
 
@@ -889,7 +929,9 @@ def upsert_concept_values(
             if isinstance(ex, dict) and ex.get("concept_id"):
                 existing_by_cid[ex["concept_id"]] = ex
 
-    from data_normalization_service.services.revision_tracker import merge_value_observation
+    from data_normalization_service.services.revision_tracker import (
+        merge_value_observation,
+    )
 
     # Concept ids upserted by THIS call.  The post-write stale sweep deletes
     # only docs whose concept_id is not in here, which gives the same
@@ -914,7 +956,8 @@ def upsert_concept_values(
             logger.warning(
                 "upsert_concept_values: skipping concept %s — currency %r is "
                 "not a confirmed ISO code",
-                concept_id_str, meta.get("currency"),
+                concept_id_str,
+                meta.get("currency"),
             )
             continue
         dimension_value = bool(meta.get("dimension") or meta.get("dimension_concept"))
@@ -929,7 +972,9 @@ def upsert_concept_values(
             period_doc["quarter"] = quarter
             if start_date is not None:
                 period_doc["start_date"] = datetime(
-                    start_date.year, start_date.month, start_date.day,
+                    start_date.year,
+                    start_date.month,
+                    start_date.day,
                     tzinfo=timezone.utc,
                 )
 
@@ -943,7 +988,8 @@ def upsert_concept_values(
             "earning_data": True,
             "created_at": now,
             "dimension_value": dimension_value,
-            "calculated": bool(meta.get("calculated")) or concept_id_str in (derived_concept_ids or set()),
+            "calculated": bool(meta.get("calculated"))
+            or concept_id_str in (derived_concept_ids or set()),
             "currency": value_currency,
         }
         if dimension_value:
@@ -988,7 +1034,8 @@ def upsert_concept_values(
             and winner.get("accession_number") == existing_doc.get("accession_number")
             and isinstance(existing_value, (int, float))
             and float(existing_value) == float(merged["value"])
-            and math.copysign(1, float(existing_value)) == math.copysign(1, float(merged["value"]))
+            and math.copysign(1, float(existing_value))
+            == math.copysign(1, float(merged["value"]))
         )
         doc["is_restated"] = merged["is_restated"]
         doc["revisions"] = merged["revisions"]
@@ -997,7 +1044,12 @@ def upsert_concept_values(
         if merged.get("restated_info") is not None:
             doc["restated_info"] = merged["restated_info"]
         # If a formal 10-Q/10-K already owns this row, keep its form/accession/earning_data=False
-        if existing_doc and not existing_doc.get("earning_data") and (merged.get("winning_revision") or {}).get("role") != "preliminary_earnings":
+        if (
+            existing_doc
+            and not existing_doc.get("earning_data")
+            and (merged.get("winning_revision") or {}).get("role")
+            != "preliminary_earnings"
+        ):
             doc["earning_data"] = False
             if existing_doc.get("form_type"):
                 doc["form_type"] = existing_doc["form_type"]
@@ -1068,9 +1120,13 @@ def upsert_concept_values(
         if _deleted:
             logger.info(
                 "upsert_concept_values (--replace): deleted %d existing doc(s) for CIK %s %s before fresh insert",
-                _deleted, cik, format_period_label(period),
+                _deleted,
+                cik,
+                format_period_label(period),
             )
-            report_call(f"  [replace]  deleted {_deleted} existing doc(s) for {format_period_label(period)}")
+            report_call(
+                f"  [replace]  deleted {_deleted} existing doc(s) for {format_period_label(period)}"
+            )
         collection.bulk_write(ops, ordered=False)
     else:
         collection.bulk_write(ops, ordered=False)
@@ -1093,7 +1149,9 @@ def upsert_concept_values(
         if _del_count:
             logger.info(
                 "upsert_concept_values: swept %d stale doc(s) for CIK %s %s",
-                _del_count, cik, format_period_label(period),
+                _del_count,
+                cik,
+                format_period_label(period),
             )
 
     period_label = format_period_label(period)
@@ -1103,11 +1161,18 @@ def upsert_concept_values(
     if period_type == "quarterly":
         logger.info(
             "upsert_concept_values: %d concept(s) → %s  CIK %s FY%d Q%d",
-            len(ops), collection_name, cik, fiscal_year, quarter,
+            len(ops),
+            collection_name,
+            cik,
+            fiscal_year,
+            quarter,
         )
     else:
         logger.info(
             "upsert_concept_values: %d concept(s) → %s  CIK %s FY%d",
-            len(ops), collection_name, cik, fiscal_year,
+            len(ops),
+            collection_name,
+            cik,
+            fiscal_year,
         )
     return len(ops)

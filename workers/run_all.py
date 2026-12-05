@@ -9,6 +9,7 @@ set in the environment.  If either worker exits unexpectedly, the remaining
 worker is terminated and this process exits non-zero so Docker can restart the
 container cleanly.
 """
+
 from __future__ import annotations
 
 import os
@@ -18,7 +19,9 @@ import sys
 import time
 
 
-def _stop_all(procs: list[tuple[str, subprocess.Popen[bytes]]], timeout: float = 15.0) -> None:
+def _stop_all(
+    procs: list[tuple[str, subprocess.Popen[bytes]]], timeout: float = 15.0
+) -> None:
     for _, proc in procs:
         if proc.poll() is None:
             proc.terminate()
@@ -37,24 +40,43 @@ def _stop_all(procs: list[tuple[str, subprocess.Popen[bytes]]], timeout: float =
 
 def _clear_queues_on_start(queues: list[str]) -> None:
     """Delete pending jobs from *queues*, only when explicitly opted in."""
-    if os.getenv("CLEAR_QUEUES_ON_START", "0").strip().lower() not in {"1", "true", "yes", "on"}:
-        print("[supervisor] CLEAR_QUEUES_ON_START disabled; leaving existing queues intact", flush=True)
+    if os.getenv("CLEAR_QUEUES_ON_START", "0").strip().lower() not in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }:
+        print(
+            "[supervisor] CLEAR_QUEUES_ON_START disabled; leaving existing queues intact",
+            flush=True,
+        )
         return
     redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
     try:
         from redis import Redis
 
-        client = Redis.from_url(redis_url, decode_responses=True, socket_connect_timeout=5)
+        client = Redis.from_url(
+            redis_url, decode_responses=True, socket_connect_timeout=5
+        )
         try:
-            held = [k for q in queues for k in client.scan_iter(match=f"{q}:processing:*")]
+            held = [
+                k for q in queues for k in client.scan_iter(match=f"{q}:processing:*")
+            ]
             for key in [*queues, *held]:
                 count = client.llen(key)
                 client.delete(key)
-                print(f"[supervisor] cleared queue '{key}' ({count} item(s) removed)", flush=True)
+                print(
+                    f"[supervisor] cleared queue '{key}' ({count} item(s) removed)",
+                    flush=True,
+                )
         finally:
             client.close()
     except Exception as exc:  # noqa: BLE001
-        print(f"[supervisor] warning: could not clear queues on startup ({exc})", file=sys.stderr, flush=True)
+        print(
+            f"[supervisor] warning: could not clear queues on startup ({exc})",
+            file=sys.stderr,
+            flush=True,
+        )
 
 
 def main() -> int:
@@ -65,8 +87,20 @@ def main() -> int:
     _clear_queues_on_start([queue_10kq, queue_8k])
 
     specs = [
-        ("worker-10kq", [sys.executable, "-m", "workers.queue_worker", "--queue-name", queue_10kq]),
-        ("worker-8k", [sys.executable, "-m", "earnings_agents.cli.worker", "--queue-name", queue_8k]),
+        (
+            "worker-10kq",
+            [sys.executable, "-m", "workers.queue_worker", "--queue-name", queue_10kq],
+        ),
+        (
+            "worker-8k",
+            [
+                sys.executable,
+                "-m",
+                "earnings_agents.cli.worker",
+                "--queue-name",
+                queue_8k,
+            ],
+        ),
     ]
 
     procs: list[tuple[str, subprocess.Popen[bytes]]] = []

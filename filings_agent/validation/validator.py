@@ -4,6 +4,7 @@ Pure: given the in-memory bundles it returns a :class:`ValidationReport`.  No
 database access happens here (the validate *node* decides whether to persist
 the report).
 """
+
 from __future__ import annotations
 
 from typing import Any, Iterable, Optional
@@ -59,9 +60,7 @@ def validate_bundles(
         ticker=ticker or cik,
         form_type=form_type,
         accession_number=accession_number,
-        statement_types=[
-            getattr(b, "statement_type", "unknown") for b in bundle_list
-        ],
+        statement_types=[getattr(b, "statement_type", "unknown") for b in bundle_list],
         findings=findings,
         checks_run=checks_run,
     )

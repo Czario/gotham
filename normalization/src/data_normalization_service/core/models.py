@@ -1,6 +1,7 @@
 """
 Data models and DTOs for the normalization service.
 """
+
 from datetime import datetime
 from typing import Optional, Any, Dict, List
 from dataclasses import dataclass, field
@@ -10,6 +11,7 @@ from bson import ObjectId
 @dataclass
 class ConceptKey:
     """Key for caching normalized concepts."""
+
     cik: str
     statement_type: str
     concept: str
@@ -18,12 +20,10 @@ class ConceptKey:
         return hash((self.cik, self.statement_type, self.concept))
 
 
-
-
-
 @dataclass
 class ConceptDocument:
     """Represents a normalized concept document (includes both regular and dimensional concepts)."""
+
     company_cik: str
     statement_type: str
     concept: str
@@ -41,7 +41,9 @@ class ConceptDocument:
     # New flag to indicate if this is a dimensional concept
     dimension_concept: bool = False
     # Dimensional-specific fields (only used when dimension_concept=True)
-    concept_id: Optional[ObjectId] = None  # Original concept_id for dimensional concepts
+    concept_id: Optional[ObjectId] = (
+        None  # Original concept_id for dimensional concepts
+    )
     segment_type: Optional[str] = None  # business, product_service, geographic, etc.
 
     # Parent linkage — the line item this dimensional row hangs under.  ``concept``
@@ -54,7 +56,7 @@ class ConceptDocument:
     parent_concept_id: Optional[ObjectId] = None  # the parent row's _id (all rows)
     parent_header: Optional[str] = None  # grouping header this row falls under, if any
     row_key: Optional[str] = None  # canonical identity tuple, flattened
-    
+
     # New dimensional data fields from updated source structure
     context_id: Optional[str] = None
     unit_id: Optional[str] = None
@@ -84,7 +86,7 @@ class ConceptDocument:
             "hide": self.hide,
             "calculated": self.calculated,
             "dimension": self.dimension,
-            "dimension_concept": self.dimension_concept
+            "dimension_concept": self.dimension_concept,
         }
 
         # Parent linkage applies to EVERY row (main line items, custom: grouping
@@ -106,7 +108,7 @@ class ConceptDocument:
                 result["concept_id"] = self.concept_id
             if self.segment_type is not None:
                 result["segment_type"] = self.segment_type
-            
+
             # Add new dimensional data fields if they have values
             new_dimensional_fields = {
                 "context_id": self.context_id,
@@ -121,11 +123,11 @@ class ConceptDocument:
                 "parent_path": self.parent_path,
                 "row_key": self.row_key,
             }
-            
+
             for field_name, field_value in new_dimensional_fields.items():
                 if field_value is not None:
                     result[field_name] = field_value
-        
+
         return result
 
     def get_segment_identifier(self) -> str:
@@ -135,18 +137,18 @@ class ConceptDocument:
         return self.concept or "unknown"
 
 
-
-
-
 @dataclass
 class ValueDocument:
     """Represents a concept value document (includes both regular and dimensional values)."""
+
     concept_id: ObjectId
     company_cik: str
     statement_type: str
     form_type: str
     filing_id: Optional[ObjectId] = None  # Made optional - not needed in target db
-    reporting_period: Optional[Dict[str, Any]] = None  # Period information without period_type
+    reporting_period: Optional[Dict[str, Any]] = (
+        None  # Period information without period_type
+    )
     value: Optional[Any] = None
     created_at: Optional[datetime] = None
     # New flag to indicate if this is a dimensional value
@@ -154,8 +156,8 @@ class ValueDocument:
     # Dimensional-specific fields (only used when dimension_value=True)
     dimensional_concept_id: Optional[ObjectId] = None
     # Critical metadata fields to prevent data loss
-    fact_id: Optional[str] = None           # CRITICAL for auditing and traceability
-    decimals: Optional[str] = None          # CRITICAL for precision
+    fact_id: Optional[str] = None  # CRITICAL for auditing and traceability
+    decimals: Optional[str] = None  # CRITICAL for precision
     # Provenance: where this value came from. Defaults to primary XBRL statement
     # extraction; set to 'sec_companyfacts' for values recovered via the SEC
     # companyfacts API reconciliation pass.
@@ -175,9 +177,9 @@ class ValueDocument:
             "reporting_period": self.reporting_period,
             "value": self.value,
             "created_at": self.created_at,
-            "dimension_value": self.dimension_value
+            "dimension_value": self.dimension_value,
         }
-        
+
         # Only include filing_id if it's present (for backwards compatibility)
         if self.filing_id is not None:
             result["filing_id"] = self.filing_id
@@ -199,12 +201,10 @@ class ValueDocument:
         return result
 
 
-
-
-
 @dataclass
 class Company:
     """Represents a company document."""
+
     id: ObjectId
     cik: str
     name: str
@@ -216,18 +216,18 @@ class Company:
     updated_at: Optional[datetime] = None
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> 'Company':
+    def from_dict(cls, data: Dict[str, Any]) -> "Company":
         """Create instance from dictionary."""
         return cls(
-            id=data.get('_id') or ObjectId(),
-            cik=data['cik'],
-            name=data['name'],
-            ticker_symbol=data.get('ticker_symbol'),
-            corporate_info=data.get('corporate_info'),
-            industry=data.get('industry'),
-            market_info=data.get('market_info'),
-            created_at=data.get('created_at'),
-            updated_at=data.get('updated_at')
+            id=data.get("_id") or ObjectId(),
+            cik=data["cik"],
+            name=data["name"],
+            ticker_symbol=data.get("ticker_symbol"),
+            corporate_info=data.get("corporate_info"),
+            industry=data.get("industry"),
+            market_info=data.get("market_info"),
+            created_at=data.get("created_at"),
+            updated_at=data.get("updated_at"),
         )
 
     def to_dict(self) -> Dict[str, Any]:
@@ -241,13 +241,14 @@ class Company:
             "industry": self.industry,
             "market_info": self.market_info,
             "created_at": self.created_at,
-            "updated_at": self.updated_at
+            "updated_at": self.updated_at,
         }
 
 
 @dataclass
 class FinancialStatement:
     """Represents a financial statement document."""
+
     id: ObjectId
     company_cik: str
     filing_id: ObjectId
@@ -257,35 +258,36 @@ class FinancialStatement:
     financial_data: list
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> 'FinancialStatement':
+    def from_dict(cls, data: Dict[str, Any]) -> "FinancialStatement":
         """Create instance from dictionary."""
         return cls(
-            id=data['_id'],
-            company_cik=data['cik'],
-            filing_id=data['filing_id'],
-            statement_type=data['statement_type'],
-            reporting_period=data['reporting_period'],
-            created_at=data['created_at'],
-            financial_data=data['data']  # Use 'data' field from database
+            id=data["_id"],
+            company_cik=data["cik"],
+            filing_id=data["filing_id"],
+            statement_type=data["statement_type"],
+            reporting_period=data["reporting_period"],
+            created_at=data["created_at"],
+            financial_data=data["data"],  # Use 'data' field from database
         )
 
 
 @dataclass
 class Filing:
     """Represents a filing document."""
+
     id: ObjectId
     form_type: str
     accession_number: Optional[str] = None
     filing_date: Optional[str] = None
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> 'Filing':
+    def from_dict(cls, data: Dict[str, Any]) -> "Filing":
         """Create instance from dictionary."""
         return cls(
-            id=data['_id'],
-            form_type=data.get('form_type', 'UNKNOWN'),
-            accession_number=data.get('accession_number'),
-            filing_date=data.get('filing_date'),
+            id=data["_id"],
+            form_type=data.get("form_type", "UNKNOWN"),
+            accession_number=data.get("accession_number"),
+            filing_date=data.get("filing_date"),
         )
 
 
@@ -305,8 +307,8 @@ class StatementBundle:
 
     # ── statement / filing / company identity ──────────────────────────────
     company_cik: str
-    statement_type: str                 # income | balancesheet | cashflow
-    form_type: str                      # 10-K | 10-Q | ...
+    statement_type: str  # income | balancesheet | cashflow
+    form_type: str  # 10-K | 10-Q | ...
     reporting_period: Dict[str, Any]
     created_at: datetime
     statement_id: ObjectId
@@ -345,4 +347,4 @@ class StatementBundle:
     @property
     def is_allowed_statement_type(self) -> bool:
         """True when this statement type is materialized into the target DB."""
-        return self.statement_type in {'income', 'balancesheet', 'cashflow'}
+        return self.statement_type in {"income", "balancesheet", "cashflow"}

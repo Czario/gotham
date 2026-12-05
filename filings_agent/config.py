@@ -8,6 +8,7 @@ Provider variables (``LLM_PROVIDER`` and the per-provider blocks) exist for the
 ported ``filings_agent.llm`` factory.  The provider SDKs themselves are imported
 lazily by that module, so importing this config never requires them.
 """
+
 from __future__ import annotations
 
 import os
@@ -35,7 +36,9 @@ DEEPSEEK_API_KEY: str = os.getenv("DEEPSEEK_API_KEY", "")
 DEEPSEEK_BASE_URL: str = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
 DEEPSEEK_REQUEST_TIMEOUT: float = float(os.getenv("DEEPSEEK_REQUEST_TIMEOUT", "240"))
 DEEPSEEK_THINKING: str = os.getenv("DEEPSEEK_THINKING", "").strip().lower()
-DEEPSEEK_REASONING_EFFORT: str = os.getenv("DEEPSEEK_REASONING_EFFORT", "").strip().lower()
+DEEPSEEK_REASONING_EFFORT: str = (
+    os.getenv("DEEPSEEK_REASONING_EFFORT", "").strip().lower()
+)
 
 # ── Groq (used only when LLM_PROVIDER=groq) ────────────────────────────────
 GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
@@ -67,6 +70,7 @@ def get_model_name(provider: str, role: str | None = None) -> str:
         )
     return MODEL_NAME
 
+
 # ── Agent chat-model retries ───────────────────────────────────────────────
 # Retries for the tool-calling chat model used by the agent nodes (hierarchy
 # review, guidance).  Default 1 (and hard-capped at 3) — the hierarchy agent is
@@ -77,21 +81,30 @@ def get_model_name(provider: str, role: str | None = None) -> str:
 # Set 0 to bound a stall to exactly one timeout, at the cost of failing the
 # filing on the first provider error.
 MAX_RETRY_LIMIT: int = 3
-LLM_CHAT_MAX_RETRIES: int = min(MAX_RETRY_LIMIT, max(0, int(os.getenv("LLM_CHAT_MAX_RETRIES", "1"))))
+LLM_CHAT_MAX_RETRIES: int = min(
+    MAX_RETRY_LIMIT, max(0, int(os.getenv("LLM_CHAT_MAX_RETRIES", "1")))
+)
 
 # ── Node self-healing & ReAct loop retry bounds ────────────────────────────
 # Hard cap on recovery retries for operational exceptions in a LangGraph node
 # (max 3 retries).
-NODE_MAX_RETRIES: int = min(MAX_RETRY_LIMIT, max(0, int(os.getenv("NODE_MAX_RETRIES", "3"))))
+NODE_MAX_RETRIES: int = min(
+    MAX_RETRY_LIMIT, max(0, int(os.getenv("NODE_MAX_RETRIES", "3")))
+)
 # Hard cap on consecutive non-resolving turns inside run_agent_loop (e.g.
 # repeated tool errors, linter warnings, invalid JSON, or missing tool calls)
 # and total steps so an agent loop can never spin infinitely.
-AGENT_MAX_RETRIES: int = min(MAX_RETRY_LIMIT, max(1, int(os.getenv("AGENT_MAX_RETRIES", "3"))))
+AGENT_MAX_RETRIES: int = min(
+    MAX_RETRY_LIMIT, max(1, int(os.getenv("AGENT_MAX_RETRIES", "3")))
+)
 AGENT_MAX_STEPS: int = min(10, max(1, int(os.getenv("AGENT_MAX_STEPS", "8"))))
 
 # ── Dev LLM response cache (opt-in; never enable in production) ─────────────
 LLM_CACHE_ENABLED: bool = os.getenv("LLM_CACHE", "0").strip().lower() in {
-    "1", "true", "yes", "on"
+    "1",
+    "true",
+    "yes",
+    "on",
 }
 LLM_CACHE_DIR: str = os.getenv("LLM_CACHE_DIR", ".llm_cache")
 
@@ -101,7 +114,11 @@ LLM_CACHE_DIR: str = os.getenv("LLM_CACHE_DIR", ".llm_cache")
 # findings are recorded, the validation ceiling still excludes provably-wrong
 # concepts, but a filing is NEVER blocked from being written.
 STRICT_ACCURACY: bool = os.getenv("STRICT_ACCURACY", "0").strip().lower() not in {
-    "0", "false", "no", "off", ""
+    "0",
+    "false",
+    "no",
+    "off",
+    "",
 }
 
 # ── Validation / review behaviour ──────────────────────────────────────────
@@ -116,24 +133,28 @@ AGENT_MODE: str = os.getenv("AGENT_MODE", "strict").strip().lower()
 # When on, the judge is consulted only for the ambiguous middle — blocking
 # findings exist AND something is still writable — and may narrow the write or
 # opt into a partial write.  It can never widen the validation ceiling.
-AGENT_DECISION_ENABLED: bool = os.getenv("AGENT_DECISION_ENABLED", "0").strip().lower() in {
-    "1", "true", "yes", "on"
-}
+AGENT_DECISION_ENABLED: bool = os.getenv(
+    "AGENT_DECISION_ENABLED", "0"
+).strip().lower() in {"1", "true", "yes", "on"}
 
 # Enables the LLM review node (judgment calls).  Off = deterministic nodes only.
-AGENT_REVIEW_ENABLED: bool = os.getenv("AGENT_REVIEW_ENABLED", "1").strip().lower() not in {
-    "0", "false", "no", "off", ""
-}
+AGENT_REVIEW_ENABLED: bool = os.getenv(
+    "AGENT_REVIEW_ENABLED", "1"
+).strip().lower() not in {"0", "false", "no", "off", ""}
 
 # ── Forward-looking MD&A guidance ──────────────────────────────────────────
 GUIDANCE_ENABLED: bool = os.getenv("GUIDANCE_ENABLED", "1").strip().lower() not in {
-    "0", "false", "no", "off", ""
+    "0",
+    "false",
+    "no",
+    "off",
+    "",
 }
 # Enables the guidance LLM pass.  When off (or when no MD&A text is available)
 # the deterministic pipeline still runs; guidance is simply skipped.
-GUIDANCE_LLM_ENABLED: bool = os.getenv("GUIDANCE_LLM_ENABLED", "1").strip().lower() not in {
-    "0", "false", "no", "off", ""
-}
+GUIDANCE_LLM_ENABLED: bool = os.getenv(
+    "GUIDANCE_LLM_ENABLED", "1"
+).strip().lower() not in {"0", "false", "no", "off", ""}
 GUIDANCE_MAX_RECORDS: int = int(os.getenv("GUIDANCE_MAX_RECORDS", "15"))
 # Cap on the MD&A text handed to the guidance agent.
 GUIDANCE_MAX_CHARS: int = int(os.getenv("GUIDANCE_MAX_CHARS", "200000"))
@@ -143,7 +164,10 @@ GUIDANCE_MAX_CHARS: int = int(os.getenv("GUIDANCE_MAX_CHARS", "200000"))
 # Unlike the earning_agent, this is OPTIONAL and defaults to off so importing
 # the package never requires the variable to be set.
 MEMORY_ENABLED: bool = os.getenv("MEMORY_ENABLED", "0").strip().lower() in {
-    "1", "true", "yes", "on"
+    "1",
+    "true",
+    "yes",
+    "on",
 }
 
 # Window (in stored periods) used when prioritising concepts for review.
@@ -151,17 +175,21 @@ PROMPT_HISTORY_PERIODS: int = int(os.getenv("PROMPT_HISTORY_PERIODS", "3"))
 
 # ── Audit trail (P7) ───────────────────────────────────────────────────────
 # JSONL trail of every node transition, LLM step and tool call.
-AGENT_AUDIT_ENABLED: bool = os.getenv("AGENT_AUDIT_ENABLED", "1").strip().lower() not in {
-    "0", "false", "no", "off", ""
-}
+AGENT_AUDIT_ENABLED: bool = os.getenv(
+    "AGENT_AUDIT_ENABLED", "1"
+).strip().lower() not in {"0", "false", "no", "off", ""}
 AGENT_AUDIT_DIR: str = os.getenv("AGENT_AUDIT_DIR", "logs/agent_audit")
 
 # ── Durable run sessions / batch resume (P7) ───────────────────────────────
-AGENT_SESSION_ENABLED: bool = os.getenv("AGENT_SESSION_ENABLED", "1").strip().lower() not in {
-    "0", "false", "no", "off", ""
-}
+AGENT_SESSION_ENABLED: bool = os.getenv(
+    "AGENT_SESSION_ENABLED", "1"
+).strip().lower() not in {"0", "false", "no", "off", ""}
 # When true (default) a batch run skips companies a previous run of the same
 # session already completed.
 AGENT_BATCH_RESUME: bool = os.getenv("AGENT_BATCH_RESUME", "1").strip().lower() not in {
-    "0", "false", "no", "off", ""
+    "0",
+    "false",
+    "no",
+    "off",
+    "",
 }

@@ -1,10 +1,17 @@
 """Tests for excluding 404/555 polluted paths, ID-based concept updates by label, and value protection."""
+
 import pytest
 from bson import ObjectId
 from unittest.mock import MagicMock
 
-from data_normalization_service.database.database import is_polluted_path, _POLLUTED_PATH_RX, ConceptRepository
-from data_normalization_service.services.normalization_service import FinancialNormalizationService
+from data_normalization_service.database.database import (
+    is_polluted_path,
+    _POLLUTED_PATH_RX,
+    ConceptRepository,
+)
+from data_normalization_service.services.normalization_service import (
+    FinancialNormalizationService,
+)
 from data_normalization_service.core.models import Filing, FinancialStatement
 
 
@@ -92,14 +99,20 @@ def test_persist_statement_bundle_no_new_concept_only_writes_existing():
     service.concept_cache = {}
     service.last_write_failures = []
     service._ensure_company_in_target_from_dict = MagicMock()
-    service._create_concept = MagicMock(side_effect=AssertionError("must not create concepts"))
-    service._create_dimensional_concept = MagicMock(side_effect=AssertionError("must not create dim concepts"))
+    service._create_concept = MagicMock(
+        side_effect=AssertionError("must not create concepts")
+    )
+    service._create_dimensional_concept = MagicMock(
+        side_effect=AssertionError("must not create dim concepts")
+    )
     service._create_value_record = MagicMock()
-    service._resolve_concept_alias = MagicMock(side_effect=lambda cik, st, item, ft, repo: item.get("_concept_target"))
+    service._resolve_concept_alias = MagicMock(
+        side_effect=lambda cik, st, item, ft, repo: item.get("_concept_target")
+    )
 
     concept_repo = MagicMock()
-    concept_repo.find_existing.side_effect = (
-        lambda cik, st, concept, **kw: stored_rev if concept == "us-gaap:Revenues" else None
+    concept_repo.find_existing.side_effect = lambda cik, st, concept, **kw: (
+        stored_rev if concept == "us-gaap:Revenues" else None
     )
     concept_repo.collection.find_one.return_value = stored_rev
     service._get_concept_repo_by_form_type = MagicMock(return_value=concept_repo)
@@ -141,4 +154,3 @@ def test_persist_statement_bundle_no_new_concept_only_writes_existing():
     concept_repo.collection.update_one.assert_not_called()
     service._create_value_record.assert_called_once()
     assert service._create_value_record.call_args.kwargs["concept_id"] == stored_rev_id
-

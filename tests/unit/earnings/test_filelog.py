@@ -1,5 +1,6 @@
 """Tests for the per-run log file (Logs/<date-time>.log) that mirrors the
 admin-panel event stream."""
+
 from __future__ import annotations
 
 import os
@@ -41,7 +42,9 @@ class TestRunLogFile(unittest.TestCase):
     def test_same_second_collision_gets_unique_name(self):
         with tempfile.TemporaryDirectory() as tmp:
             a = RunLogFile("PYPL", None, log_dir=tmp)
-            b = RunLogFile("PYPL", None, log_dir=tmp)  # same ticker+second → next serial
+            b = RunLogFile(
+                "PYPL", None, log_dir=tmp
+            )  # same ticker+second → next serial
             try:
                 self.assertNotEqual(a.path, b.path)
                 self.assertRegex(Path(b.path).name, r"^0002-PYPL-\d{8}T\d{6}Z\.log$")
@@ -98,7 +101,9 @@ class TestRunLogFile(unittest.TestCase):
             log = RunLogFile("A", None, log_dir=tmp)
             log.close()
             content = Path(log.path).read_text(encoding="utf-8")
-            self.assertRegex(content.splitlines()[-1], r"^── run ended \d{4}-\d{2}-\d{2}T")
+            self.assertRegex(
+                content.splitlines()[-1], r"^── run ended \d{4}-\d{2}-\d{2}T"
+            )
 
     def test_recreates_deleted_log_dir_automatically(self):
         """If the Logs dir is deleted at any time, the next run re-creates it."""
@@ -117,7 +122,9 @@ class TestRunLogFile(unittest.TestCase):
             try:
                 self.assertTrue(Path(tmp).is_dir())
                 self.assertTrue(Path(log2.path).is_file())
-                self.assertIn("── run started", Path(log2.path).read_text(encoding="utf-8"))
+                self.assertIn(
+                    "── run started", Path(log2.path).read_text(encoding="utf-8")
+                )
             finally:
                 log2.close()
 
@@ -125,14 +132,19 @@ class TestRunLogFile(unittest.TestCase):
 class TestPublisherWritesToFile(unittest.TestCase):
     def test_publish_writes_lines_even_when_redis_unreachable(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with patch("earnings_agents.config.RUN_LOGS_DIR", tmp), \
-                 patch("earnings_agents.config.RUN_LOGS_ENABLED", True):
+            with (
+                patch("earnings_agents.config.RUN_LOGS_DIR", tmp),
+                patch("earnings_agents.config.RUN_LOGS_ENABLED", True),
+            ):
                 pub = WorkerProgressPublisher(
                     "redis://127.0.0.1:1", "PYPL", "req-1"
                 )  # unreachable Redis — file logging must still work
                 try:
-                    pub.publish("call", "[llm] chunk 1/1 → calling llm  (deepseek)",
-                                kind="call_llm")
+                    pub.publish(
+                        "call",
+                        "[llm] chunk 1/1 → calling llm  (deepseek)",
+                        kind="call_llm",
+                    )
                     pub.publish("mongodb_save_node", "✓ saved", kind="summary")
                 finally:
                     pub.close()
@@ -146,8 +158,10 @@ class TestPublisherWritesToFile(unittest.TestCase):
 
     def test_close_with_summary_lands_summary_in_final_line(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with patch("earnings_agents.config.RUN_LOGS_DIR", tmp), \
-                 patch("earnings_agents.config.RUN_LOGS_ENABLED", True):
+            with (
+                patch("earnings_agents.config.RUN_LOGS_DIR", tmp),
+                patch("earnings_agents.config.RUN_LOGS_ENABLED", True),
+            ):
                 pub = WorkerProgressPublisher(
                     "redis://127.0.0.1:1", "HIMS", "req-9"
                 )  # unreachable Redis — file logging must still work
@@ -164,13 +178,16 @@ class TestPublisherWritesToFile(unittest.TestCase):
             self.assertIn("(24 concepts)  (7 LLM calls)  33.3s", last)
             # the summary appears ONCE — in the final line, not duplicated
             self.assertEqual(
-                content.count("(7 LLM calls)"), 1,
+                content.count("(7 LLM calls)"),
+                1,
             )
 
     def test_disabled_via_config_writes_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with patch("earnings_agents.config.RUN_LOGS_DIR", tmp), \
-                 patch("earnings_agents.config.RUN_LOGS_ENABLED", False):
+            with (
+                patch("earnings_agents.config.RUN_LOGS_DIR", tmp),
+                patch("earnings_agents.config.RUN_LOGS_ENABLED", False),
+            ):
                 pub = WorkerProgressPublisher("redis://127.0.0.1:1", "PYPL", None)
                 pub.publish("call", "nothing to see")
                 pub.close()

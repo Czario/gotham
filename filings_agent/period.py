@@ -8,6 +8,7 @@ so this module only provides:
   consumes, and
 * :func:`build_detected_period` — build it from a bundle's ``reporting_period``.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass

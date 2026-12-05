@@ -3,6 +3,7 @@
 If an income statement lacks revenue, or a balance sheet lacks assets, this
 validator raises a finding so the review agent or fallback extractor can intervene.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -28,9 +29,19 @@ MANDATORY_CONCEPTS = {
         # US-GAAP, IFRS, bank/insurer, or custom tag is accepted and passed
         # to the ADK Hierarchy Agent instead of being blocked.
         "keywords": (
-            "revenue", "sales", "turnover", "operatingincome", "operating income",
-            "operating profit", "netincome", "net income", "profitloss",
-            "interestincome", "interest income", "feeincome", "premium",
+            "revenue",
+            "sales",
+            "turnover",
+            "operatingincome",
+            "operating income",
+            "operating profit",
+            "netincome",
+            "net income",
+            "profitloss",
+            "interestincome",
+            "interest income",
+            "feeincome",
+            "premium",
         ),
         "description": "Revenue or Operating Income",
     },

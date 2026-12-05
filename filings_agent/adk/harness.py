@@ -16,6 +16,7 @@ Implements the Google ADK agent hierarchy:
 When the ``google-adk`` package is installed in the environment, native ADK classes
 and ``LiteLlm`` model adapters are bridged automatically.
 """
+
 from __future__ import annotations
 
 import dataclasses
@@ -39,6 +40,7 @@ logger = logging.getLogger(__name__)
 # Optional native google-adk detection
 try:
     import google.adk as _native_adk  # type: ignore[import-untyped]
+
     _HAS_NATIVE_ADK = True
 except ImportError:
     _native_adk = None
@@ -148,7 +150,9 @@ class InvocationContext:
 
     session: ADKSession
     session_service: InMemorySessionService
-    artifact_service: InMemoryArtifactService = field(default_factory=InMemoryArtifactService)
+    artifact_service: InMemoryArtifactService = field(
+        default_factory=InMemoryArtifactService
+    )
     memory_service: InMemoryMemoryService = field(default_factory=InMemoryMemoryService)
     agent_name: str = ""
     iteration: int = 0
@@ -175,16 +179,26 @@ class ToolContext:
 class FunctionTool:
     """ADK FunctionTool wrapping a Python callable or LangChain @tool."""
 
-    def __init__(self, func: Any, *, name: Optional[str] = None, description: Optional[str] = None) -> None:
+    def __init__(
+        self,
+        func: Any,
+        *,
+        name: Optional[str] = None,
+        description: Optional[str] = None,
+    ) -> None:
         self.func = func
-        self.name = name or getattr(func, "name", None) or getattr(func, "__name__", "tool")
+        self.name = (
+            name or getattr(func, "name", None) or getattr(func, "__name__", "tool")
+        )
         self.description = (
             description
             or getattr(func, "description", None)
             or (getattr(func, "__doc__", "") or "").strip()
         )
 
-    def invoke(self, args: dict[str, Any], tool_context: Optional[ToolContext] = None) -> Any:
+    def invoke(
+        self, args: dict[str, Any], tool_context: Optional[ToolContext] = None
+    ) -> Any:
         if hasattr(self.func, "invoke") and callable(self.func.invoke):
             return self.func.invoke(args)
         if callable(self.func):
@@ -202,8 +216,12 @@ class ADKStepAgent:
         *,
         description: str = "",
         output_key: Optional[str] = None,
-        before_agent_callback: Optional[Callable[[InvocationContext], Optional[dict[str, Any]]]] = None,
-        after_agent_callback: Optional[Callable[[InvocationContext, dict[str, Any]], Optional[dict[str, Any]]]] = None,
+        before_agent_callback: Optional[
+            Callable[[InvocationContext], Optional[dict[str, Any]]]
+        ] = None,
+        after_agent_callback: Optional[
+            Callable[[InvocationContext, dict[str, Any]], Optional[dict[str, Any]]]
+        ] = None,
     ) -> None:
         self.name = name
         self.fn = fn
@@ -300,7 +318,9 @@ class ADKSequentialAgent:
         self.sub_agents = list(sub_agents)
         self.description = description
         self._agent_map: dict[str, Any] = {a.name: a for a in self.sub_agents}
-        self.entry_point = entry_point or (self.sub_agents[0].name if self.sub_agents else "")
+        self.entry_point = entry_point or (
+            self.sub_agents[0].name if self.sub_agents else ""
+        )
         self.edges: dict[str, Any] = dict(edges or {})
 
     def run(self, ctx: InvocationContext) -> Event:
@@ -315,11 +335,15 @@ class ADKSequentialAgent:
         current: Optional[str] = self.entry_point
         visited_steps = 0
         max_steps = max(len(self.sub_agents) * 4, 32)
-        while current and current not in ("__end__", "END") and visited_steps < max_steps:
+        while (
+            current and current not in ("__end__", "END") and visited_steps < max_steps
+        ):
             visited_steps += 1
             agent = self._agent_map.get(current)
             if agent is None:
-                logger.error("ADKSequentialAgent %s: unknown sub-agent %r", self.name, current)
+                logger.error(
+                    "ADKSequentialAgent %s: unknown sub-agent %r", self.name, current
+                )
                 break
             last_event = agent.run(ctx)
             route_spec = self.edges.get(current)
@@ -350,8 +374,12 @@ class ADKLlmAgent:
         finalize_description: Optional[str] = None,
         output_key: Optional[str] = None,
         max_steps: Optional[int] = None,
-        before_tool_callback: Optional[Callable[[ToolContext, dict[str, Any]], Optional[Any]]] = None,
-        after_tool_callback: Optional[Callable[[ToolContext, dict[str, Any], Any], Optional[Any]]] = None,
+        before_tool_callback: Optional[
+            Callable[[ToolContext, dict[str, Any]], Optional[Any]]
+        ] = None,
+        after_tool_callback: Optional[
+            Callable[[ToolContext, dict[str, Any], Any], Optional[Any]]
+        ] = None,
         on_event: Optional[Callable[[dict[str, Any]], None]] = None,
     ) -> None:
         self.name = name
@@ -445,7 +473,9 @@ class ADKGraphRunner:
         self.app_name = app_name
         self.last_session: Optional[ADKSession] = None
 
-    def invoke(self, state: dict[str, Any], config: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+    def invoke(
+        self, state: dict[str, Any], config: Optional[dict[str, Any]] = None
+    ) -> dict[str, Any]:
         """Execute the ADK agent pipeline on *state* and return the final state dict."""
         session = self.session_service.create_session(
             app_name=self.app_name,
@@ -454,7 +484,12 @@ class ADKGraphRunner:
         )
         # Stage SEC filing documents into ADK's InMemoryArtifactService so agents can
         # inspect them via ADK's built-in `load_artifacts` tool.
-        for artifact_key in ("sec_presentation", "mda_text", "html_text", "reporting_period"):
+        for artifact_key in (
+            "sec_presentation",
+            "mda_text",
+            "html_text",
+            "reporting_period",
+        ):
             if state.get(artifact_key) is not None:
                 self.artifact_service.save_artifact(
                     artifact_key,

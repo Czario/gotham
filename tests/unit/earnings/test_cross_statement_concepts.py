@@ -7,6 +7,7 @@ in both income and cashflow, or Cash in balancesheet and cashflow) are:
 3. Accessible via bare keys, statement-qualified keys, and statement aliases (|is, |bs, |cf).
 4. Correctly deaccumulated and marked derived in cashflow.
 """
+
 from __future__ import annotations
 
 import unittest
@@ -85,11 +86,17 @@ class TestCrossStatementConceptTaxonomyKeys(unittest.TestCase):
             fiscal_year=2026,
             period_label="Three Months Ended June 27, 2026",
         )
-        concepts = get_statement_concepts("0000320193", ["income", "cashflow"], period=period)
+        concepts = get_statement_concepts(
+            "0000320193", ["income", "cashflow"], period=period
+        )
         c_by_id = {c["_id"]: c for c in concepts}
 
-        self.assertEqual(c_by_id["id_cf"]["taxonomy_key"], "us-gaap:NetIncomeLoss|cashflow")
-        self.assertEqual(c_by_id["id_is"]["taxonomy_key"], "us-gaap:NetIncomeLoss|income")
+        self.assertEqual(
+            c_by_id["id_cf"]["taxonomy_key"], "us-gaap:NetIncomeLoss|cashflow"
+        )
+        self.assertEqual(
+            c_by_id["id_is"]["taxonomy_key"], "us-gaap:NetIncomeLoss|income"
+        )
         # Single-statement concept is not qualified with statement
         self.assertEqual(c_by_id["id_rev"]["taxonomy_key"], "us-gaap:Revenues")
 
@@ -134,7 +141,9 @@ class TestCrossStatementConceptMapping(unittest.TestCase):
     def test_bare_concept_key_maps_to_both_statements(self):
         """Reporting [us-gaap:NetIncomeLoss] must map to both income and cashflow concepts."""
         metrics = {"[us-gaap:NetIncomeLoss]": 29789000000}
-        concept_metrics, reverse_map, mapped_keys = map_concepts(metrics, self.target_concepts)
+        concept_metrics, reverse_map, mapped_keys = map_concepts(
+            metrics, self.target_concepts
+        )
 
         self.assertIn("id_income", concept_metrics)
         self.assertIn("id_cashflow", concept_metrics)
@@ -148,7 +157,9 @@ class TestCrossStatementConceptMapping(unittest.TestCase):
             "[us-gaap:CashAndCashEquivalentsAtCarryingValue|balancesheet]": 23426000000,
             "[us-gaap:CashAndCashEquivalentsAtCarryingValue|cashflow]": 31102000000,
         }
-        concept_metrics, reverse_map, mapped_keys = map_concepts(metrics, self.target_concepts)
+        concept_metrics, reverse_map, mapped_keys = map_concepts(
+            metrics, self.target_concepts
+        )
 
         self.assertEqual(concept_metrics["id_bs_cash"], 23426000000.0)
         self.assertEqual(concept_metrics["id_cf_cash"], 31102000000.0)
@@ -167,7 +178,9 @@ class TestCrossStatementConceptMapping(unittest.TestCase):
             "[us-gaap:NetIncomeLoss|is]": 29789000000,
             "[us-gaap:NetIncomeLoss|cf]": 29789000000,
         }
-        concept_metrics, reverse_map, mapped_keys = map_concepts(metrics, self.target_concepts)
+        concept_metrics, reverse_map, mapped_keys = map_concepts(
+            metrics, self.target_concepts
+        )
 
         self.assertEqual(concept_metrics["id_income"], 29789000000.0)
         self.assertEqual(concept_metrics["id_cashflow"], 29789000000.0)
@@ -175,7 +188,9 @@ class TestCrossStatementConceptMapping(unittest.TestCase):
     def test_label_mapping_across_statements(self):
         """Reporting row label 'Net Income' maps across both statements."""
         metrics = {"Net Income": 29789000000}
-        concept_metrics, reverse_map, mapped_keys = map_concepts(metrics, self.target_concepts)
+        concept_metrics, reverse_map, mapped_keys = map_concepts(
+            metrics, self.target_concepts
+        )
 
         self.assertIn("id_income", concept_metrics)
         self.assertIn("id_cashflow", concept_metrics)
@@ -188,21 +203,38 @@ class TestCrossStatementConceptMapping(unittest.TestCase):
         self.assertIsNotNone(c1)
         self.assertEqual(c1["_id"], "id_cashflow")
 
-        c2 = resolve_cashflow_concept("[us-gaap:NetIncomeLoss|cashflow]", self.target_concepts)
+        c2 = resolve_cashflow_concept(
+            "[us-gaap:NetIncomeLoss|cashflow]", self.target_concepts
+        )
         self.assertIsNotNone(c2)
         self.assertEqual(c2["_id"], "id_cashflow")
 
-        c3 = resolve_cashflow_concept("[us-gaap:NetIncomeLoss|cf]", self.target_concepts)
+        c3 = resolve_cashflow_concept(
+            "[us-gaap:NetIncomeLoss|cf]", self.target_concepts
+        )
         self.assertIsNotNone(c3)
         self.assertEqual(c3["_id"], "id_cashflow")
-
 
     def test_siblings_within_same_statement_not_mapped_by_bare_key(self):
         """Two siblings in the SAME statement sharing a base concept (e.g. ServiceMember under Rev and CoR)
         must NOT both be blindly assigned the bare key's value."""
         siblings = [
-            _make_concept("c_rev_srv", "Services Revenue", "001.001", "income", "us-gaap:ServiceMember", "us-gaap:ServiceMember|001.001"),
-            _make_concept("c_cor_srv", "Services Cost", "002.001", "income", "us-gaap:ServiceMember", "us-gaap:ServiceMember|002.001"),
+            _make_concept(
+                "c_rev_srv",
+                "Services Revenue",
+                "001.001",
+                "income",
+                "us-gaap:ServiceMember",
+                "us-gaap:ServiceMember|001.001",
+            ),
+            _make_concept(
+                "c_cor_srv",
+                "Services Cost",
+                "002.001",
+                "income",
+                "us-gaap:ServiceMember",
+                "us-gaap:ServiceMember|002.001",
+            ),
         ]
         metrics = {"[us-gaap:ServiceMember]": 5000}
         concept_metrics, reverse_map, mapped_keys = map_concepts(metrics, siblings)
@@ -212,6 +244,7 @@ class TestCrossStatementConceptMapping(unittest.TestCase):
     def test_map_concept_with_statement_type_filter(self):
         """map_concept tool respects statement_type argument."""
         from earnings_agents.agent.tools import build_pi_tools
+
         tools = build_pi_tools(
             document_text="line 1\nline 2",
             target_concepts=self.target_concepts,
@@ -220,10 +253,14 @@ class TestCrossStatementConceptMapping(unittest.TestCase):
         tool_dict = {t.name: t for t in tools}
         map_fn = tool_dict["map_concept"]
 
-        res_cf = map_fn.invoke({"metric_label": "Net Income", "statement_type": "cashflow"})
+        res_cf = map_fn.invoke(
+            {"metric_label": "Net Income", "statement_type": "cashflow"}
+        )
         self.assertIn("[us-gaap:NetIncomeLoss|cashflow]", res_cf)
 
-        res_is = map_fn.invoke({"metric_label": "Net Income", "statement_type": "income"})
+        res_is = map_fn.invoke(
+            {"metric_label": "Net Income", "statement_type": "income"}
+        )
         self.assertIn("[us-gaap:NetIncomeLoss|income]", res_is)
 
 

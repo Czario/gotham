@@ -4,6 +4,7 @@ These tests intentionally capture current earning-agent behavior. Phase 0 is a
 schema audit only; source-form and native-currency policy changes belong to
 later implementation phases.
 """
+
 from __future__ import annotations
 
 import unittest
@@ -96,9 +97,10 @@ class TestNormalizeDataValueContract(unittest.TestCase):
         self.assertNotIn("source_lines", doc)
         self.assertNotIn("save_token", doc)
         self.assertEqual(doc["accession_number"], "0001234567-26-000001")
-        self.assertEqual(doc["reporting_period"]["end_date"], datetime(
-            2026, 6, 30, tzinfo=timezone.utc
-        ))
+        self.assertEqual(
+            doc["reporting_period"]["end_date"],
+            datetime(2026, 6, 30, tzinfo=timezone.utc),
+        )
         self.assertEqual(doc["reporting_period"]["period_date"], "2026-06-30")
         self.assertEqual(doc["reporting_period"]["fiscal_year"], 2026)
         self.assertEqual(doc["reporting_period"]["quarter"], 2)
@@ -128,11 +130,14 @@ class TestFormTypeProvenance(unittest.TestCase):
     def _write(self, source_form_type, period_type="quarterly", currency="USD"):
         period = DetectedPeriod(
             period_type=period_type,
-            period_end=date(2026, 6, 30) if period_type == "quarterly" else date(2026, 12, 31),
+            period_end=date(2026, 6, 30)
+            if period_type == "quarterly"
+            else date(2026, 12, 31),
             quarter=2 if period_type == "quarterly" else None,
             fiscal_year=2026,
             period_label="Three Months Ended June 30, 2026"
-            if period_type == "quarterly" else "Year Ended December 31, 2026",
+            if period_type == "quarterly"
+            else "Year Ended December 31, 2026",
         )
         db = _Database()
         cid = "5072e8e0c9d3f4a1b2c3d4e5"
@@ -171,9 +176,7 @@ class TestFormTypeProvenance(unittest.TestCase):
         # Provenance unknown (e.g. an IR PDF) → the period-family label keeps
         # the field non-empty instead of guessing a real form.
         self.assertEqual(self._write(None)["form_type"], "10-Q")
-        self.assertEqual(
-            self._write(None, period_type="annual")["form_type"], "10-K"
-        )
+        self.assertEqual(self._write(None, period_type="annual")["form_type"], "10-K")
 
     def test_normalize_form_type_rejects_sentinels(self):
         from earnings_agents.integrations.normalize import normalize_form_type

@@ -21,8 +21,8 @@ GROQ_MODEL: str = os.getenv("GROQ_MODEL") or _MODEL_NAME or "openai/gpt-oss-120b
 GROQ_BASE_URL: str = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1")
 GROQ_REQUEST_TIMEOUT: float = float(os.getenv("GROQ_REQUEST_TIMEOUT", "60"))
 # Groq rate-limit budgets (free-tier defaults; override via env vars for paid plans).
-GROQ_RPM: int = int(os.getenv("GROQ_RPM", "30"))       # requests per minute
-GROQ_TPM: int = int(os.getenv("GROQ_TPM", "12000"))    # tokens per minute
+GROQ_RPM: int = int(os.getenv("GROQ_RPM", "30"))  # requests per minute
+GROQ_TPM: int = int(os.getenv("GROQ_TPM", "12000"))  # tokens per minute
 
 # DeepSeek settings (read when LLM_PROVIDER="deepseek").
 # deepseek-chat (fast/cheap), deepseek-reasoner (R1, slower, higher accuracy)
@@ -48,7 +48,9 @@ MONGODB_URI: str = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
 MONGODB_DB: str = os.getenv("MONGODB_DB", "earnings_db")
 # SEC-normalized concepts/values normally live in this DB.  Override only for
 # isolated staging/pilot runs; defaults to DATABASE_NAME or normalize_data.
-NORMALIZE_DB_NAME: str = os.getenv("NORMALIZE_DB_NAME") or os.getenv("DATABASE_NAME") or "normalize_data"
+NORMALIZE_DB_NAME: str = (
+    os.getenv("NORMALIZE_DB_NAME") or os.getenv("DATABASE_NAME") or "normalize_data"
+)
 MONGODB_COLLECTION: str = os.getenv("MONGODB_COLLECTION", "earnings")
 
 # Redis queue settings (used by the 8-K worker).
@@ -90,7 +92,11 @@ FETCH_TOTAL_MAX_CHARS: int = int(os.getenv("FETCH_TOTAL_MAX_CHARS", "4000000"))
 # When True (default), refuse to upsert a document that has unresolved
 # high-severity findings. When False, the document is saved regardless.
 STRICT_ACCURACY: bool = os.getenv("STRICT_ACCURACY", "1").strip().lower() not in {
-    "0", "false", "no", "off", ""
+    "0",
+    "false",
+    "no",
+    "off",
+    "",
 }
 
 # Dev LLM response cache — opt-in, never enabled in production.
@@ -98,7 +104,10 @@ STRICT_ACCURACY: bool = os.getenv("STRICT_ACCURACY", "1").strip().lower() not in
 # Responses are keyed by sha256(provider:model + prompt) and persist across
 # runs until the cache directory is deleted manually.
 LLM_CACHE_ENABLED: bool = os.getenv("LLM_CACHE", "0").strip().lower() in {
-    "1", "true", "yes", "on"
+    "1",
+    "true",
+    "yes",
+    "on",
 }
 LLM_CACHE_DIR: str = os.getenv("LLM_CACHE_DIR", ".llm_cache")
 
@@ -135,7 +144,10 @@ PROMPT_HISTORY_PERIODS: int = int(os.getenv("PROMPT_HISTORY_PERIODS", "3"))
 
 # Per-run log files mirroring the admin-panel event stream (Logs/<date-time>.log)
 RUN_LOGS_ENABLED: bool = os.getenv("RUN_LOGS_ENABLED", "1").strip().lower() not in {
-    "0", "false", "no", "off",
+    "0",
+    "false",
+    "no",
+    "off",
 }
 RUN_LOGS_DIR: str = os.getenv("RUN_LOGS_DIR", "logs")
 
@@ -148,16 +160,17 @@ RUN_LOGS_DIR: str = os.getenv("RUN_LOGS_DIR", "logs")
 # calculations project's `--calculate-q4 --statement is`.  Set to 0 to disable.
 CALCULATE_Q4_AFTER_ANNUAL: bool = os.getenv(
     "CALCULATE_Q4_AFTER_ANNUAL", "1"
-).strip().lower() not in {
-    "0", "false", "no", "off", ""
-}
+).strip().lower() not in {"0", "false", "no", "off", ""}
 
 # When False (default), Q4 is derived only when the annual value AND all of
 # Q1/Q2/Q3 exist for the concept — a missing quarter is never treated as 0
 # (that would fabricate a Q4 value).  Set to 1 to adopt the calculations
 # project's behavior of treating missing values as 0.
 Q4_ALLOW_INCOMPLETE: bool = os.getenv("Q4_ALLOW_INCOMPLETE", "0").strip().lower() in {
-    "1", "true", "yes", "on"
+    "1",
+    "true",
+    "yes",
+    "on",
 }
 
 # ── Forward-looking guidance extraction (guidance_values) ──────────────────
@@ -170,7 +183,11 @@ Q4_ALLOW_INCOMPLETE: bool = os.getenv("Q4_ALLOW_INCOMPLETE", "0").strip().lower(
 # source=manual protection.  Set to 0 to disable entirely (the agent then
 # ignores guidance sections exactly as before).
 GUIDANCE_ENABLED: bool = os.getenv("GUIDANCE_ENABLED", "1").strip().lower() not in {
-    "0", "false", "no", "off", ""
+    "0",
+    "false",
+    "no",
+    "off",
+    "",
 }
 
 # Max guidance records a single filing may contribute (cap on the agent's

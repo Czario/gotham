@@ -3,6 +3,7 @@
 Verifies consistency across statements in the same filing (e.g. Net Income
 on the Income Statement matching Net Income on the Cash Flow Statement).
 """
+
 from __future__ import annotations
 
 from typing import Any

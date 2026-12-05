@@ -1,4 +1,5 @@
 """Tests for shared SEC HTML table tools and the ADK HTML Extraction Agent."""
+
 import json
 from langchain_core.messages import AIMessage
 
@@ -28,7 +29,12 @@ SAMPLE_HTML = """
 
 def test_html_table_tools_list_read_search():
     tools = {t.name: t for t in build_html_table_tools(html_text=SAMPLE_HTML)}
-    assert set(tools) == {"find_html_table_by_value", "list_html_tables", "read_html_table", "search_html_text"}
+    assert set(tools) == {
+        "find_html_table_by_value",
+        "list_html_tables",
+        "read_html_table",
+        "search_html_text",
+    }
 
     val_out = tools["find_html_table_by_value"].invoke({"value": "22750560000"})
     assert "table_id=0" in val_out
@@ -61,15 +67,37 @@ class _ScriptedHTMLChat:
             return AIMessage(
                 content="",
                 tool_calls=[
-                    {"id": "c1", "name": "list_html_tables", "args": {"statement_hint": "income"}},
+                    {
+                        "id": "c1",
+                        "name": "list_html_tables",
+                        "args": {"statement_hint": "income"},
+                    },
                     {"id": "c2", "name": "read_html_table", "args": {"table_id": 0}},
                 ],
             )
         if self.step == 2:
             items = [
-                {"concept": "us-gaap:Revenues", "label": "Sales", "value": 22750560, "abstract": False, "is_per_share": False},
-                {"concept": "us-gaap:CostOfGoodsAndServicesSold", "label": "Cost of goods sold", "value": -16447260, "abstract": False, "is_per_share": False},
-                {"concept": "us-gaap:EarningsPerShareDiluted", "label": "Net earnings per share - diluted", "value": 6.32, "abstract": False, "is_per_share": True},
+                {
+                    "concept": "us-gaap:Revenues",
+                    "label": "Sales",
+                    "value": 22750560,
+                    "abstract": False,
+                    "is_per_share": False,
+                },
+                {
+                    "concept": "us-gaap:CostOfGoodsAndServicesSold",
+                    "label": "Cost of goods sold",
+                    "value": -16447260,
+                    "abstract": False,
+                    "is_per_share": False,
+                },
+                {
+                    "concept": "us-gaap:EarningsPerShareDiluted",
+                    "label": "Net earnings per share - diluted",
+                    "value": 6.32,
+                    "abstract": False,
+                    "is_per_share": True,
+                },
             ]
             return AIMessage(
                 content="",
@@ -89,7 +117,11 @@ class _ScriptedHTMLChat:
         return AIMessage(
             content="",
             tool_calls=[
-                {"id": "c4", "name": "finalize_html_extraction", "args": {"status": "done"}},
+                {
+                    "id": "c4",
+                    "name": "finalize_html_extraction",
+                    "args": {"status": "done"},
+                },
             ],
         )
 
@@ -146,4 +178,3 @@ def test_chromium_2d_grid_css_hierarchy_cues_and_hidden_exclusion():
     assert "Hidden Bogus Row" not in out
     assert "999,999" not in out
     assert "No matches" in tools["search_html_text"].invoke({"query": "0000320193"})
-

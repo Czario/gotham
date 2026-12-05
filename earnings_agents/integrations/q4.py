@@ -30,6 +30,7 @@ this pipeline's schema and invariants:
   • **Never fails a run**: every concept is processed independently; failures
     land in the returned summary (observability), never in the run status.
 """
+
 from __future__ import annotations
 
 import atexit
@@ -219,9 +220,7 @@ def _find_quarterly_concept(
             first = annual_path.split(".")[0]
             if first:
                 by_prefix = list(
-                    q_col.find(
-                        {**base, "path": {"$regex": f"^{re.escape(first)}\\."}}
-                    )
+                    q_col.find({**base, "path": {"$regex": f"^{re.escape(first)}\\."}})
                 )
                 for candidate in by_prefix:
                     if _label_matches(candidate):
@@ -231,9 +230,7 @@ def _find_quarterly_concept(
     dims = annual_concept.get("dimensions") or {}
     member = dims.get("explicitMember") or annual_concept.get("dimension_member")
     if member:
-        candidates = list(
-            q_col.find({**base, "dimensions.explicitMember": member})
-        )
+        candidates = list(q_col.find({**base, "dimensions.explicitMember": member}))
         if not candidates:
             candidates = list(q_col.find({**base, "dimension_member": member}))
         if candidates:
@@ -313,10 +310,13 @@ def _find_q3_ending_cash(
 
     all_q_concepts = list(q_col.find({"cik": cik}))
     ending_concepts = [
-        c for c in all_q_concepts
+        c
+        for c in all_q_concepts
         if is_ending_cash_concept(c.get("concept") or "", c.get("taxonomy_key") or "")
     ]
-    ending_concepts.sort(key=lambda d: 0 if (d.get("statement_type") or "").lower() == "cashflow" else 1)
+    ending_concepts.sort(
+        key=lambda d: 0 if (d.get("statement_type") or "").lower() == "cashflow" else 1
+    )
     for c in ending_concepts:
         cid = c.get("_id")
         if not cid:
@@ -363,7 +363,9 @@ def _build_q4_doc(
     end = rp.get("end_date")
     if not isinstance(end, datetime):
         end = datetime(
-            fallback_end.year, fallback_end.month, fallback_end.day,
+            fallback_end.year,
+            fallback_end.month,
+            fallback_end.day,
             tzinfo=timezone.utc,
         )
     period_date = rp.get("period_date") or end.strftime("%Y-%m-%d")
@@ -470,8 +472,8 @@ def calculate_q4_for_period(
         "fiscal_year": fiscal_year,
         "recalculated": recalculate,
         "processed": 0,
-        "calculated": 0,      # flow concepts — Q4 = Annual − (Q1+Q2+Q3)
-        "point_in_time": 0,   # point-in-time concepts — Q4 = Annual
+        "calculated": 0,  # flow concepts — Q4 = Annual − (Q1+Q2+Q3)
+        "point_in_time": 0,  # point-in-time concepts — Q4 = Annual
         "by_statement": {},
         "skipped": 0,
         "skipped_reasons": {},
@@ -492,7 +494,11 @@ def calculate_q4_for_period(
             _bump_skip(summary, "annual concept not found")
             continue
 
-        stmt = (annual_concept.get("statement_type") or statement_type or "income").strip().lower()
+        stmt = (
+            (annual_concept.get("statement_type") or statement_type or "income")
+            .strip()
+            .lower()
+        )
 
         # If target_statements is given, filter concepts
         if target_statements and stmt not in target_statements:
@@ -539,7 +545,8 @@ def calculate_q4_for_period(
 
         q_rows = _load_q_values(db, q_oid, cik, fiscal_year, stmt)
         mismatched = [
-            q for q, row in q_rows.items()
+            q
+            for q, row in q_rows.items()
             if _row_currency(row) not in (None, annual_currency)
         ]
         if mismatched:
@@ -554,7 +561,9 @@ def calculate_q4_for_period(
 
         is_beg_cash = is_beginning_cash_concept(concept_name, tkey)
         is_ending_cash = is_ending_cash_concept(concept_name, tkey)
-        is_point_in_time = is_ending_cash or _is_point_in_time_concept(concept_name, label, statement_type=stmt)
+        is_point_in_time = is_ending_cash or _is_point_in_time_concept(
+            concept_name, label, statement_type=stmt
+        )
 
         note = None
         if is_beg_cash:
@@ -581,9 +590,7 @@ def calculate_q4_for_period(
             q3 = q_rows.get(3)
             if not allow_incomplete:
                 missing = [
-                    f"Q{q}"
-                    for q, row in ((1, q1), (2, q2), (3, q3))
-                    if row is None
+                    f"Q{q}" for q, row in ((1, q1), (2, q2), (3, q3)) if row is None
                 ]
                 if missing:
                     summary["skipped"] += 1
@@ -626,9 +633,7 @@ def calculate_q4_for_period(
             else:
                 qv_col.insert_one(doc)
         except Exception as exc:  # noqa: BLE001 — per-concept, never fails the run
-            summary["errors"].append(
-                f"{concept_name} FY{fiscal_year}: {exc}"
-            )
+            summary["errors"].append(f"{concept_name} FY{fiscal_year}: {exc}")
             continue
 
         summary["processed"] += 1
@@ -643,8 +648,12 @@ def calculate_q4_for_period(
     logger.info(
         "calculate_q4_for_period: CIK %s FY%d (%s) — %d flow + %d point-in-time "
         "Q4 value(s), %d skipped, %d error(s)",
-        cik, fiscal_year, statement_type,
-        summary["calculated"], summary["point_in_time"],
-        summary["skipped"], len(summary["errors"]),
+        cik,
+        fiscal_year,
+        statement_type,
+        summary["calculated"],
+        summary["point_in_time"],
+        summary["skipped"],
+        len(summary["errors"]),
     )
     return summary

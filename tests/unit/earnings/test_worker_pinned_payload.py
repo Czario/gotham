@@ -3,6 +3,7 @@ the worker to the EXACT filing the poller saw — no submissions-API "latest
 8-K" scan (that scan races with fresh filings and caused last-quarter
 extraction).  Manual triggers (empty accession) keep their current behavior.
 """
+
 from __future__ import annotations
 
 import unittest

@@ -33,9 +33,12 @@ def test_foreign_annual_forms_have_annual_period_and_no_quarter(form):
 def test_foreign_annual_forms_use_twelve_month_duration(form):
     assert PeriodMatcher.get_target_duration_for_form(form) == 12
     assert is_annual_form(form)
-    assert FiscalYearCalculator.determine_quarter_from_form_and_date(
-        form, datetime(2025, 12, 31), "1231"
-    ) is None
+    assert (
+        FiscalYearCalculator.determine_quarter_from_form_and_date(
+            form, datetime(2025, 12, 31), "1231"
+        )
+        is None
+    )
 
 
 @pytest.mark.parametrize("form", ["20-F", "20-F/A"])
@@ -48,6 +51,9 @@ def test_foreign_annual_forms_prefer_and_validate_annual_statement_periods(form)
 
 def test_domestic_10k_still_uses_existing_annual_q4_convention():
     assert PeriodMatcher.get_target_duration_for_form("10-K") == 12
-    assert FiscalYearCalculator.determine_quarter_from_form_and_date(
-        "10-K", datetime(2025, 12, 31), "1231"
-    ) == 4
+    assert (
+        FiscalYearCalculator.determine_quarter_from_form_and_date(
+            "10-K", datetime(2025, 12, 31), "1231"
+        )
+        == 4
+    )

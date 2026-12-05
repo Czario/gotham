@@ -7,6 +7,7 @@ identifies the Income Statement, Balance Sheet, and Cash Flow Statement,
 determines the reporting unit multiplier (thousands/millions/ones), and
 submits structured line items via ``submit_html_statement``.
 """
+
 from __future__ import annotations
 
 import json
@@ -83,17 +84,22 @@ def _load_existing_concepts(
     for st in ("income", "balancesheet", "cashflow"):
         try:
             docs = [
-                r for r in repo.collection.find({
-                    "cik": str(cik),
-                    "statement_type": st,
-                    "dimension_concept": False,
-                    "path": {"$not": _POLLUTED_PATH_RX},
-                })
+                r
+                for r in repo.collection.find(
+                    {
+                        "cik": str(cik),
+                        "statement_type": st,
+                        "dimension_concept": False,
+                        "path": {"$not": _POLLUTED_PATH_RX},
+                    }
+                )
                 if not is_polluted_path(r.get("path"))
             ]
         except Exception:
             docs = []
-        docs.sort(key=lambda d: (str(d.get("order_key") or ""), str(d.get("path") or "")))
+        docs.sort(
+            key=lambda d: (str(d.get("order_key") or ""), str(d.get("path") or ""))
+        )
         out[st] = [
             {
                 "concept": d.get("concept"),
@@ -117,7 +123,9 @@ def _check_submitted_sanity(
     non_eps_vals = [
         abs(float(it["value"]))
         for it in items
-        if not it.get("abstract") and it.get("value") is not None and it.get("unit") != "USD/shares"
+        if not it.get("abstract")
+        and it.get("value") is not None
+        and it.get("unit") != "USD/shares"
     ]
     if non_eps_vals:
         med = sorted(non_eps_vals)[len(non_eps_vals) // 2]
@@ -131,7 +139,11 @@ def _check_submitted_sanity(
             )
 
     if st == "balancesheet":
-        by_concept = {str(it.get("concept") or ""): it.get("value") for it in items if it.get("value") is not None}
+        by_concept = {
+            str(it.get("concept") or ""): it.get("value")
+            for it in items
+            if it.get("value") is not None
+        }
         assets = by_concept.get("us-gaap:Assets")
         liab_eq = by_concept.get("us-gaap:LiabilitiesAndStockholdersEquity")
         if assets is not None and liab_eq is not None and assets != 0:
@@ -173,7 +185,9 @@ def extract_statements_from_html_agent(
         rows = concept_catalog.get(st) or []
         if not rows:
             return f"No existing concepts in DB for '{st}'. Assign best us-gaap:<Tag> or custom:<CamelCaseLabel>."
-        lines = [f"Existing DB concepts for '{st}' ({len(rows)} total) — reuse exact concept tags when rows match:"]
+        lines = [
+            f"Existing DB concepts for '{st}' ({len(rows)} total) — reuse exact concept tags when rows match:"
+        ]
         for r in rows[:150]:
             tag = r.get("concept") or ""
             lbl = r.get("label") or ""
@@ -204,7 +218,11 @@ def extract_statements_from_html_agent(
         mult = float(unit_multiplier or 1.0)
         p_date = period_date or str((reporting_period or {}).get("end_date") or "")
         stored_tags = (
-            {str(r.get("concept") or "") for r in (concept_catalog.get(st) or []) if r.get("concept")}
+            {
+                str(r.get("concept") or "")
+                for r in (concept_catalog.get(st) or [])
+                if r.get("concept")
+            }
             if no_new_concept
             else set()
         )
@@ -218,7 +236,9 @@ def extract_statements_from_html_agent(
                 if no_new_concept:
                     skipped_new += 1
                     continue
-                clean = "".join(w.capitalize() for w in str(it["label"]).split() if w.isalnum())
+                clean = "".join(
+                    w.capitalize() for w in str(it["label"]).split() if w.isalnum()
+                )
                 concept = f"custom:{clean or f'LineItem{idx + 1}'}"
             if no_new_concept and concept not in stored_tags:
                 skipped_new += 1
@@ -233,17 +253,19 @@ def extract_statements_from_html_agent(
                     val = num if is_eps else num * mult
                 except (TypeError, ValueError):
                     val = None
-            normalized_items.append({
-                "concept": concept,
-                "label": str(it["label"]).strip(),
-                "value": val,
-                "abstract": is_abs,
-                "parent_concept": it.get("parent_concept"),
-                "period": p_date,
-                "unit": "USD/shares" if is_eps else "USD",
-                "reading_order": idx + 1,
-                "source": "html_agent_extraction",
-            })
+            normalized_items.append(
+                {
+                    "concept": concept,
+                    "label": str(it["label"]).strip(),
+                    "value": val,
+                    "abstract": is_abs,
+                    "parent_concept": it.get("parent_concept"),
+                    "period": p_date,
+                    "unit": "USD/shares" if is_eps else "USD",
+                    "reading_order": idx + 1,
+                    "source": "html_agent_extraction",
+                }
+            )
 
         if not normalized_items:
             if no_new_concept and skipped_new:
@@ -264,7 +286,10 @@ def extract_statements_from_html_agent(
         warnings = _check_submitted_sanity(st, mult, normalized_items)
         msg = f"OK — recorded {len(normalized_items)} line item(s) for '{st}' (multiplier={mult})."
         if warnings:
-            msg += "\nWARNINGS (verify table header/signs and re-submit if wrong):\n- " + "\n- ".join(warnings)
+            msg += (
+                "\nWARNINGS (verify table header/signs and re-submit if wrong):\n- "
+                + "\n- ".join(warnings)
+            )
         return msg
 
     html_tools = build_html_table_tools(
@@ -284,7 +309,10 @@ def extract_statements_from_html_agent(
     )
     tools = list(html_tools) + [lookup_tool, submit_tool]
 
-    db_counts = {st: len(concept_catalog.get(st) or []) for st in ("income", "balancesheet", "cashflow")}
+    db_counts = {
+        st: len(concept_catalog.get(st) or [])
+        for st in ("income", "balancesheet", "cashflow")
+    }
     db_hint = (
         f" Existing DB concepts available: income={db_counts['income']}, "
         f"balancesheet={db_counts['balancesheet']}, cashflow={db_counts['cashflow']}."

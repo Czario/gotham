@@ -23,6 +23,7 @@ Store:
 * ``agent_memory_company`` — one doc per CIK: ``{cik, learnings, updated_at}``,
   each learning ``{id, type, text}``.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -49,10 +50,10 @@ _NOSKIP_WARNING = (
 # Dimension member / taxonomy metadata is NOT a label alias (Tier 0 keys
 # already handle it deterministically).
 _ALIAS_NOISE_RX = re.compile(
-    r"\b[a-z][\w-]*:[A-Za-z0-9_]+"   # taxonomy keys: us-gaap:…, country:…
-    r"|\[[^\]]*Member\]"             # [Member] dimension tags
-    r"|→"                            # arrow annotations
-    r"|\(segment\b",                 # (segment …
+    r"\b[a-z][\w-]*:[A-Za-z0-9_]+"  # taxonomy keys: us-gaap:…, country:…
+    r"|\[[^\]]*Member\]"  # [Member] dimension tags
+    r"|→"  # arrow annotations
+    r"|\(segment\b",  # (segment …
     re.IGNORECASE,
 )
 # Per-filing line numbers are unstable — they will be wrong next filing.
@@ -81,10 +82,12 @@ def _now() -> str:
 
 def _get_db():
     from earnings_agents.integrations.normalize import _get_client
+
     return _get_client()[_MEMORY_DB]
 
 
 # ── Recall (read path) ──────────────────────────────────────────────────────
+
 
 def _learning_to_line(l: dict) -> str | None:
     """Render one learning as a single advisory bullet."""
@@ -106,7 +109,8 @@ def recall_memory(
     db = _get_db()
     local_doc = db[_COMPANY_COL].find_one({"cik": str(cik)}) or {}
     learnings = [
-        l for l in (local_doc.get("learnings") or [])
+        l
+        for l in (local_doc.get("learnings") or [])
         if (types is None or l.get("type") in types)
     ]
     local_lines = [line for line in (_learning_to_line(l) for l in learnings) if line]
@@ -114,13 +118,15 @@ def recall_memory(
     if local_lines:
         local_block = (
             "COMPANY MEMORY (advisory — the filing is authoritative):\n"
-            + _NOSKIP_WARNING + "\n"
+            + _NOSKIP_WARNING
+            + "\n"
             + "\n".join(local_lines[:12])
         )
     return {"local_block": local_block, "local_doc": local_doc}
 
 
 # ── Write path — tools the agent calls mid-run ─────────────────────────────
+
 
 def _learning_key(l: dict) -> str:
     """Short, stable id: ``type`` + 10 hex chars of a sha1 of the text."""
@@ -194,11 +200,13 @@ def _persist(cik: str, kind: str, text: str) -> str:
     learnings.append({"id": key, "type": kind, "text": text})
     db[_COMPANY_COL].update_one(
         {"cik": cik},
-        {"$set": {
-            "cik": cik,
-            "updated_at": _now(),
-            "learnings": learnings[:_MAX_LEARNINGS],
-        }},
+        {
+            "$set": {
+                "cik": cik,
+                "updated_at": _now(),
+                "learnings": learnings[:_MAX_LEARNINGS],
+            }
+        },
         upsert=True,
     )
     return "Remembered"
@@ -312,7 +320,8 @@ def _remember_currency(cik: str, currency: Any, other_codes: Any = "") -> str:
             others.append(c)
     if others:
         return _persist(
-            cik, "currency",
+            cik,
+            "currency",
             f"Reports in {currency}; filing may also contain {', '.join(others)}.",
         )
     return _persist(cik, "currency", f"Reports in {currency}.")
@@ -330,7 +339,9 @@ def _remember_period(cik: str, period_type: Any, period_label: Any) -> str:
     label = str(period_label or "").strip()
     prefix = _PERIOD_DATE_RX.sub("", label).strip() if label else ""
     if not prefix:
-        prefix = "Three Months Ended" if period_type == "quarterly" else "Fiscal Year Ended"
+        prefix = (
+            "Three Months Ended" if period_type == "quarterly" else "Fiscal Year Ended"
+        )
     return _persist(cik, "period", f"Files {cadence}; period labels like '{prefix}'.")
 
 

@@ -18,6 +18,7 @@ Audits the complete stock for:
 Prioritizes Google ADK built-in tools (``load_artifacts``, ``load_memory``,
 ``exit_loop``) when consulting the ADK ``LlmAgent`` for stock-level repairs.
 """
+
 from __future__ import annotations
 
 import logging
@@ -38,7 +39,9 @@ from filings_agent.hooks import report_call
 logger = logging.getLogger(__name__)
 
 
-def _audit_cadence_hierarchy(concepts: list[dict[str, Any]], cadence: str) -> list[dict[str, Any]]:
+def _audit_cadence_hierarchy(
+    concepts: list[dict[str, Any]], cadence: str
+) -> list[dict[str, Any]]:
     """Deterministic whole-stock hierarchy audit for one cadence ('annual' or 'quarterly')."""
     issues: list[dict[str, Any]] = []
     by_stmt: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -63,25 +66,33 @@ def _audit_cadence_hierarchy(concepts: list[dict[str, Any]], cadence: str) -> li
 
             # 1. Polluted / 404 path check
             if not path or path == "404" or ".404" in path or path.startswith("404."):
-                issues.append({
-                    "type": "polluted_or_missing_path",
-                    "cadence": cadence,
-                    "statement_type": stmt_type,
-                    "concept": c_name,
-                    "path": path,
-                    "message": f"[{cadence}/{stmt_type}] Concept '{c_name}' has invalid/polluted path '{path}'",
-                })
+                issues.append(
+                    {
+                        "type": "polluted_or_missing_path",
+                        "cadence": cadence,
+                        "statement_type": stmt_type,
+                        "concept": c_name,
+                        "path": path,
+                        "message": f"[{cadence}/{stmt_type}] Concept '{c_name}' has invalid/polluted path '{path}'",
+                    }
+                )
 
             # 2. Orphan parent_concept check
-            if parent and str(parent) not in known_concepts and not str(parent).startswith("custom:"):
-                issues.append({
-                    "type": "orphan_parent_concept",
-                    "cadence": cadence,
-                    "statement_type": stmt_type,
-                    "concept": c_name,
-                    "parent_concept": parent,
-                    "message": f"[{cadence}/{stmt_type}] Concept '{c_name}' references missing parent '{parent}'",
-                })
+            if (
+                parent
+                and str(parent) not in known_concepts
+                and not str(parent).startswith("custom:")
+            ):
+                issues.append(
+                    {
+                        "type": "orphan_parent_concept",
+                        "cadence": cadence,
+                        "statement_type": stmt_type,
+                        "concept": c_name,
+                        "parent_concept": parent,
+                        "message": f"[{cadence}/{stmt_type}] Concept '{c_name}' references missing parent '{parent}'",
+                    }
+                )
 
             # 3. Duplicate (path, order_key) within same kind
             if path and order_key and path != "555":
@@ -94,32 +105,36 @@ def _audit_cadence_hierarchy(concepts: list[dict[str, Any]], cadence: str) -> li
         for (is_dim, path, order_key), names in path_order_seen.items():
             unique_names = sorted(set(names))
             if len(unique_names) > 1:
-                issues.append({
-                    "type": "duplicate_path_order_key",
-                    "cadence": cadence,
-                    "statement_type": stmt_type,
-                    "path": path,
-                    "order_key": order_key,
-                    "concepts": unique_names,
-                    "message": (
-                        f"[{cadence}/{stmt_type}] Duplicate (path={path}, order_key={order_key}) "
-                        f"shared by {unique_names}"
-                    ),
-                })
+                issues.append(
+                    {
+                        "type": "duplicate_path_order_key",
+                        "cadence": cadence,
+                        "statement_type": stmt_type,
+                        "path": path,
+                        "order_key": order_key,
+                        "concepts": unique_names,
+                        "message": (
+                            f"[{cadence}/{stmt_type}] Duplicate (path={path}, order_key={order_key}) "
+                            f"shared by {unique_names}"
+                        ),
+                    }
+                )
 
         for (parent_c, header), member_names in dims_by_parent.items():
             if header is None and len(set(member_names)) >= 3:
-                issues.append({
-                    "type": "ungrouped_dimensional_members",
-                    "cadence": cadence,
-                    "statement_type": stmt_type,
-                    "parent_concept": parent_c,
-                    "member_count": len(set(member_names)),
-                    "message": (
-                        f"[{cadence}/{stmt_type}] {len(set(member_names))} dimensional members under "
-                        f"'{parent_c}' lack a custom grouping header"
-                    ),
-                })
+                issues.append(
+                    {
+                        "type": "ungrouped_dimensional_members",
+                        "cadence": cadence,
+                        "statement_type": stmt_type,
+                        "parent_concept": parent_c,
+                        "member_count": len(set(member_names)),
+                        "message": (
+                            f"[{cadence}/{stmt_type}] {len(set(member_names))} dimensional members under "
+                            f"'{parent_c}' lack a custom grouping header"
+                        ),
+                    }
+                )
 
     return issues
 
@@ -148,7 +163,9 @@ def _audit_cadence_continuity_and_scale(
         if not isinstance(val, (int, float)):
             continue
         rp = v.get("reporting_period") or {}
-        end_s = str(rp.get("end_date") or rp.get("period_date") or v.get("period_key") or "")[:10]
+        end_s = str(
+            rp.get("end_date") or rp.get("period_date") or v.get("period_key") or ""
+        )[:10]
         if not end_s:
             continue
         cid = v.get("concept_id")
@@ -173,17 +190,19 @@ def _audit_cadence_continuity_and_scale(
         interior_universe = [p for p in all_stmt_periods if first_p < p < last_p]
         missing_interior = [p for p in interior_universe if p not in period_map]
         if missing_interior:
-            continuity_gaps.append({
-                "type": "cross_period_continuity_gap",
-                "cadence": cadence,
-                "statement_type": stmt_type,
-                "concept": c_name,
-                "missing_periods": missing_interior,
-                "message": (
-                    f"[{cadence}/{stmt_type}] '{c_name}' missing in interior period(s) "
-                    f"{missing_interior} (present in {first_p}..{last_p})"
-                ),
-            })
+            continuity_gaps.append(
+                {
+                    "type": "cross_period_continuity_gap",
+                    "cadence": cadence,
+                    "statement_type": stmt_type,
+                    "concept": c_name,
+                    "missing_periods": missing_interior,
+                    "message": (
+                        f"[{cadence}/{stmt_type}] '{c_name}' missing in interior period(s) "
+                        f"{missing_interior} (present in {first_p}..{last_p})"
+                    ),
+                }
+            )
 
         # Check adjacent periods for 500x+ scale jump (e.g. thousands vs millions error)
         for i in range(1, len(sorted_periods)):
@@ -192,21 +211,23 @@ def _audit_cadence_continuity_and_scale(
             if v_prev > 1.0 and v_curr > 1.0:
                 ratio = max(v_prev, v_curr) / min(v_prev, v_curr)
                 if ratio >= 500.0:
-                    scale_anomalies.append({
-                        "type": "cross_period_scale_jump",
-                        "cadence": cadence,
-                        "statement_type": stmt_type,
-                        "concept": c_name,
-                        "from_period": p_prev,
-                        "to_period": p_curr,
-                        "from_value": period_map[p_prev],
-                        "to_value": period_map[p_curr],
-                        "ratio": round(ratio, 1),
-                        "message": (
-                            f"[{cadence}/{stmt_type}] '{c_name}' jumped {ratio:,.1f}x between "
-                            f"{p_prev} ({period_map[p_prev]:,.2f}) and {p_curr} ({period_map[p_curr]:,.2f})"
-                        ),
-                    })
+                    scale_anomalies.append(
+                        {
+                            "type": "cross_period_scale_jump",
+                            "cadence": cadence,
+                            "statement_type": stmt_type,
+                            "concept": c_name,
+                            "from_period": p_prev,
+                            "to_period": p_curr,
+                            "from_value": period_map[p_prev],
+                            "to_value": period_map[p_curr],
+                            "ratio": round(ratio, 1),
+                            "message": (
+                                f"[{cadence}/{stmt_type}] '{c_name}' jumped {ratio:,.1f}x between "
+                                f"{p_prev} ({period_map[p_prev]:,.2f}) and {p_curr} ({period_map[p_curr]:,.2f})"
+                            ),
+                        }
+                    )
 
     return continuity_gaps, scale_anomalies
 
@@ -234,20 +255,44 @@ def run_complete_stock_audit(
     scale_anomalies: list[dict[str, Any]] = []
 
     for cadence, c_coll_name, legacy_c_coll_name, v_coll_name in (
-        ("annual", "normalized_concepts_annual", "concepts_annual", "concept_values_annual"),
-        ("quarterly", "normalized_concepts_quarterly", "concepts_quarterly", "concept_values_quarterly"),
+        (
+            "annual",
+            "normalized_concepts_annual",
+            "concepts_annual",
+            "concept_values_annual",
+        ),
+        (
+            "quarterly",
+            "normalized_concepts_quarterly",
+            "concepts_quarterly",
+            "concept_values_quarterly",
+        ),
     ):
         try:
             c_docs = []
             try:
-                c_docs = list(target_db[c_coll_name].find({"cik": {"$in": [padded_cik, padded_cik.lstrip("0")]}}))
+                c_docs = list(
+                    target_db[c_coll_name].find(
+                        {"cik": {"$in": [padded_cik, padded_cik.lstrip("0")]}}
+                    )
+                )
             except Exception:
                 c_docs = []
             if not c_docs:
-                c_docs = list(target_db[legacy_c_coll_name].find({"cik": {"$in": [padded_cik, padded_cik.lstrip("0")]}}))
-            v_docs = list(target_db[v_coll_name].find({"cik": {"$in": [padded_cik, padded_cik.lstrip("0")]}}))
+                c_docs = list(
+                    target_db[legacy_c_coll_name].find(
+                        {"cik": {"$in": [padded_cik, padded_cik.lstrip("0")]}}
+                    )
+                )
+            v_docs = list(
+                target_db[v_coll_name].find(
+                    {"cik": {"$in": [padded_cik, padded_cik.lstrip("0")]}}
+                )
+            )
         except Exception as exc:
-            logger.warning("stock_audit: could not query %s for %s: %s", cadence, padded_cik, exc)
+            logger.warning(
+                "stock_audit: could not query %s for %s: %s", cadence, padded_cik, exc
+            )
             continue
 
         if c_docs:
@@ -333,7 +378,9 @@ def make_stock_audit_node(
             db = getattr(report_store, "_db", None) or getattr(report_store, "db", None)
 
         try:
-            audit_summary = run_complete_stock_audit(cik, target_db=db, chat_llm=chat_llm)
+            audit_summary = run_complete_stock_audit(
+                cik, target_db=db, chat_llm=chat_llm
+            )
         except Exception as exc:  # noqa: BLE001 — never fail the company stage
             logger.warning("stock_audit failed for %s: %s", cik, exc)
             audit_summary = {"status": "failed", "error": str(exc), "total_issues": 0}

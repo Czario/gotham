@@ -24,6 +24,7 @@ instant) so it can never put a YTD figure into a quarterly slot.
 For per-filing incremental use, pass target_period_end to reconcile_company so
 only the freshly-processed filing's period is reconciled (still one API call).
 """
+
 import logging
 from collections import defaultdict
 from datetime import datetime, timedelta
@@ -57,7 +58,10 @@ class CompanyFactsReconciliationService:
     # Gap detection
     # ------------------------------------------------------------------ #
     def _find_interpolation_gaps(
-        self, cik: str, concepts_coll: str, values_coll: str,
+        self,
+        cik: str,
+        concepts_coll: str,
+        values_coll: str,
         include_edge: bool = True,
     ) -> Tuple[List[Dict[str, Any]], Dict[Tuple[str, str], ObjectId]]:
         """Return fillable gaps for a company and a map for concept lookup.
@@ -144,16 +148,20 @@ class CompanyFactsReconciliationService:
                 # confirming companyfacts fact before anything is inserted.
                 if not include_edge and not (lo < p < hi):
                     continue
-                gaps.append({
-                    "statement_type": stype,
-                    "canonical": canon,
-                    "period_end": p,
-                    "period_str": p.strftime("%Y-%m-%d"),
-                    "is_instant": period_is_instant.get((stype, p), False),
-                    # Expected duration (days) learned from same-month filled
-                    # values in this group; None if unknown.
-                    "expected_duration": group_month_duration[(stype, canon)].get(p.month),
-                })
+                gaps.append(
+                    {
+                        "statement_type": stype,
+                        "canonical": canon,
+                        "period_end": p,
+                        "period_str": p.strftime("%Y-%m-%d"),
+                        "is_instant": period_is_instant.get((stype, p), False),
+                        # Expected duration (days) learned from same-month filled
+                        # values in this group; None if unknown.
+                        "expected_duration": group_month_duration[(stype, canon)].get(
+                            p.month
+                        ),
+                    }
+                )
         return gaps, concept_index
 
     @staticmethod
@@ -171,11 +179,14 @@ class CompanyFactsReconciliationService:
     # companyfacts lookup
     # ------------------------------------------------------------------ #
     @staticmethod
-    def _duration_ok(start: str, end: str, frequency: str,
-                     expected: Optional[int] = None) -> bool:
+    def _duration_ok(
+        start: str, end: str, frequency: str, expected: Optional[int] = None
+    ) -> bool:
         try:
-            d = (datetime.strptime(end, "%Y-%m-%d") -
-                 datetime.strptime(start, "%Y-%m-%d")).days
+            d = (
+                datetime.strptime(end, "%Y-%m-%d")
+                - datetime.strptime(start, "%Y-%m-%d")
+            ).days
         except (ValueError, TypeError):
             return False
         # Prefer the duration convention learned from the group's filled values
@@ -187,7 +198,10 @@ class CompanyFactsReconciliationService:
         return _QUARTERLY_MIN <= d <= _QUARTERLY_MAX
 
     def _match_fact(
-        self, facts: Dict[str, Any], tags: Tuple[str, ...], gap: Dict[str, Any],
+        self,
+        facts: Dict[str, Any],
+        tags: Tuple[str, ...],
+        gap: Dict[str, Any],
         frequency: str,
     ) -> Optional[Dict[str, Any]]:
         """Find a companyfacts fact matching the gap's period and duration.
@@ -215,39 +229,47 @@ class CompanyFactsReconciliationService:
                             continue
                     else:
                         if not start or not self._duration_ok(
-                                start, end_str, frequency, expected):
+                            start, end_str, frequency, expected
+                        ):
                             continue
                     form = f.get("form", "")
-                    candidates.append({
-                        "value": f.get("val"),
-                        "tag": tag,
-                        "short_tag": short,
-                        "unit": unit,
-                        "decimals": f.get("decimals"),
-                        "accession": f.get("accn"),
-                        "start": start,
-                        "end": end_str,
-                        "frame": f.get("frame"),
-                        "form_match": form.startswith(want_form),
-                        "fy": f.get("fy"),
-                    })
+                    candidates.append(
+                        {
+                            "value": f.get("val"),
+                            "tag": tag,
+                            "short_tag": short,
+                            "unit": unit,
+                            "decimals": f.get("decimals"),
+                            "accession": f.get("accn"),
+                            "start": start,
+                            "end": end_str,
+                            "frame": f.get("frame"),
+                            "form_match": form.startswith(want_form),
+                            "fy": f.get("fy"),
+                        }
+                    )
         if not candidates:
             return None
         # Prefer: form match, then a "frame" (SEC's canonical period), then
         # the canonical tag order (tags[0] is canonical).
         tag_rank = {t: i for i, t in enumerate(tags)}
-        candidates.sort(key=lambda c: (
-            not c["form_match"],
-            c["frame"] is None,
-            tag_rank.get(c["tag"], 99),
-        ))
+        candidates.sort(
+            key=lambda c: (
+                not c["form_match"],
+                c["frame"] is None,
+                tag_rank.get(c["tag"], 99),
+            )
+        )
         return candidates[0]
 
     # ------------------------------------------------------------------ #
     # Orchestration
     # ------------------------------------------------------------------ #
     def reconcile_company(
-        self, cik: str, frequency: str = "annual", dry_run: bool = False,
+        self,
+        cik: str,
+        frequency: str = "annual",
+        dry_run: bool = False,
         include_edge: bool = True,
         target_period_end: Optional[datetime] = None,
     ) -> Dict[str, int]:
@@ -266,12 +288,16 @@ class CompanyFactsReconciliationService:
         identify their visible SEC HTML cells.
         """
         if frequency == "annual":
-            concepts_coll, values_coll = ("normalized_concepts_annual",
-                                          "concept_values_annual")
+            concepts_coll, values_coll = (
+                "normalized_concepts_annual",
+                "concept_values_annual",
+            )
             form_type = "10-K"
         else:
-            concepts_coll, values_coll = ("normalized_concepts_quarterly",
-                                          "concept_values_quarterly")
+            concepts_coll, values_coll = (
+                "normalized_concepts_quarterly",
+                "concept_values_quarterly",
+            )
             form_type = "10-Q"
 
         # Retrieve fiscal_year_end_code and convention so the reporting_period can include quarter.
@@ -280,23 +306,29 @@ class CompanyFactsReconciliationService:
         try:
             company_doc = self.db.companies.find_one(
                 {"cik": str(cik)},
-                {"corporate_info.fiscal_year_end": 1, "fiscal_year_convention": 1}
+                {"corporate_info.fiscal_year_end": 1, "fiscal_year_convention": 1},
             )
             if company_doc:
-                fiscal_year_end_code = (
-                    company_doc.get("corporate_info", {}).get("fiscal_year_end")
+                fiscal_year_end_code = company_doc.get("corporate_info", {}).get(
+                    "fiscal_year_end"
                 )
                 fiscal_year_convention = company_doc.get("fiscal_year_convention")
         except Exception:
             pass
 
         gaps, concept_index = self._find_interpolation_gaps(
-            cik, concepts_coll, values_coll, include_edge=include_edge)
+            cik, concepts_coll, values_coll, include_edge=include_edge
+        )
         if target_period_end is not None:
             gaps = [g for g in gaps if g["period_end"] == target_period_end]
 
-        stats = {"gaps": len(gaps), "filled": 0, "skipped_unverified": 0,
-                 "skipped_absent": 0, "skipped_exists": 0}
+        stats = {
+            "gaps": len(gaps),
+            "filled": 0,
+            "skipped_unverified": 0,
+            "skipped_absent": 0,
+            "skipped_exists": 0,
+        }
         if not gaps:
             return stats
 
@@ -308,14 +340,17 @@ class CompanyFactsReconciliationService:
 
         if facts and not fiscal_year_convention:
             from utilities.helpers.period_utils import FiscalYearCalculator
-            fiscal_year_convention = FiscalYearCalculator.detect_convention_from_company_facts(
-                facts, fiscal_year_end_code
+
+            fiscal_year_convention = (
+                FiscalYearCalculator.detect_convention_from_company_facts(
+                    facts, fiscal_year_end_code
+                )
             )
             if fiscal_year_convention:
                 try:
                     self.db.companies.update_one(
                         {"cik": str(cik)},
-                        {"$set": {"fiscal_year_convention": fiscal_year_convention}}
+                        {"$set": {"fiscal_year_convention": fiscal_year_convention}},
                     )
                 except Exception:
                     pass
@@ -340,7 +375,8 @@ class CompanyFactsReconciliationService:
             concept_id = concept_index.get((gap["statement_type"], match["tag"]))
             if concept_id is None:
                 concept_id = concept_index.get(
-                    (gap["statement_type"], gap["canonical"]))
+                    (gap["statement_type"], gap["canonical"])
+                )
             if concept_id is None:
                 # Find any concept in the group we actually store.
                 for t in tags:
@@ -351,8 +387,7 @@ class CompanyFactsReconciliationService:
                 stats["skipped_absent"] += 1
                 continue
 
-            reporting_period = self._build_reporting_period(
-                cik, gap, match, form_type)
+            reporting_period = self._build_reporting_period(cik, gap, match, form_type)
 
             # FIX: was checking reporting_period.end_date (a datetime) which misses
             # matches whenever there's a timezone offset between the existing stored
@@ -375,7 +410,8 @@ class CompanyFactsReconciliationService:
             stats["skipped_unverified"] += 1
             logger.warning(
                 "companyfacts: withholding %s for %s; the API does not identify its SEC HTML cell",
-                match["short_tag"], gap["period_str"],
+                match["short_tag"],
+                gap["period_str"],
             )
 
         return stats
@@ -398,11 +434,14 @@ class CompanyFactsReconciliationService:
         if fye:
             try:
                 from utilities.helpers.period_utils import FiscalYearCalculator
-                computed_fy, computed_q = FiscalYearCalculator.calculate_fiscal_year_and_quarter(
-                    end_dt, fye, fiscal_year_convention=conv
+
+                computed_fy, computed_q = (
+                    FiscalYearCalculator.calculate_fiscal_year_and_quarter(
+                        end_dt, fye, fiscal_year_convention=conv
+                    )
                 )
                 if computed_fy:
-                    fiscal_year = computed_fy   # override API fy
+                    fiscal_year = computed_fy  # override API fy
                 if computed_q is not None:
                     quarter = computed_q
             except Exception:

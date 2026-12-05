@@ -6,6 +6,7 @@ hierarchy/data problems the persistence layer would otherwise silently absorb
 same concept name appearing twice in one statement where the first-wins mapping
 would drop the second row's value).
 """
+
 from __future__ import annotations
 
 from collections import Counter, defaultdict
@@ -19,7 +20,9 @@ def check_structure(bundle: Any) -> list[Finding]:
     """Run all structural checks for one statement bundle."""
     findings: list[Finding] = []
     st = statement_label(bundle)
-    concepts = [c for c in (getattr(bundle, "concepts", None) or []) if isinstance(c, dict)]
+    concepts = [
+        c for c in (getattr(bundle, "concepts", None) or []) if isinstance(c, dict)
+    ]
 
     if not concepts:
         findings.append(
@@ -108,7 +111,8 @@ def check_structure(bundle: Any) -> list[Finding]:
 
     # ── levels ─────────────────────────────────────────────────────────────
     negative_levels = [
-        item.get("concept") for item in concepts
+        item.get("concept")
+        for item in concepts
         if isinstance(item.get("level"), (int, float)) and item["level"] < 0
     ]
     if negative_levels:
@@ -142,8 +146,16 @@ def check_structure(bundle: Any) -> list[Finding]:
     # being collapsed/moved out from under its members, so it must block.
     all_rows = (
         list(concepts)
-        + [c for c in (getattr(bundle, "abstract_concepts", None) or []) if isinstance(c, dict)]
-        + [c for c in (getattr(bundle, "dimensional_concepts", None) or []) if isinstance(c, dict)]
+        + [
+            c
+            for c in (getattr(bundle, "abstract_concepts", None) or [])
+            if isinstance(c, dict)
+        ]
+        + [
+            c
+            for c in (getattr(bundle, "dimensional_concepts", None) or [])
+            if isinstance(c, dict)
+        ]
     )
     all_paths = {str(r.get("path")) for r in all_rows if r.get("path")}
     orphans: list[dict] = []
@@ -153,11 +165,13 @@ def check_structure(bundle: Any) -> list[Finding]:
             continue
         parent_path = path.rsplit(".", 1)[0]
         if parent_path not in all_paths:
-            orphans.append({
-                "concept": row.get("concept"),
-                "path": path,
-                "missing_parent": parent_path,
-            })
+            orphans.append(
+                {
+                    "concept": row.get("concept"),
+                    "path": path,
+                    "missing_parent": parent_path,
+                }
+            )
     if orphans:
         findings.append(
             Finding(

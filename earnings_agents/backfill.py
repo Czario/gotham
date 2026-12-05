@@ -19,6 +19,7 @@ Guarantees:
   a period goes through the existing atomic write-first replace inside
   ``upsert_concept_values``, so a failed run can never leave a period empty.
 """
+
 from __future__ import annotations
 
 import logging
@@ -38,6 +39,7 @@ def _value_collections() -> list[Any]:
     module import time.
     """
     from earnings_agents.integrations.normalize import _NORMALIZE_DB, _get_client
+
     db = _get_client()[_NORMALIZE_DB]
     return [db[name] for name in _VALUE_COLLECTIONS]
 
@@ -73,8 +75,11 @@ def processed_guidance_accessions(cik: str) -> set[str]:
     out: set[str] = set()
     try:
         from earnings_agents.integrations.normalize import _NORMALIZE_DB, _get_client
+
         col = _get_client()[_NORMALIZE_DB]["guidance_values"]
-        cik_vars = list(dict.fromkeys([str(cik), str(cik).zfill(10), str(cik).lstrip("0") or "0"]))
+        cik_vars = list(
+            dict.fromkeys([str(cik), str(cik).zfill(10), str(cik).lstrip("0") or "0"])
+        )
         for accession in col.distinct("accession_number", {"cik": {"$in": cik_vars}}):
             if accession:
                 clean = str(accession).strip()
@@ -133,6 +138,7 @@ def run_backfill(
     """
     if state_builder is None:
         from earnings_agents.cli.earnings import _build_initial_state
+
         state_builder = _build_initial_state
     from earnings_agents.cli.run_ui import RunPresenter as _RunPresenter
 
@@ -173,7 +179,9 @@ def run_backfill(
             continue
         if dry_run:
             summary["skipped"] += 1
-            printer(f"{prefix}  dry-run — would process ({candidate.get('reason') or '?'})")
+            printer(
+                f"{prefix}  dry-run — would process ({candidate.get('reason') or '?'})"
+            )
             continue
         if accession in processed:
             summary["resumed"] += 1
@@ -248,6 +256,7 @@ def run_backfill(
                     format_period_label,
                     require_detected_period,
                 )
+
                 period_label = format_period_label(require_detected_period(final))
             except Exception:  # noqa: BLE001 — label is observability only
                 period_label = None

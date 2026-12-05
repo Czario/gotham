@@ -5,6 +5,7 @@ The document is already fetched and converted to plain text by
 navigation tools.  No table extraction, no markdown conversion, no
 classification — the agent reads the document like pi reads source code.
 """
+
 from __future__ import annotations
 
 import logging
@@ -68,6 +69,7 @@ def _hint_covers_targets(hint: dict, target_statements: list[str]) -> bool:
 
 # ── Main node ────────────────────────────────────────────────────────────────
 
+
 def classify_missing_labels(
     missing_ids: set[str],
     target_concepts: list[dict],
@@ -80,12 +82,14 @@ def classify_missing_labels(
     non-dimensional rows.
     """
     toplevel = [
-        c["label"] for c in target_concepts
+        c["label"]
+        for c in target_concepts
         if c["_id"] in missing_ids
         and not (c.get("dimension") or c.get("dimension_concept"))
     ]
     segments = [
-        c["label"] for c in target_concepts
+        c["label"]
+        for c in target_concepts
         if c["_id"] in missing_ids
         and (c.get("dimension") or c.get("dimension_concept"))
     ]
@@ -94,12 +98,34 @@ def classify_missing_labels(
 
 # ── Completeness findings (agent-driven) ─────────────────────────────────────
 
-_CORPORATE_SUFFIX_TOKENS = frozenset({
-    "the", "co", "company", "companies", "corp", "corporation",
-    "inc", "incorporated", "ltd", "limited", "llc", "plc", "lp",
-    "holdings", "holding", "group",
-    "nv", "sa", "ag", "se", "ab", "asa", "kk", "de",
-})
+_CORPORATE_SUFFIX_TOKENS = frozenset(
+    {
+        "the",
+        "co",
+        "company",
+        "companies",
+        "corp",
+        "corporation",
+        "inc",
+        "incorporated",
+        "ltd",
+        "limited",
+        "llc",
+        "plc",
+        "lp",
+        "holdings",
+        "holding",
+        "group",
+        "nv",
+        "sa",
+        "ag",
+        "se",
+        "ab",
+        "asa",
+        "kk",
+        "de",
+    }
+)
 
 
 def check_ticker_identity(expected_ticker: str, reported_ticker: str) -> bool:
@@ -110,6 +136,7 @@ def check_ticker_identity(expected_ticker: str, reported_ticker: str) -> bool:
     ``"NASDAQ: AAPL"`` -> ``"AAPL"``) and share-class punctuation.
     Returns True when either side is empty or when the tickers match.
     """
+
     def _norm_ticker(raw: str) -> str:
         t = (raw or "").strip().upper()
         if ":" in t:
@@ -157,8 +184,10 @@ def _semantically_verify_same_company(
     )
     try:
         from earnings_agents.hooks import report_call
+
         report_call("  [llm]  semantic company identity check → calling llm")
         from earnings_agents.llm import build_llm
+
         response = build_llm(format_json=True, max_retries=0).invoke(prompt)
         if not isinstance(response, str):
             response = str(getattr(response, "content", response))
@@ -202,10 +231,7 @@ def check_company_identity(
 
     def _tokens(name: str) -> list[str]:
         words = _re.findall(r"[a-z0-9]+", (name or "").lower())
-        return [
-            w for w in words
-            if len(w) >= 2 and w not in _CORPORATE_SUFFIX_TOKENS
-        ]
+        return [w for w in words if len(w) >= 2 and w not in _CORPORATE_SUFFIX_TOKENS]
 
     expected_list = _tokens(expected_name)
     reported_list = _tokens(reported_name)
@@ -227,11 +253,15 @@ def check_company_identity(
 
     # Ticker token check
     norm_ticker = (ticker or "").strip().lower().split(".")[0].split("-")[0]
-    if norm_ticker and (norm_ticker in reported_tokens or norm_ticker in expected_tokens):
+    if norm_ticker and (
+        norm_ticker in reported_tokens or norm_ticker in expected_tokens
+    ):
         return True
 
     if use_llm:
-        return _semantically_verify_same_company(expected_name, reported_name, ticker=ticker)
+        return _semantically_verify_same_company(
+            expected_name, reported_name, ticker=ticker
+        )
 
     return False
 
@@ -258,37 +288,45 @@ def _build_completeness_findings(
     # The medium-severity note below is observability only.
     currency = (currency_meta or {}).get("currency")
     if not is_currency_code(currency):
-        findings.append({
-            "type": "currency_unresolved",
-            "severity": "medium",
-            "message": (
-                f"Document currency is {currency or 'unknown'} — monetary values "
-                "without a confirmed currency were omitted (no currency "
-                "conversion is performed and USD is never assumed)"
-            ),
-            "evidence": {"currency_metadata": currency_meta},
-        })
+        findings.append(
+            {
+                "type": "currency_unresolved",
+                "severity": "medium",
+                "message": (
+                    f"Document currency is {currency or 'unknown'} — monetary values "
+                    "without a confirmed currency were omitted (no currency "
+                    "conversion is performed and USD is never assumed)"
+                ),
+                "evidence": {"currency_metadata": currency_meta},
+            }
+        )
 
     for key in missing_metric_keys or []:
-        findings.append({
-            "type": "missing_concept",
-            "severity": "medium",
-            "message": f"Agent could not locate concept: {key}",
-        })
+        findings.append(
+            {
+                "type": "missing_concept",
+                "severity": "medium",
+                "message": f"Agent could not locate concept: {key}",
+            }
+        )
 
     for d in document_map or []:
         reason = d.get("reason") or ""
         blocked = bool(d.get("error")) or bool(d.get("truncated"))
-        blocked = blocked or (bool(d.get("skipped")) and reason == "total size budget exhausted")
+        blocked = blocked or (
+            bool(d.get("skipped")) and reason == "total size budget exhausted"
+        )
         if blocked:
-            findings.append({
-                "type": "incomplete_document",
-                "severity": "high",
-                "message": (
-                    f"Exhibit incomplete: {d.get('exhibit') or d.get('url')} "
-                    f"({d.get('error') or reason or 'truncated'})"
-                ),
-            })
+            findings.append(
+                {
+                    "type": "incomplete_document",
+                    "severity": "high",
+                    "message": (
+                        f"Exhibit incomplete: {d.get('exhibit') or d.get('url')} "
+                        f"({d.get('error') or reason or 'truncated'})"
+                    ),
+                }
+            )
 
     return findings
 
@@ -312,7 +350,8 @@ def _run_extraction_pass(
     # Currency is NOT decided here: the tool-calling agent inspects each
     # table/section with detect_currency() and reports __currency__ itself.
     doc_scale, doc_shares_scale, is_hints = prescan_document(
-        plain_text, document_map=state.get("document_map"),
+        plain_text,
+        document_map=state.get("document_map"),
     )
     n_lines = plain_text.count("\n") + 1
     report_call(f"  [agent doc]  {len(plain_text):,} chars, {n_lines:,} lines → agent")
@@ -333,6 +372,7 @@ def _run_extraction_pass(
     # or no hint exists.  (state.document_sections is never populated by the
     # period agent anymore, so this is the only index build site.)
     from earnings_agents.config import TARGET_STATEMENTS
+
     target_statements = state.get("target_statements") or TARGET_STATEMENTS
     is_multi_statement = any(
         s in target_statements for s in ("balancesheet", "cashflow")
@@ -349,7 +389,8 @@ def _run_extraction_pass(
     elif not prebuilt_sections:
         try:
             prebuilt_sections, elapsed = build_section_index(
-                plain_text, query="income statement and segment results",
+                plain_text,
+                query="income statement and segment results",
             )
             report_call(
                 f"  [index]  section map built — "
@@ -447,8 +488,7 @@ def _run_extraction_pass(
     fy_code = state.get("fiscal_year_end_code") or ""
     fy_hint = f" (fiscal year ends {fy_code})" if fy_code else ""
     label_hint = (
-        f' — column header: "{period.period_label}"'
-        if period.period_label else ""
+        f' — column header: "{period.period_label}"' if period.period_label else ""
     )
     hints_parts.append(
         f"PERIOD: {period_type} filing, period-end {period.period_end.isoformat()}"
@@ -464,9 +504,11 @@ def _run_extraction_pass(
     # __guidance__ JSON contract.  Disabled → the agent ignores guidance
     # exactly as before (no extra LLM work, no contract in context).
     from earnings_agents.config import GUIDANCE_ENABLED
+
     guidance_block = ""
     if GUIDANCE_ENABLED:
         from earnings_agents.agent.prompts import GUIDANCE_CONTRACT_BLOCK
+
         guidance_block = GUIDANCE_CONTRACT_BLOCK
 
     # ── Industry context — advisory SIC data injected on EVERY pass ─────
@@ -488,6 +530,7 @@ def _run_extraction_pass(
     if cik:
         try:
             from earnings_agents.config import MEMORY_ENABLED
+
             if MEMORY_ENABLED:
                 from earnings_agents.agent.memory import (
                     build_remember_alias_tool,
@@ -495,6 +538,7 @@ def _run_extraction_pass(
                     build_remember_layout_tool,
                     recall_memory,
                 )
+
                 # Extraction cares about aliases (mapping), layout (navigation)
                 # and currency (trust USD without re-verifying).
                 mem = recall_memory(cik, types={"label_alias", "layout", "currency"})
@@ -513,7 +557,8 @@ def _run_extraction_pass(
         PIPELINE_SYSTEM_PROMPT.format(concept_list=concept_list_str)
         + f"\n\nCOMPANY: {state['company_name']} ({ticker})\n\n"
         + COMPANY_IDENTITY_RULE.format(
-            company_name=state["company_name"], ticker=ticker,
+            company_name=state["company_name"],
+            ticker=ticker,
         )
         + "\n\n"
         + industry_context
@@ -588,11 +633,11 @@ def _run_extraction_pass(
             "ALL printed rows, compute each one below with compute() and "
             "include the result in finalize_extraction under its EXACT "
             "bracketed key.  List every computed key in __derived__ "
-            "(comma-separated bracketed keys).\n"
-            + calc_block
+            "(comma-separated bracketed keys).\n" + calc_block
         )
     if DEACCUMULATE_YTD_CASHFLOW and "cashflow" in target_statements:
         from earnings_agents.agent.prompts import CF_DEACCUMULATION_BLOCK
+
         system_prompt += f"\n\n{CF_DEACCUMULATION_BLOCK}"
 
     # ── 4. Build tools and run agent ─────────────────────────────────────
@@ -600,7 +645,8 @@ def _run_extraction_pass(
     # find_sections in THIS loop returns it instantly and the initial message
     # points the agent straight at the income-statement range.
     tools = build_pi_tools(
-        plain_text, cik=state.get("cik"),
+        plain_text,
+        cik=state.get("cik"),
         company_name=state["company_name"],
         company_industry=company_industry,
         document_map=state.get("document_map"),
@@ -637,7 +683,11 @@ def _run_extraction_pass(
                     present_names.append(label)
                 elif key in ("balance_sheet", "cash_flow"):
                     missing_names.append(label)
-            present_txt = ", ".join(present_names) if present_names else "the financial statements"
+            present_txt = (
+                ", ".join(present_names)
+                if present_names
+                else "the financial statements"
+            )
             missing_txt = ", ".join(missing_names)
             injected_note = (
                 f"The text above already contains the {present_txt} tables.  "
@@ -654,7 +704,10 @@ def _run_extraction_pass(
             # Cash-flow de-accumulation step (inlined into PHASE 1 so it is
             # followed — the agent ignores late system-prompt blocks).
             if DEACCUMULATE_YTD_CASHFLOW and "cashflow" in target_statements:
-                from earnings_agents.agent.deaccumulate import detect_cashflow_statement_basis
+                from earnings_agents.agent.deaccumulate import (
+                    detect_cashflow_statement_basis,
+                )
+
                 prescan_cf = detect_cashflow_statement_basis(plain_text)
                 is_cf_ytd = bool(
                     prescan_cf
@@ -667,28 +720,28 @@ def _run_extraction_pass(
                     ev = prescan_cf["evidence"]
                     cf_step = (
                         f"     - Cash Flow: ⚠️ MANDATORY DE-ACCUMULATION REQUIRED:\n"
-                        f"       The statement is {m}-month YEAR-TO-DATE (\"{ev}\").\n"
+                        f'       The statement is {m}-month YEAR-TO-DATE ("{ev}").\n'
                         f"       Printed flow numbers are CUMULATIVE for {m} months, NOT the Q{period.quarter} quarter!\n"
                         f"       For EVERY flow row call: deaccumulate_cashflow(value=<CURRENT-period printed value>,\n"
                         f"       concept_key=<bracketed key>, ytd_months={m}, filing_label=<row label>)\n"
                         f"       and report the RETURNED quarterly value (DO NOT report raw cumulative values).\n"
-                        f"       * \"...ending balances\" → use printed value as-is (quarter-end snapshot).\n"
-                        f"       * \"...beginning balances\" → SKIP.\n"
+                        f'       * "...ending balances" → use printed value as-is (quarter-end snapshot).\n'
+                        f'       * "...beginning balances" → SKIP.\n'
                         f"       * List EVERY de-accumulated key in __derived__.\n"
-                        f"       * In finalize_extraction, report \"__cashflow_basis__\": \"{b}\".\n"
+                        f'       * In finalize_extraction, report "__cashflow_basis__": "{b}".\n'
                     )
                 else:
                     cf_step = (
                         f"     - Cash Flow: FIRST call detect_cashflow_period_basis() (no\n"
                         f"       arguments — it reads the cash-flow header for you).  Then:\n"
-                        f"       * quarterly (\"Three Months Ended\") → extract as-is.\n"
-                        f"       * ytd_6m / ytd_9m (\"Six/Nine Months Ended\", YEAR-TO-DATE) →\n"
+                        f'       * quarterly ("Three Months Ended") → extract as-is.\n'
+                        f'       * ytd_6m / ytd_9m ("Six/Nine Months Ended", YEAR-TO-DATE) →\n'
                         f"         the printed flow values are CUMULATIVE, NOT the quarter.  For\n"
                         f"         EVERY flow row call deaccumulate_cashflow(value=<printed\n"
                         f"         value>, concept_key=<bracketed key>, ytd_months=6 or 9,\n"
                         f"         filing_label=<row label>) and report the RETURNED quarterly\n"
-                        f"         value.  \"...ending balances\" → as-is; \"...beginning\n"
-                        f"         balances\" → skip.  List every de-accumulated key in __derived__.\n"
+                        f'         value.  "...ending balances" → as-is; "...beginning\n'
+                        f'         balances" → skip.  List every de-accumulated key in __derived__.\n'
                     )
             else:
                 cf_step = f"     - Cash Flow: extract as-is.\n"
@@ -708,10 +761,10 @@ def _run_extraction_pass(
                 f"{is_line_start}-{is_line_end} to confirm units.\n"
                 f"  2. Extract ALL target statement concepts ({target_desc}) from the "
                 f"tables above:\n"
-                f"     - Income Statement: the \"Three Months Ended\" (quarter) column.\n"
+                f'     - Income Statement: the "Three Months Ended" (quarter) column.\n'
                 f"     - Balance Sheet: as-of (point-in-time) values, as-is.\n"
-                + cf_step +
-                f"  3. Reconcile with calculate(), verify equations:\n"
+                + cf_step
+                + f"  3. Reconcile with calculate(), verify equations:\n"
                 f"     - Income Statement: verify_identity(revenue, cost_of_revenue, gross_profit)\n"
                 f"     - Balance Sheet: verify_balance_sheet_identity(total_assets, total_liabilities, total_equity)\n"
                 f"     - Cash Flow: verify_cash_flow_identity(operating_cf, investing_cf, financing_cf, net_change)\n\n"
@@ -800,8 +853,8 @@ def _run_extraction_pass(
             f"returns up to ~60K chars), read the ENTIRE document with "
             f"read_lines(1, {n_lines}) — it contains the period header, the "
             f"income statement, and the segment data, so you can extract "
-            f"everything in one pass.  Otherwise, search(\"Revenue\") or "
-            f"search(\"Net income\") to locate the income statement, then "
+            f'everything in one pass.  Otherwise, search("Revenue") or '
+            f'search("Net income") to locate the income statement, then '
             f"read_lines() the section.  Call detect_scale() and "
             f"detect_currency() on each monetary table you read.  Verify before "
             f"finalizing."
@@ -809,6 +862,7 @@ def _run_extraction_pass(
 
     if guidance_block:
         from earnings_agents.agent.prompts import GUIDANCE_PHASE_NOTICE
+
         initial_msg += GUIDANCE_PHASE_NOTICE
 
     if calc_block:
@@ -820,14 +874,19 @@ def _run_extraction_pass(
 
     if DEACCUMULATE_YTD_CASHFLOW and "cashflow" in target_statements:
         from earnings_agents.agent.deaccumulate import detect_cashflow_statement_basis
+
         prescan_cf = detect_cashflow_statement_basis(plain_text)
-        if prescan_cf and prescan_cf.get("basis") in ("ytd_6m", "ytd_9m") and getattr(period, "quarter", None) in (2, 3):
+        if (
+            prescan_cf
+            and prescan_cf.get("basis") in ("ytd_6m", "ytd_9m")
+            and getattr(period, "quarter", None) in (2, 3)
+        ):
             initial_msg += (
                 f"\n\n⚠️ CASH-FLOW DIRECTIVE: The Cash Flow statement is {prescan_cf['months']}-month "
-                f"YEAR-TO-DATE (\"{prescan_cf['evidence']}\").  Printed flow values are cumulative "
+                f'YEAR-TO-DATE ("{prescan_cf["evidence"]}").  Printed flow values are cumulative '
                 f"for {prescan_cf['months']} months, NOT the quarter.  You MUST call deaccumulate_cashflow() for every "
-                f"flow row and list every computed key in __derived__.  Report \"__cashflow_basis__\": "
-                f"\"{prescan_cf['basis']}\" in finalize_extraction().  Any raw cumulative "
+                f'flow row and list every computed key in __derived__.  Report "__cashflow_basis__": '
+                f'"{prescan_cf["basis"]}" in finalize_extraction().  Any raw cumulative '
                 f"flow rows not de-accumulated will be omitted from the quarterly save."
             )
 
@@ -899,9 +958,13 @@ def _run_extraction_pass(
     derived_raw = metrics.pop("__derived__", None)
     derived_keys: set[str] = set()
     if isinstance(derived_raw, str):
-        derived_keys = {k.strip().strip("[]") for k in derived_raw.split(",") if k.strip()}
+        derived_keys = {
+            k.strip().strip("[]") for k in derived_raw.split(",") if k.strip()
+        }
     elif isinstance(derived_raw, list):
-        derived_keys = {str(k).strip().strip("[]") for k in derived_raw if str(k).strip()}
+        derived_keys = {
+            str(k).strip().strip("[]") for k in derived_raw if str(k).strip()
+        }
     agent_currency = str(metrics.pop("__currency__", "") or "").strip().upper()
     agent_currency_evidence = metrics.pop("__currency_evidence__", "") or ""
     # Per-value evidence: {"[us-gaap:Revenues]": {"lines": [s, e], "scale":
@@ -957,16 +1020,20 @@ def _run_extraction_pass(
     guidance_records: list[dict] = []
     guidance_issues: list[str] = []
     from earnings_agents.agent.guidance import normalize_guidance_records
+
     agent_guidance = metrics.pop("__guidance__", None)
     if agent_guidance:
         try:
             guidance_records, guidance_issues = normalize_guidance_records(
-                agent_guidance, period, currency_meta.get("currency"),
+                agent_guidance,
+                period,
+                currency_meta.get("currency"),
             )
             if guidance_issues:
                 logger.info(
                     "guidance for %s: %d record(s) dropped — %s",
-                    ticker, len(guidance_issues),
+                    ticker,
+                    len(guidance_issues),
                     " ".join(guidance_issues[:30]),
                 )
         except Exception as exc:  # noqa: BLE001 — guidance must never kill the run
@@ -983,9 +1050,7 @@ def _run_extraction_pass(
         # survived normalization.  Print the drop reasons — the CLI runs at
         # WARNING level, so logger.info is invisible to operators.
         n_reported = (
-            len(agent_guidance)
-            if isinstance(agent_guidance, (list, dict))
-            else "?"
+            len(agent_guidance) if isinstance(agent_guidance, (list, dict)) else "?"
         )
         brief = ("; ".join(guidance_issues[:5])) or "unknown reason"
         report_call(
@@ -1000,8 +1065,12 @@ def _run_extraction_pass(
     # Exact taxonomy/label mapping is preferred.  Resolve only leftover
     # numeric keys semantically (without changing their values) so filing
     # wording such as "Revenue" vs "Total revenue" does not silently vanish.
-    concept_metrics, semantic_mapped_keys, semantic_reverse = semantically_map_unmapped_metrics(
-        metrics, target_concepts, concept_metrics,
+    concept_metrics, semantic_mapped_keys, semantic_reverse = (
+        semantically_map_unmapped_metrics(
+            metrics,
+            target_concepts,
+            concept_metrics,
+        )
     )
     mapped_keys.update(semantic_mapped_keys)
     _reverse_map.update(semantic_reverse)
@@ -1015,7 +1084,9 @@ def _run_extraction_pass(
     derived_ids: set[str] = set()
     for cid in concept_metrics:
         c = concept_by_id.get(cid, {})
-        if str(c.get("concept") or c.get("taxonomy_key") or "").lower().startswith("system:") or c.get("calculated"):
+        if str(c.get("concept") or c.get("taxonomy_key") or "").lower().startswith(
+            "system:"
+        ) or c.get("calculated"):
             derived_ids.add(cid)
             continue
         mk = (_reverse_map.get(cid) or "").strip().strip("[]")
@@ -1044,20 +1115,21 @@ def _run_extraction_pass(
         classify_cashflow_kind,
         detect_cashflow_statement_basis,
     )
+
     doc_cf = detect_cashflow_statement_basis(plain_text)
     doc_basis = doc_cf["basis"] if doc_cf else None
 
     effective_cf_basis = agent_cashflow_basis
     basis_source = "agent"
-    if effective_cf_basis not in ("ytd_6m", "ytd_9m") and doc_basis in ("ytd_6m", "ytd_9m"):
+    if effective_cf_basis not in ("ytd_6m", "ytd_9m") and doc_basis in (
+        "ytd_6m",
+        "ytd_9m",
+    ):
         effective_cf_basis = doc_basis
         basis_source = "document"
 
     cf_deaccum_findings: list[dict] = []
-    if (
-        effective_cf_basis in ("ytd_6m", "ytd_9m")
-        and period.quarter in (2, 3)
-    ):
+    if effective_cf_basis in ("ytd_6m", "ytd_9m") and period.quarter in (2, 3):
         # Rule 1: custom:CashCashEquivalentsAndRestrictedCashAndCashEquivalentsBeginningBalances
         # Values for this concept should be taken from last quarter (Q1 for Q2, Q2 for Q3)
         # from us-gaap:CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents.
@@ -1065,11 +1137,14 @@ def _run_extraction_pass(
             is_beginning_cash_concept,
             load_prior_quarter_ending_cash,
         )
+
         prior_q = period.quarter - 1
         beg_cash_concept = None
         for c in target_concepts:
             if (c.get("statement_type") or "").strip().lower() == "cashflow":
-                if is_beginning_cash_concept(c.get("concept") or "", c.get("taxonomy_key") or ""):
+                if is_beginning_cash_concept(
+                    c.get("concept") or "", c.get("taxonomy_key") or ""
+                ):
                     beg_cash_concept = c
                     break
 
@@ -1103,39 +1178,41 @@ def _run_extraction_pass(
             c = concept_by_id.get(cid, {})
             if (c.get("statement_type") or "").strip().lower() != "cashflow":
                 continue
-            if classify_cashflow_kind(
-                c.get("concept") or "", c.get("label") or "",
-            ) != "flow":
+            if (
+                classify_cashflow_kind(
+                    c.get("concept") or "",
+                    c.get("label") or "",
+                )
+                != "flow"
+            ):
                 continue  # ending/beginning snapshots are as-is / skip
             if cid not in derived_ids:
-                not_deaccumulated.append(
-                    c.get("label") or c.get("concept") or str(cid)
-                )
+                not_deaccumulated.append(c.get("label") or c.get("concept") or str(cid))
                 not_deaccumulated_cids.append(cid)
         if not_deaccumulated:
             # Omit un-deaccumulated flow concepts so cumulative YTD values are
             # not persisted as quarterly actuals, while saving all valid metrics.
             for cid in not_deaccumulated_cids:
                 concept_metrics.pop(cid, None)
-            reason = (
-                f"Cash-flow statement is {effective_cf_basis} (year-to-date, detected from {basis_source})"
-            )
+            reason = f"Cash-flow statement is {effective_cf_basis} (year-to-date, detected from {basis_source})"
             if basis_source == "document" and agent_cashflow_basis:
                 reason += f" although agent reported '{agent_cashflow_basis}'"
-            cf_deaccum_findings.append({
-                "type": "cashflow_not_deaccumulated",
-                "severity": "medium",
-                "message": (
-                    f"{reason} — {len(not_deaccumulated)} flow concept(s) were not "
-                    f"de-accumulated and omitted from save: {', '.join(not_deaccumulated[:10])}."
-                ),
-                "evidence": {
-                    "cashflow_basis": effective_cf_basis,
-                    "agent_cashflow_basis": agent_cashflow_basis,
-                    "doc_cashflow_basis": doc_basis,
-                    "not_deaccumulated": not_deaccumulated[:20],
-                },
-            })
+            cf_deaccum_findings.append(
+                {
+                    "type": "cashflow_not_deaccumulated",
+                    "severity": "medium",
+                    "message": (
+                        f"{reason} — {len(not_deaccumulated)} flow concept(s) were not "
+                        f"de-accumulated and omitted from save: {', '.join(not_deaccumulated[:10])}."
+                    ),
+                    "evidence": {
+                        "cashflow_basis": effective_cf_basis,
+                        "agent_cashflow_basis": agent_cashflow_basis,
+                        "doc_cashflow_basis": doc_basis,
+                        "not_deaccumulated": not_deaccumulated[:20],
+                    },
+                }
+            )
             report_call(
                 f"  [pipeline]  ⚠️ cash-flow is {effective_cf_basis} ({basis_source}) — "
                 f"{len(not_deaccumulated)} flow concept(s) not de-accumulated "
@@ -1163,13 +1240,16 @@ def _run_extraction_pass(
     }
     per_concept_currency = {
         cid: (
-            str((evidence_by_concept.get(cid) or {}).get("currency") or "").strip().upper()
+            str((evidence_by_concept.get(cid) or {}).get("currency") or "")
+            .strip()
+            .upper()
             or doc_currency_candidate
         )
         for cid in concept_metrics
     }
     currency_resolution = resolve_statement_currencies(
-        per_concept_statement, per_concept_currency,
+        per_concept_statement,
+        per_concept_currency,
     )
     currency_by_concept = currency_resolution["currency_by_concept"]
     currency_findings: list[dict] = []
@@ -1182,25 +1262,27 @@ def _run_extraction_pass(
             )
             for cid in dropped_ids
         ]
-        candidates_seen = sorted({
-            (per_concept_currency.get(cid) or "unknown") for cid in dropped_ids
-        })
+        candidates_seen = sorted(
+            {(per_concept_currency.get(cid) or "unknown") for cid in dropped_ids}
+        )
         for cid in dropped_ids:
             concept_metrics.pop(cid, None)
             derived_ids.discard(cid)
-        currency_findings.append({
-            "type": "currency_unresolved",
-            "severity": "medium",
-            "message": (
-                f"{stmt}: {len(dropped_ids)} value(s) omitted — "
-                f"{currency_resolution['reasons'].get(stmt) or 'currency unresolved'}"
-            ),
-            "evidence": {
-                "statement_type": stmt,
-                "candidate_currencies": candidates_seen[:10],
-                "labels": labels[:10],
-            },
-        })
+        currency_findings.append(
+            {
+                "type": "currency_unresolved",
+                "severity": "medium",
+                "message": (
+                    f"{stmt}: {len(dropped_ids)} value(s) omitted — "
+                    f"{currency_resolution['reasons'].get(stmt) or 'currency unresolved'}"
+                ),
+                "evidence": {
+                    "statement_type": stmt,
+                    "candidate_currencies": candidates_seen[:10],
+                    "labels": labels[:10],
+                },
+            }
+        )
     if currency_resolution["dropped"]:
         report_call(
             "  [pipeline]  ⚠ currency: "
@@ -1224,21 +1306,25 @@ def _run_extraction_pass(
     all_target_ids = {c["_id"] for c in target_concepts}
     missing_ids = all_target_ids - mapped_ids - derived_ids
     missing_labels = [c["label"] for c in target_concepts if c["_id"] in missing_ids]
-    missing_toplevel, missing_segments = classify_missing_labels(missing_ids, target_concepts)
+    missing_toplevel, missing_segments = classify_missing_labels(
+        missing_ids, target_concepts
+    )
 
     # Hierarchy paths with multiple same-path parent rows — auto-derivation
     # refuses to attach children there; surface them as observability.
     ambiguity_findings: list[dict] = []
     if ambiguous_paths:
-        ambiguity_findings.append({
-            "type": "hierarchy_ambiguity",
-            "severity": "medium",
-            "message": (
-                f"{len(ambiguous_paths)} hierarchy path(s) have multiple same-path "
-                "parent rows — children were not auto-derived for those paths"
-            ),
-            "evidence": {"paths": sorted(ambiguous_paths)[:20]},
-        })
+        ambiguity_findings.append(
+            {
+                "type": "hierarchy_ambiguity",
+                "severity": "medium",
+                "message": (
+                    f"{len(ambiguous_paths)} hierarchy path(s) have multiple same-path "
+                    "parent rows — children were not auto-derived for those paths"
+                ),
+                "evidence": {"paths": sorted(ambiguous_paths)[:20]},
+            }
+        )
 
     # Resolve dominant scale per statement and across all statements so values
     # lacking an explicit per-value scale in __evidence__ inherit the fallback
@@ -1294,15 +1380,20 @@ def _run_extraction_pass(
         }
         if isinstance(ev.get("lines"), list) and len(ev["lines"]) == 2:
             value_metadata_by_id[cid]["source_lines"] = [
-                int(ev["lines"][0]), int(ev["lines"][1]),
+                int(ev["lines"][0]),
+                int(ev["lines"][1]),
             ]
         raw_ev_scale = str(ev.get("scale") or "").strip().lower()
         tkey = (c.get("taxonomy_key") or c.get("concept") or "").strip()
-        is_no_scale_concept = bool(tkey and (tkey in no_scale_keys or f"[{tkey}]" in no_scale_keys))
+        is_no_scale_concept = bool(
+            tkey and (tkey in no_scale_keys or f"[{tkey}]" in no_scale_keys)
+        )
         if raw_ev_scale in SCALE_MULTIPLIERS:
             value_metadata_by_id[cid]["scale"] = raw_ev_scale
         elif not is_no_scale_concept:
-            fallback_scale = statement_fallback_scales.get(stmt) or global_fallback_scale
+            fallback_scale = (
+                statement_fallback_scales.get(stmt) or global_fallback_scale
+            )
             if fallback_scale:
                 value_metadata_by_id[cid]["scale"] = fallback_scale
             elif raw_ev_scale:
@@ -1320,21 +1411,25 @@ def _run_extraction_pass(
         if not meta.get("scale")
         and not meta.get("calculated")
         and not (
-            (concept_by_id.get(cid, {}).get("taxonomy_key") or "").strip() in no_scale_keys
-            or f"[{(concept_by_id.get(cid, {}).get('taxonomy_key') or '').strip()}]" in no_scale_keys
+            (concept_by_id.get(cid, {}).get("taxonomy_key") or "").strip()
+            in no_scale_keys
+            or f"[{(concept_by_id.get(cid, {}).get('taxonomy_key') or '').strip()}]"
+            in no_scale_keys
         )
     ]
     scale_findings: list[dict] = []
     if unscaled_labels:
-        scale_findings.append({
-            "type": "scale_unconfirmed",
-            "severity": "medium",
-            "message": (
-                f"{len(unscaled_labels)} value(s) saved with no scale evidence "
-                "(stored as printed — verify units)"
-            ),
-            "evidence": {"labels": unscaled_labels[:20]},
-        })
+        scale_findings.append(
+            {
+                "type": "scale_unconfirmed",
+                "severity": "medium",
+                "message": (
+                    f"{len(unscaled_labels)} value(s) saved with no scale evidence "
+                    "(stored as printed — verify units)"
+                ),
+                "evidence": {"labels": unscaled_labels[:20]},
+            }
+        )
     findings = _build_completeness_findings(
         currency_meta, state.get("document_map"), agent_missing
     )
@@ -1350,8 +1445,10 @@ def _run_extraction_pass(
     reported_name = str(metrics.pop("__company_name__", "") or "").strip()
     expected_name = str(state.get("company_name") or "").strip()
     reported_ticker = str(metrics.pop("__ticker__", "") or "").strip()
-    if reported_ticker and ticker and not check_ticker_identity(
-        ticker, reported_ticker
+    if (
+        reported_ticker
+        and ticker
+        and not check_ticker_identity(ticker, reported_ticker)
     ):
         report_call(
             f"  [pipeline]  ✗ document ticker {reported_ticker!r} does not "
@@ -1359,7 +1456,8 @@ def _run_extraction_pass(
         )
         logger.warning(
             "Ticker cross-check failed for %s: document says %r",
-            ticker, reported_ticker,
+            ticker,
+            reported_ticker,
         )
         return {
             **state,
@@ -1369,16 +1467,22 @@ def _run_extraction_pass(
                 f"{ticker!r} — ticker mismatch"
             ),
         }
-    if reported_name and expected_name and not check_company_identity(
-        expected_name, reported_name, ticker=ticker, use_llm=True
+    if (
+        reported_name
+        and expected_name
+        and not check_company_identity(
+            expected_name, reported_name, ticker=ticker, use_llm=True
+        )
     ):
         report_call(
             f"  [pipeline]  ✗ document company {reported_name!r} does not "
             f"match expected {expected_name!r} — company mismatch"
         )
         logger.warning(
-            "Company-name cross-check failed for %s: document says %r, "
-            "expected %r", ticker, reported_name, expected_name,
+            "Company-name cross-check failed for %s: document says %r, expected %r",
+            ticker,
+            reported_name,
+            expected_name,
         )
         return {
             **state,
@@ -1434,11 +1538,19 @@ def agent_document_pipeline_node(state: EarningsAgentState) -> EarningsAgentStat
     target_concepts: list[dict] = state.get("target_concepts") or []  # type: ignore[assignment]
 
     if not target_concepts:
-        return {**state, "status": "failed", "error": f"No target concepts for {ticker}"}
+        return {
+            **state,
+            "status": "failed",
+            "error": f"No target concepts for {ticker}",
+        }
 
     plain_text = state.get("raw_text") or ""
     if not plain_text:
-        return {**state, "status": "failed", "error": "No document text in state (fetch_filing missing?)"}
+        return {
+            **state,
+            "status": "failed",
+            "error": "No document text in state (fetch_filing missing?)",
+        }
 
     report_call(f"  [pipeline]  🧠 AGENT extraction  ({_LLM_PROVIDER or 'llm'})")
 

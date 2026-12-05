@@ -5,6 +5,7 @@ point-in-time copy, annual→quarterly concept matching) plus the node guards
 and graph routing.  Uses a tiny in-memory Mongo fake (same spirit as
 ``test_atomic_save.py``) so no live DB is needed.
 """
+
 from __future__ import annotations
 
 import re
@@ -135,7 +136,9 @@ def _period():
     )
 
 
-def _concept(oid, concept, label, path, cik="000123", dimensions=None, statement_type="income"):
+def _concept(
+    oid, concept, label, path, cik="000123", dimensions=None, statement_type="income"
+):
     doc = {
         "_id": ObjectId(oid),
         "cik": cik,
@@ -184,7 +187,9 @@ class Q4EngineTestBase(unittest.TestCase):
         self.mock_get_client.return_value = self.client
         self.addCleanup(patcher.stop)
 
-    def _seed(self, annual_concepts, quarterly_concepts, annual_values, quarterly_values):
+    def _seed(
+        self, annual_concepts, quarterly_concepts, annual_values, quarterly_values
+    ):
         self.db["normalized_concepts_annual"].docs = list(annual_concepts)
         self.db["normalized_concepts_quarterly"].docs = list(quarterly_concepts)
         self.db["concept_values_annual"].docs = list(annual_values)
@@ -220,9 +225,7 @@ class TestQ4FlowMath(Q4EngineTestBase):
         self.assertEqual(rp["fiscal_year"], 2026)
         self.assertEqual(rp["end_date"], _dt(2026, 12, 31))  # annual end
         self.assertEqual(rp["start_date"], _dt(2026, 10, 1))  # Q3 end + 1 day
-        self.assertEqual(
-            rp["note"], "Q4 calculated from annual 10-K minus Q1-Q3"
-        )
+        self.assertEqual(rp["note"], "Q4 calculated from annual 10-K minus Q1-Q3")
 
 
 class TestPointInTime(Q4EngineTestBase):
@@ -233,8 +236,12 @@ class TestPointInTime(Q4EngineTestBase):
             _is_point_in_time_concept("us-gaap:CashAndCashEquivalentsAtCarryingValue")
         )
         self._seed(
-            annual_concepts=[_concept(a_oid, "us-gaap:CashAndCashEquivalents", "Cash", "001")],
-            quarterly_concepts=[_concept(q_oid, "us-gaap:CashAndCashEquivalents", "Cash", "001")],
+            annual_concepts=[
+                _concept(a_oid, "us-gaap:CashAndCashEquivalents", "Cash", "001")
+            ],
+            quarterly_concepts=[
+                _concept(q_oid, "us-gaap:CashAndCashEquivalents", "Cash", "001")
+            ],
             annual_values=[_value(a_oid, "000123", 2026, None, 100.0, (2026, 12, 31))],
             quarterly_values=[
                 _value(q_oid, "000123", 2026, 1, 10.0, (2026, 3, 31)),
@@ -258,21 +265,67 @@ class TestPointInTime(Q4EngineTestBase):
         q_oid = "bbbbbbbbbbbbbbbbbbbbbbbb"
         self._seed(
             annual_concepts=[
-                _concept(a_oid, "us-gaap:CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
-                         "Cash, cash equivalents and restricted cash", "001", statement_type="cashflow")
+                _concept(
+                    a_oid,
+                    "us-gaap:CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+                    "Cash, cash equivalents and restricted cash",
+                    "001",
+                    statement_type="cashflow",
+                )
             ],
             quarterly_concepts=[
-                _concept(q_oid, "us-gaap:CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
-                         "Cash, cash equivalents and restricted cash", "001", statement_type="cashflow")
+                _concept(
+                    q_oid,
+                    "us-gaap:CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+                    "Cash, cash equivalents and restricted cash",
+                    "001",
+                    statement_type="cashflow",
+                )
             ],
-            annual_values=[_value(a_oid, "000123", 2026, None, 500.0, (2026, 12, 31), statement_type="cashflow")],
+            annual_values=[
+                _value(
+                    a_oid,
+                    "000123",
+                    2026,
+                    None,
+                    500.0,
+                    (2026, 12, 31),
+                    statement_type="cashflow",
+                )
+            ],
             quarterly_values=[
-                _value(q_oid, "000123", 2026, 1, 100.0, (2026, 3, 31), statement_type="cashflow"),
-                _value(q_oid, "000123", 2026, 2, 120.0, (2026, 6, 30), statement_type="cashflow"),
-                _value(q_oid, "000123", 2026, 3, 140.0, (2026, 9, 30), statement_type="cashflow"),
+                _value(
+                    q_oid,
+                    "000123",
+                    2026,
+                    1,
+                    100.0,
+                    (2026, 3, 31),
+                    statement_type="cashflow",
+                ),
+                _value(
+                    q_oid,
+                    "000123",
+                    2026,
+                    2,
+                    120.0,
+                    (2026, 6, 30),
+                    statement_type="cashflow",
+                ),
+                _value(
+                    q_oid,
+                    "000123",
+                    2026,
+                    3,
+                    140.0,
+                    (2026, 9, 30),
+                    statement_type="cashflow",
+                ),
             ],
         )
-        result = calculate_q4_for_period("000123", _period(), [a_oid], target_statements=["cashflow"])
+        result = calculate_q4_for_period(
+            "000123", _period(), [a_oid], target_statements=["cashflow"]
+        )
         self.assertEqual(result["point_in_time"], 1)
         inserted = self.db["concept_values_quarterly"].inserted[0]
         # Must be 500.0 (annual value copied as is), NOT 500 - (100+120+140) = 140
@@ -290,31 +343,58 @@ class TestPointInTime(Q4EngineTestBase):
         q_end_oid = "cccccccccccccccccccccccc"
         self._seed(
             annual_concepts=[
-                _concept(a_beg_oid,
-                         "custom:CashCashEquivalentsAndRestrictedCashAndCashEquivalentsBeginningBalances",
-                         "Cash, cash equivalents and restricted cash, beginning balances", "001",
-                         statement_type="cashflow")
+                _concept(
+                    a_beg_oid,
+                    "custom:CashCashEquivalentsAndRestrictedCashAndCashEquivalentsBeginningBalances",
+                    "Cash, cash equivalents and restricted cash, beginning balances",
+                    "001",
+                    statement_type="cashflow",
+                )
             ],
             quarterly_concepts=[
-                _concept(q_beg_oid,
-                         "custom:CashCashEquivalentsAndRestrictedCashAndCashEquivalentsBeginningBalances",
-                         "Cash, cash equivalents and restricted cash, beginning balances", "001",
-                         statement_type="cashflow"),
-                _concept(q_end_oid,
-                         "us-gaap:CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
-                         "Cash, cash equivalents and restricted cash, ending balances", "002",
-                         statement_type="cashflow"),
+                _concept(
+                    q_beg_oid,
+                    "custom:CashCashEquivalentsAndRestrictedCashAndCashEquivalentsBeginningBalances",
+                    "Cash, cash equivalents and restricted cash, beginning balances",
+                    "001",
+                    statement_type="cashflow",
+                ),
+                _concept(
+                    q_end_oid,
+                    "us-gaap:CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+                    "Cash, cash equivalents and restricted cash, ending balances",
+                    "002",
+                    statement_type="cashflow",
+                ),
             ],
             annual_values=[
                 # Annual value is beginning of year (Jan 1) balance
-                _value(a_beg_oid, "000123", 2026, None, 200.0, (2026, 12, 31), statement_type="cashflow")
+                _value(
+                    a_beg_oid,
+                    "000123",
+                    2026,
+                    None,
+                    200.0,
+                    (2026, 12, 31),
+                    statement_type="cashflow",
+                )
             ],
             quarterly_values=[
                 # Q3 ending cash balance is 450.0
-                _value(q_end_oid, "000123", 2026, 3, 450.0, (2026, 9, 30), statement_type="cashflow"),
+                _value(
+                    q_end_oid,
+                    "000123",
+                    2026,
+                    3,
+                    450.0,
+                    (2026, 9, 30),
+                    statement_type="cashflow",
+                ),
             ],
         )
-        result = calculate_q4_for_period("000123", _period(), [a_beg_oid], target_statements=["cashflow"])
+        result = calculate_q4_for_period(
+            "000123", _period(), [a_beg_oid], target_statements=["cashflow"]
+        )
         self.assertEqual(result["point_in_time"], 1)
         inserted = self.db["concept_values_quarterly"].inserted[0]
         # Must be 450.0 (taken from Q3 ending cash), NOT 200.0 (annual Jan 1 balance)
@@ -330,23 +410,39 @@ class TestPointInTime(Q4EngineTestBase):
         q_beg_oid = "bbbbbbbbbbbbbbbbbbbbbbbb"
         self._seed(
             annual_concepts=[
-                _concept(a_beg_oid,
-                         "custom:CashCashEquivalentsAndRestrictedCashAndCashEquivalentsBeginningBalances",
-                         "Cash, cash equivalents and restricted cash, beginning balances", "001",
-                         statement_type="cashflow")
+                _concept(
+                    a_beg_oid,
+                    "custom:CashCashEquivalentsAndRestrictedCashAndCashEquivalentsBeginningBalances",
+                    "Cash, cash equivalents and restricted cash, beginning balances",
+                    "001",
+                    statement_type="cashflow",
+                )
             ],
             quarterly_concepts=[
-                _concept(q_beg_oid,
-                         "custom:CashCashEquivalentsAndRestrictedCashAndCashEquivalentsBeginningBalances",
-                         "Cash, cash equivalents and restricted cash, beginning balances", "001",
-                         statement_type="cashflow"),
+                _concept(
+                    q_beg_oid,
+                    "custom:CashCashEquivalentsAndRestrictedCashAndCashEquivalentsBeginningBalances",
+                    "Cash, cash equivalents and restricted cash, beginning balances",
+                    "001",
+                    statement_type="cashflow",
+                ),
             ],
             annual_values=[
-                _value(a_beg_oid, "000123", 2026, None, 200.0, (2026, 12, 31), statement_type="cashflow")
+                _value(
+                    a_beg_oid,
+                    "000123",
+                    2026,
+                    None,
+                    200.0,
+                    (2026, 12, 31),
+                    statement_type="cashflow",
+                )
             ],
             quarterly_values=[],  # No Q3 ending cash!
         )
-        result = calculate_q4_for_period("000123", _period(), [a_beg_oid], target_statements=["cashflow"])
+        result = calculate_q4_for_period(
+            "000123", _period(), [a_beg_oid], target_statements=["cashflow"]
+        )
         self.assertEqual(result["skipped"], 1)
         self.assertEqual(result["skipped_reasons"].get("missing Q3 ending cash"), 1)
 
@@ -410,7 +506,11 @@ class TestQ4CurrencySafety(Q4EngineTestBase):
         self._seed(
             annual_concepts=[_concept(a_oid, "us-gaap:Revenues", "Revenue", "001")],
             quarterly_concepts=[_concept(q_oid, "us-gaap:Revenues", "Revenue", "001")],
-            annual_values=[_value(a_oid, "000123", 2026, None, 500.0, (2026, 12, 31), currency="EUR")],
+            annual_values=[
+                _value(
+                    a_oid, "000123", 2026, None, 500.0, (2026, 12, 31), currency="EUR"
+                )
+            ],
             quarterly_values=[
                 _value(q_oid, "000123", 2026, 1, 100.0, (2026, 3, 31), currency="EUR"),
                 _value(q_oid, "000123", 2026, 2, 110.0, (2026, 6, 30), currency="EUR"),
@@ -429,7 +529,11 @@ class TestQ4CurrencySafety(Q4EngineTestBase):
         self._seed(
             annual_concepts=[_concept(a_oid, "us-gaap:Revenues", "Revenue", "001")],
             quarterly_concepts=[_concept(q_oid, "us-gaap:Revenues", "Revenue", "001")],
-            annual_values=[_value(a_oid, "000123", 2026, None, 500.0, (2026, 12, 31), currency="EUR")],
+            annual_values=[
+                _value(
+                    a_oid, "000123", 2026, None, 500.0, (2026, 12, 31), currency="EUR"
+                )
+            ],
             quarterly_values=[
                 _value(q_oid, "000123", 2026, 1, 100.0, (2026, 3, 31), currency="USD"),
                 _value(q_oid, "000123", 2026, 2, 110.0, (2026, 6, 30), currency="EUR"),
@@ -450,7 +554,11 @@ class TestQ4CurrencySafety(Q4EngineTestBase):
         self._seed(
             annual_concepts=[_concept(a_oid, "us-gaap:Revenues", "Revenue", "001")],
             quarterly_concepts=[_concept(q_oid, "us-gaap:Revenues", "Revenue", "001")],
-            annual_values=[_value(a_oid, "000123", 2026, None, 500.0, (2026, 12, 31), currency=None)],
+            annual_values=[
+                _value(
+                    a_oid, "000123", 2026, None, 500.0, (2026, 12, 31), currency=None
+                )
+            ],
             quarterly_values=[
                 _value(q_oid, "000123", 2026, 1, 100.0, (2026, 3, 31)),
                 _value(q_oid, "000123", 2026, 2, 110.0, (2026, 6, 30)),
@@ -518,7 +626,9 @@ class TestConceptMatching(Q4EngineTestBase):
         q_oid = "bbbbbbbbbbbbbbbbbbbbbbbb"
         self._seed(
             annual_concepts=[
-                _concept(a_oid, "us-gaap:OperatingSegmentsMember", "Americas", "001.003.001")
+                _concept(
+                    a_oid, "us-gaap:OperatingSegmentsMember", "Americas", "001.003.001"
+                )
             ],
             quarterly_concepts=[
                 _concept(q_oid, "aapl:AmericasSegmentMember", "Americas", "001.003.002")
@@ -548,8 +658,10 @@ class TestConceptMatching(Q4EngineTestBase):
             ],
             quarterly_concepts=[
                 _concept(
-                    q_oid, "us-gaap:Revenues",
-                    "Net sales\\n\\n\\nus-gaap:ProductMember", "001",
+                    q_oid,
+                    "us-gaap:Revenues",
+                    "Net sales\\n\\n\\nus-gaap:ProductMember",
+                    "001",
                 ),
             ],
             annual_values=[_value(a_oid, "000123", 2026, None, 300.0, (2026, 12, 31))],
@@ -579,8 +691,10 @@ class TestConceptMatching(Q4EngineTestBase):
             ],
             quarterly_concepts=[
                 _concept(
-                    q_oid, "us-gaap:InterestExpenseNonoperating",
-                    "Interest expense", "006",
+                    q_oid,
+                    "us-gaap:InterestExpenseNonoperating",
+                    "Interest expense",
+                    "006",
                 ),
             ],
             annual_values=[_value(a_oid, "000123", 2026, None, 90.0, (2026, 12, 31))],
@@ -596,7 +710,9 @@ class TestConceptMatching(Q4EngineTestBase):
             self.db["concept_values_quarterly"].inserted[0]["concept_id"],
             ObjectId(q_oid),
         )
-        self.assertEqual(self.db["concept_values_quarterly"].inserted[0]["value"], -163.0)
+        self.assertEqual(
+            self.db["concept_values_quarterly"].inserted[0]["value"], -163.0
+        )
 
     def test_dimension_member_fallback(self):
         a_oid = "aaaaaaaaaaaaaaaaaaaaaaaa"
@@ -604,13 +720,19 @@ class TestConceptMatching(Q4EngineTestBase):
         self._seed(
             annual_concepts=[
                 _concept(
-                    a_oid, "us-gaap:Revenues", "Net sales", "001",
+                    a_oid,
+                    "us-gaap:Revenues",
+                    "Net sales",
+                    "001",
                     dimensions={"explicitMember": "us-gaap:ProductMember"},
                 )
             ],
             quarterly_concepts=[
                 _concept(
-                    q_oid, "custom:ProductRevenue", "Product revenue", "001",
+                    q_oid,
+                    "custom:ProductRevenue",
+                    "Product revenue",
+                    "001",
                     dimensions={"explicitMember": "us-gaap:ProductMember"},
                 )
             ],
@@ -638,7 +760,9 @@ class TestConceptMatching(Q4EngineTestBase):
         )
         result = calculate_q4_for_period("000123", _period(), [a_oid])
         self.assertEqual(result["skipped"], 1)
-        self.assertEqual(result["skipped_reasons"].get("no matching quarterly concept"), 1)
+        self.assertEqual(
+            result["skipped_reasons"].get("no matching quarterly concept"), 1
+        )
 
 
 class TestIdempotency(Q4EngineTestBase):
@@ -664,15 +788,11 @@ class TestIdempotency(Q4EngineTestBase):
         self.assertEqual(result["skipped"], 1)
         self.assertEqual(result["skipped_reasons"].get("Q4 already exists"), 1)
         self.assertEqual(len(self.db["concept_values_quarterly"].inserted), 0)
-        self.assertEqual(
-            self.db["concept_values_quarterly"].docs[-1]["value"], 999.0
-        )
+        self.assertEqual(self.db["concept_values_quarterly"].docs[-1]["value"], 999.0)
 
     def test_recalculate_upserts_replacing_stale_q4(self):
         a_oid, _ = self._seed_with_q4()
-        result = calculate_q4_for_period(
-            "000123", _period(), [a_oid], recalculate=True
-        )
+        result = calculate_q4_for_period("000123", _period(), [a_oid], recalculate=True)
         self.assertEqual(result["calculated"], 1)
         # The stale Q4 was replaced in place (write-first upsert), no insert.
         self.assertEqual(len(self.db["concept_values_quarterly"].inserted), 0)
@@ -693,9 +813,7 @@ class TestIdempotency(Q4EngineTestBase):
                 _value(q_oid, "000123", 2026, 3, 120.0, (2026, 9, 30)),
             ],
         )
-        result = calculate_q4_for_period(
-            "000123", _period(), [a_oid], recalculate=True
-        )
+        result = calculate_q4_for_period("000123", _period(), [a_oid], recalculate=True)
         self.assertEqual(result["calculated"], 1)
         upserted = [d for kind, d in self.db["concept_values_quarterly"].upserted]
         self.assertEqual(upserted[0]["value"], 170.0)
@@ -805,9 +923,16 @@ class TestNodeGuards(unittest.TestCase):
 
     def test_replace_sets_recalculate(self):
         summary = {
-            "status": "completed", "statement_type": "income", "fiscal_year": 2026,
-            "recalculated": True, "processed": 1, "calculated": 1,
-            "point_in_time": 0, "skipped": 0, "skipped_reasons": {}, "errors": [],
+            "status": "completed",
+            "statement_type": "income",
+            "fiscal_year": 2026,
+            "recalculated": True,
+            "processed": 1,
+            "calculated": 1,
+            "point_in_time": 0,
+            "skipped": 0,
+            "skipped_reasons": {},
+            "errors": [],
         }
         with patch(
             "earnings_agents.integrations.q4.calculate_q4_for_period",
@@ -830,6 +955,7 @@ class TestNodeGuards(unittest.TestCase):
 class TestGraphRouting(unittest.TestCase):
     def test_route_after_save(self):
         from earnings_agents.graph import _route_after_save
+
         # Post-save: guidance persistence runs BEFORE the Q4 derivation.
         self.assertEqual(_route_after_save({"status": "saved"}), "save_guidance")
         self.assertEqual(_route_after_save({"status": "failed"}), "__end__")
@@ -837,6 +963,7 @@ class TestGraphRouting(unittest.TestCase):
 
     def test_graph_has_calculate_q4_node(self):
         from earnings_agents.graph import build_graph
+
         compiled = build_graph()
         nodes = set(compiled.get_graph().nodes.keys())
         self.assertIn("calculate_q4", nodes)
@@ -845,6 +972,7 @@ class TestGraphRouting(unittest.TestCase):
 
     def test_graph_edges_save_guidance_before_calculate_q4(self):
         from earnings_agents.graph import build_graph, _route_after_guidance
+
         compiled = build_graph()
         g = compiled.get_graph()
         # Guidance still runs post-save; the route skips Q4 only for historical

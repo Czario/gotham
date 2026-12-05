@@ -6,6 +6,7 @@ never re-scan the submissions API for "the latest 8-K" — the submissions
 API lags fresh filings / returns empty ``items`` metadata, which previously
 made polling extract the previous quarter's release.
 """
+
 from __future__ import annotations
 
 import unittest
@@ -25,9 +26,13 @@ class TestGetExhibitsForAccession(unittest.TestCase):
             {"exhibit": "EX-99.2", "description": "Presentation", "url": "u2"},
         ]
         mock_parse.return_value = (exhibits, None)
-        self.assertEqual(get_exhibits_for_accession("0000046619", "0000046619-26-000018"), exhibits)
+        self.assertEqual(
+            get_exhibits_for_accession("0000046619", "0000046619-26-000018"), exhibits
+        )
         # CIK normalized to the archive path form (no leading zeros).
-        mock_parse.assert_called_once_with("46619", "0000046619-26-000018", "000004661926000018")
+        mock_parse.assert_called_once_with(
+            "46619", "0000046619-26-000018", "000004661926000018"
+        )
 
     @patch("earnings_agents.integrations.edgar._parse_filing_index")
     def test_falls_back_to_primary_document_when_no_ex99(self, mock_parse):
@@ -39,16 +44,24 @@ class TestGetExhibitsForAccession(unittest.TestCase):
     @patch("earnings_agents.integrations.edgar._parse_filing_index")
     def test_returns_empty_when_no_documents(self, mock_parse):
         mock_parse.return_value = ([], None)
-        self.assertEqual(get_exhibits_for_accession("46619", "0000046619-26-000018"), [])
+        self.assertEqual(
+            get_exhibits_for_accession("46619", "0000046619-26-000018"), []
+        )
 
 
 class TestBuild8kStatePinnedAccession(unittest.TestCase):
     def _mock_exhibits(self):
         return [
-            {"exhibit": "EX-99.1", "description": "The Press Release",
-             "url": "https://www.sec.gov/Archives/edgar/data/46619/000004661926000018/a07312026ex991earningsrele.htm"},
-            {"exhibit": "EX-99.2", "description": "Presentation",
-             "url": "https://www.sec.gov/Archives/edgar/data/46619/000004661926000018/ex992.htm"},
+            {
+                "exhibit": "EX-99.1",
+                "description": "The Press Release",
+                "url": "https://www.sec.gov/Archives/edgar/data/46619/000004661926000018/a07312026ex991earningsrele.htm",
+            },
+            {
+                "exhibit": "EX-99.2",
+                "description": "Presentation",
+                "url": "https://www.sec.gov/Archives/edgar/data/46619/000004661926000018/ex992.htm",
+            },
         ]
 
     @patch("earnings_agents.cli.earnings.get_latest_earnings_url")
@@ -60,7 +73,9 @@ class TestBuild8kStatePinnedAccession(unittest.TestCase):
         mock_exhibits.return_value = self._mock_exhibits()
 
         state = _build_8k_state(
-            "HEI", "HEICO CORP", "0000046619",
+            "HEI",
+            "HEICO CORP",
+            "0000046619",
             accession="0000046619-26-000018",
             printer=_NOPRINT,
         )
@@ -74,7 +89,9 @@ class TestBuild8kStatePinnedAccession(unittest.TestCase):
         )
         self.assertEqual(
             state["supplemental_file_urls"],
-            ["https://www.sec.gov/Archives/edgar/data/46619/000004661926000018/ex992.htm"],
+            [
+                "https://www.sec.gov/Archives/edgar/data/46619/000004661926000018/ex992.htm"
+            ],
         )
         self.assertEqual(state["accession_number"], "0000046619-26-000018")
         self.assertEqual(len(state["exhibit_meta"]), 2)
@@ -93,11 +110,19 @@ class TestBuild8kStatePinnedAccession(unittest.TestCase):
             "https://www.sec.gov/Archives/edgar/data/46619/000004661926000018/a07312026ex991earningsrele.htm",
             [],
             "0000046619-26-000018",
-            [{"exhibit": "EX-99.1", "description": "", "url": "https://www.sec.gov/Archives/edgar/data/46619/000004661926000018/a07312026ex991earningsrele.htm"}],
+            [
+                {
+                    "exhibit": "EX-99.1",
+                    "description": "",
+                    "url": "https://www.sec.gov/Archives/edgar/data/46619/000004661926000018/a07312026ex991earningsrele.htm",
+                }
+            ],
         )
 
         state = _build_8k_state(
-            "HEI", "HEICO CORP", "0000046619",
+            "HEI",
+            "HEICO CORP",
+            "0000046619",
             accession="0000046619-26-000099",  # stale / removed accession
             source_form_type="8-K",
             printer=_NOPRINT,
@@ -114,7 +139,9 @@ class TestBuild8kStatePinnedAccession(unittest.TestCase):
         """Explicit 8-K with no accession → unchanged latest-8-K scan."""
         mock_latest.return_value = ("url", [], "ACC-1", [])
         state = _build_8k_state(
-            "HEI", "HEICO CORP", "0000046619",
+            "HEI",
+            "HEICO CORP",
+            "0000046619",
             source_form_type="8-K",
             printer=_NOPRINT,
         )

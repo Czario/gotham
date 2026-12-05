@@ -8,6 +8,7 @@ Runs ONCE per company, after the per-filing loop has finished:
         → finalize_validation_reports
         → END
 """
+
 from __future__ import annotations
 
 import logging

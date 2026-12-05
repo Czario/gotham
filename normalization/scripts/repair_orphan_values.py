@@ -25,6 +25,7 @@ Usage::
     MONGODB_URI=mongodb://localhost:27017/ DATABASE_NAME=normalize_data \
         python normalization/scripts/repair_orphan_values.py [--apply] [--cik CIK]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -63,7 +64,9 @@ def repair(db, *, cik: Optional[str] = None, apply: bool = False) -> dict:
         other_concepts = db[QUARTERLY[0] if form_type == "10-K" else ANNUAL[0]]
 
         valid_ids = set(concepts_col.distinct("_id", cik_filter))
-        orphans = list(values_col.find({**cik_filter, "concept_id": {"$nin": list(valid_ids)}}))
+        orphans = list(
+            values_col.find({**cik_filter, "concept_id": {"$nin": list(valid_ids)}})
+        )
         stats[f"{form_type}_orphans"] = len(orphans)
         if not orphans:
             continue
@@ -71,19 +74,25 @@ def repair(db, *, cik: Optional[str] = None, apply: bool = False) -> dict:
         # concept_id -> concept name (from the other collection)
         other_docs = {
             d["_id"]: d
-            for d in other_concepts.find({"_id": {"$in": list({o["concept_id"] for o in orphans})}})
+            for d in other_concepts.find(
+                {"_id": {"$in": list({o["concept_id"] for o in orphans})}}
+            )
         }
 
         # (cik, statement_type) -> {concept name: _id} in the matching collection
         name_index: dict[tuple, dict[str, ObjectId]] = defaultdict(dict)
         for d in concepts_col.find(cik_filter or {}):
-            name_index[(d.get("cik"), d.get("statement_type"))][d.get("concept")] = d["_id"]
+            name_index[(d.get("cik"), d.get("statement_type"))][d.get("concept")] = d[
+                "_id"
+            ]
 
         for orphan in orphans:
             src = other_docs.get(orphan["concept_id"])
             if not src:
                 stats["unresolved"] += 1
-                _log(f"  ? cannot resolve concept_id {orphan['concept_id']} for value {orphan['_id']}")
+                _log(
+                    f"  ? cannot resolve concept_id {orphan['concept_id']} for value {orphan['_id']}"
+                )
                 continue
             name = src.get("concept")
             statement_type = src.get("statement_type")
@@ -97,7 +106,9 @@ def repair(db, *, cik: Optional[str] = None, apply: bool = False) -> dict:
                 new_doc["form_type"] = form_type
                 if apply:
                     target_id = concepts_col.insert_one(new_doc).inserted_id
-                    name_index[(cik_val, statement_type)][src.get("concept")] = target_id
+                    name_index[(cik_val, statement_type)][src.get("concept")] = (
+                        target_id
+                    )
                 stats["concepts_created"] += 1
                 _log(f"  + create concept {name} ({form_type}) for orphan values")
 
@@ -105,8 +116,12 @@ def repair(db, *, cik: Optional[str] = None, apply: bool = False) -> dict:
                 continue
 
             existing = values_col.find_one(
-                {"cik": cik_val, "concept_id": target_id, "dimension_value": {"$ne": True},
-                 **_period_key(orphan, form_type)}
+                {
+                    "cik": cik_val,
+                    "concept_id": target_id,
+                    "dimension_value": {"$ne": True},
+                    **_period_key(orphan, form_type),
+                }
             )
             if existing:
                 stats["duplicates_removed"] += 1
@@ -124,7 +139,9 @@ def repair(db, *, cik: Optional[str] = None, apply: bool = False) -> dict:
 
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apply", action="store_true", help="write changes (default: dry-run)")
+    parser.add_argument(
+        "--apply", action="store_true", help="write changes (default: dry-run)"
+    )
     parser.add_argument("--cik", default=None, help="limit to one CIK")
     args = parser.parse_args(argv)
 

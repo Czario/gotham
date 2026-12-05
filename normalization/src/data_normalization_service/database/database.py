@@ -1,6 +1,7 @@
 """
 Database connection and repository classes.
 """
+
 from pymongo import MongoClient
 from pymongo.collection import Collection
 from pymongo.database import Database
@@ -9,7 +10,13 @@ from typing import Optional, Dict, Any, Iterator
 import logging
 import re as _re
 
-from ..core.models import ConceptDocument, ValueDocument, FinancialStatement, Filing, Company
+from ..core.models import (
+    ConceptDocument,
+    ValueDocument,
+    FinancialStatement,
+    Filing,
+    Company,
+)
 from ..core.config import DatabaseConfig
 from ..core.row_identity import dimension_signature as _dimension_signature
 
@@ -28,7 +35,7 @@ def is_polluted_path(path: Any) -> bool:
 
 class DatabaseConnection:
     """Manages MongoDB connections."""
-    
+
     def __init__(self, config: DatabaseConfig):
         self.config = config
         self._source_client: Optional[MongoClient] = None
@@ -70,7 +77,7 @@ class DatabaseConnection:
 
 class FinancialStatementRepository:
     """Repository for financial statements."""
-    
+
     def __init__(self, db_connection: DatabaseConnection):
         self.db_connection = db_connection
         self._collection: Optional[Collection] = None
@@ -79,7 +86,7 @@ class FinancialStatementRepository:
     def collection(self) -> Collection:
         """Get financial statements collection."""
         if self._collection is None:
-            self._collection = self.db_connection.source_db['financial_statements']
+            self._collection = self.db_connection.source_db["financial_statements"]
         return self._collection
 
     def find_all(self) -> Iterator[FinancialStatement]:
@@ -91,7 +98,7 @@ class FinancialStatementRepository:
 
 class FilingRepository:
     """Repository for filings."""
-    
+
     def __init__(self, db_connection: DatabaseConnection):
         self.db_connection = db_connection
         self._collection: Optional[Collection] = None
@@ -100,7 +107,7 @@ class FilingRepository:
     def collection(self) -> Collection:
         """Get filings collection."""
         if self._collection is None:
-            self._collection = self.db_connection.source_db['filings']
+            self._collection = self.db_connection.source_db["filings"]
         return self._collection
 
     def find_by_id(self, filing_id: ObjectId) -> Optional[Filing]:
@@ -113,8 +120,12 @@ class FilingRepository:
 
 class ConceptRepository:
     """Repository for normalized concepts (includes both regular and dimensional concepts)."""
-    
-    def __init__(self, db_connection: DatabaseConnection, collection_name: str = 'normalized_concepts'):
+
+    def __init__(
+        self,
+        db_connection: DatabaseConnection,
+        collection_name: str = "normalized_concepts",
+    ):
         self.db_connection = db_connection
         self.collection_name = collection_name
         self._collection: Optional[Collection] = None
@@ -126,7 +137,15 @@ class ConceptRepository:
             self._collection = self.db_connection.target_db[self.collection_name]
         return self._collection
 
-    def find_existing(self, company_cik: str, statement_type: str, concept: str, dimension_concept: bool = False, parent_concept: Optional[str] = None, label: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    def find_existing(
+        self,
+        company_cik: str,
+        statement_type: str,
+        concept: str,
+        dimension_concept: bool = False,
+        parent_concept: Optional[str] = None,
+        label: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
         """Find existing concept (regular or dimensional).
 
         ``parent_concept`` scopes the lookup for ``custom:`` grouping headers:
@@ -136,7 +155,9 @@ class ConceptRepository:
         parent but the last writer.
         Excludes 404/555 polluted paths.
         """
-        logger.debug(f"Querying concept: company_cik={company_cik}, statement_type={statement_type}, concept={concept}, dimension_concept={dimension_concept}, parent_concept={parent_concept}")
+        logger.debug(
+            f"Querying concept: company_cik={company_cik}, statement_type={statement_type}, concept={concept}, dimension_concept={dimension_concept}, parent_concept={parent_concept}"
+        )
         # 1. Exact match on concept name
         query: Dict[str, Any] = {
             "cik": company_cik,
@@ -170,6 +191,7 @@ class ConceptRepository:
         # 3. Match via canonical equivalence class (for regular line items)
         if not dimension_concept and not str(concept).startswith("custom:"):
             from ..core.concept_canonicalization import equivalence_class
+
             eq_class = equivalence_class(concept)
             if len(eq_class) > 1:
                 canon_query: Dict[str, Any] = {
@@ -180,16 +202,19 @@ class ConceptRepository:
                     "$or": [
                         {"concept": {"$in": list(eq_class)}},
                         {"aliases": {"$in": list(eq_class)}},
-                    ]
+                    ],
                 }
                 result = self.collection.find_one(canon_query)
                 if result:
-                    logger.debug(f"Found existing concept via canonical equivalence: {concept} -> {result.get('concept')}")
+                    logger.debug(
+                        f"Found existing concept via canonical equivalence: {concept} -> {result.get('concept')}"
+                    )
                     return result
 
         # 4. Semantic label fallback under same statement (for placed line items)
         if label and not dimension_concept and not str(concept).startswith("custom:"):
             from ..utils.label_cleaning import clean_label as _clean_label
+
             target_lbl = _clean_label(label)
             if target_lbl:
                 lbl_query: Dict[str, Any] = {
@@ -201,27 +226,35 @@ class ConceptRepository:
                 if parent_concept is not None:
                     lbl_query["parent_concept"] = parent_concept
                 for doc in self.collection.find(lbl_query):
-                    if _clean_label(doc.get("label")) == target_lbl and not is_polluted_path(doc.get("path")):
+                    if _clean_label(
+                        doc.get("label")
+                    ) == target_lbl and not is_polluted_path(doc.get("path")):
                         return doc
 
-        logger.debug(f"Concept not found in DB: company_cik={company_cik}, statement_type={statement_type}, concept={concept}")
+        logger.debug(
+            f"Concept not found in DB: company_cik={company_cik}, statement_type={statement_type}, concept={concept}"
+        )
         return None
 
-    def find_concept_reference_for_hierarchy(self, statement_type: str, concept: str, dimension_concept: bool = False) -> Optional[Dict[str, Any]]:
+    def find_concept_reference_for_hierarchy(
+        self, statement_type: str, concept: str, dimension_concept: bool = False
+    ) -> Optional[Dict[str, Any]]:
         """
         Find a reference concept from ANY company to copy path and order_key for hierarchy consistency.
         Uses the most common (majority) path and order_key when multiple references exist.
-        
+
         Args:
             statement_type: Statement type to match
             concept: Concept name to find
             dimension_concept: Whether this is a dimensional concept
-            
+
         Returns:
             Dict with most common path and order_key, or None if no references exist
         """
-        logger.debug(f"Looking for reference concept for hierarchy: statement_type={statement_type}, concept={concept}, dimension_concept={dimension_concept}")
-        
+        logger.debug(
+            f"Looking for reference concept for hierarchy: statement_type={statement_type}, concept={concept}, dimension_concept={dimension_concept}"
+        )
+
         # Find all existing concepts (from any company) with this statement_type and concept name
         # that have both path and order_key defined
         cursor = self.collection.find(
@@ -230,68 +263,94 @@ class ConceptRepository:
                 "concept": concept,
                 "dimension_concept": dimension_concept,
                 "path": {"$exists": True, "$ne": None},
-                "order_key": {"$exists": True, "$ne": None}
+                "order_key": {"$exists": True, "$ne": None},
             },
-            {"path": 1, "order_key": 1, "cik": 1, "parent_concept": 1, "_id": 0}
+            {"path": 1, "order_key": 1, "cik": 1, "parent_concept": 1, "_id": 0},
         )
-        
+
         # Collect all references
         references = list(cursor)
-        
+
         if not references:
-            logger.debug(f"No reference concept found for {concept} in {statement_type}")
+            logger.debug(
+                f"No reference concept found for {concept} in {statement_type}"
+            )
             return None
-        
+
         if len(references) == 1:
             # Single reference - use it directly
             result = references[0]
-            logger.debug(f"Found single reference from company {result.get('cik')}: path={result.get('path')}, order_key={result.get('order_key')}")
+            logger.debug(
+                f"Found single reference from company {result.get('cik')}: path={result.get('path')}, order_key={result.get('order_key')}"
+            )
             return result
-        
+
         # Multiple references - find the most common path and order_key
-        logger.debug(f"Found {len(references)} references for {concept}, selecting most common path and order_key")
-        
+        logger.debug(
+            f"Found {len(references)} references for {concept}, selecting most common path and order_key"
+        )
+
         # Count occurrences of each path
         from collections import Counter
-        path_counts = Counter(ref['path'] for ref in references)
-        order_key_counts = Counter(ref['order_key'] for ref in references)
-        
+
+        path_counts = Counter(ref["path"] for ref in references)
+        order_key_counts = Counter(ref["order_key"] for ref in references)
+
         # Get the most common path and order_key
         most_common_path = path_counts.most_common(1)[0][0]
         most_common_order_key = order_key_counts.most_common(1)[0][0]
-        
+
         # Find a reference company that has this combination (for logging purposes)
         reference_company = None
         for ref in references:
-            if ref['path'] == most_common_path and ref['order_key'] == most_common_order_key:
-                reference_company = ref['cik']
+            if (
+                ref["path"] == most_common_path
+                and ref["order_key"] == most_common_order_key
+            ):
+                reference_company = ref["cik"]
                 break
-        
+
         # If no exact match, use first company with most common path
         if not reference_company:
             for ref in references:
-                if ref['path'] == most_common_path:
-                    reference_company = ref['cik']
+                if ref["path"] == most_common_path:
+                    reference_company = ref["cik"]
                     break
-        
+
         result = {
-            'path': most_common_path,
-            'order_key': most_common_order_key,
-            'cik': reference_company or references[0]['cik'],
-            'parent_concept': None,
+            "path": most_common_path,
+            "order_key": most_common_order_key,
+            "cik": reference_company or references[0]["cik"],
+            "parent_concept": None,
         }
         for ref in references:
-            if ref['path'] == most_common_path and ref['order_key'] == most_common_order_key:
-                result['parent_concept'] = ref.get('parent_concept')
+            if (
+                ref["path"] == most_common_path
+                and ref["order_key"] == most_common_order_key
+            ):
+                result["parent_concept"] = ref.get("parent_concept")
                 break
-        if result['parent_concept'] is None and references:
-            result['parent_concept'] = references[0].get('parent_concept')
-        
-        logger.info(f"Selected most common hierarchy for {concept}: path={most_common_path} ({path_counts[most_common_path]}/{len(references)} companies), order_key={most_common_order_key} ({order_key_counts[most_common_order_key]}/{len(references)} companies)")
-        
+        if result["parent_concept"] is None and references:
+            result["parent_concept"] = references[0].get("parent_concept")
+
+        logger.info(
+            f"Selected most common hierarchy for {concept}: path={most_common_path} ({path_counts[most_common_path]}/{len(references)} companies), order_key={most_common_order_key} ({order_key_counts[most_common_order_key]}/{len(references)} companies)"
+        )
+
         return result
 
-    def find_dimensional_existing(self, company_cik: str, statement_type: str, segment_type: str, concept: str, parent_concept_id: Optional[ObjectId] = None, context_id: Optional[str] = None, dimension_signature: Optional[str] = None, parent_header: Optional[str] = None, label: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    def find_dimensional_existing(
+        self,
+        company_cik: str,
+        statement_type: str,
+        segment_type: str,
+        concept: str,
+        parent_concept_id: Optional[ObjectId] = None,
+        context_id: Optional[str] = None,
+        dimension_signature: Optional[str] = None,
+        parent_header: Optional[str] = None,
+        label: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
         """Find an existing dimensional concept.
 
         Identity is ``(cik, statement_type, parent concept, member, dimensional
@@ -305,6 +364,7 @@ class ConceptRepository:
         refines its XBRL taxonomy tag for the same line item.
         """
         import re as _re
+
         query = {
             "cik": company_cik,
             "statement_type": statement_type,
@@ -380,6 +440,7 @@ class ConceptRepository:
         # placed row with the same cleaned label so it is updated in place.
         if label:
             from ..utils.label_cleaning import clean_label as _clean_label
+
             cleaned_target = _clean_label(label)
             if cleaned_target:
                 label_query: Dict[str, Any] = {
@@ -395,7 +456,9 @@ class ConceptRepository:
                 else:
                     label_query["parent_header"] = {"$in": [None, ""]}
                 for doc in self.collection.find(label_query):
-                    if _clean_label(doc.get("label")) == cleaned_target and not is_polluted_path(doc.get("path")):
+                    if _clean_label(
+                        doc.get("label")
+                    ) == cleaned_target and not is_polluted_path(doc.get("path")):
                         return doc
 
         return None
@@ -420,6 +483,7 @@ class ConceptRepository:
         Legacy signatures are recomputed from the stored dimension payload.
         """
         import re as _re
+
         query: Dict[str, Any] = {
             "cik": company_cik,
             "statement_type": statement_type,
@@ -438,17 +502,20 @@ class ConceptRepository:
             query["parent_header"] = {"$in": [None, ""]}
 
         candidates = [
-            row for row in self.collection.find(query)
-            if _dimension_signature(
-                row.get("dimensions"), row.get("dimension_details")
-            ) == dimension_signature
+            row
+            for row in self.collection.find(query)
+            if _dimension_signature(row.get("dimensions"), row.get("dimension_details"))
+            == dimension_signature
             and not is_polluted_path(row.get("path"))
         ]
         if label and len(candidates) > 1:
             from ..utils.label_cleaning import clean_label as _clean_label
+
             target_lbl = _clean_label(label)
             if target_lbl:
-                matching_lbl = [r for r in candidates if _clean_label(r.get("label")) == target_lbl]
+                matching_lbl = [
+                    r for r in candidates if _clean_label(r.get("label")) == target_lbl
+                ]
                 if matching_lbl:
                     return matching_lbl
         return candidates
@@ -459,91 +526,129 @@ class ConceptRepository:
 
     def find_by_concept_id(self, concept_id: ObjectId) -> Iterator[Dict[str, Any]]:
         """Find all dimensional concepts for a given concept_id."""
-        cursor = self.collection.find({"concept_id": concept_id, "dimension_concept": True})
+        cursor = self.collection.find(
+            {"concept_id": concept_id, "dimension_concept": True}
+        )
         for doc in cursor:
             yield doc
 
-    def find_by_path(self, company_cik: str, statement_type: str, path: str, dimension_concept: bool = False) -> Optional[Dict[str, Any]]:
+    def find_by_path(
+        self,
+        company_cik: str,
+        statement_type: str,
+        path: str,
+        dimension_concept: bool = False,
+    ) -> Optional[Dict[str, Any]]:
         """Find concept by path."""
-        return self.collection.find_one({
-            "cik": company_cik,
-            "statement_type": statement_type,
-            "path": path,
-            "dimension_concept": dimension_concept
-        })
+        return self.collection.find_one(
+            {
+                "cik": company_cik,
+                "statement_type": statement_type,
+                "path": path,
+                "dimension_concept": dimension_concept,
+            }
+        )
 
-    def find_dimensional_by_path(self, concept_id: ObjectId, segment_type: str, path: str) -> Optional[Dict[str, Any]]:
+    def find_dimensional_by_path(
+        self, concept_id: ObjectId, segment_type: str, path: str
+    ) -> Optional[Dict[str, Any]]:
         """Find dimensional concept by path."""
-        return self.collection.find_one({
-            "concept_id": concept_id,
-            "segment_type": segment_type,
-            "path": path,
-            "dimension_concept": True
-        })
+        return self.collection.find_one(
+            {
+                "concept_id": concept_id,
+                "segment_type": segment_type,
+                "path": path,
+                "dimension_concept": True,
+            }
+        )
 
-    def find_children(self, company_cik: str, statement_type: str, parent_path: str, dimension_concept: bool = False) -> Iterator[Dict[str, Any]]:
+    def find_children(
+        self,
+        company_cik: str,
+        statement_type: str,
+        parent_path: str,
+        dimension_concept: bool = False,
+    ) -> Iterator[Dict[str, Any]]:
         """Find child concepts by parent path."""
         # Find concepts whose path starts with parent_path followed by a dot
         pattern = f"^{parent_path}\\."
-        cursor = self.collection.find({
-            "cik": company_cik,
-            "statement_type": statement_type,
-            "path": {"$regex": pattern},
-            "dimension_concept": dimension_concept
-        }).sort("order_key", 1)
-        
+        cursor = self.collection.find(
+            {
+                "cik": company_cik,
+                "statement_type": statement_type,
+                "path": {"$regex": pattern},
+                "dimension_concept": dimension_concept,
+            }
+        ).sort("order_key", 1)
+
         for doc in cursor:
             yield doc
 
-    def find_dimensional_children(self, concept_id: ObjectId, segment_type: str, parent_path: str) -> Iterator[Dict[str, Any]]:
+    def find_dimensional_children(
+        self, concept_id: ObjectId, segment_type: str, parent_path: str
+    ) -> Iterator[Dict[str, Any]]:
         """Find child dimensional concepts by parent path."""
         # Find dimensional concepts whose path starts with parent_path followed by a dot
         pattern = f"^{parent_path}\\."
-        cursor = self.collection.find({
-            "concept_id": concept_id,
-            "segment_type": segment_type,
-            "path": {"$regex": pattern},
-            "dimension_concept": True
-        }).sort("order_key", 1)
-        
+        cursor = self.collection.find(
+            {
+                "concept_id": concept_id,
+                "segment_type": segment_type,
+                "path": {"$regex": pattern},
+                "dimension_concept": True,
+            }
+        ).sort("order_key", 1)
+
         for doc in cursor:
             yield doc
 
-    def find_siblings(self, company_cik: str, statement_type: str, path: str, dimension_concept: bool = False) -> Iterator[Dict[str, Any]]:
+    def find_siblings(
+        self,
+        company_cik: str,
+        statement_type: str,
+        path: str,
+        dimension_concept: bool = False,
+    ) -> Iterator[Dict[str, Any]]:
         """Find sibling concepts at the same level."""
         # Extract parent path (everything before the last dot)
-        if '.' in path:
-            parent_path = '.'.join(path.split('.')[:-1])
+        if "." in path:
+            parent_path = ".".join(path.split(".")[:-1])
             pattern = f"^{parent_path}\\.[^.]+$"  # Direct children only
         else:
             pattern = "^[^.]+$"  # Root level items only
-        
-        cursor = self.collection.find({
-            "cik": company_cik,
-            "statement_type": statement_type,
-            "path": {"$regex": pattern},
-            "dimension_concept": dimension_concept
-        }).sort("order_key", 1)
-        
+
+        cursor = self.collection.find(
+            {
+                "cik": company_cik,
+                "statement_type": statement_type,
+                "path": {"$regex": pattern},
+                "dimension_concept": dimension_concept,
+            }
+        ).sort("order_key", 1)
+
         for doc in cursor:
             yield doc
 
-    def find_dimensional_siblings(self, concept_id: ObjectId, segment_type: str, path: str) -> Iterator[Dict[str, Any]]:
+    def find_dimensional_siblings(
+        self, concept_id: ObjectId, segment_type: str, path: str
+    ) -> Iterator[Dict[str, Any]]:
         """Find sibling dimensional concepts at the same level."""
         # Extract parent path (everything before the last dot)
-        if '.' in path:
-            parent_path = '.'.join(path.split('.')[:-1])
+        if "." in path:
+            parent_path = ".".join(path.split(".")[:-1])
             pattern = f"^{parent_path}\\.[^.]+$"  # Direct children only
         else:
             pattern = "^[^.]+$"  # Root level items only
-        
-        cursor = self.collection.find({
-            "concept_id": concept_id,
-            "segment_type": segment_type,
-            "path": {"$regex": pattern},
-            "dimension_concept": True
-        }).sort("order_key", 1)
-        
+
+        cursor = self.collection.find(
+            {
+                "concept_id": concept_id,
+                "segment_type": segment_type,
+                "path": {"$regex": pattern},
+                "dimension_concept": True,
+            }
+        ).sort("order_key", 1)
+
         for doc in cursor:
             yield doc
 
@@ -552,8 +657,13 @@ class ConceptRepository:
         # Guard: abstract concepts are never inserted into the database
         # Exception: custom: abstract concepts (grouping headers created by the hierarchy agent) ARE allowed
         is_custom = concept_doc.concept.startswith("custom:")
-        if (concept_doc.concept.split(":")[-1].endswith("Abstract") or getattr(concept_doc, "abstract", False)) and not is_custom:
-            raise ValueError(f"Refusing to insert abstract concept '{concept_doc.concept}' into database per business requirements")
+        if (
+            concept_doc.concept.split(":")[-1].endswith("Abstract")
+            or getattr(concept_doc, "abstract", False)
+        ) and not is_custom:
+            raise ValueError(
+                f"Refusing to insert abstract concept '{concept_doc.concept}' into database per business requirements"
+            )
 
         # FIRST: Check if concept with same name already exists (most important check for sync behavior)
         # For dimensional concepts, use more specific matching
@@ -562,10 +672,10 @@ class ConceptRepository:
             existing_concept = self.find_dimensional_existing(
                 concept_doc.company_cik,
                 concept_doc.statement_type,
-                concept_doc.segment_type or '',
+                concept_doc.segment_type or "",
                 concept_doc.concept,
                 concept_doc.concept_id,  # parent concept_id
-                concept_doc.context_id
+                concept_doc.context_id,
             )
         else:
             # For regular concepts, simple name-based matching.  Custom
@@ -581,13 +691,17 @@ class ConceptRepository:
                     else None
                 ),
             )
-        
+
         if existing_concept:
             # Concept already exists - return existing ID instead of creating duplicate
-            concept_type = "Dimensional concept" if concept_doc.dimension_concept else "Concept"
-            logger.info(f"{concept_type} '{concept_doc.concept}' already exists with ID {existing_concept['_id']} - reusing existing (sync behavior)")
-            return existing_concept['_id']
-        
+            concept_type = (
+                "Dimensional concept" if concept_doc.dimension_concept else "Concept"
+            )
+            logger.info(
+                f"{concept_type} '{concept_doc.concept}' already exists with ID {existing_concept['_id']} - reusing existing (sync behavior)"
+            )
+            return existing_concept["_id"]
+
         # SECOND: Check for path-order duplicates before inserting
         if concept_doc.path and concept_doc.order_key:
             # Build duplicate check query
@@ -596,16 +710,19 @@ class ConceptRepository:
                 "statement_type": concept_doc.statement_type,
                 "path": concept_doc.path,
                 "order_key": concept_doc.order_key,
-                "dimension_concept": concept_doc.dimension_concept
+                "dimension_concept": concept_doc.dimension_concept,
             }
-            
+
             # For dimensional concepts, also include segment_type in duplicate check
-            if concept_doc.dimension_concept and hasattr(concept_doc, 'segment_type'):
+            if concept_doc.dimension_concept and hasattr(concept_doc, "segment_type"):
                 duplicate_query["segment_type"] = concept_doc.segment_type
-            
+
             existing_path_order = self.collection.find_one(duplicate_query)
-            
-            if existing_path_order and existing_path_order.get('concept') != concept_doc.concept:
+
+            if (
+                existing_path_order
+                and existing_path_order.get("concept") != concept_doc.concept
+            ):
                 raise ValueError(
                     f"Duplicate path-order combination detected! "
                     f"Path: {concept_doc.path}, Order: {concept_doc.order_key}, "
@@ -614,17 +731,23 @@ class ConceptRepository:
                     f"New concept: {concept_doc.concept}. "
                     f"Use DuplicatePreventionManager.safe_insert_concept() to auto-adjust order_key."
                 )
-        
+
         result = self.collection.insert_one(concept_doc.to_dict())
-        concept_type = "dimensional concept" if concept_doc.dimension_concept else "concept"
-        logger.debug(f"Inserted new {concept_type} '{concept_doc.concept}' with ID {result.inserted_id}")
+        concept_type = (
+            "dimensional concept" if concept_doc.dimension_concept else "concept"
+        )
+        logger.debug(
+            f"Inserted new {concept_type} '{concept_doc.concept}' with ID {result.inserted_id}"
+        )
         return result.inserted_id
 
 
 class ValueRepository:
     """Repository for concept values (includes both regular and dimensional values)."""
-    
-    def __init__(self, db_connection: DatabaseConnection, collection_name: str = 'concept_values'):
+
+    def __init__(
+        self, db_connection: DatabaseConnection, collection_name: str = "concept_values"
+    ):
         self.db_connection = db_connection
         self.collection_name = collection_name
         self._collection: Optional[Collection] = None
@@ -636,7 +759,14 @@ class ValueRepository:
             self._collection = self.db_connection.target_db[self.collection_name]
         return self._collection
 
-    def find_existing_value(self, concept_id: ObjectId, reporting_period: Dict[str, Any], dimension_value: bool = False, dimensional_concept_id: Optional[ObjectId] = None, company_cik: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    def find_existing_value(
+        self,
+        concept_id: ObjectId,
+        reporting_period: Dict[str, Any],
+        dimension_value: bool = False,
+        dimensional_concept_id: Optional[ObjectId] = None,
+        company_cik: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
         """Find existing value to prevent duplicates.
 
         FIX: previously matched the entire `reporting_period` subdocument
@@ -699,21 +829,29 @@ class ValueRepository:
             query["reporting_period.quarter"] = reporting_period["quarter"]
         return self.collection.find_one(query)
 
-    def find_by_concept_id(self, concept_id: ObjectId, dimension_value: bool = False) -> Iterator[Dict[str, Any]]:
+    def find_by_concept_id(
+        self, concept_id: ObjectId, dimension_value: bool = False
+    ) -> Iterator[Dict[str, Any]]:
         """Find all values for a concept."""
-        cursor = self.collection.find({"concept_id": concept_id, "dimension_value": dimension_value})
+        cursor = self.collection.find(
+            {"concept_id": concept_id, "dimension_value": dimension_value}
+        )
         for doc in cursor:
             yield doc
 
-    def find_by_dimensional_concept_id(self, dimensional_concept_id: ObjectId) -> Iterator[Dict[str, Any]]:
+    def find_by_dimensional_concept_id(
+        self, dimensional_concept_id: ObjectId
+    ) -> Iterator[Dict[str, Any]]:
         """Find all values for a specific dimensional concept."""
-        cursor = self.collection.find({
-            "$or": [
-                {"concept_id": dimensional_concept_id},
-                {"dimensional_concept_id": dimensional_concept_id},
-            ],
-            "dimension_value": True,
-        })
+        cursor = self.collection.find(
+            {
+                "$or": [
+                    {"concept_id": dimensional_concept_id},
+                    {"dimensional_concept_id": dimensional_concept_id},
+                ],
+                "dimension_value": True,
+            }
+        )
         for doc in cursor:
             yield doc
 
@@ -727,7 +865,7 @@ class ValueRepository:
 
 class CompanyRepository:
     """Repository for companies."""
-    
+
     def __init__(self, db_connection: DatabaseConnection):
         self.db_connection = db_connection
         self._source_collection: Optional[Collection] = None
@@ -737,14 +875,14 @@ class CompanyRepository:
     def source_collection(self) -> Collection:
         """Get source companies collection."""
         if self._source_collection is None:
-            self._source_collection = self.db_connection.source_db['companies']
+            self._source_collection = self.db_connection.source_db["companies"]
         return self._source_collection
 
     @property
     def target_collection(self) -> Collection:
         """Get target companies collection."""
         if self._target_collection is None:
-            self._target_collection = self.db_connection.target_db['companies']
+            self._target_collection = self.db_connection.target_db["companies"]
         return self._target_collection
 
     def find_all_source(self) -> Iterator[Company]:
@@ -782,6 +920,3 @@ class CompanyRepository:
         if doc:
             return Company.from_dict(doc)
         return None
-
-
-

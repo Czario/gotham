@@ -11,6 +11,7 @@ filing, then retrieves the filing index to find its Exhibit 99.x documents:
 
 EDGAR rate-limit guideline: ≤10 requests/second.
 """
+
 from __future__ import annotations
 
 import logging
@@ -41,11 +42,20 @@ _HEADERS = {
     "Accept-Encoding": "gzip, deflate",
 }
 
-_EX99_TYPES = frozenset({
-    "EX-99.1", "EX-99", "EX99.1", "EX-99.01",
-    "EX-99.2", "EX99.2", "EX-99.02",
-    "EX-99.3", "EX99.3", "EX-99.03",
-})
+_EX99_TYPES = frozenset(
+    {
+        "EX-99.1",
+        "EX-99",
+        "EX99.1",
+        "EX-99.01",
+        "EX-99.2",
+        "EX99.2",
+        "EX-99.02",
+        "EX-99.3",
+        "EX99.3",
+        "EX-99.03",
+    }
+)
 
 # Source forms this pipeline can ingest for an earnings release: 8-K Item 2.02
 # (US issuers) and 6-K (foreign private issuers, e.g. ASML / TSM).  A 6-K is a
@@ -102,7 +112,11 @@ _6K_COMPACT_STEMS = (
     "reportq4",
 )
 _6K_PRESS_RELEASE_SUBJECTS = (
-    "financial", "result", "earning", "quarter", "interim",
+    "financial",
+    "result",
+    "earning",
+    "quarter",
+    "interim",
 )
 
 
@@ -153,7 +167,13 @@ def _exhibit_content_looks_like_earnings(url: str, haystack: str = "") -> bool:
     if haystack and _6K_NON_EARNINGS_METADATA_RX.search(haystack):
         return False
     # Avoid external network attempts on test stubs (e.g. https://x/...)
-    if not (url.startswith("https://www.sec.gov/") or url.startswith("http://www.sec.gov/") or "sec.gov" in url or "localhost" in url or "127.0.0.1" in url):
+    if not (
+        url.startswith("https://www.sec.gov/")
+        or url.startswith("http://www.sec.gov/")
+        or "sec.gov" in url
+        or "localhost" in url
+        or "127.0.0.1" in url
+    ):
         return False
     try:
         resp = _edgar_get(url, timeout=HTTP_TIMEOUT)
@@ -171,11 +191,22 @@ def _exhibit_content_looks_like_earnings(url: str, haystack: str = "") -> bool:
 # Types EDGAR uses for a filing's PRIMARY document (``Type`` column).  The
 # pipeline previously recognized only "8-K", which left every 6-K without an
 # EX-99 exhibit (e.g. TSM's monthly-revenue 6-Ks) looking like an empty index.
-_PRIMARY_DOC_TYPES = frozenset({
-    "8-K", "8-K/A", "6-K", "6-K/A",
-    "10-K", "10-K/A", "10-Q", "10-Q/A",
-    "20-F", "20-F/A", "40-F", "40-F/A",
-})
+_PRIMARY_DOC_TYPES = frozenset(
+    {
+        "8-K",
+        "8-K/A",
+        "6-K",
+        "6-K/A",
+        "10-K",
+        "10-K/A",
+        "10-Q",
+        "10-Q/A",
+        "20-F",
+        "20-F/A",
+        "40-F",
+        "40-F/A",
+    }
+)
 
 # Cap on how many recent 6-K filing indexes we inspect while looking for an
 # earnings release (each costs one EDGAR index request).
@@ -188,9 +219,7 @@ _6K_CANDIDATE_LIMIT = 5
 # so this costs no extra request and reads no document content — the report
 # lives in the 6-K BODY (primary document) for such filers, which carries no
 # filename/description signal at all.
-_6K_REPORT_BODY_MIN_BYTES = int(
-    os.getenv("SIXK_REPORT_BODY_MIN_KB", "512")
-) * 1024
+_6K_REPORT_BODY_MIN_BYTES = int(os.getenv("SIXK_REPORT_BODY_MIN_KB", "512")) * 1024
 
 
 def _looks_like_report_body_6k(size_bytes: int | None) -> bool:
@@ -199,7 +228,6 @@ def _looks_like_report_body_6k(size_bytes: int | None) -> bool:
         return int(size_bytes or 0) >= _6K_REPORT_BODY_MIN_BYTES
     except (TypeError, ValueError):
         return False
-
 
 
 class _TokenBucket:
@@ -248,30 +276,45 @@ def _edgar_get(url: str, **kwargs) -> requests.Response:
         _EDGAR_RATE_LIMITER.acquire()
         try:
             resp = requests.get(url, headers=_HEADERS, **kwargs)
-            if resp.status_code not in _EDGAR_RETRY_STATUSES or attempt == _EDGAR_MAX_RETRIES:
+            if (
+                resp.status_code not in _EDGAR_RETRY_STATUSES
+                or attempt == _EDGAR_MAX_RETRIES
+            ):
                 return resp
-            delay = _EDGAR_RETRY_BASE_DELAY * (2 ** attempt)
+            delay = _EDGAR_RETRY_BASE_DELAY * (2**attempt)
             logger.warning(
                 "EDGAR %s returned HTTP %d (attempt %d/%d); retrying in %.1f s",
-                url, resp.status_code, attempt + 1, _EDGAR_MAX_RETRIES + 1, delay,
+                url,
+                resp.status_code,
+                attempt + 1,
+                _EDGAR_MAX_RETRIES + 1,
+                delay,
             )
             _time.sleep(delay)
         except requests.RequestException as exc:
             last_exc = exc
             if attempt == _EDGAR_MAX_RETRIES:
                 raise
-            delay = _EDGAR_RETRY_BASE_DELAY * (2 ** attempt)
+            delay = _EDGAR_RETRY_BASE_DELAY * (2**attempt)
             logger.warning(
                 "EDGAR %s connection error (attempt %d/%d): %s; retrying in %.1f s",
-                url, attempt + 1, _EDGAR_MAX_RETRIES + 1, exc, delay,
+                url,
+                attempt + 1,
+                _EDGAR_MAX_RETRIES + 1,
+                exc,
+                delay,
             )
             _time.sleep(delay)
     # Unreachable in normal operation; satisfies the type checker.
-    raise requests.RequestException(f"_edgar_get exhausted retries for {url}") from last_exc
+    raise requests.RequestException(
+        f"_edgar_get exhausted retries for {url}"
+    ) from last_exc
 
 
 def _parse_filing_index(
-    cik_int: str, acc: str, acc_nodash: str,
+    cik_int: str,
+    acc: str,
+    acc_nodash: str,
 ) -> tuple[list[dict], dict | None]:
     """Fetch a filing index and return ``(exhibits, primary_doc)``.
 
@@ -287,7 +330,9 @@ def _parse_filing_index(
 
     Returns ``([], None)`` when the index cannot be fetched/parsed.
     """
-    index_url = _EDGAR_INDEX_HTML.format(cik_int=cik_int, acc_nodash=acc_nodash, acc=acc)
+    index_url = _EDGAR_INDEX_HTML.format(
+        cik_int=cik_int, acc_nodash=acc_nodash, acc=acc
+    )
     try:
         resp = _edgar_get(index_url, timeout=HTTP_TIMEOUT)
         resp.raise_for_status()
@@ -322,7 +367,11 @@ def _parse_filing_index(
             )
             logger.info(
                 "Found exhibit %s (%s) for %s/%s: %s",
-                doc_type, description[:60], cik_int, acc, href,
+                doc_type,
+                description[:60],
+                cik_int,
+                acc,
+                href,
             )
         elif doc_type in _PRIMARY_DOC_TYPES and primary_doc is None:
             # Any supported source form (8-K / 6-K / 10-Q / ...) — not just
@@ -332,13 +381,17 @@ def _parse_filing_index(
 
     logger.info(
         "Found %d EX-99 exhibit(s) in index for %s/%s",
-        len(exhibits), cik_int, acc,
+        len(exhibits),
+        cik_int,
+        acc,
     )
     return exhibits, primary_doc
 
 
 def _find_all_ex_99_exhibits(
-    cik_int: str, acc: str, acc_nodash: str,
+    cik_int: str,
+    acc: str,
+    acc_nodash: str,
 ) -> list[dict]:
     """Parse the EDGAR HTML filing index to find ALL EX-99 exhibit documents.
 
@@ -389,7 +442,9 @@ def get_exhibits_for_accession(cik: str, acc: str) -> list[dict]:
     if primary_doc:
         logger.info(
             "No EX-99 exhibits for %s/%s — using primary document %s",
-            cik_int, acc, primary_doc["url"],
+            cik_int,
+            acc,
+            primary_doc["url"],
         )
         return [primary_doc]
     return []
@@ -468,17 +523,26 @@ def get_company_filings(
                 continue
             if end_year is not None and (year is None or year > end_year):
                 continue
-            entries.append({
-                "form": str(form).strip().upper(),
-                "accession": str(accessions[i] if i < len(accessions) else "") or "",
-                "filing_date": filing_date,
-                "report_date": str(report_dates[i] if i < len(report_dates) else "") or "",
-                "primary_document": str(primary_docs[i] if i < len(primary_docs) else "") or "",
-                "items": str(items[i] if i < len(items) else "") or "",
-                # Filing payload size (bytes) — used to spot report-body-only
-                # 6-Ks that carry no EX-99 exhibit and no descriptive filename.
-                "size": int(sizes[i]) if i < len(sizes) and str(sizes[i]).isdigit() else 0,
-            })
+            entries.append(
+                {
+                    "form": str(form).strip().upper(),
+                    "accession": str(accessions[i] if i < len(accessions) else "")
+                    or "",
+                    "filing_date": filing_date,
+                    "report_date": str(report_dates[i] if i < len(report_dates) else "")
+                    or "",
+                    "primary_document": str(
+                        primary_docs[i] if i < len(primary_docs) else ""
+                    )
+                    or "",
+                    "items": str(items[i] if i < len(items) else "") or "",
+                    # Filing payload size (bytes) — used to spot report-body-only
+                    # 6-Ks that carry no EX-99 exhibit and no descriptive filename.
+                    "size": int(sizes[i])
+                    if i < len(sizes) and str(sizes[i]).isdigit()
+                    else 0,
+                }
+            )
 
     _collect((data.get("filings") or {}).get("recent") or {})
 
@@ -489,7 +553,11 @@ def get_company_filings(
         # Skip pages that end before the requested range (filingTo is the
         # newest filing date in the page).
         filing_to = str(info.get("filingTo") or "")
-        if start_year is not None and filing_to[:4].isdigit() and int(filing_to[:4]) < start_year:
+        if (
+            start_year is not None
+            and filing_to[:4].isdigit()
+            and int(filing_to[:4]) < start_year
+        ):
             continue
         page = _fetch_submission_page(name)
         if page:
@@ -501,7 +569,9 @@ def get_company_filings(
     )
     logger.info(
         "EDGAR: %d %s filing(s) for CIK %s (years %s-%s)",
-        len(entries), "/".join(sorted(wanted)), cik_padded,
+        len(entries),
+        "/".join(sorted(wanted)),
+        cik_padded,
         start_year if start_year is not None else "any",
         end_year if end_year is not None else "any",
     )
@@ -571,7 +641,9 @@ def _resolve_manifest_fiscal_period(
                 fdt = _dt.strptime(filing_date[:10], "%Y-%m-%d")
                 if abs((fdt - dt).days) <= 7:
                     approx_end = dt - _td(days=30)
-            fy, q = FiscalYearCalculator.calculate_fiscal_year_and_quarter(approx_end, fye)
+            fy, q = FiscalYearCalculator.calculate_fiscal_year_and_quarter(
+                approx_end, fye
+            )
             return fy, q
         except Exception:  # noqa: BLE001
             pass
@@ -625,7 +697,10 @@ def build_earnings_manifest(
     pre_start = (start_year - 1) if start_year is not None else None
     pre_end = (end_year + 1) if end_year is not None else None
     filings = get_company_filings(
-        cik, forms=forms, start_year=pre_start, end_year=pre_end,
+        cik,
+        forms=forms,
+        start_year=pre_start,
+        end_year=pre_end,
     )
     cik_padded = normalize_cik(cik)
     cik_int = str(int(cik_padded))
@@ -673,7 +748,8 @@ def build_earnings_manifest(
                     logger.warning(
                         "6-K exhibit-verification cap (%d) reached for CIK %s — "
                         "remaining 6-Ks are not manifest-verified",
-                        max_exhibit_checks, cik_padded,
+                        max_exhibit_checks,
+                        cik_padded,
                     )
                     break
                 exhibit_checks += 1
@@ -687,7 +763,9 @@ def build_earnings_manifest(
                 )
                 if exhibits and _looks_like_earnings_6k(haystack):
                     confidence, reason = "high", "earnings_exhibit_metadata"
-                elif exhibits and _exhibit_content_looks_like_earnings(exhibits[0]["url"], haystack):
+                elif exhibits and _exhibit_content_looks_like_earnings(
+                    exhibits[0]["url"], haystack
+                ):
                     confidence, reason = "high", "earnings_exhibit_content"
                 elif _looks_like_report_body_6k(filing.get("size")):
                     # Report-body-only filer (Ericsson): no EX-99 exhibit and an
@@ -706,11 +784,13 @@ def build_earnings_manifest(
             continue
 
         entry = dict(filing)
-        entry.update({
-            "confidence": confidence,
-            "reason": reason,
-            "fiscal_year": filing_fiscal_year,
-        })
+        entry.update(
+            {
+                "confidence": confidence,
+                "reason": reason,
+                "fiscal_year": filing_fiscal_year,
+            }
+        )
         out.append(entry)
 
     return out[:limit] if limit else out
@@ -720,8 +800,8 @@ def build_earnings_manifest(
 #   /Archives/edgar/data/<cik>/<18-digit-accession>/<file>
 # Manual links sometimes carry the dashed form in the filename instead.
 _ACCESSION_IN_URL_RX = re.compile(
-    r"(?<![\d-])(\d{10}-\d{2}-\d{6})(?![\d-])"      # dashed form
-    r"|/(\d{18})(?=[/.])"                               # compact/no-dash form
+    r"(?<![\d-])(\d{10}-\d{2}-\d{6})(?![\d-])"  # dashed form
+    r"|/(\d{18})(?=[/.])"  # compact/no-dash form
 )
 
 
@@ -792,9 +872,7 @@ def get_latest_filing_url(
     """
     cik_padded = normalize_cik(cik)
     cik_int = str(int(cik_padded))  # no leading zeros for archive paths
-    wanted = tuple(
-        str(f).strip().upper() for f in forms if str(f or "").strip()
-    )
+    wanted = tuple(str(f).strip().upper() for f in forms if str(f or "").strip())
 
     sub_url = _EDGAR_SUBMISSIONS.format(cik=cik_padded)
     try:
@@ -821,7 +899,9 @@ def get_latest_filing_url(
             if supplemental_urls:
                 logger.info(
                     "Found %d supplemental exhibit(s) for CIK %s: %s",
-                    len(supplemental_urls), cik_padded, supplemental_urls,
+                    len(supplemental_urls),
+                    cik_padded,
+                    supplemental_urls,
                 )
             return primary_url, supplemental_urls, acc, exhibits, form_name
         if primary_doc:
@@ -857,7 +937,9 @@ def get_latest_filing_url(
                     break
         if target_idx is not None:
             acc = accessions[target_idx]
-            primary_doc = primary_docs[target_idx] if target_idx < len(primary_docs) else ""
+            primary_doc = (
+                primary_docs[target_idx] if target_idx < len(primary_docs) else ""
+            )
             return _resolve(acc, primary_doc, "8-K")
 
     # ── 2. Fallback: a 6-K whose index metadata looks like earnings ───────
@@ -886,29 +968,32 @@ def get_latest_filing_url(
                     logger.info(
                         "6-K %s for CIK %s has EX-99 exhibits but neither metadata "
                         "nor exhibit content looks like earnings — skipping candidate",
-                        acc, cik_padded,
+                        acc,
+                        cik_padded,
                     )
                     continue
-            elif _looks_like_report_body_6k(
-                sizes[i] if i < len(sizes) else None
-            ):
+            elif _looks_like_report_body_6k(sizes[i] if i < len(sizes) else None):
                 reason = "report-sized body"
                 logger.info(
                     "6-K %s for CIK %s has no EX-99 exhibit but a report-sized "
                     "payload — using its primary document",
-                    acc, cik_padded,
+                    acc,
+                    cik_padded,
                 )
             else:
                 continue
             logger.info(
                 "Selected 6-K %s for CIK %s (%s)",
-                acc, cik_padded, reason,
+                acc,
+                cik_padded,
+                reason,
             )
             return _resolve(acc, primary_doc, "6-K")
         logger.warning(
             "No earnings-looking 6-K found among the %d most recent 6-K filings "
             "for CIK %s — use a pinned accession or a manual filing URL",
-            considered, cik_padded,
+            considered,
+            cik_padded,
         )
 
     if "8-K" not in wanted and "6-K" not in wanted:
@@ -940,7 +1025,7 @@ def get_latest_earnings_url(
     function directly for 6-K (foreign private issuer) filings.
     """
     filing_url, supplemental, accession, exhibits, _form = get_latest_filing_url(
-        cik, forms=("8-K",),
+        cik,
+        forms=("8-K",),
     )
     return filing_url, supplemental, accession, exhibits
-

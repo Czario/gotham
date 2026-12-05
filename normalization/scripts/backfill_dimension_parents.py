@@ -18,6 +18,7 @@ Usage::
     MONGODB_URI=mongodb://localhost:27017/ DATABASE_NAME=normalize_data \
         python normalization/scripts/backfill_dimension_parents.py [--apply] [--cik CIK]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -57,7 +58,9 @@ def backfill(db, *, cik: Optional[str] = None, apply: bool = False) -> dict:
             parent = by_id.get(doc.get("concept_id"))
             if not parent:
                 # Fall back to the path's parent, then to the stored concept_name.
-                parent = by_path.get(_parent_path(doc.get("path"))) or doc.get("concept_name")
+                parent = by_path.get(_parent_path(doc.get("path"))) or doc.get(
+                    "concept_name"
+                )
             if not parent:
                 stats[f"{coll}_unresolved"] += 1
                 continue
@@ -71,7 +74,9 @@ def backfill(db, *, cik: Optional[str] = None, apply: bool = False) -> dict:
 
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apply", action="store_true", help="write changes (default: dry-run)")
+    parser.add_argument(
+        "--apply", action="store_true", help="write changes (default: dry-run)"
+    )
     parser.add_argument("--cik", default=None, help="limit to one CIK")
     args = parser.parse_args(argv)
 
@@ -79,7 +84,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     db_name = os.getenv("DATABASE_NAME", "normalize_data")
     db = MongoClient(uri, serverSelectionTimeoutMS=5000)[db_name]
 
-    print(f"{'APPLYING' if args.apply else 'DRY-RUN'} dimension-parent backfill on {db_name}")
+    print(
+        f"{'APPLYING' if args.apply else 'DRY-RUN'} dimension-parent backfill on {db_name}"
+    )
     stats = backfill(db, cik=args.cik, apply=args.apply)
     print("\nSummary:")
     for key in sorted(stats):

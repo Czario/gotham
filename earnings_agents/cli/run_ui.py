@@ -10,6 +10,7 @@ terminal-width-aware progress description, and prints the per-node step
 summaries.  It works with a live ``rich.progress.Progress`` (the CLI) or with a
 plain ``Console`` (headless / tests).
 """
+
 from __future__ import annotations
 
 from typing import Any, Optional
@@ -19,26 +20,26 @@ from rich.markup import escape as _escape
 
 # Human-readable stage names for the progress description.
 NODE_LABELS: dict[str, str] = {
-    "fetch_filing_node":              "fetch",
-    "detect_period_node":             "period",
-    "check_period_node":              "check period",
-    "load_company_concepts_node":     "load concepts",
-    "detect_document_type_node":      "detect type",
-    "mongodb_save_node":              "save",
-    "save_guidance_node":             "guidance",
-    "calculate_q4_node":              "q4",
-    "agent_document_pipeline_node":   "agent pipeline",
+    "fetch_filing_node": "fetch",
+    "detect_period_node": "period",
+    "check_period_node": "check period",
+    "load_company_concepts_node": "load concepts",
+    "detect_document_type_node": "detect type",
+    "mongodb_save_node": "save",
+    "save_guidance_node": "guidance",
+    "calculate_q4_node": "q4",
+    "agent_document_pipeline_node": "agent pipeline",
 }
 
 SHORT_STAGE: dict[str, str] = {
-    "fetch":          "fetch",
-    "period":         "period",
-    "check period":   "check",
-    "load concepts":  "cncpt",
-    "detect type":    "type",
-    "save":           "save",
-    "guidance":       "guid",
-    "q4":             "q4",
+    "fetch": "fetch",
+    "period": "period",
+    "check period": "check",
+    "load concepts": "cncpt",
+    "detect type": "type",
+    "save": "save",
+    "guidance": "guid",
+    "q4": "q4",
     "agent pipeline": "agent",
 }
 
@@ -54,6 +55,7 @@ def format_result_detail(state: dict) -> str:
             format_period_label,
             require_detected_period,
         )
+
         label = format_period_label(require_detected_period(state))
     except Exception:  # noqa: BLE001 — presentation only
         label = ""
@@ -91,6 +93,7 @@ def format_step_line(node_name: str, state: dict) -> Optional[str]:
         n = len(state.get("target_concepts") or [])
         try:
             from earnings_agents.agent.period import require_detected_period
+
             pt = require_detected_period(state).period_type
         except Exception:
             pt = "unknown"
@@ -106,6 +109,7 @@ def format_step_line(node_name: str, state: dict) -> Optional[str]:
             return f"  [period]         ✗  {(state.get('error') or '')[:70]}"
         try:
             from earnings_agents.agent.period import require_detected_period
+
             period = require_detected_period(state)
             label = period.period_label or period.period_end.isoformat()
             return f"  [period]         ✓  {period.period_type}  {label}"
@@ -118,7 +122,9 @@ def format_step_line(node_name: str, state: dict) -> Optional[str]:
             return f"  [check period]   ✗  {(state.get('error') or '')[:70]}"
         if state.get("_pending_replace"):
             lbl = state.get("_replace_period_label") or "existing period"
-            return f"  [check period]   re-extract {lbl} — replace after successful save"
+            return (
+                f"  [check period]   re-extract {lbl} — replace after successful save"
+            )
         return "  [check period]   new period — proceeding"
 
     if node_name == "mongodb_save_node":
@@ -258,10 +264,12 @@ class RunPresenter:
             return f"{self.label}  {count_markup}{sep}[bold]{active_text}[/]"
 
         avail = max_chars - len(self.name) - len(active_stage) - 8
-        short_detail = detail[:max(0, avail)] if detail else ""
+        short_detail = detail[: max(0, avail)] if detail else ""
         trunc_ellipsis = "\u2026" if detail and len(detail) > avail else ""
         active_trunc = (
-            f"{active_stage}: {short_detail}{trunc_ellipsis}" if short_detail else active_stage
+            f"{active_stage}: {short_detail}{trunc_ellipsis}"
+            if short_detail
+            else active_stage
         )
         count_markup = f"[green]({n}\u2713)[/]  " if n > 0 else ""
         return f"{self.label}  {count_markup}[bold]\u2192 {active_trunc}[/]"
@@ -295,7 +303,11 @@ class RunPresenter:
         if node_state is not None:
             line = format_step_line(node_name, node_state)
             if line:
-                dur = f"  [dim]{fmt_duration(elapsed_ms)}[/]" if elapsed_ms is not None else ""
+                dur = (
+                    f"  [dim]{fmt_duration(elapsed_ms)}[/]"
+                    if elapsed_ms is not None
+                    else ""
+                )
                 parts = line.split("\n")
                 for i, part in enumerate(parts):
                     suffix = dur if i == len(parts) - 1 else ""
@@ -308,17 +320,21 @@ class RunPresenter:
         #   "chunks 1✓ 2✓ 3⟳ (2/4)"
         if "chunks " in detail and ("✓" in detail or "✗" in detail):
             import re as _re
+
             m = _re.search(r"\((\d+)/(\d+)\)", detail)
             if m:
                 done, total = int(m.group(1)), int(m.group(2))
                 if done > self._last_chunk_done:
                     self._last_chunk_done = done
                     pass_label = (
-                        f"re-extract #{self._extract_pass}" if self._extract_pass > 1 else "extract"
+                        f"re-extract #{self._extract_pass}"
+                        if self._extract_pass > 1
+                        else "extract"
                     )
                     self._print(
                         f"[dim]{self.name}[/]  {_escape(f'[{pass_label}]')}  "
-                        f"chunk {done}/{total}  " + _escape(detail.split("(")[0].strip())
+                        f"chunk {done}/{total}  "
+                        + _escape(detail.split("(")[0].strip())
                     )
 
     def call_cb(self, msg: str) -> None:
@@ -344,6 +360,7 @@ class RunPresenter:
             set_detail_callback,
             set_node_callback,
         )
+
         set_node_callback(self.node_cb)
         set_detail_callback(self.detail_cb)
         set_call_callback(self.call_cb)
@@ -355,6 +372,7 @@ class RunPresenter:
             set_detail_callback,
             set_node_callback,
         )
+
         set_node_callback(None)
         set_detail_callback(None)
         set_call_callback(None)

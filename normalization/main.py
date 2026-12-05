@@ -6,6 +6,7 @@ The CLI now lives in the installed package as
 This file is kept so ``python normalization/main.py`` keeps working from a
 source checkout.
 """
+
 import sys
 from pathlib import Path
 

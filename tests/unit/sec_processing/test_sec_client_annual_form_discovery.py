@@ -14,12 +14,20 @@ def _submissions():
         "form": ["10-K", "10-Q", "20-F", "20-F/A", "6-K", "20-F"],
         "accessionNumber": ["k", "q", "f", "fa", "6k", "registration"],
         "filingDate": [
-            "2026-02-01", "2026-02-02", "2026-02-03", "2026-02-04",
-            "2026-02-05", "2026-02-06",
+            "2026-02-01",
+            "2026-02-02",
+            "2026-02-03",
+            "2026-02-04",
+            "2026-02-05",
+            "2026-02-06",
         ],
         "reportDate": [
-            "2025-12-31", "2025-09-30", "2025-12-31", "2025-12-31",
-            "2025-12-31", "",
+            "2025-12-31",
+            "2025-09-30",
+            "2025-12-31",
+            "2025-12-31",
+            "2025-12-31",
+            "",
         ],
         "acceptanceDateTime": [None] * 6,
         "primaryDocument": ["k.htm", "q.htm", "f.htm", "fa.htm", "6k.htm", "reg.htm"],
@@ -33,9 +41,7 @@ def _submissions():
 def test_default_discovery_includes_20f_annual_report_candidates_and_amendments():
     filings = _client()._extract_filings(_submissions(), start_year=2025)
 
-    assert [filing["form"] for filing in filings] == [
-        "10-K", "10-Q", "20-F", "20-F/A"
-    ]
+    assert [filing["form"] for filing in filings] == ["10-K", "10-Q", "20-F", "20-F/A"]
     assert [filing["accessionNumber"] for filing in filings[-2:]] == ["f", "fa"]
     assert all(filing["reportDate"] == "2025-12-31" for filing in filings[-2:])
 

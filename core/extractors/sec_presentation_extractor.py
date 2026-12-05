@@ -9,6 +9,7 @@ This ground-truth snapshot (`sec_presentation`) is attached to `FilingAgentState
 so downstream ADK agents (Extraction Auditor, Hierarchy Agent, Review Agent)
 can compare normalized bundles directly against what was reported on SEC EDGAR.
 """
+
 from __future__ import annotations
 
 import logging
@@ -58,11 +59,17 @@ def _serialize_line_item_tree(
             level = int(item.get("level") or 0)
             order = float(item.get("order") or 0.0)
             abstract = bool(item.get("abstract", False))
-            raw_parent = item.get("sec_parent_concept") or item.get("parent_concept") or effective_parent
+            raw_parent = (
+                item.get("sec_parent_concept")
+                or item.get("parent_concept")
+                or effective_parent
+            )
             resolved_parent = item.get("parent_concept") or effective_parent
             pref_role = item.get("preferred_label_role")
             calcs = item.get("calculations") or {}
-            dim_facts = item.get("dimensional_facts") or item.get("all_dimensional_facts") or []
+            dim_facts = (
+                item.get("dimensional_facts") or item.get("all_dimensional_facts") or []
+            )
             comp_facts = item.get("comparative_facts") or []
             comp_dims = item.get("comparative_dimensional_facts") or []
             children = item.get("children") or []
@@ -97,36 +104,50 @@ def _serialize_line_item_tree(
             member = (
                 df.get("member")
                 or df.get("dimension_member")
-                or (next(iter(details.values()), None) if isinstance(details, dict) and details else None)
+                or (
+                    next(iter(details.values()), None)
+                    if isinstance(details, dict) and details
+                    else None
+                )
             )
             axis = (
                 df.get("axis")
                 or df.get("dimension_axis")
-                or (next(iter(details.keys()), None) if isinstance(details, dict) and details else None)
+                or (
+                    next(iter(details.keys()), None)
+                    if isinstance(details, dict) and details
+                    else None
+                )
             )
-            dim_members.append({
-                "member": member,
-                "axis": axis,
-                "label": df.get("member_label") or df.get("label") or member,
-                "value": df.get("value"),
-                "period": df.get("period") or period,
-            })
+            dim_members.append(
+                {
+                    "member": member,
+                    "axis": axis,
+                    "label": df.get("member_label") or df.get("label") or member,
+                    "value": df.get("value"),
+                    "period": df.get("period") or period,
+                }
+            )
 
         calc_children = []
         calc_parents = []
         if isinstance(calcs, dict):
-            for c_rel in (calcs.get("summation_children") or calcs.get("children") or []):
+            for c_rel in calcs.get("summation_children") or calcs.get("children") or []:
                 if isinstance(c_rel, dict) and c_rel.get("concept"):
-                    calc_children.append({
-                        "concept": c_rel["concept"],
-                        "weight": c_rel.get("weight", 1.0),
-                    })
-            for p_rel in (calcs.get("summation_parents") or calcs.get("parents") or []):
+                    calc_children.append(
+                        {
+                            "concept": c_rel["concept"],
+                            "weight": c_rel.get("weight", 1.0),
+                        }
+                    )
+            for p_rel in calcs.get("summation_parents") or calcs.get("parents") or []:
                 if isinstance(p_rel, dict) and p_rel.get("concept"):
-                    calc_parents.append({
-                        "concept": p_rel["concept"],
-                        "weight": p_rel.get("weight", 1.0),
-                    })
+                    calc_parents.append(
+                        {
+                            "concept": p_rel["concept"],
+                            "weight": p_rel.get("weight", 1.0),
+                        }
+                    )
 
         # If parent is an *Abstract wrapper and calculation parent is a concrete line item,
         # record the calculation parent as a fallback concrete parent hint.
@@ -162,27 +183,41 @@ def _serialize_line_item_tree(
         out_nodes.append(node_entry)
 
         for cf in comp_facts:
-            if isinstance(cf, dict) and cf.get("period") and cf.get("value") is not None:
+            if (
+                isinstance(cf, dict)
+                and cf.get("period")
+                and cf.get("value") is not None
+            ):
                 p_key = str(cf["period"])
-                comparative_by_period[p_key]["concepts"].append({
-                    **cf,
-                    "parent_concept": node_entry["parent_concept"],
-                    "calc_parent_concept": calc_parent_hint,
-                    "reading_order": reading_order,
-                })
+                comparative_by_period[p_key]["concepts"].append(
+                    {
+                        **cf,
+                        "parent_concept": node_entry["parent_concept"],
+                        "calc_parent_concept": calc_parent_hint,
+                        "reading_order": reading_order,
+                    }
+                )
 
         for cdf in comp_dims:
-            if isinstance(cdf, dict) and cdf.get("period") and cdf.get("value") is not None:
+            if (
+                isinstance(cdf, dict)
+                and cdf.get("period")
+                and cdf.get("value") is not None
+            ):
                 p_key = str(cdf["period"])
-                comparative_by_period[p_key]["dimensional_facts"].append({
-                    **cdf,
-                    "parent_concept": concept,
-                    "reading_order": reading_order,
-                })
+                comparative_by_period[p_key]["dimensional_facts"].append(
+                    {
+                        **cdf,
+                        "parent_concept": concept,
+                        "reading_order": reading_order,
+                    }
+                )
 
         if children:
             local = concept.split(":")[-1]
-            is_wrapper = local.endswith(("Abstract", "Table", "LineItems", "Domain")) or concept.endswith("Axis")
+            is_wrapper = local.endswith(
+                ("Abstract", "Table", "LineItems", "Domain")
+            ) or concept.endswith("Axis")
             next_eff_parent = effective_parent if is_wrapper else concept
             _serialize_line_item_tree(
                 children,
@@ -193,7 +228,9 @@ def _serialize_line_item_tree(
             )
 
 
-def parse_rendered_sec_html_tables(html_text: Optional[str]) -> dict[str, list[dict[str, Any]]]:
+def parse_rendered_sec_html_tables(
+    html_text: Optional[str],
+) -> dict[str, list[dict[str, Any]]]:
     """Parse rendered SEC HTML / Inline-XBRL / R*.htm financial statement tables.
 
     Extracts statement tables (income, balancesheet, cashflow) directly from rendered
@@ -223,45 +260,92 @@ def parse_rendered_sec_html_tables(html_text: Optional[str]) -> dict[str, list[d
         "gross profit": ("income", "us-gaap:GrossProfit"),
         "gross margin": ("income", "us-gaap:GrossProfit"),
         "research and development": ("income", "us-gaap:ResearchAndDevelopmentExpense"),
-        "selling, general and administrative": ("income", "us-gaap:SellingGeneralAndAdministrativeExpense"),
+        "selling, general and administrative": (
+            "income",
+            "us-gaap:SellingGeneralAndAdministrativeExpense",
+        ),
         "total operating expenses": ("income", "us-gaap:OperatingExpenses"),
         "operating expenses": ("income", "us-gaap:OperatingExpenses"),
         "operating income": ("income", "us-gaap:OperatingIncomeLoss"),
         "operating income (loss)": ("income", "us-gaap:OperatingIncomeLoss"),
-        "income before income taxes": ("income", "us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest"),
+        "income before income taxes": (
+            "income",
+            "us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+        ),
         "provision for income taxes": ("income", "us-gaap:IncomeTaxExpenseBenefit"),
         "income tax expense": ("income", "us-gaap:IncomeTaxExpenseBenefit"),
         "net income": ("income", "us-gaap:NetIncomeLoss"),
         "net income (loss)": ("income", "us-gaap:NetIncomeLoss"),
-        "cash and cash equivalents": ("balancesheet", "us-gaap:CashAndCashEquivalentsAtCarryingValue"),
-        "accounts receivable, net": ("balancesheet", "us-gaap:AccountsReceivableNetCurrent"),
+        "cash and cash equivalents": (
+            "balancesheet",
+            "us-gaap:CashAndCashEquivalentsAtCarryingValue",
+        ),
+        "accounts receivable, net": (
+            "balancesheet",
+            "us-gaap:AccountsReceivableNetCurrent",
+        ),
         "inventories": ("balancesheet", "us-gaap:InventoryNet"),
         "total current assets": ("balancesheet", "us-gaap:AssetsCurrent"),
-        "property, plant and equipment, net": ("balancesheet", "us-gaap:PropertyPlantAndEquipmentNet"),
+        "property, plant and equipment, net": (
+            "balancesheet",
+            "us-gaap:PropertyPlantAndEquipmentNet",
+        ),
         "total assets": ("balancesheet", "us-gaap:Assets"),
         "accounts payable": ("balancesheet", "us-gaap:AccountsPayableCurrent"),
         "total current liabilities": ("balancesheet", "us-gaap:LiabilitiesCurrent"),
         "total liabilities": ("balancesheet", "us-gaap:Liabilities"),
         "total stockholders' equity": ("balancesheet", "us-gaap:StockholdersEquity"),
         "total shareholders' equity": ("balancesheet", "us-gaap:StockholdersEquity"),
-        "total liabilities and stockholders' equity": ("balancesheet", "us-gaap:LiabilitiesAndStockholdersEquity"),
-        "total liabilities and shareholders' equity": ("balancesheet", "us-gaap:LiabilitiesAndStockholdersEquity"),
-        "net cash provided by operating activities": ("cashflow", "us-gaap:NetCashProvidedByUsedInOperatingActivities"),
-        "cash generated by operating activities": ("cashflow", "us-gaap:NetCashProvidedByUsedInOperatingActivities"),
-        "net cash used in investing activities": ("cashflow", "us-gaap:NetCashProvidedByUsedInInvestingActivities"),
-        "net cash provided by (used in) investing activities": ("cashflow", "us-gaap:NetCashProvidedByUsedInInvestingActivities"),
-        "net cash used in financing activities": ("cashflow", "us-gaap:NetCashProvidedByUsedInFinancingActivities"),
-        "net cash provided by (used in) financing activities": ("cashflow", "us-gaap:NetCashProvidedByUsedInFinancingActivities"),
+        "total liabilities and stockholders' equity": (
+            "balancesheet",
+            "us-gaap:LiabilitiesAndStockholdersEquity",
+        ),
+        "total liabilities and shareholders' equity": (
+            "balancesheet",
+            "us-gaap:LiabilitiesAndStockholdersEquity",
+        ),
+        "net cash provided by operating activities": (
+            "cashflow",
+            "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+        ),
+        "cash generated by operating activities": (
+            "cashflow",
+            "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+        ),
+        "net cash used in investing activities": (
+            "cashflow",
+            "us-gaap:NetCashProvidedByUsedInInvestingActivities",
+        ),
+        "net cash provided by (used in) investing activities": (
+            "cashflow",
+            "us-gaap:NetCashProvidedByUsedInInvestingActivities",
+        ),
+        "net cash used in financing activities": (
+            "cashflow",
+            "us-gaap:NetCashProvidedByUsedInFinancingActivities",
+        ),
+        "net cash provided by (used in) financing activities": (
+            "cashflow",
+            "us-gaap:NetCashProvidedByUsedInFinancingActivities",
+        ),
     }
 
     def _parse_num_and_sign(cell) -> Optional[tuple[float, int]]:
         """Extract (scaled_human_visible_value, display_sign) from an HTML <td>/<th> cell."""
         cell_text = cell.get_text(" ", strip=True)
-        cleaned = cell_text.strip().replace("$", "").replace(",", "").replace("\u00a0", "").strip()
+        cleaned = (
+            cell_text.strip()
+            .replace("$", "")
+            .replace(",", "")
+            .replace("\u00a0", "")
+            .strip()
+        )
         if not cleaned or cleaned in ("-", "—", "–", "N/A"):
             return None
         neg = False
-        if ("(" in cleaned and ")" in cleaned) or cleaned.startswith(("-", "–", "—", "−")):
+        if ("(" in cleaned and ")" in cleaned) or cleaned.startswith(
+            ("-", "–", "—", "−")
+        ):
             neg = True
         num_match = re.search(r"\d+(?:\.\d+)?", cleaned)
         if not num_match:
@@ -276,7 +360,7 @@ def parse_rendered_sec_html_tables(html_text: Optional[str]) -> dict[str, list[d
         if ix_el is not None and ix_el.get("scale") is not None:
             try:
                 scale_pow = int(ix_el.get("scale"))
-                mag = mag * (10 ** scale_pow)
+                mag = mag * (10**scale_pow)
             except (ValueError, TypeError):
                 pass
 
@@ -305,9 +389,16 @@ def parse_rendered_sec_html_tables(html_text: Optional[str]) -> dict[str, list[d
             raw_cell_html = str(cells[0])
             style_attr = str(cells[0].get("style") or "").lower()
             indent_level = 0
-            if "padding-left" in style_attr or "margin-left" in style_attr or "text-indent" in style_attr:
+            if (
+                "padding-left" in style_attr
+                or "margin-left" in style_attr
+                or "text-indent" in style_attr
+            ):
                 indent_level = 1
-            elif "\u00a0\u00a0" in cells[0].get_text("", strip=False) or "&nbsp;" in raw_cell_html:
+            elif (
+                "\u00a0\u00a0" in cells[0].get_text("", strip=False)
+                or "&nbsp;" in raw_cell_html
+            ):
                 indent_level = 1
 
             # Check for Inline XBRL tag if embedded inside the HTML row
@@ -333,15 +424,30 @@ def parse_rendered_sec_html_tables(html_text: Optional[str]) -> dict[str, list[d
                 slug = re.sub(r"[^A-Za-z0-9]+", " ", label_raw).title().replace(" ", "")
                 if not slug:
                     continue
-                concept_name = f"custom:{slug[:60]}" if is_header_row else f"html:{slug[:60]}"
+                concept_name = (
+                    f"custom:{slug[:60]}" if is_header_row else f"html:{slug[:60]}"
+                )
 
             order_idx += 1
             primary_val = nums_with_sign[0][0] if nums_with_sign else None
             primary_sign = nums_with_sign[0][1] if nums_with_sign else None
-            comp_vals = [x[0] for x in nums_with_sign[1:]] if len(nums_with_sign) > 1 else []
-            comp_signs = [x[1] for x in nums_with_sign[1:]] if len(nums_with_sign) > 1 else []
+            comp_vals = (
+                [x[0] for x in nums_with_sign[1:]] if len(nums_with_sign) > 1 else []
+            )
+            comp_signs = (
+                [x[1] for x in nums_with_sign[1:]] if len(nums_with_sign) > 1 else []
+            )
 
-            is_total_row = norm_lbl.startswith(("total ", "net cash provided", "net cash used", "gross profit", "operating income", "net income"))
+            is_total_row = norm_lbl.startswith(
+                (
+                    "total ",
+                    "net cash provided",
+                    "net cash used",
+                    "gross profit",
+                    "operating income",
+                    "net income",
+                )
+            )
             row_dict: dict[str, Any] = {
                 "concept": concept_name,
                 "label": label_raw,
@@ -427,12 +533,16 @@ def build_sec_presentation_snapshot(
                 outside_items = stmt_payload.get("hierarchy") or []
                 for item in outside_items:
                     if isinstance(item, dict) and item.get("concept"):
-                        snapshot["outside_presentation_concepts"].append({
-                            "concept": item.get("concept"),
-                            "label": item.get("label"),
-                            "value": item.get("value"),
-                            "dimensional_fact_count": len(item.get("dimensional_facts") or []),
-                        })
+                        snapshot["outside_presentation_concepts"].append(
+                            {
+                                "concept": item.get("concept"),
+                                "label": item.get("label"),
+                                "value": item.get("value"),
+                                "dimensional_fact_count": len(
+                                    item.get("dimensional_facts") or []
+                                ),
+                            }
+                        )
                 continue
 
             canon_type = canonical_statement_type(raw_type)
@@ -451,8 +561,10 @@ def build_sec_presentation_snapshot(
             )
 
             concrete = [
-                n for n in nodes
-                if not n.get("abstract") and (n.get("value") is not None or n.get("dimensional_members"))
+                n
+                for n in nodes
+                if not n.get("abstract")
+                and (n.get("value") is not None or n.get("dimensional_members"))
             ]
             dim_breakdowns = {
                 n["concept"]: n["dimensional_members"]
@@ -477,7 +589,9 @@ def build_sec_presentation_snapshot(
         if not canon_type or canon_type in snapshot["statements"]:
             continue
 
-        raw_items = doc.get("data") or doc.get("line_items") or doc.get("concepts") or []
+        raw_items = (
+            doc.get("data") or doc.get("line_items") or doc.get("concepts") or []
+        )
         if not isinstance(raw_items, list):
             continue
 
@@ -489,8 +603,10 @@ def build_sec_presentation_snapshot(
             comparative_by_period=comp_periods,
         )
         concrete = [
-            n for n in nodes
-            if not n.get("abstract") and (n.get("value") is not None or n.get("dimensional_members"))
+            n
+            for n in nodes
+            if not n.get("abstract")
+            and (n.get("value") is not None or n.get("dimensional_members"))
         ]
         dim_breakdowns = {
             n["concept"]: n["dimensional_members"]
@@ -513,7 +629,9 @@ def build_sec_presentation_snapshot(
                 "role_uri": "sec_rendered_html",
                 "description": f"SEC Rendered HTML ({canon_type})",
                 "nodes": html_rows,
-                "concrete_concepts": [r["concept"] for r in html_rows if not r.get("abstract")],
+                "concrete_concepts": [
+                    r["concept"] for r in html_rows if not r.get("abstract")
+                ],
                 "dimensional_breakdowns": {},
                 "comparative_periods": {},
             }
@@ -533,7 +651,9 @@ def build_sec_presentation_snapshot(
                 lbl_key = str(node.get("label") or "").strip().lower().rstrip(":")
                 h_match = html_by_concept.get(c_name) or html_by_label.get(lbl_key)
                 if h_match is not None:
-                    if h_match.get("parent_concept") and not str(h_match["parent_concept"]).startswith("custom:"):
+                    if h_match.get("parent_concept") and not str(
+                        h_match["parent_concept"]
+                    ).startswith("custom:"):
                         node["html_parent_concept"] = h_match["parent_concept"]
                         if not node.get("parent_concept"):
                             node["parent_concept"] = h_match["parent_concept"]
@@ -549,12 +669,16 @@ def format_sec_presentation_tree(
 ) -> str:
     """Format the ground-truth SEC presentation tree for agent inspection tools."""
     if not isinstance(sec_presentation, dict):
-        return f"No raw SEC presentation linkbase snapshot available for {statement_type}."
+        return (
+            f"No raw SEC presentation linkbase snapshot available for {statement_type}."
+        )
 
     canon = canonical_statement_type(statement_type)
     stmt = (sec_presentation.get("statements") or {}).get(canon)
     if not stmt or not stmt.get("nodes"):
-        return f"No raw SEC presentation linkbase snapshot available for {statement_type}."
+        return (
+            f"No raw SEC presentation linkbase snapshot available for {statement_type}."
+        )
 
     lines = [
         f"=== SEC FILING PRESENTATION LINKBASE ({canon.upper()}) ===",
@@ -568,7 +692,11 @@ def format_sec_presentation_tree(
         concept = node.get("concept") or "?"
         label = node.get("label") or ""
         val = node.get("value")
-        val_str = f" = {val:,.2f}" if isinstance(val, (int, float)) else (" [ABSTRACT]" if node.get("abstract") else "")
+        val_str = (
+            f" = {val:,.2f}"
+            if isinstance(val, (int, float))
+            else (" [ABSTRACT]" if node.get("abstract") else "")
+        )
         parent = node.get("parent_concept") or node.get("sec_parent_concept") or "ROOT"
         calc_p = node.get("calc_parent_concept")
         calc_str = f" | calc_parent={calc_p}" if calc_p and calc_p != parent else ""
@@ -578,7 +706,7 @@ def format_sec_presentation_tree(
         dim_str = f" | {len(dims)} dim member(s)" if dims else ""
         r_order = node.get("reading_order", 0)
         lines.append(
-            f"[{r_order:02d}] {indent}{concept} (\"{label}\"){pref_str}{val_str} "
+            f'[{r_order:02d}] {indent}{concept} ("{label}"){pref_str}{val_str} '
             f"| parent={parent}{calc_str}{dim_str}"
         )
         for dm in dims[:8]:
@@ -586,7 +714,7 @@ def format_sec_presentation_tree(
             m_lbl = dm.get("label") or ""
             m_val = dm.get("value")
             m_val_s = f" = {m_val:,.2f}" if isinstance(m_val, (int, float)) else ""
-            lines.append(f"       {indent}  ↳ [DIM] {m_name} (\"{m_lbl}\"){m_val_s}")
+            lines.append(f'       {indent}  ↳ [DIM] {m_name} ("{m_lbl}"){m_val_s}')
         if len(dims) > 8:
             lines.append(f"       {indent}  ↳ ... +{len(dims) - 8} more dim member(s)")
 
@@ -597,6 +725,8 @@ def format_sec_presentation_tree(
         for p_key, p_data in sorted(comp.items(), reverse=True):
             c_count = len(p_data.get("concepts") or [])
             d_count = len(p_data.get("dimensional_facts") or [])
-            lines.append(f"  • Period {p_key}: {c_count} line item(s), {d_count} dimensional fact(s)")
+            lines.append(
+                f"  • Period {p_key}: {c_count} line item(s), {d_count} dimensional fact(s)"
+            )
 
     return "\n".join(lines)

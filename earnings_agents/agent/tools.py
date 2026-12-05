@@ -18,6 +18,7 @@ The calculate tool lets the agent compute derived values itself (Gross Profit,
 Operating Income, Net Income, EPS, margins) instead of relying on external
 deterministic derivation code.
 """
+
 from __future__ import annotations
 
 import logging
@@ -99,13 +100,17 @@ def build_pi_tools(
     document_map = document_map or []
     allowed_statement_set = {
         str(item).strip().lower()
-        for item in (allowed_statements or [c.get("statement_type") for c in (target_concepts or [])])
+        for item in (
+            allowed_statements
+            or [c.get("statement_type") for c in (target_concepts or [])]
+        )
         if item
     }
 
     if prior_values is None and cik and target_concepts and period is not None:
         try:
             from earnings_agents.agent.derive import load_prior_values
+
             prior_values = load_prior_values(target_concepts, cik, period)
         except Exception as exc:
             logger.debug("Failed to load prior values in build_pi_tools: %s", exc)
@@ -151,11 +156,15 @@ def build_pi_tools(
         preview_lines: list[str] = []
         for line in lines:
             stripped = line.strip()
-            if stripped and len(stripped) > 3 and not stripped.startswith(("*", "(", "|", "§", "═")):
+            if (
+                stripped
+                and len(stripped) > 3
+                and not stripped.startswith(("*", "(", "|", "§", "═"))
+            ):
                 preview_lines.append(stripped[:120])
                 if len(preview_lines) >= 15:
                     break
-        toc = "\n".join(f"  {i+1:4d}: {l}" for i, l in enumerate(preview_lines[:15]))
+        toc = "\n".join(f"  {i + 1:4d}: {l}" for i, l in enumerate(preview_lines[:15]))
 
         if document_map:
             map_lines = []
@@ -169,11 +178,12 @@ def build_pi_tools(
                     status.append("TRUNCATED")
                 rng = (
                     f"lines {d['line_start']}-{d['line_end']}"
-                    if d.get("line_start") else "not loaded"
+                    if d.get("line_start")
+                    else "not loaded"
                 )
                 suffix = f"  [{'; '.join(status)}]" if status else ""
                 map_lines.append(
-                    f"  {i+1}. {d.get('exhibit') or d.get('url') or '?'}: {rng}{suffix}"
+                    f"  {i + 1}. {d.get('exhibit') or d.get('url') or '?'}: {rng}{suffix}"
                 )
             docs_block = "\n".join(map_lines)
         else:
@@ -483,6 +493,7 @@ def build_pi_tools(
         # any flow row, REFUSE to verify.  This blocks the agent from
         # reporting YTD values as the quarter.
         from earnings_agents.agent.deaccumulate import detect_cashflow_statement_basis
+
         basis = detect_cashflow_statement_basis(document_text)
         if (
             basis
@@ -491,7 +502,7 @@ def build_pi_tools(
             and not _cf_deaccumulated
         ):
             return (
-                f"✗ NOT VERIFIED — the cash-flow statement is \"{basis['evidence']}\" "
+                f'✗ NOT VERIFIED — the cash-flow statement is "{basis["evidence"]}" '
                 f"(YEAR-TO-DATE, {basis['months']} months).  The values you passed "
                 f"(operating {operating_cf:,.0f}, investing {investing_cf:,.0f}, "
                 f"financing {financing_cf:,.0f}, net change {net_change:,.0f}) are "
@@ -627,7 +638,11 @@ def build_pi_tools(
         # Fallback — callers that built the toolset without a cached profile
         # (or with an empty one) get the full document lookup.
         try:
-            from earnings_agents.integrations.normalize import _get_client, _NORMALIZE_DB
+            from earnings_agents.integrations.normalize import (
+                _get_client,
+                _NORMALIZE_DB,
+            )
+
             db = _get_client()[_NORMALIZE_DB]
             doc = db["companies"].find_one({"cik": cik}) if cik else None
             if not doc:
@@ -752,14 +767,20 @@ def build_pi_tools(
             st_norm = statement_type.strip().lower()
             st_map = {"is": "income", "bs": "balancesheet", "cf": "cashflow"}
             st_target = st_map.get(st_norm, st_norm)
-            cands = [c for c in cands if (c.get("statement_type") or "").strip().lower() == st_target]
+            cands = [
+                c
+                for c in cands
+                if (c.get("statement_type") or "").strip().lower() == st_target
+            ]
 
         if candidates:
             cset = {c.strip().lower() for c in candidates}
             cands = [
-                c for c in cands
+                c
+                for c in cands
                 if (c.get("label") or "").strip().lower() in cset
-                or (c.get("taxonomy_key") or c.get("concept") or "").strip().lower() in cset
+                or (c.get("taxonomy_key") or c.get("concept") or "").strip().lower()
+                in cset
             ]
 
         exact: list[dict] = []
@@ -781,7 +802,8 @@ def build_pi_tools(
         if len(pool) > 1:
             preview = "; ".join(
                 f"[{(c.get('taxonomy_key') or c.get('concept') or '?')}] "
-                f"\"{c.get('label')}\" (id={c.get('_id')})" for c in pool[:5]
+                f'"{c.get("label")}" (id={c.get("_id")})'
+                for c in pool[:5]
             )
             return (
                 f"Multiple concepts match: {preview}. Pass candidates to "
@@ -790,7 +812,7 @@ def build_pi_tools(
         c = pool[0]
         key = (c.get("taxonomy_key") or c.get("concept") or "").strip()
         return (
-            f"Matched: [{(key or c.get('label'))}] — \"{c.get('label')}\" "
+            f'Matched: [{(key or c.get("label"))}] — "{c.get("label")}" '
             f"(concept_id={c.get('_id')})"
         )
 
@@ -809,7 +831,9 @@ def build_pi_tools(
 
     # ── 12. Cash-flow period-basis detection (advisory) ────────────────
     @_lc_tool
-    def detect_cashflow_period_basis(start: int | None = None, end: int | None = None) -> str:
+    def detect_cashflow_period_basis(
+        start: int | None = None, end: int | None = None
+    ) -> str:
         """Detect the CASH-FLOW statement's period basis (quarterly vs year-to-date).
 
         Args:
@@ -832,7 +856,7 @@ def build_pi_tools(
             b = _detect_cf_basis(document_text)
             if not b:
                 return (
-                    "No cash-flow statement header found. Use search(\"cash flows\") "
+                    'No cash-flow statement header found. Use search("cash flows") '
                     "to locate it, then call detect_cashflow_period_basis(start, end) "
                     "on its header lines."
                 )
@@ -842,8 +866,8 @@ def build_pi_tools(
                     f"CUMULATIVE, NOT the quarter.  De-accumulate EVERY flow row via "
                     f"deaccumulate_cashflow(value=<printed>, concept_key=<bracketed key>, "
                     f"ytd_months={b['months']}, filing_label=<row label>) and report the "
-                    f"RETURNED quarterly value.  \"...ending balances\" → as-is; "
-                    f"\"...beginning balances\" → skip."
+                    f'RETURNED quarterly value.  "...ending balances" → as-is; '
+                    f'"...beginning balances" → skip.'
                 )
             elif b["basis"] == "annual":
                 directive = (
@@ -853,7 +877,7 @@ def build_pi_tools(
                 directive = "quarterly — extract the printed values as-is."
             return (
                 f"Cash-flow statement basis: {b['basis']} ({b['months']} months) — "
-                f"evidence: \"{b['evidence']}\"\n{directive}"
+                f'evidence: "{b["evidence"]}"\n{directive}'
             )
 
         if start is None or end is None:
@@ -867,7 +891,7 @@ def build_pi_tools(
         if not found:
             return "No 'X Months Ended' / 'Year Ended' header in this range."
         parts = [
-            f"Period basis: {f['basis']} ({f['months']} months) — evidence: \"{f['evidence']}\""
+            f'Period basis: {f["basis"]} ({f["months"]} months) — evidence: "{f["evidence"]}"'
             for f in found
         ]
         parts.append(

@@ -124,7 +124,9 @@ _STRONG_AS_IS_LABEL_RX = re.compile(
 
 def _is_monetary_concept(c: dict) -> bool:
     """True when *c* is a monetary dollar/currency row that must scale with the statement."""
-    raw_concept = (c.get("concept") or c.get("taxonomy_key") or "").split("|")[0].strip()
+    raw_concept = (
+        (c.get("concept") or c.get("taxonomy_key") or "").split("|")[0].strip()
+    )
     label = (c.get("label") or "").strip()
     if _STRONG_AS_IS_LABEL_RX.search(label):
         return False
@@ -253,6 +255,7 @@ _CF_KW = re.compile(
     re.I,
 )
 
+
 def prescan_document(
     raw_text: str,
     document_map: list[dict] | None = None,
@@ -318,17 +321,19 @@ def prescan_document(
             if income_ok or bs_ok or cf_ok:
                 if is_hints is None:
                     is_hints = []
-                is_hints.append({
-                    "exhibit": doc.get("exhibit", "unknown"),
-                    "lines": [ls, le],
-                    "primary_count": primary_count,
-                    "secondary_count": secondary_count,
-                    "bs_count": bs_count,
-                    "cf_count": cf_count,
-                    "income": income_ok,
-                    "balance_sheet": bs_ok,
-                    "cash_flow": cf_ok,
-                })
+                is_hints.append(
+                    {
+                        "exhibit": doc.get("exhibit", "unknown"),
+                        "lines": [ls, le],
+                        "primary_count": primary_count,
+                        "secondary_count": secondary_count,
+                        "bs_count": bs_count,
+                        "cf_count": cf_count,
+                        "income": income_ok,
+                        "balance_sheet": bs_ok,
+                        "cash_flow": cf_ok,
+                    }
+                )
         # Sort by statement coverage (how many statements are present), then
         # by total keyword density, so the most complete exhibit is first.
         if is_hints:
@@ -352,16 +357,33 @@ _IS_START_PATTERNS = [
     re.compile(r"(?:condensed\s+)?(?:consolidated\s+)?income\s+statement", re.I),
     re.compile(r"(?:condensed\s+)?consolidated\s+statements?\s+of\s+earnings", re.I),
     re.compile(r"statements?\s+of\s+income", re.I),
-    re.compile(r"(?:condensed\s+)?consolidated\s+statements?\s+of\s+comprehensive", re.I),
+    re.compile(
+        r"(?:condensed\s+)?consolidated\s+statements?\s+of\s+comprehensive", re.I
+    ),
 ]
 
 _IS_STOP_PATTERNS = [
-    re.compile(r"(?:condensed\s+)?consolidated\s+(?:balance\s+sheets?|statements?\s+of\s+financial\s+position)", re.I),
-    re.compile(r"(?:condensed\s+)?consolidated\s+statements?\s+of\s+cash\s+flows", re.I),
-    re.compile(r"(?:condensed\s+)?consolidated\s+statements?\s+of\s+changes\s+in\s+(?:\w+\s+)*equity", re.I),
-    re.compile(r"(?:condensed\s+)?consolidated\s+statements?\s+of\s+stockholders", re.I),
-    re.compile(r"(?:condensed\s+)?consolidated\s+statements?\s+of\s+shareholders", re.I),
-    re.compile(r"notes\s+to\s+(?:the\s+)?(?:condensed\s+)?(?:consolidated\s+)?financial\s+statements", re.I),
+    re.compile(
+        r"(?:condensed\s+)?consolidated\s+(?:balance\s+sheets?|statements?\s+of\s+financial\s+position)",
+        re.I,
+    ),
+    re.compile(
+        r"(?:condensed\s+)?consolidated\s+statements?\s+of\s+cash\s+flows", re.I
+    ),
+    re.compile(
+        r"(?:condensed\s+)?consolidated\s+statements?\s+of\s+changes\s+in\s+(?:\w+\s+)*equity",
+        re.I,
+    ),
+    re.compile(
+        r"(?:condensed\s+)?consolidated\s+statements?\s+of\s+stockholders", re.I
+    ),
+    re.compile(
+        r"(?:condensed\s+)?consolidated\s+statements?\s+of\s+shareholders", re.I
+    ),
+    re.compile(
+        r"notes\s+to\s+(?:the\s+)?(?:condensed\s+)?(?:consolidated\s+)?financial\s+statements",
+        re.I,
+    ),
     re.compile(r"(?:unaudited\s+)?notes\s+to\s+financial\s+statements", re.I),
     re.compile(r"independent\s+auditors?['']?\s+report", re.I),
 ]
@@ -507,13 +529,23 @@ _FS_START_PATTERNS = [
     re.compile(r"(?:condensed\s+)?(?:consolidated\s+)?income\s+statement", re.I),
     re.compile(r"(?:condensed\s+)?consolidated\s+statements?\s+of\s+earnings", re.I),
     re.compile(r"statements?\s+of\s+income", re.I),
-    re.compile(r"(?:condensed\s+)?consolidated\s+statements?\s+of\s+comprehensive", re.I),
-    re.compile(r"(?:condensed\s+)?consolidated\s+(?:balance\s+sheets?|statements?\s+of\s+financial\s+position)", re.I),
-    re.compile(r"(?:condensed\s+)?consolidated\s+statements?\s+of\s+cash\s+flows", re.I),
+    re.compile(
+        r"(?:condensed\s+)?consolidated\s+statements?\s+of\s+comprehensive", re.I
+    ),
+    re.compile(
+        r"(?:condensed\s+)?consolidated\s+(?:balance\s+sheets?|statements?\s+of\s+financial\s+position)",
+        re.I,
+    ),
+    re.compile(
+        r"(?:condensed\s+)?consolidated\s+statements?\s+of\s+cash\s+flows", re.I
+    ),
 ]
 
 _FS_STOP_PATTERNS = [
-    re.compile(r"notes\s+to\s+(?:the\s+)?(?:condensed\s+)?(?:consolidated\s+)?financial\s+statements", re.I),
+    re.compile(
+        r"notes\s+to\s+(?:the\s+)?(?:condensed\s+)?(?:consolidated\s+)?financial\s+statements",
+        re.I,
+    ),
     re.compile(r"(?:unaudited\s+)?notes\s+to\s+financial\s+statements", re.I),
     re.compile(r"independent\s+auditors?['']?\s+report", re.I),
     re.compile(r"reconciliation\s+of\s+(?:non-gaap|gaap)", re.I),
@@ -521,7 +553,9 @@ _FS_STOP_PATTERNS = [
 ]
 
 
-def extract_financial_statements_section(exhibit_text: str, max_chars: int = 35_000) -> str | None:
+def extract_financial_statements_section(
+    exhibit_text: str, max_chars: int = 35_000
+) -> str | None:
     """Extract financial statements section (Income Statement, Balance Sheet, Cash Flow) from exhibit text.
 
     Scans for the first financial statement header and returns text through the end of the financial
@@ -564,7 +598,11 @@ def build_extraction_summary(
         sorted_items = sorted(concept_metrics.items(), key=lambda x: str(x[0]))
         parts.append(f"  Extracted {len(sorted_items)} metrics:")
         for cid, val in sorted_items[:15]:
-            parts.append(f"    {cid}: {val:,.0f}" if isinstance(val, (int, float)) else f"    {cid}: {val}")
+            parts.append(
+                f"    {cid}: {val:,.0f}"
+                if isinstance(val, (int, float))
+                else f"    {cid}: {val}"
+            )
         if len(sorted_items) > 15:
             parts.append(f"    ... and {len(sorted_items) - 15} more")
     return "\n".join(parts)
@@ -580,6 +618,7 @@ SCALE_MULTIPLIERS: dict[str, int] = {
 
 
 # ── Tier 0 + Tier 1 concept mapping ─────────────────────────────────────────
+
 
 def map_concepts(
     metrics: dict[str, Any],
@@ -604,6 +643,7 @@ def map_concepts(
         reverse_map:      concept_id → metric_key (for mapped_metric_keys)
         mapped_keys:      set of metric keys that were successfully mapped
     """
+
     def _norm(s: str) -> str:
         return _norm_label(s)
 
@@ -654,11 +694,15 @@ def map_concepts(
 
         for bk in filter(None, {concept, tkey.split("|")[0]}):
             base_key_to_concepts.setdefault(bk, {}).setdefault(st, []).append(c)
-            bracket_base_key_to_concepts.setdefault(f"[{bk}]", {}).setdefault(st, []).append(c)
+            bracket_base_key_to_concepts.setdefault(f"[{bk}]", {}).setdefault(
+                st, []
+            ).append(c)
 
         if label:
             exact_label_to_concepts.setdefault(label, {}).setdefault(st, []).append(c)
-            norm_label_to_concepts.setdefault(_norm(label), {}).setdefault(st, []).append(c)
+            norm_label_to_concepts.setdefault(_norm(label), {}).setdefault(
+                st, []
+            ).append(c)
 
     concept_metrics: dict[str, float] = {}
     reverse_map: dict[str, str] = {}
@@ -696,7 +740,9 @@ def map_concepts(
     for key, value in metrics.items():
         if not isinstance(value, (int, float)):
             continue
-        stmt_map = bracket_base_key_to_concepts.get(key) or base_key_to_concepts.get(key)
+        stmt_map = bracket_base_key_to_concepts.get(key) or base_key_to_concepts.get(
+            key
+        )
         if stmt_map:
             matched_any = False
             for st, clist in stmt_map.items():
@@ -799,7 +845,9 @@ def semantically_map_unmapped_metrics(
             ) and cid in mapped_ids:
                 direct_keys.add(key)
                 break
-    unresolved = {key: value for key, value in unmapped.items() if key not in direct_keys}
+    unresolved = {
+        key: value for key, value in unmapped.items() if key not in direct_keys
+    }
     if not unresolved:
         return concept_metrics, set(), {}
 
@@ -812,7 +860,9 @@ def semantically_map_unmapped_metrics(
         }
         for c in target_concepts
         if c.get("_id") not in mapped_ids
-        and not str(c.get("concept") or c.get("taxonomy_key") or "").lower().startswith("system:")
+        and not str(c.get("concept") or c.get("taxonomy_key") or "")
+        .lower()
+        .startswith("system:")
         and c.get("_id")
     ]
     if not candidates:
@@ -846,8 +896,10 @@ Return strict JSON only:
 
     try:
         from earnings_agents.hooks import report_call
+
         report_call("  [llm]  semantic concept mapping  → calling llm")
         from earnings_agents.llm import build_llm
+
         response = build_llm(format_json=True, max_retries=0).invoke(prompt)
         if not isinstance(response, str):
             response = str(response)
@@ -890,11 +942,8 @@ Return strict JSON only:
         used_ids.add(cid)
         resolved.add(key)
         semantic_reverse[cid] = key
-        logger.info(
-            "semantic concept mapping: %r → %s (high confidence)", key, cid
-        )
+        logger.info("semantic concept mapping: %r → %s (high confidence)", key, cid)
     return updated, resolved, semantic_reverse
-
 
 
 # ── CALC (system:/calculated) concept derivation ─────────────────────────────
@@ -994,7 +1043,12 @@ def build_calc_derivation_block(
         is_margin_or_ratio = (
             "margin" in label_lower or "ratio" in label_lower or "%" in label_lower
         )
-        if stmt == "income" and "gross" in label_lower and "profit" in label_lower and not is_margin_or_ratio:
+        if (
+            stmt == "income"
+            and "gross" in label_lower
+            and "profit" in label_lower
+            and not is_margin_or_ratio
+        ):
             lines.append(
                 f'  • {key_str} — "{label}"  ← COMPUTE: Gross Profit = '
                 "Revenue − |Cost of Revenue|.  Cost of Revenue is usually "
@@ -1008,9 +1062,7 @@ def build_calc_derivation_block(
                 f'  • {key_str} — "{label}"  ← COMPUTE from the related rows you extracted.'
             )
             continue
-        child_labels = ", ".join(
-            f'"{id_label.get(cid, cid)}"' for cid in child_ids
-        )
+        child_labels = ", ".join(f'"{id_label.get(cid, cid)}"' for cid in child_ids)
         lines.append(
             f'  • {key_str} — "{label}"  ← COMPUTE = sum of: {child_labels} '
             "(using each child's SIGN exactly as extracted)"
@@ -1018,9 +1070,8 @@ def build_calc_derivation_block(
     return "\n".join(lines), ambiguous_paths
 
 
-
-
 # ── Prior-value loader ───────────────────────────────────────────────────────
+
 
 def load_prior_values(
     target_concepts: list[dict],
@@ -1037,13 +1088,18 @@ def load_prior_values(
             _values_collection,
         )
         from earnings_agents.agent.period import parse_iso_period_end
+
         db = _get_client()[_NORMALIZE_DB]
         col_name = _values_collection(period)
 
-        statement_types = sorted(list({
-            (c.get("statement_type") or "income").strip().lower()
-            for c in target_concepts
-        }))
+        statement_types = sorted(
+            list(
+                {
+                    (c.get("statement_type") or "income").strip().lower()
+                    for c in target_concepts
+                }
+            )
+        )
         stmt_query: dict[str, Any] = (
             {"statement_type": statement_types[0]}
             if len(statement_types) == 1
@@ -1058,10 +1114,7 @@ def load_prior_values(
             reverse=True,
         )
 
-        if (
-            all_periods
-            and parse_iso_period_end(all_periods[0]) == period.period_end
-        ):
+        if all_periods and parse_iso_period_end(all_periods[0]) == period.period_end:
             all_periods = all_periods[1:]
 
         prior_end = all_periods[0] if all_periods else None
@@ -1072,12 +1125,16 @@ def load_prior_values(
         if not concept_ids:
             return {}
 
-        prior_vals = list(db[col_name].find({
-            "cik": cik,
-            **stmt_query,
-            "concept_id": {"$in": concept_ids},
-            "reporting_period.end_date": prior_end,
-        }))
+        prior_vals = list(
+            db[col_name].find(
+                {
+                    "cik": cik,
+                    **stmt_query,
+                    "concept_id": {"$in": concept_ids},
+                    "reporting_period.end_date": prior_end,
+                }
+            )
+        )
 
         id_to_label = {str(c["_id"]): c.get("label", "") for c in target_concepts}
         result: dict[str, float] = {}
@@ -1091,7 +1148,8 @@ def load_prior_values(
 
         logger.info(
             "Prior values: loaded %d from %s",
-            len(result), parse_iso_period_end(prior_end) or prior_end,
+            len(result),
+            parse_iso_period_end(prior_end) or prior_end,
         )
         return result
     except Exception:

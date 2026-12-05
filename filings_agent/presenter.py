@@ -10,6 +10,7 @@ available so step lines appear *above* the progress bars instead of corrupting
 them.  Callbacks are **composed** with whatever is already registered (e.g. the
 JSONL audit trail from :mod:`filings_agent.audit`), never replacing them.
 """
+
 from __future__ import annotations
 
 import logging
@@ -64,17 +65,33 @@ STEP_LABELS: dict[str, str] = {
 
 # Filing-scoped stages shown in the "✓a → ✓b → ▶c" progress line.
 _FILING_STAGES = {
-    "normalize_bundle_node", "validate_node", "agent_review_node", "repair_node",
+    "normalize_bundle_node",
+    "validate_node",
+    "agent_review_node",
+    "repair_node",
     "hierarchy_agent_node",
-    "validate_after_repair_node", "validate_final_node",
-    "decide_node", "persist_node", "extract_guidance_node", "save_guidance_node",
+    "validate_after_repair_node",
+    "validate_final_node",
+    "decide_node",
+    "persist_node",
+    "extract_guidance_node",
+    "save_guidance_node",
 }
 _SHORT_STAGE = {
-    "normalize": "norm", "validate": "valid", "re-validate": "re-val",
-    "final validate": "final", "review": "review", "repair": "repair",
-    "hierarchy": "hier", "decide": "decide", "persist": "write",
-    "guidance": "guid", "guidance save": "guid-save",
-    "quarterly": "qtr", "companyfacts": "cfacts", "reports": "reports",
+    "normalize": "norm",
+    "validate": "valid",
+    "re-validate": "re-val",
+    "final validate": "final",
+    "review": "review",
+    "repair": "repair",
+    "hierarchy": "hier",
+    "decide": "decide",
+    "persist": "write",
+    "guidance": "guid",
+    "guidance save": "guid-save",
+    "quarterly": "qtr",
+    "companyfacts": "cfacts",
+    "reports": "reports",
 }
 
 
@@ -135,7 +152,9 @@ def format_step_line(node_name: str, state: dict) -> Optional[str]:
 
     if node_name == "normalize_bundle_node":
         if status in ("failed", "skipped"):
-            return f"{_prefix('normalize')}✗ {(state.get('error') or 'no bundles')[:70]}"
+            return (
+                f"{_prefix('normalize')}✗ {(state.get('error') or 'no bundles')[:70]}"
+            )
         bundles = state.get("bundles") or []
         types = ", ".join(str(getattr(b, "statement_type", "?")) for b in bundles)
         return (
@@ -143,7 +162,11 @@ def format_step_line(node_name: str, state: dict) -> Optional[str]:
             f"→ {len(bundles)} bundle(s)" + (f"  ({types})" if types else "")
         )
 
-    if node_name in ("validate_node", "validate_after_repair_node", "validate_final_node"):
+    if node_name in (
+        "validate_node",
+        "validate_after_repair_node",
+        "validate_final_node",
+    ):
         report = state.get("validation_report") or {}
         findings = state.get("findings") or []
         blocking = report.get("blocking_count", 0)
@@ -241,7 +264,9 @@ def format_step_line(node_name: str, state: dict) -> Optional[str]:
             f"  blocked={decision.get('blocked') or '[]'}"
         )
         if decision.get("drop_concepts"):
-            lines.append(f"  │  excluded {_fmt_concepts(decision.get('drop_concepts'))}")
+            lines.append(
+                f"  │  excluded {_fmt_concepts(decision.get('drop_concepts'))}"
+            )
         if decision.get("reason"):
             lines.append(f"  │  reason: {str(decision['reason'])[:100]}")
         return "\n".join(lines)
@@ -262,7 +287,9 @@ def format_step_line(node_name: str, state: dict) -> Optional[str]:
         if skipped:
             extra.append(f"  │  not written: {skipped}")
         if receipt.get("dropped_concepts"):
-            extra.append(f"  │  excluded {_fmt_concepts(receipt.get('dropped_concepts'))}")
+            extra.append(
+                f"  │  excluded {_fmt_concepts(receipt.get('dropped_concepts'))}"
+            )
         return "\n".join([line] + extra)
 
     if node_name == "extract_guidance_node":
@@ -393,7 +420,7 @@ class StepPresenter:
     def _stage_text(self, ticker: str) -> str:
         """One-line live status: ``AAPL  10-Q  ✓norm ✓valid ▶hierarchy``."""
         filing = self._filing or {}
-        head = (ticker or filing.get("ticker") or filing.get("cik") or "?")
+        head = ticker or filing.get("ticker") or filing.get("cik") or "?"
         parts = [f"{head:<6}"]
         form = filing.get("form_type")
         if form:
@@ -434,7 +461,9 @@ class StepPresenter:
         node_state: Any = None,
         elapsed_ms: Optional[float] = None,
     ) -> None:
-        label = NODE_LABELS.get(node_name, node_name.replace("_node", "").replace("_", " "))
+        label = NODE_LABELS.get(
+            node_name, node_name.replace("_node", "").replace("_", " ")
+        )
 
         if event == "start":
             with self._lock:
@@ -468,7 +497,11 @@ class StepPresenter:
                 duration = _fmt_dur(elapsed_ms)
                 lines = summary.split("\n")
                 for index, line in enumerate(lines):
-                    suffix = f"   {duration}" if (duration and index == len(lines) - 1) else ""
+                    suffix = (
+                        f"   {duration}"
+                        if (duration and index == len(lines) - 1)
+                        else ""
+                    )
                     self.write(f"{line}{suffix}")
             return
 
@@ -525,7 +558,9 @@ class StepPresenter:
             self._filed_at = time.perf_counter()
             self._last_verdict = None
 
-    def _step_detail(self, node_name: str, state: dict) -> tuple[Optional[str], Optional[bool]]:
+    def _step_detail(
+        self, node_name: str, state: dict
+    ) -> tuple[Optional[str], Optional[bool]]:
         """Return ``(detail, ok)`` for a finished node, or ``(None, ok)`` to skip."""
         status = str(state.get("status") or "")
         ok = status not in ("failed", "skipped")
@@ -537,9 +572,15 @@ class StepPresenter:
                 for b in bundles
                 if getattr(b, "statement_type", None)
             )
-            return f"{_plural(len(bundles), 'bundle')}" + (f" ({types})" if types else ""), ok
+            return f"{_plural(len(bundles), 'bundle')}" + (
+                f" ({types})" if types else ""
+            ), ok
 
-        if node_name in ("validate_node", "validate_after_repair_node", "validate_final_node"):
+        if node_name in (
+            "validate_node",
+            "validate_after_repair_node",
+            "validate_final_node",
+        ):
             report = state.get("validation_report") or {}
             findings = state.get("findings") or []
             blocking = report.get("blocking_count", 0)
@@ -573,7 +614,9 @@ class StepPresenter:
 
         if node_name == "hierarchy_agent_node":
             plan = state.get("hierarchy_plan") or {}
-            bits = [f"{_plural(int(plan.get('resolved_concepts', 0) or 0), 'concept')} placed"]
+            bits = [
+                f"{_plural(int(plan.get('resolved_concepts', 0) or 0), 'concept')} placed"
+            ]
             if plan.get("seeded_statement_types"):
                 bits.append("seeded")
             bits.append(f"by {plan.get('decided_by') or 'agent'}")
@@ -584,7 +627,9 @@ class StepPresenter:
         if node_name == "resolve_hierarchy_node":
             plan = state.get("hierarchy_plan") or {}
             sources = plan.get("sources") or {}
-            bits = [f"{_plural(int(plan.get('resolved_concepts', 0) or 0), 'concept')} placed"]
+            bits = [
+                f"{_plural(int(plan.get('resolved_concepts', 0) or 0), 'concept')} placed"
+            ]
             bits.append("seeded" if sources.get("fresh_seed") else "reused")
             if plan.get("decided_by"):
                 bits.append(f"by {plan['decided_by']}")
@@ -604,7 +649,9 @@ class StepPresenter:
             integrity = plan.get("integrity") or {}
             problems = []
             if integrity.get("duplicate_paths"):
-                problems.append(f"{_plural(integrity['duplicate_paths'], 'duplicate path')}")
+                problems.append(
+                    f"{_plural(integrity['duplicate_paths'], 'duplicate path')}"
+                )
             if integrity.get("orphans"):
                 problems.append(f"{_plural(integrity['orphans'], 'orphan')}")
             if problems:
@@ -663,7 +710,7 @@ class StepPresenter:
             saved = state.get("guidance_save") or {}
             upserted = int(saved.get("upserted", 0) or 0)
             if saved.get("status") != "saved" or upserted <= 0:
-                return None, ok          # nothing stored -> stays silent
+                return None, ok  # nothing stored -> stays silent
             score = saved.get("score") or {}
             detail = f"{_plural(upserted, 'record')} saved"
             if score.get("scored"):
@@ -674,7 +721,10 @@ class StepPresenter:
             info = state.get("deaccumulation") or {}
             if info.get("status") != "ok":
                 return None, ok
-            return f"{_plural(int(info.get('statements', 0) or 0), 'statement')} deaccumulated", ok
+            return (
+                f"{_plural(int(info.get('statements', 0) or 0), 'statement')} deaccumulated",
+                ok,
+            )
 
         if node_name == "companyfacts_reconciliation_node":
             info = state.get("reconciliation") or {}
@@ -690,13 +740,15 @@ class StepPresenter:
 
         return None, ok
 
-    def _emit_step(self, node_name: str, state: dict, elapsed_ms: Optional[float]) -> None:
+    def _emit_step(
+        self, node_name: str, state: dict, elapsed_ms: Optional[float]
+    ) -> None:
         name = STEP_LABELS.get(node_name)
         if name is None:
             return
         detail, ok = self._step_detail(node_name, state)
         if detail is None and ok is not False:
-            return          # nothing worth reporting (already covered)
+            return  # nothing worth reporting (already covered)
         self.step(name, detail or "", ok=ok, duration_ms=elapsed_ms)
         with self._lock:
             self._steps.append(name)
@@ -704,7 +756,11 @@ class StepPresenter:
         # Detail lines belong to the step that produced them:
         #   * a validation step explains its blocking findings,
         #   * the repair step explains what it changed.
-        if node_name in ("validate_node", "validate_after_repair_node", "validate_final_node"):
+        if node_name in (
+            "validate_node",
+            "validate_after_repair_node",
+            "validate_final_node",
+        ):
             for finding in [
                 f for f in (state.get("findings") or []) if f.get("severity") == "high"
             ][:3]:
@@ -716,7 +772,9 @@ class StepPresenter:
                     f"  — {_clip(finding.get('message'), 64)}"
                 )
         elif node_name == "repair_node":
-            for item in ((state.get("repair_actions") or {}).get("applied_details") or [])[:3]:
+            for item in (
+                (state.get("repair_actions") or {}).get("applied_details") or []
+            )[:3]:
                 self.write(
                     f"{' ' * 6}repaired  {item.get('concept')}  "
                     f"{_money(item.get('old_value'))} → {_money(item.get('new_value'))}"
@@ -848,7 +906,12 @@ def install_presenter(
     if detailed is None:
         import os
 
-        detailed = os.getenv("AGENT_STEPS", "0").strip().lower() in {"1", "true", "yes", "on"}
+        detailed = os.getenv("AGENT_STEPS", "0").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+            "on",
+        }
     return StepPresenter(
         writer=writer, stage_writer=stage_writer, detailed=detailed
     ).attach()

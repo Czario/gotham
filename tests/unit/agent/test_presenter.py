@@ -1,4 +1,5 @@
 """Terminal presenter — the step-by-step operator narrative."""
+
 from datetime import datetime, timezone
 
 import pytest
@@ -10,7 +11,12 @@ from filings_agent.presenter import (
     format_step_line,
     install_presenter,
 )
-from filings_agent.hooks import get_call_callback, get_node_callback, set_call_callback, set_node_callback
+from filings_agent.hooks import (
+    get_call_callback,
+    get_node_callback,
+    set_call_callback,
+    set_node_callback,
+)
 
 
 class Recorder:
@@ -46,46 +52,70 @@ def _bundle(statement_type="income"):
 
 
 def test_validate_summary_lists_findings_with_verdict():
-    line = format_step_line("validate_node", {
-        "status": "validated",
-        "validation_report": {"status": "fail", "blocking_count": 1,
-                              "checks_run": {"math": 2}},
-        "findings": [{
-            "severity": "high", "type": "math_mismatch", "statement_type": "income",
-            "concept": "us-gaap:GrossProfit", "message": "does not reconcile",
-        }],
-    })
+    line = format_step_line(
+        "validate_node",
+        {
+            "status": "validated",
+            "validation_report": {
+                "status": "fail",
+                "blocking_count": 1,
+                "checks_run": {"math": 2},
+            },
+            "findings": [
+                {
+                    "severity": "high",
+                    "type": "math_mismatch",
+                    "statement_type": "income",
+                    "concept": "us-gaap:GrossProfit",
+                    "message": "does not reconcile",
+                }
+            ],
+        },
+    )
     assert "fail" in line and "1 finding(s) (1 blocking)" in line
     assert "math_mismatch" in line and "us-gaap:GrossProfit" in line
 
 
 def test_validate_stages_are_labelled_distinctly():
-    state = {"status": "validated", "validation_report": {"status": "pass"}, "findings": []}
+    state = {
+        "status": "validated",
+        "validation_report": {"status": "pass"},
+        "findings": [],
+    }
     assert "[validate]" in format_step_line("validate_node", state)
     assert "[re-validate]" in format_step_line("validate_after_repair_node", state)
     assert "[final validate]" in format_step_line("validate_final_node", state)
 
 
 def test_normalize_summary_reports_bundle_count_and_types():
-    line = format_step_line("normalize_bundle_node", {
-        "status": "normalized",
-        "statement_docs": [1, 2],
-        "bundles": [_bundle("income"), _bundle("balancesheet")],
-    })
+    line = format_step_line(
+        "normalize_bundle_node",
+        {
+            "status": "normalized",
+            "statement_docs": [1, 2],
+            "bundles": [_bundle("income"), _bundle("balancesheet")],
+        },
+    )
     assert "2 statement doc(s) → 2 bundle(s)" in line
     assert "income, balancesheet" in line
 
 
 def test_decide_summary_shows_action_decider_and_ceiling():
-    line = format_step_line("decide_node", {
-        "status": "decided",
-        "decision": {
-            "action": "write_partial", "decided_by": "agent",
-            "statements": ["income"], "permitted": ["income"], "blocked": ["balancesheet"],
-            "drop_concepts": {"income": ["us-gaap:GrossProfit"]},
-            "reason": "balance sheet unreliable",
+    line = format_step_line(
+        "decide_node",
+        {
+            "status": "decided",
+            "decision": {
+                "action": "write_partial",
+                "decided_by": "agent",
+                "statements": ["income"],
+                "permitted": ["income"],
+                "blocked": ["balancesheet"],
+                "drop_concepts": {"income": ["us-gaap:GrossProfit"]},
+                "reason": "balance sheet unreliable",
+            },
         },
-    })
+    )
     assert "WRITE_PARTIAL by agent" in line
     assert "blocked=['balancesheet']" in line
     assert "us-gaap:GrossProfit" in line
@@ -93,53 +123,94 @@ def test_decide_summary_shows_action_decider_and_ceiling():
 
 
 def test_persist_summary_written_and_skipped():
-    written = format_step_line("persist_node", {
-        "status": "saved",
-        "persist_receipt": {"statements_written": 2, "statements_total": 2,
-                            "action": "write", "decided_by": "policy",
-                            "statements_skipped": [], "dropped_concepts": {}},
-    })
+    written = format_step_line(
+        "persist_node",
+        {
+            "status": "saved",
+            "persist_receipt": {
+                "statements_written": 2,
+                "statements_total": 2,
+                "action": "write",
+                "decided_by": "policy",
+                "statements_skipped": [],
+                "dropped_concepts": {},
+            },
+        },
+    )
     assert "wrote 2/2 statement(s)" in written
 
-    skipped = format_step_line("persist_node", {
-        "status": "skipped",
-        "persist_receipt": {"decision_reason": "1 unresolved high-severity finding(s)"},
-    })
+    skipped = format_step_line(
+        "persist_node",
+        {
+            "status": "skipped",
+            "persist_receipt": {
+                "decision_reason": "1 unresolved high-severity finding(s)"
+            },
+        },
+    )
     assert "skipped" in skipped and "unresolved" in skipped
 
 
 def test_repair_summary_shows_before_after_and_source():
-    line = format_step_line("repair_node", {
-        "status": "repaired",
-        "repair_actions": {
-            "proposed": 1, "applied": 1, "rejected": [],
-            "applied_details": [{
-                "concept": "us-gaap:GrossProfit", "old_value": 999999,
-                "new_value": 600000, "source": "deterministic_identity",
-            }],
+    line = format_step_line(
+        "repair_node",
+        {
+            "status": "repaired",
+            "repair_actions": {
+                "proposed": 1,
+                "applied": 1,
+                "rejected": [],
+                "applied_details": [
+                    {
+                        "concept": "us-gaap:GrossProfit",
+                        "old_value": 999999,
+                        "new_value": 600000,
+                        "source": "deterministic_identity",
+                    }
+                ],
+            },
         },
-    })
+    )
     assert "applied 1/1" in line
     assert "999,999 → 600,000" in line
     assert "deterministic_identity" in line
 
 
 def test_hierarchy_and_company_summaries():
-    assert "seeded hierarchy" in format_step_line("resolve_hierarchy_node", {
-        "status": "hierarchy_resolved",
-        "hierarchy_plan": {"resolved_concepts": 5, "sources": {"fresh_seed": 5},
-                           "seeded_statement_types": ["income"]},
-    })
-    assert "upserted 3" in format_step_line("save_guidance_node", {
-        "guidance_save": {"status": "saved", "upserted": 3, "demoted": 1,
-                          "score": {"scored": 2}},
-    })
-    assert "filled 4" in format_step_line("companyfacts_reconciliation_node", {
-        "reconciliation": {"status": "ok", "filled": 4},
-    })
-    assert "finalized 2" in format_step_line("finalize_validation_reports_node", {
-        "report_finalization": {"status": "ok", "finalized": 2},
-    })
+    assert "seeded hierarchy" in format_step_line(
+        "resolve_hierarchy_node",
+        {
+            "status": "hierarchy_resolved",
+            "hierarchy_plan": {
+                "resolved_concepts": 5,
+                "sources": {"fresh_seed": 5},
+                "seeded_statement_types": ["income"],
+            },
+        },
+    )
+    assert "upserted 3" in format_step_line(
+        "save_guidance_node",
+        {
+            "guidance_save": {
+                "status": "saved",
+                "upserted": 3,
+                "demoted": 1,
+                "score": {"scored": 2},
+            },
+        },
+    )
+    assert "filled 4" in format_step_line(
+        "companyfacts_reconciliation_node",
+        {
+            "reconciliation": {"status": "ok", "filled": 4},
+        },
+    )
+    assert "finalized 2" in format_step_line(
+        "finalize_validation_reports_node",
+        {
+            "report_finalization": {"status": "ok", "finalized": 2},
+        },
+    )
 
 
 def test_unknown_node_has_no_summary():
@@ -160,13 +231,28 @@ def test_detailed_mode_prints_start_summary_and_progress_line():
     rec = Recorder()
     presenter = _detailed(rec)
 
-    presenter.node_callback("normalize_bundle_node", "start", "AAPL", {
-        "cik": "0000320193", "accession_number": "acc-1",
-        "ticker": "AAPL", "form_type": "10-K",
-    })
-    presenter.node_callback("normalize_bundle_node", "end", "AAPL", {
-        "status": "normalized", "statement_docs": [1], "bundles": [_bundle()],
-    }, 12.0)
+    presenter.node_callback(
+        "normalize_bundle_node",
+        "start",
+        "AAPL",
+        {
+            "cik": "0000320193",
+            "accession_number": "acc-1",
+            "ticker": "AAPL",
+            "form_type": "10-K",
+        },
+    )
+    presenter.node_callback(
+        "normalize_bundle_node",
+        "end",
+        "AAPL",
+        {
+            "status": "normalized",
+            "statement_docs": [1],
+            "bundles": [_bundle()],
+        },
+        12.0,
+    )
 
     text = rec.text
     assert "── AAPL" in text and "10-K" in text and "acc-1" in text
@@ -179,9 +265,16 @@ def test_detailed_mode_header_resets_between_filings():
     rec = Recorder()
     presenter = _detailed(rec)
     for accession in ("acc-1", "acc-2"):
-        presenter.node_callback("normalize_bundle_node", "start", "AAPL", {
-            "cik": "1", "accession_number": accession, "ticker": "AAPL",
-        })
+        presenter.node_callback(
+            "normalize_bundle_node",
+            "start",
+            "AAPL",
+            {
+                "cik": "1",
+                "accession_number": accession,
+                "ticker": "AAPL",
+            },
+        )
     headers = [line for line in rec.lines if line.strip().startswith("── AAPL")]
     assert len(headers) == 2
 
@@ -216,8 +309,12 @@ def _steps(writer, stage=None):
 
 
 def _filing_state(accession="acc-1", form="10-Q"):
-    return {"cik": "1", "accession_number": accession, "ticker": "AAPL",
-            "form_type": form}
+    return {
+        "cik": "1",
+        "accession_number": accession,
+        "ticker": "AAPL",
+        "form_type": form,
+    }
 
 
 def _run_filing(presenter, *, findings=(), status="saved", guidance=None):
@@ -225,49 +322,117 @@ def _run_filing(presenter, *, findings=(), status="saved", guidance=None):
     state = _filing_state()
     presenter.filing_header(state, period_label="FY2026 Q3")
     presenter.node_callback("normalize_bundle_node", "start", "AAPL", state)
-    presenter.node_callback("normalize_bundle_node", "end", "AAPL",
-                            {"status": "normalized", "bundles": [_bundle()]}, 2.0)
-    presenter.node_callback("validate_node", "end", "AAPL", {
-        "status": "validated", "findings": list(findings),
-        "validation_report": {"status": "pass_with_findings" if findings else "pass",
-                              "blocking_count": 0},
-    }, 18.0)
-    presenter.node_callback("resolve_hierarchy_node", "end", "AAPL", {
-        "status": "hierarchy_resolved",
-        "hierarchy_plan": {"resolved_concepts": 72,
-                           "sources": {"same_company_existing": 72}},
-    }, 9.0)
-    presenter.node_callback("validate_final_node", "end", "AAPL", {
-        "status": "validated", "findings": list(findings),
-        "validation_report": {"status": "pass_with_findings" if findings else "pass",
-                              "blocking_count": 0},
-    }, 2.0)
-    presenter.node_callback("decide_node", "end", "AAPL", {
-        "status": "decided",
-        "decision": (
-            {"action": "write", "statements": ["income", "balancesheet", "cashflow"]}
-            if status == "saved" else {"action": "skip", "statements": []}
-        ),
-    }, 1.0)
-    presenter.node_callback("persist_node", "end", "AAPL", {
-        "status": status, "findings": list(findings),
-        "persist_receipt": (
-            {"statements_written": 3, "statements_total": 3}
-            if status == "saved" else {"decision_reason": "unresolved high finding"}
-        ),
-    }, 520.0)
+    presenter.node_callback(
+        "normalize_bundle_node",
+        "end",
+        "AAPL",
+        {"status": "normalized", "bundles": [_bundle()]},
+        2.0,
+    )
+    presenter.node_callback(
+        "validate_node",
+        "end",
+        "AAPL",
+        {
+            "status": "validated",
+            "findings": list(findings),
+            "validation_report": {
+                "status": "pass_with_findings" if findings else "pass",
+                "blocking_count": 0,
+            },
+        },
+        18.0,
+    )
+    presenter.node_callback(
+        "resolve_hierarchy_node",
+        "end",
+        "AAPL",
+        {
+            "status": "hierarchy_resolved",
+            "hierarchy_plan": {
+                "resolved_concepts": 72,
+                "sources": {"same_company_existing": 72},
+            },
+        },
+        9.0,
+    )
+    presenter.node_callback(
+        "validate_final_node",
+        "end",
+        "AAPL",
+        {
+            "status": "validated",
+            "findings": list(findings),
+            "validation_report": {
+                "status": "pass_with_findings" if findings else "pass",
+                "blocking_count": 0,
+            },
+        },
+        2.0,
+    )
+    presenter.node_callback(
+        "decide_node",
+        "end",
+        "AAPL",
+        {
+            "status": "decided",
+            "decision": (
+                {
+                    "action": "write",
+                    "statements": ["income", "balancesheet", "cashflow"],
+                }
+                if status == "saved"
+                else {"action": "skip", "statements": []}
+            ),
+        },
+        1.0,
+    )
+    presenter.node_callback(
+        "persist_node",
+        "end",
+        "AAPL",
+        {
+            "status": status,
+            "findings": list(findings),
+            "persist_receipt": (
+                {"statements_written": 3, "statements_total": 3}
+                if status == "saved"
+                else {"decision_reason": "unresolved high finding"}
+            ),
+        },
+        520.0,
+    )
     # The graph only routes to guidance after a successful save.
     if status == "saved":
-        presenter.node_callback("extract_guidance_node", "end", "AAPL", {
-            "status": "saved", "guidance_extract": {"status": "no_mda_text"},
-        }, 1.0)
-        presenter.node_callback("save_guidance_node", "end", "AAPL", {
-            "status": "saved", "guidance_records": guidance or [],
-            "guidance_save": (
-                {"status": "saved", "upserted": len(guidance), "score": {"scored": 1}}
-                if guidance else {"status": "no_records"}
-            ),
-        }, 1.0)
+        presenter.node_callback(
+            "extract_guidance_node",
+            "end",
+            "AAPL",
+            {
+                "status": "saved",
+                "guidance_extract": {"status": "no_mda_text"},
+            },
+            1.0,
+        )
+        presenter.node_callback(
+            "save_guidance_node",
+            "end",
+            "AAPL",
+            {
+                "status": "saved",
+                "guidance_records": guidance or [],
+                "guidance_save": (
+                    {
+                        "status": "saved",
+                        "upserted": len(guidance),
+                        "score": {"scored": 1},
+                    }
+                    if guidance
+                    else {"status": "no_records"}
+                ),
+            },
+            1.0,
+        )
     return state
 
 
@@ -285,15 +450,27 @@ def test_step_list_prints_every_main_task_in_order():
 
 def test_step_list_shows_counts_but_not_internal_dicts():
     rec = Recorder()
-    _run_filing(_steps(rec), findings=[{
-        "severity": "medium", "type": "duplicate_concept", "statement_type": "cashflow",
-        "concept": "us-gaap:CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
-        "message": "cashflow: concept appears 2 times in one statement",
-    }])
+    _run_filing(
+        _steps(rec),
+        findings=[
+            {
+                "severity": "medium",
+                "type": "duplicate_concept",
+                "statement_type": "cashflow",
+                "concept": "us-gaap:CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+                "message": "cashflow: concept appears 2 times in one statement",
+            }
+        ],
+    )
     text = rec.text
     assert "pass_with_findings  ·  1 finding" in text
-    for noise in ("checks {", "sources {", "permitted=", "duplicate_concept",
-                  "us-gaap:CashCashEquivalents"):
+    for noise in (
+        "checks {",
+        "sources {",
+        "permitted=",
+        "duplicate_concept",
+        "us-gaap:CashCashEquivalents",
+    ):
         assert noise not in text, noise
 
 
@@ -311,31 +488,59 @@ def test_step_detail_per_step():
     state = _filing_state()
     presenter.filing_header(state, period_label="FY2026 Q3")
 
-    presenter.node_callback("resolve_hierarchy_node", "end", "AAPL", {
-        "status": "hierarchy_resolved",
-        "hierarchy_plan": {"resolved_concepts": 70, "sources": {"fresh_seed": 70}},
-    }, 5.0)
+    presenter.node_callback(
+        "resolve_hierarchy_node",
+        "end",
+        "AAPL",
+        {
+            "status": "hierarchy_resolved",
+            "hierarchy_plan": {"resolved_concepts": 70, "sources": {"fresh_seed": 70}},
+        },
+        5.0,
+    )
     assert "70 concepts placed" in rec.text and "seeded" in rec.text
 
-    presenter.node_callback("decide_node", "end", "AAPL", {
-        "status": "decided", "decision": {"action": "skip", "statements": []}}, 1.0)
+    presenter.node_callback(
+        "decide_node",
+        "end",
+        "AAPL",
+        {"status": "decided", "decision": {"action": "skip", "statements": []}},
+        1.0,
+    )
     assert "skip — nothing written" in rec.text
 
-    presenter.node_callback("persist_node", "end", "AAPL", {
-        "status": "saved",
-        "persist_receipt": {"statements_written": 2, "statements_total": 3,
-                            "dropped_concepts": {"income": ["us-gaap:GrossProfit"]}},
-    }, 900.0)
+    presenter.node_callback(
+        "persist_node",
+        "end",
+        "AAPL",
+        {
+            "status": "saved",
+            "persist_receipt": {
+                "statements_written": 2,
+                "statements_total": 3,
+                "dropped_concepts": {"income": ["us-gaap:GrossProfit"]},
+            },
+        },
+        900.0,
+    )
     assert "2/3 statements written" in rec.text
     assert "1 concept excluded" in rec.text
 
 
 def test_blocking_findings_are_shown_once_as_detail():
     rec = Recorder()
-    _run_filing(_steps(rec), findings=[{
-        "severity": "high", "type": "math_mismatch", "statement_type": "income",
-        "concept": "us-gaap:GrossProfit", "message": "does not reconcile",
-    }])
+    _run_filing(
+        _steps(rec),
+        findings=[
+            {
+                "severity": "high",
+                "type": "math_mismatch",
+                "statement_type": "income",
+                "concept": "us-gaap:GrossProfit",
+                "message": "does not reconcile",
+            }
+        ],
+    )
     assert rec.text.count("math_mismatch") == 1
     assert "us-gaap:GrossProfit" in rec.text
 
@@ -363,15 +568,33 @@ def test_guidance_save_is_silent_without_records():
 def test_company_steps_are_listed():
     rec = Recorder()
     presenter = _steps(rec)
-    presenter.node_callback("quarterly_deaccumulation_node", "end", "AAPL",
-                            {"status": "deaccumulated",
-                             "deaccumulation": {"status": "ok", "statements": 2}}, 300.0)
-    presenter.node_callback("companyfacts_reconciliation_node", "end", "AAPL",
-                            {"status": "reconciled",
-                             "reconciliation": {"status": "ok", "filled": 1}}, 1200.0)
-    presenter.node_callback("finalize_validation_reports_node", "end", "AAPL",
-                            {"status": "finalized",
-                             "report_finalization": {"status": "ok", "finalized": 2}}, 5.0)
+    presenter.node_callback(
+        "quarterly_deaccumulation_node",
+        "end",
+        "AAPL",
+        {
+            "status": "deaccumulated",
+            "deaccumulation": {"status": "ok", "statements": 2},
+        },
+        300.0,
+    )
+    presenter.node_callback(
+        "companyfacts_reconciliation_node",
+        "end",
+        "AAPL",
+        {"status": "reconciled", "reconciliation": {"status": "ok", "filled": 1}},
+        1200.0,
+    )
+    presenter.node_callback(
+        "finalize_validation_reports_node",
+        "end",
+        "AAPL",
+        {
+            "status": "finalized",
+            "report_finalization": {"status": "ok", "finalized": 2},
+        },
+        5.0,
+    )
     assert "quarterly" in rec.text and "2 statements deaccumulated" in rec.text
     assert "companyfacts" in rec.text and "1 gap value filled" in rec.text
     assert "reports" in rec.text and "2 reports finalized" in rec.text
@@ -380,12 +603,23 @@ def test_company_steps_are_listed():
 def test_company_steps_stay_silent_when_nothing_happened():
     rec = Recorder()
     presenter = _steps(rec)
-    presenter.node_callback("quarterly_deaccumulation_node", "end", "AAPL",
-                            {"status": "deaccumulated",
-                             "deaccumulation": {"status": "no_statements"}}, 1.0)
-    presenter.node_callback("companyfacts_reconciliation_node", "end", "AAPL",
-                            {"status": "reconciled",
-                             "reconciliation": {"status": "unavailable", "filled": 0}}, 1.0)
+    presenter.node_callback(
+        "quarterly_deaccumulation_node",
+        "end",
+        "AAPL",
+        {"status": "deaccumulated", "deaccumulation": {"status": "no_statements"}},
+        1.0,
+    )
+    presenter.node_callback(
+        "companyfacts_reconciliation_node",
+        "end",
+        "AAPL",
+        {
+            "status": "reconciled",
+            "reconciliation": {"status": "unavailable", "filled": 0},
+        },
+        1.0,
+    )
     assert rec.lines == []
 
 
@@ -401,12 +635,20 @@ def test_micro_durations_are_not_printed():
 def test_live_stage_text_shows_the_trail_and_current_step():
     stage = StageRecorder()
     presenter = _steps(Recorder(), stage)
-    presenter.node_callback("normalize_bundle_node", "start", "AAPL", {
-        "cik": "1", "ticker": "AAPL", "form_type": "10-Q"})
+    presenter.node_callback(
+        "normalize_bundle_node",
+        "start",
+        "AAPL",
+        {"cik": "1", "ticker": "AAPL", "form_type": "10-Q"},
+    )
     assert "▶normalize" in stage.last
 
-    presenter.node_callback("normalize_bundle_node", "end", "AAPL", {"status": "normalized"}, 1.0)
-    presenter.node_callback("validate_node", "end", "AAPL", {"status": "validated"}, 1.0)
+    presenter.node_callback(
+        "normalize_bundle_node", "end", "AAPL", {"status": "normalized"}, 1.0
+    )
+    presenter.node_callback(
+        "validate_node", "end", "AAPL", {"status": "validated"}, 1.0
+    )
     presenter.node_callback("resolve_hierarchy_node", "start", "AAPL", {"cik": "1"})
     assert "✓norm" in stage.last and "✓valid" in stage.last
     assert "▶hierarchy" in stage.last
@@ -416,9 +658,17 @@ def test_quiet_skip_marks_the_live_trail():
     stage = StageRecorder()
     presenter = _steps(Recorder(), stage)
     presenter.node_callback("normalize_bundle_node", "start", "AAPL", {"cik": "1"})
-    presenter.node_callback("persist_node", "end", "AAPL", {
-        "status": "skipped", "findings": [],
-        "persist_receipt": {"decision_reason": "unresolved finding"}}, 1.0)
+    presenter.node_callback(
+        "persist_node",
+        "end",
+        "AAPL",
+        {
+            "status": "skipped",
+            "findings": [],
+            "persist_receipt": {"decision_reason": "unresolved finding"},
+        },
+        1.0,
+    )
     assert "✗skip" in stage.last and "✓write" not in stage.last
 
 
@@ -433,10 +683,19 @@ def test_presenter_never_raises_on_garbage_state():
 
 def test_every_graph_node_has_a_label():
     for node in (
-        "normalize_bundle_node", "validate_node", "agent_review_node", "repair_node",
-        "resolve_hierarchy_node", "validate_after_repair_node", "validate_final_node",
-        "decide_node", "persist_node", "extract_guidance_node", "save_guidance_node",
-        "quarterly_deaccumulation_node", "companyfacts_reconciliation_node",
+        "normalize_bundle_node",
+        "validate_node",
+        "agent_review_node",
+        "repair_node",
+        "resolve_hierarchy_node",
+        "validate_after_repair_node",
+        "validate_final_node",
+        "decide_node",
+        "persist_node",
+        "extract_guidance_node",
+        "save_guidance_node",
+        "quarterly_deaccumulation_node",
+        "companyfacts_reconciliation_node",
         "finalize_validation_reports_node",
     ):
         assert node in NODE_LABELS, f"missing label for {node}"
@@ -452,5 +711,5 @@ def test_writer_failure_warns_once_and_never_raises():
     presenter = StepPresenter(writer=broken)
     presenter.write("a")
     presenter.write("b")
-    assert len(attempts) == 2          # both attempted
+    assert len(attempts) == 2  # both attempted
     assert presenter._write_failures == 2

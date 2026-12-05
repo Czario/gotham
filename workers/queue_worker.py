@@ -2,6 +2,7 @@
 
 Canonical worker implementation for sec-scraper queue processing.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -24,10 +25,18 @@ from worker_progress import WorkerHeartbeat, WorkerProgressPublisher
 logger = logging.getLogger(__name__)
 
 _DEFAULT_QUEUE = "sec:filings:10kq"
-_HANDLED_TYPES = frozenset({
-    "10-K", "10-Q", "10-K/A", "10-Q/A", "20-F", "20-F/A",
-    "10-K/10-Q", "10K-10Q",
-})
+_HANDLED_TYPES = frozenset(
+    {
+        "10-K",
+        "10-Q",
+        "10-K/A",
+        "10-Q/A",
+        "20-F",
+        "20-F/A",
+        "10-K/10-Q",
+        "10K-10Q",
+    }
+)
 
 
 def _target_forms_for_payload(form_type: str) -> list[str]:
@@ -48,7 +57,10 @@ def _resolve_cik_for_ticker(ticker: str) -> str | None:
         return None
     try:
         from utilities.helpers.ticker_resolver import get_ticker_to_cik
-        mapped = {k.upper(): v for k, v in get_ticker_to_cik().items()}.get(ticker.upper())
+
+        mapped = {k.upper(): v for k, v in get_ticker_to_cik().items()}.get(
+            ticker.upper()
+        )
         if mapped:
             return str(mapped).zfill(10)
     except Exception:
@@ -154,7 +166,9 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
     load_request_id = payload.get("load_request_id")
     ticker = (payload.get("ticker") or "").upper()
-    form_type = (payload.get("filing_type") or payload.get("form_type") or "10-K/10-Q").upper()
+    form_type = (
+        payload.get("filing_type") or payload.get("form_type") or "10-K/10-Q"
+    ).upper()
 
     # Resolve (cik, accession_number) from filing_url, filing_href, or explicit payload fields
     cik: str | None = None
@@ -176,7 +190,12 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
         accession_number = str(payload["accession_number"]).strip() or None
 
     if not cik:
-        logger.error("Queue message could not resolve CIK (ticker=%r, url=%r): %s", ticker, raw_url, payload)
+        logger.error(
+            "Queue message could not resolve CIK (ticker=%r, url=%r): %s",
+            ticker,
+            raw_url,
+            payload,
+        )
         return False
 
     label = payload.get("company_name") or ticker or cik
@@ -191,9 +210,15 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
                 has_data = True
                 break
         if not has_data:
-            pub.publish("skip", f"skipped — no existing normalize_data for {ticker}", kind="skip")
+            pub.publish(
+                "skip",
+                f"skipped — no existing normalize_data for {ticker}",
+                kind="skip",
+            )
             pub.close()
-            logger.info("10-K/Q skipped for %s (CIK %s) — no prior normalize_data", ticker, cik)
+            logger.info(
+                "10-K/Q skipped for %s (CIK %s) — no prior normalize_data", ticker, cik
+            )
             return True
 
     original_pm = app.progress
@@ -218,6 +243,7 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     raw_stmt = payload.get("statement") or payload.get("target_statement")
     if raw_stmt and str(raw_stmt).strip():
         from cli.forms import canonicalize_statement_type
+
         app.target_statement = canonicalize_statement_type(str(raw_stmt).strip())
     else:
         app.target_statement = None
@@ -229,12 +255,16 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     raw_q = payload.get("quarter")
     if raw_q is not None and str(raw_q).strip():
         q_clean = str(raw_q).strip().upper()
-        app.target_fiscal_quarter = q_clean if q_clean.startswith("Q") else f"Q{q_clean}"
+        app.target_fiscal_quarter = (
+            q_clean if q_clean.startswith("Q") else f"Q{q_clean}"
+        )
     else:
         app.target_fiscal_quarter = None
 
     started_utc = datetime.now(timezone.utc)
-    logs_dir = Path(os.getenv("RUN_LOGS_DIR") or (Path(__file__).resolve().parent.parent / "logs"))
+    logs_dir = Path(
+        os.getenv("RUN_LOGS_DIR") or (Path(__file__).resolve().parent.parent / "logs")
+    )
     run_log = RunLogSession(ticker or cik, log_dir=logs_dir)
     run_log.attach()
 
@@ -243,23 +273,34 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     except Exception:
         report_db = None
     snap_before = snapshot_company_state(
-        report_db, cik,
+        report_db,
+        cik,
         fiscal_year=app.target_fiscal_year,
         quarter=app.target_fiscal_quarter,
     )
 
     acc_desc = accession_number or "latest"
-    pub.publish("start", f"► processing  {form_type}  {label}  ({acc_desc})", kind="step_start")
+    pub.publish(
+        "start", f"► processing  {form_type}  {label}  ({acc_desc})", kind="step_start"
+    )
     logger.info(
         "Processing %s filing for %s (CIK %s) accession=%s mode=%s no_new_concept=%s statement=%s",
-        form_type, label, cik, acc_desc, mode, app.no_new_concept, app.target_statement,
+        form_type,
+        label,
+        cik,
+        acc_desc,
+        mode,
+        app.no_new_concept,
+        app.target_statement,
     )
 
     t0 = perf_counter()
     try:
         with WorkerHeartbeat(pub, ticker or cik, interval_s=60):
             if accession_number:
-                success = bool(app.process_single_filing_from_url(cik, accession_number))
+                success = bool(
+                    app.process_single_filing_from_url(cik, accession_number)
+                )
             else:
                 # Manual trigger with no accession/URL: fetch latest matching XBRL filing
                 app.latest = not bool(app.target_fiscal_year)
@@ -273,7 +314,8 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     except BaseException as exc:
         elapsed_s = perf_counter() - t0
         elapsed_str = (
-            f"{elapsed_s:.1f}s" if elapsed_s < 60
+            f"{elapsed_s:.1f}s"
+            if elapsed_s < 60
             else f"{int(elapsed_s // 60)}m {elapsed_s % 60:.0f}s"
         )
         reason = (
@@ -299,19 +341,22 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
 
     elapsed_s = perf_counter() - t0
     elapsed_str = (
-        f"{elapsed_s:.1f}s" if elapsed_s < 60
+        f"{elapsed_s:.1f}s"
+        if elapsed_s < 60
         else f"{int(elapsed_s // 60)}m {elapsed_s % 60:.0f}s"
     )
 
     # Persist structured run summary into normalize_data.gotham_run_reports
     try:
         snap_after = snapshot_company_state(
-            report_db, cik,
+            report_db,
+            cik,
             fiscal_year=app.target_fiscal_year,
             quarter=app.target_fiscal_quarter,
         )
         stage = diff_stage(
-            snap_before, snap_after,
+            snap_before,
+            snap_after,
             stage_name=form_type,
             stage_forms=app.target_forms or [form_type],
             duration_seconds=elapsed_s,
@@ -339,9 +384,14 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
         # Best-effort continuous profile update after official XBRL filing saves
         try:
             from shared.company_profile import refresh_company_profile
-            refresh_company_profile(cik, mode="default", html_dir=app.html_download_path)
+
+            refresh_company_profile(
+                cik, mode="default", html_dir=app.html_download_path
+            )
         except Exception as _prof_exc:  # noqa: BLE001
-            logger.debug("Post-save profile refresh skipped for %s: %s", label, _prof_exc)
+            logger.debug(
+                "Post-save profile refresh skipped for %s: %s", label, _prof_exc
+            )
 
         period_label = (
             getattr(app, "_last_period_label", None)
@@ -349,7 +399,9 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
         )
         summary = f"\u2713 {period_label} saved  ({form_type})  {elapsed_str}"
         pub.publish("summary", summary, kind="summary")
-        logger.info("✅ Saved filing %s for %s  elapsed=%s", acc_desc, label, elapsed_str)
+        logger.info(
+            "✅ Saved filing %s for %s  elapsed=%s", acc_desc, label, elapsed_str
+        )
     else:
         pub.publish("summary", f"✗ failed  {elapsed_str}", kind="summary")
         logger.warning("❌ Failed filing %s for %s", acc_desc, label)
@@ -373,24 +425,42 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         prog="sec-scraper-worker",
         description="Consume annual/quarterly filing jobs from Redis and run the XBRL pipeline.",
     )
-    parser.add_argument("--redis-url",
-                        default=os.getenv("REDIS_URL", "redis://localhost:6379/0"))
-    parser.add_argument("--queue-name",
-                        default=os.getenv("REDIS_QUEUE_NAME", _DEFAULT_QUEUE))
-    parser.add_argument("--dead-letter-queue",
-                        default=os.getenv("REDIS_DEAD_LETTER_QUEUE", "sec:filings:dlq:10kq"))
-    parser.add_argument("--poll-timeout", type=int, default=5,
-                        help="Seconds to block-wait for a Redis message.")
-    parser.add_argument("--max-attempts", type=int,
-                        default=min(3, max(1, int(os.getenv("REDIS_MAX_ATTEMPTS", "3")))),
-                        help="Retry limit before moving a job to the dead-letter queue (max 3).")
-    parser.add_argument("--retry-delay", type=int,
-                        default=int(os.getenv("REDIS_RETRY_DELAY_SECONDS", "5")),
-                        help="Seconds to wait between retries.")
-    parser.add_argument("--once", action="store_true",
-                        help="Process one message then exit (useful for testing).")
-    parser.add_argument("--verbose", action="store_true",
-                        help="Enable info-level logging.")
+    parser.add_argument(
+        "--redis-url", default=os.getenv("REDIS_URL", "redis://localhost:6379/0")
+    )
+    parser.add_argument(
+        "--queue-name", default=os.getenv("REDIS_QUEUE_NAME", _DEFAULT_QUEUE)
+    )
+    parser.add_argument(
+        "--dead-letter-queue",
+        default=os.getenv("REDIS_DEAD_LETTER_QUEUE", "sec:filings:dlq:10kq"),
+    )
+    parser.add_argument(
+        "--poll-timeout",
+        type=int,
+        default=5,
+        help="Seconds to block-wait for a Redis message.",
+    )
+    parser.add_argument(
+        "--max-attempts",
+        type=int,
+        default=min(3, max(1, int(os.getenv("REDIS_MAX_ATTEMPTS", "3")))),
+        help="Retry limit before moving a job to the dead-letter queue (max 3).",
+    )
+    parser.add_argument(
+        "--retry-delay",
+        type=int,
+        default=int(os.getenv("REDIS_RETRY_DELAY_SECONDS", "5")),
+        help="Seconds to wait between retries.",
+    )
+    parser.add_argument(
+        "--once",
+        action="store_true",
+        help="Process one message then exit (useful for testing).",
+    )
+    parser.add_argument(
+        "--verbose", action="store_true", help="Enable info-level logging."
+    )
     return parser.parse_args(argv)
 
 
@@ -425,6 +495,7 @@ def main(argv: list[str] | None = None) -> None:
             logging.getLogger(_noisy).setLevel(logging.INFO)
 
     from shared.sec_html_sign import log_chromium_sandbox_status
+
     log_chromium_sandbox_status("worker-10kq", keep_warm=True)
 
     queue_name = normalize_queue_name(args.queue_name)
@@ -458,7 +529,9 @@ def main(argv: list[str] | None = None) -> None:
                 logger.warning("Redis pop error (%s) — reconnecting in 5s", exc)
                 time.sleep(5)
                 try:
-                    client = jobs.client = _make_client(args.redis_url, args.poll_timeout)
+                    client = jobs.client = _make_client(
+                        args.redis_url, args.poll_timeout
+                    )
                 except Exception:
                     pass
                 continue
@@ -469,7 +542,11 @@ def main(argv: list[str] | None = None) -> None:
                 continue
 
             try:
-                payload = decode_message(raw_message.decode("utf-8") if isinstance(raw_message, bytes) else str(raw_message))
+                payload = decode_message(
+                    raw_message.decode("utf-8")
+                    if isinstance(raw_message, bytes)
+                    else str(raw_message)
+                )
             except (json.JSONDecodeError, ValueError):
                 logger.error("Could not decode queue message: %r", raw_message)
                 jobs.ack(raw_message)
@@ -477,10 +554,15 @@ def main(argv: list[str] | None = None) -> None:
                     break
                 continue
 
-            form_type = (payload.get("filing_type") or payload.get("form_type") or "").upper()
+            form_type = (
+                payload.get("filing_type") or payload.get("form_type") or ""
+            ).upper()
 
             if form_type not in _HANDLED_TYPES:
-                logger.warning("Unsupported form_type %r on annual/quarterly queue — skipping", form_type)
+                logger.warning(
+                    "Unsupported form_type %r on annual/quarterly queue — skipping",
+                    form_type,
+                )
                 jobs.ack(raw_message)
                 if args.once:
                     break
@@ -501,14 +583,16 @@ def main(argv: list[str] | None = None) -> None:
                 raise
             except Exception as exc:  # noqa: BLE001
                 payload["last_error"] = str(exc)
-                logger.exception("Unhandled error processing filing for %s", payload.get("ticker"))
+                logger.exception(
+                    "Unhandled error processing filing for %s", payload.get("ticker")
+                )
 
             if success:
                 _update_load_request_status(
                     payload,
                     "completed",
                     period_of_report=getattr(app, "_last_period_label", None)
-                        or getattr(app, "_last_report_date", None),
+                    or getattr(app, "_last_report_date", None),
                 )
                 jobs.ack(raw_message)
             else:
@@ -517,17 +601,29 @@ def main(argv: list[str] | None = None) -> None:
                 if payload["attempts"] < args.max_attempts:
                     logger.warning(
                         "Filing job failed; retrying attempt %d/%d for %s",
-                        payload["attempts"], args.max_attempts, payload.get("ticker"),
+                        payload["attempts"],
+                        args.max_attempts,
+                        payload.get("ticker"),
                     )
                     time.sleep(max(0, args.retry_delay))
-                    jobs.move_to(raw_message, queue_name, json.dumps(payload, sort_keys=True, separators=(",", ":")))
+                    jobs.move_to(
+                        raw_message,
+                        queue_name,
+                        json.dumps(payload, sort_keys=True, separators=(",", ":")),
+                    )
                 else:
                     logger.error(
                         "Filing job exhausted %d retries; moving to dead-letter queue '%s' for %s",
-                        args.max_attempts, dead_letter_queue, payload.get("ticker"),
+                        args.max_attempts,
+                        dead_letter_queue,
+                        payload.get("ticker"),
                     )
                     _update_load_request_status(payload, "failed")
-                    jobs.move_to(raw_message, dead_letter_queue, json.dumps(payload, sort_keys=True, separators=(",", ":")))
+                    jobs.move_to(
+                        raw_message,
+                        dead_letter_queue,
+                        json.dumps(payload, sort_keys=True, separators=(",", ":")),
+                    )
 
             if args.once:
                 break

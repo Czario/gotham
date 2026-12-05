@@ -24,6 +24,7 @@ Identity::
 This module is dependency-free so both the agent hierarchy code and the
 normalization service can import it.
 """
+
 from __future__ import annotations
 
 from typing import Any, Iterable, Mapping, Optional
@@ -139,7 +140,9 @@ def dimension_signature(
         by_axis[axis] = member  # qualified member overrides the local-only one
     if not by_axis:
         return ""
-    return SEPARATOR.join(f"{axis}={member}" for axis, member in sorted(by_axis.items()))
+    return SEPARATOR.join(
+        f"{axis}={member}" for axis, member in sorted(by_axis.items())
+    )
 
 
 def parent_anchor(row: Mapping[str, Any]) -> tuple[Optional[Any], Optional[str]]:
@@ -195,9 +198,7 @@ def node_component(row: Mapping[str, Any]) -> str:
     its node: without it every line item in a statement+period would share one
     identity and a unique index on the key could never be created.
     """
-    signature = dimension_signature(
-        row.get("dimensions"), row.get("dimension_details")
-    )
+    signature = dimension_signature(row.get("dimensions"), row.get("dimension_details"))
     if signature:
         return signature
     return str(row.get("concept") or "")

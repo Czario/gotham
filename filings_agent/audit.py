@@ -8,6 +8,7 @@ services already call).  One JSON object per line.
 Callbacks are COMPOSED, not replaced, so attaching an audit log does not steal
 the CLI/worker progress callbacks.
 """
+
 from __future__ import annotations
 
 import json
@@ -47,7 +48,9 @@ class AuditLog:
         return record
 
     # ── hook adapters ──────────────────────────────────────────────────────
-    def node_callback(self, node_name, event, ticker, node_state=None, elapsed_ms=None) -> None:
+    def node_callback(
+        self, node_name, event, ticker, node_state=None, elapsed_ms=None
+    ) -> None:
         fields: dict[str, Any] = {
             "node": node_name,
             "phase": event,
@@ -158,7 +161,12 @@ def install_audit(path: Optional[str] = None) -> Optional[AuditLog]:
     tool call); set ``AGENT_AUDIT_ENABLED=0`` to disable, or ``AGENT_AUDIT_LOG``
     to relocate the file.  Returns ``None`` when disabled.
     """
-    if os.getenv("AGENT_AUDIT_ENABLED", "1").strip().lower() in {"0", "false", "no", "off"}:
+    if os.getenv("AGENT_AUDIT_ENABLED", "1").strip().lower() in {
+        "0",
+        "false",
+        "no",
+        "off",
+    }:
         return None
     target = path or os.getenv("AGENT_AUDIT_LOG") or default_audit_path()
     try:

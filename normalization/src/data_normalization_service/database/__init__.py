@@ -6,16 +6,16 @@ from .database import (
     FilingRepository,
     ConceptRepository,
     ValueRepository,
-    CompanyRepository
+    CompanyRepository,
 )
 from .tracker import DatabaseTracker
 
 __all__ = [
     "DatabaseConnection",
     "FinancialStatementRepository",
-    "FilingRepository", 
+    "FilingRepository",
     "ConceptRepository",
     "ValueRepository",
     "CompanyRepository",
-    "DatabaseTracker"
+    "DatabaseTracker",
 ]

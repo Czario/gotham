@@ -6,6 +6,7 @@ pin the Rich behaviour: literal ``[tag]`` prefixes survive, step lines and the
 end-of-run panel render, and the historical public API still works for every
 call site (including the Redis worker subclass).
 """
+
 import io
 import sys
 
@@ -88,11 +89,24 @@ def test_public_api_surface_is_unchanged():
     import sec_scraper_cli as cli
 
     for name in (
-        "label", "start_companies", "set_current_company", "advance_company",
-        "finish_companies", "filing_bar", "close_filing_bar", "close_all",
-        "set_status", "status", "error", "write", "summary", "console",
+        "label",
+        "start_companies",
+        "set_current_company",
+        "advance_company",
+        "finish_companies",
+        "filing_bar",
+        "close_filing_bar",
+        "close_all",
+        "set_status",
+        "status",
+        "error",
+        "write",
+        "summary",
+        "console",
     ):
-        assert hasattr(cli.ProgressManager, name) or hasattr(cli.ProgressManager(verbose=True), name), name
+        assert hasattr(cli.ProgressManager, name) or hasattr(
+            cli.ProgressManager(verbose=True), name
+        ), name
 
 
 def test_label_prefers_the_user_supplied_ticker():
@@ -113,7 +127,7 @@ def test_filing_bar_is_a_noop_in_verbose_mode():
 
     pm = cli.ProgressManager(verbose=True)
     bar = pm.filing_bar("AAPL", 3)
-    bar.update(1)                     # must not raise
+    bar.update(1)  # must not raise
     bar.set_description_str("x")
     bar.close()
     assert pm._filing_task is None

@@ -10,6 +10,7 @@ the agent's ``detect_scale`` tool and as a safety fallback for the parser.
 The *decision* of which scale applies to a value is the extraction agent's
 (per table/section); this module only detects and validates the declaration.
 """
+
 from __future__ import annotations
 
 import re
@@ -84,8 +85,10 @@ def detect_scale(text: str) -> dict[str, Any]:
         detected[scale_name] = detected.get(scale_name, 0) + 1
         first_pos.setdefault(scale_name, pos)
 
-    evidence = [f"{scale_name} (declared at char {pos})" for scale_name, pos in
-                sorted(first_pos.items(), key=lambda kv: kv[1])]
+    evidence = [
+        f"{scale_name} (declared at char {pos})"
+        for scale_name, pos in sorted(first_pos.items(), key=lambda kv: kv[1])
+    ]
 
     if not detected:
         return {

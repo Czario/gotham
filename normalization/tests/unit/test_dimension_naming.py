@@ -6,6 +6,7 @@ deterministically preserve sub-breakdown specificity (such as
 and row omission across all companies, while remaining 100% stable regardless of
 dictionary iteration order.
 """
+
 from __future__ import annotations
 
 from data_normalization_service.services.normalization_service import (
@@ -74,7 +75,9 @@ def test_naming_is_independent_of_dict_order():
     assert first[1] == "us-gaap:AdvertisingMember"
 
     # Repeated calls are stable too (no set/dict-order dependence).
-    assert len({_service()._determine_segment_info(_dim(axes_a)) for _ in range(5)}) == 1
+    assert (
+        len({_service()._determine_segment_info(_dim(axes_a)) for _ in range(5)}) == 1
+    )
 
 
 def test_wrapper_axes_do_not_produce_composite_names():

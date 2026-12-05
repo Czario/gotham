@@ -4,6 +4,7 @@ Locks in the runtime contract: the graph runs ``normalize_bundle → persist`` o
 the state, ``with_hooks`` converts node exceptions into a ``failed`` status
 that short-circuits to END, and the normalize phase never writes to the DB.
 """
+
 from unittest.mock import Mock
 from types import SimpleNamespace
 
@@ -14,25 +15,35 @@ from filings_agent.nodes.normalize import make_normalize_node
 from filings_agent.nodes.persist import make_persist_node
 from filings_agent.state import new_state, state_summary
 
-_HTML = ('<xbrli:context id="c"><xbrli:period>'
-         '<xbrli:startDate>2024-01-01</xbrli:startDate><xbrli:endDate>2024-12-31</xbrli:endDate>'
-         '</xbrli:period></xbrli:context>'
-         '<xbrli:context id="b"><xbrli:period><xbrli:instant>2024-12-31</xbrli:instant>'
-         '</xbrli:period></xbrli:context>'
-         '<table><tr><td><ix:nonFraction id="income" name="us-gaap:Revenues" '
-         'contextRef="c">1</ix:nonFraction></td>'
-         '<td><ix:nonFraction id="balancesheet" name="us-gaap:Assets" '
-         'contextRef="b">1</ix:nonFraction></td></tr></table>')
+_HTML = (
+    '<xbrli:context id="c"><xbrli:period>'
+    "<xbrli:startDate>2024-01-01</xbrli:startDate><xbrli:endDate>2024-12-31</xbrli:endDate>"
+    "</xbrli:period></xbrli:context>"
+    '<xbrli:context id="b"><xbrli:period><xbrli:instant>2024-12-31</xbrli:instant>'
+    "</xbrli:period></xbrli:context>"
+    '<table><tr><td><ix:nonFraction id="income" name="us-gaap:Revenues" '
+    'contextRef="c">1</ix:nonFraction></td>'
+    '<td><ix:nonFraction id="balancesheet" name="us-gaap:Assets" '
+    'contextRef="b">1</ix:nonFraction></td></tr></table>'
+)
 
 
 def _bundle(statement_type):
     return SimpleNamespace(
         statement_type=statement_type,
         reporting_period={"end_date": "2024-12-31", "fiscal_year": 2024},
-        concepts=[{"concept": "us-gaap:Revenues" if statement_type == "income" else "us-gaap:Assets",
-                   "fact_id": statement_type,
-                   "context_id": "c" if statement_type == "income" else "b", "value": 1}],
-        values=[], comparative_periods=[],
+        concepts=[
+            {
+                "concept": "us-gaap:Revenues"
+                if statement_type == "income"
+                else "us-gaap:Assets",
+                "fact_id": statement_type,
+                "context_id": "c" if statement_type == "income" else "b",
+                "value": 1,
+            }
+        ],
+        values=[],
+        comparative_periods=[],
     )
 
 
@@ -69,7 +80,10 @@ def _state(**overrides):
         company_name="Apple Inc.",
         form_type="10-K",
         accession_number="0000320193-24-000123",
-        statement_docs=[{"statement_type": "income"}, {"statement_type": "balancesheet"}],
+        statement_docs=[
+            {"statement_type": "income"},
+            {"statement_type": "balancesheet"},
+        ],
         filing_doc={"form_type": "10-K"},
         company_doc={"cik": "0000320193", "name": "Apple Inc."},
     )
@@ -152,10 +166,10 @@ def test_persist_writing_nothing_is_non_fatal():
 
     final = graph.invoke(_state())
 
-    assert final["status"] == "skipped"           # never "failed"
+    assert final["status"] == "skipped"  # never "failed"
     assert final["error"] is None
     assert final["persist_receipt"]["statements_written"] == 0
-    assert len(svc.persist_calls) == 2            # attempted, wrote nothing
+    assert len(svc.persist_calls) == 2  # attempted, wrote nothing
 
 
 def test_node_exception_is_converted_to_failed_status():
@@ -197,6 +211,7 @@ def test_state_summary_is_log_friendly():
 def test_statement_write_exception_is_non_fatal_and_skips_only_that_statement():
     """A raise while writing one statement must not fail the filing — the other
     statements are still written and the defect is reported in the receipt."""
+
     class _Bundle:
         def __init__(self, statement_type):
             self.statement_type = statement_type
@@ -210,7 +225,9 @@ def test_statement_write_exception_is_non_fatal_and_skips_only_that_statement():
             self.normalize_calls.append(statement_doc)
             return _Bundle(statement_doc["statement_type"])
 
-        def persist_statement_bundle(self, bundle, *, enforce_allowed_types=True, **kwargs):
+        def persist_statement_bundle(
+            self, bundle, *, enforce_allowed_types=True, **kwargs
+        ):
             self.persist_calls.append((bundle, enforce_allowed_types))
             if bundle.statement_type == "income":
                 raise ValueError("hierarchy placement blew up")
@@ -220,7 +237,7 @@ def test_statement_write_exception_is_non_fatal_and_skips_only_that_statement():
     graph = build_filing_graph(svc)
     final = graph.invoke(_state())
 
-    assert final["status"] == "saved"                       # NOT failed
+    assert final["status"] == "saved"  # NOT failed
     assert final["persist_receipt"]["statements_written"] == 1
     errors = final["persist_receipt"]["write_errors"]
     assert len(errors) == 1
@@ -231,12 +248,20 @@ def test_statement_write_exception_is_non_fatal_and_skips_only_that_statement():
 def test_per_concept_write_defects_are_surfaced_not_blocking():
     """Per-item defects recorded by the service end up in the receipt while the
     statement still counts as written."""
+
     class _RecordsDefect(FakeNormService):
-        def persist_statement_bundle(self, bundle, *, enforce_allowed_types=True, **kwargs):
+        def persist_statement_bundle(
+            self, bundle, *, enforce_allowed_types=True, **kwargs
+        ):
             self.persist_calls.append((bundle, enforce_allowed_types))
             # The real service records defects here instead of raising.
-            self.last_write_failures = [{"concept": "us-gaap:Weird", "stage": "concept",
-                                         "error": "insert rejected"}]
+            self.last_write_failures = [
+                {
+                    "concept": "us-gaap:Weird",
+                    "stage": "concept",
+                    "error": "insert rejected",
+                }
+            ]
             return True
 
     svc = _RecordsDefect()
@@ -245,7 +270,8 @@ def test_per_concept_write_defects_are_surfaced_not_blocking():
     assert final["status"] == "saved"
     assert final["persist_receipt"]["statements_written"] == 2
     assert [e["concept"] for e in final["persist_receipt"]["write_errors"]] == [
-        "us-gaap:Weird", "us-gaap:Weird",
+        "us-gaap:Weird",
+        "us-gaap:Weird",
     ]
 
 

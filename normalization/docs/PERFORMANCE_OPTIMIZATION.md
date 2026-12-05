@@ -21,17 +21,21 @@ Replaced the memory-intensive cache approach with **lazy, query-based methods** 
 # Load ALL data upfront
 def refresh_cache(self):
     source_companies = list(self.source_company_repo.find_all_source())  # Load ALL
-    target_statements = list(self.target_statement_repo.find_all())      # Load ALL
-    
+    target_statements = list(self.target_statement_repo.find_all())  # Load ALL
+
     for company in source_companies:
         # Check EVERY statement for EVERY company
         status = self._calculate_company_status(company, ...)
         self._company_status_cache[company.cik] = status
 
+
 def get_unprocessed_statements_for_company(self, company_cik: str):
-    # Load ALL statements, then filter in Python! 
-    source_statements = [stmt for stmt in self.source_statement_repo.find_all() 
-                       if stmt.company_cik == company_cik]  # SLOW!
+    # Load ALL statements, then filter in Python!
+    source_statements = [
+        stmt
+        for stmt in self.source_statement_repo.find_all()
+        if stmt.company_cik == company_cik
+    ]  # SLOW!
 ```
 
 ### After (New Approach)
@@ -40,18 +44,25 @@ def get_unprocessed_statements_for_company(self, company_cik: str):
 def refresh_cache(self):
     # Use MongoDB aggregation - NO data loading
     total_companies = self.source_company_repo.source_collection.count_documents({})
-    total_source_statements = self.source_statement_repo.collection.count_documents({...})
-    
+    total_source_statements = self.source_statement_repo.collection.count_documents(
+        {...}
+    )
+
     # Aggregation pipeline to count processed statements
     pipeline = [{"$group": {"_id": {...}}}, {"$count": "total"}]
     results = self.annual_value_repo.collection.aggregate(pipeline)
 
+
 def get_unprocessed_statements_for_company(self, company_cik: str):
     # Query ONLY this company's statements directly from DB
-    source_statements = list(self.source_statement_repo.collection.find({
-        "company_cik": company_cik,  # Query with index!
-        "financial_data": {"$exists": True, "$ne": [], "$ne": None}
-    }))
+    source_statements = list(
+        self.source_statement_repo.collection.find(
+            {
+                "company_cik": company_cik,  # Query with index!
+                "financial_data": {"$exists": True, "$ne": [], "$ne": None},
+            }
+        )
+    )
 ```
 
 ### Key Changes

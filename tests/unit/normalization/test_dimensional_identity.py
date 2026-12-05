@@ -4,6 +4,7 @@ Regression: `context_id` was part of the lookup, so the same member under the
 same parent was re-created on every filing.  Those duplicate rows then shared a
 materialised path (path collisions) and bloated the tree.
 """
+
 from bson import ObjectId
 
 from data_normalization_service.database.database import ConceptRepository
@@ -28,8 +29,13 @@ def test_context_id_is_not_part_of_the_dim_identity():
     repo = _repo()
     parent = ObjectId()
     repo.find_dimensional_existing(
-        "0000320193", "income", "product_service", "aapl:IPhoneMember",
-        parent, context_id="filing-specific-ctx", dimension_signature="axis=member",
+        "0000320193",
+        "income",
+        "product_service",
+        "aapl:IPhoneMember",
+        parent,
+        context_id="filing-specific-ctx",
+        dimension_signature="axis=member",
     )
     query = repo._collection.queries[0]
     assert "context_id" not in query
@@ -41,8 +47,12 @@ def test_legacy_rows_without_signature_are_still_reused():
     repo = _repo()
     parent = ObjectId()
     repo.find_dimensional_existing(
-        "0000320193", "income", "product_service", "aapl:IPhoneMember",
-        parent, dimension_signature="axis=member",
+        "0000320193",
+        "income",
+        "product_service",
+        "aapl:IPhoneMember",
+        parent,
+        dimension_signature="axis=member",
     )
     # first attempt by signature, then a legacy fallback that requires the field
     # to be absent so we reuse (rather than duplicate) pre-signature rows

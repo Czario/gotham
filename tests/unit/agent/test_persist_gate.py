@@ -5,6 +5,7 @@ validation findings, still records the report, and that the gate is bypassable
 (``STRICT_ACCURACY=0``) and scoped (medium findings and absence-only finding
 types never block).
 """
+
 from datetime import datetime, timezone
 
 from bson import ObjectId
@@ -103,14 +104,20 @@ def _state():
         ("us-gaap:GrossProfit", 600_000),
         ("us-gaap:GrossProfit", 999_999),
     ]
-    state["html_text"] = ('<xbrli:context id="period"><xbrli:period>'
-        '<xbrli:startDate>2024-01-01</xbrli:startDate>'
-        '<xbrli:endDate>2024-12-31</xbrli:endDate>'
-        '</xbrli:period></xbrli:context><table>') + "".join(
-        f'<tr><td><ix:nonFraction id="{concept}-{value}" '
-        f'name="{concept}" contextRef="period">{value}</ix:nonFraction></td></tr>'
-        for concept, value in cells
-    ) + "</table>"
+    state["html_text"] = (
+        (
+            '<xbrli:context id="period"><xbrli:period>'
+            "<xbrli:startDate>2024-01-01</xbrli:startDate>"
+            "<xbrli:endDate>2024-12-31</xbrli:endDate>"
+            "</xbrli:period></xbrli:context><table>"
+        )
+        + "".join(
+            f'<tr><td><ix:nonFraction id="{concept}-{value}" '
+            f'name="{concept}" contextRef="period">{value}</ix:nonFraction></td></tr>'
+            for concept, value in cells
+        )
+        + "</table>"
+    )
     return state
 
 
@@ -183,12 +190,15 @@ def test_gate_can_be_disabled(monkeypatch):
 
 
 def test_absence_only_high_findings_never_block():
-    assert blocking_findings(
-        [
-            {"type": "missing_concept", "severity": "high", "message": "absent"},
-            {"type": "empty_statement", "severity": "high", "message": "empty"},
-        ]
-    ) == []
+    assert (
+        blocking_findings(
+            [
+                {"type": "missing_concept", "severity": "high", "message": "absent"},
+                {"type": "empty_statement", "severity": "high", "message": "empty"},
+            ]
+        )
+        == []
+    )
 
 
 def test_graph_runs_normalize_then_validate_then_persist():

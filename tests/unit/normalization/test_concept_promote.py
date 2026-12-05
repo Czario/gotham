@@ -8,6 +8,7 @@ Rules under test:
   * the whole operation is scoped to ONE form type (10-K never touches 10-Q);
   * it is idempotent / retry-safe.
 """
+
 from unittest.mock import Mock
 
 from bson import ObjectId
@@ -32,16 +33,29 @@ def _service(mocker):
     return service
 
 
-def _wire(service, mocker, *, loser, winner, values_moved=5, children_moved=0,
-          deleted=1, direct_children=None):
+def _wire(
+    service,
+    mocker,
+    *,
+    loser,
+    winner,
+    values_moved=5,
+    children_moved=0,
+    deleted=1,
+    direct_children=None,
+):
     concept_repo = Mock()
     concept_repo.find_existing.side_effect = [loser, winner]
     # Dimensional children are iterated as documents now (they are re-pathed,
     # not just re-parented with a bulk update).  Direct (non-dimensional)
     # children — grouping headers etc. — are a separate query.
     dim_children = [
-        {"_id": ObjectId(), "concept": f"m{i}", "path": f"001.00{i + 1}",
-         "dimension_concept": True}
+        {
+            "_id": ObjectId(),
+            "concept": f"m{i}",
+            "path": f"001.00{i + 1}",
+            "dimension_concept": True,
+        }
         for i in range(children_moved)
     ]
     direct = list(direct_children or [])
@@ -70,16 +84,19 @@ def _wire(service, mocker, *, loser, winner, values_moved=5, children_moved=0,
 
 def test_promotion_moves_values_and_deletes_only_the_concept_row(mocker):
     service = _service(mocker)
-    loser = {"_id": ObjectId(), "concept": OLD_TAG, "label": "Revenues",
-             "path": "001", "order_key": "a"}
+    loser = {
+        "_id": ObjectId(),
+        "concept": OLD_TAG,
+        "label": "Revenues",
+        "path": "001",
+        "order_key": "a",
+    }
     winner = {"_id": ObjectId(), "concept": NEW_TAG, "path": "001"}
     concept_repo, value_repo = _wire(
         service, mocker, loser=loser, winner=winner, values_moved=7, children_moved=2
     )
 
-    receipt = service.promote_concept(
-        "0000789019", "income", "10-Q", OLD_TAG, NEW_TAG
-    )
+    receipt = service.promote_concept("0000789019", "income", "10-Q", OLD_TAG, NEW_TAG)
 
     assert receipt["values_moved"] == 7
     assert receipt["dimensional_children_moved"] == 2
@@ -106,16 +123,25 @@ def test_promotion_creates_the_winner_when_absent(mocker):
     """When the winner tag does not exist as an independent concept in DB,
     the stored row is updated in-place by its _id (zero deletion, zero collision)."""
     service = _service(mocker)
-    loser = {"_id": ObjectId(), "concept": OLD_TAG, "label": "Revenues",
-             "path": "001", "order_key": "a", "parent_concept": None,
-             "parent_path": None, "aliases": []}
+    loser = {
+        "_id": ObjectId(),
+        "concept": OLD_TAG,
+        "label": "Revenues",
+        "path": "001",
+        "order_key": "a",
+        "parent_concept": None,
+        "parent_path": None,
+        "aliases": [],
+    }
 
     concept_repo = Mock()
     concept_repo.find_existing.side_effect = [loser, None]
     concept_repo.collection.find.return_value = []
     concept_repo.collection.update_one.return_value = Mock(modified_count=1)
 
-    mocker.patch.object(service, "_get_concept_repo_by_form_type", return_value=concept_repo)
+    mocker.patch.object(
+        service, "_get_concept_repo_by_form_type", return_value=concept_repo
+    )
     service._concept_alias_store = Mock()
     service._concept_alias_store.promote.return_value = 0
 
@@ -150,7 +176,9 @@ def test_promotion_is_idempotent_when_loser_is_gone(mocker):
     service = _service(mocker)
     concept_repo = Mock()
     concept_repo.find_existing.return_value = None  # loser already deleted
-    mocker.patch.object(service, "_get_concept_repo_by_form_type", return_value=concept_repo)
+    mocker.patch.object(
+        service, "_get_concept_repo_by_form_type", return_value=concept_repo
+    )
     mocker.patch.object(service, "_get_value_repo_by_form_type", return_value=Mock())
 
     receipt = service.promote_concept("0000789019", "income", "10-Q", OLD_TAG, NEW_TAG)
@@ -162,8 +190,14 @@ def test_promotion_is_idempotent_when_loser_is_gone(mocker):
 
 def test_promotion_rejects_same_or_empty_names(mocker):
     service = _service(mocker)
-    assert service.promote_concept("c", "income", "10-Q", OLD_TAG, OLD_TAG)["skipped"] == "invalid_names"
-    assert service.promote_concept("c", "income", "10-Q", "", NEW_TAG)["skipped"] == "invalid_names"
+    assert (
+        service.promote_concept("c", "income", "10-Q", OLD_TAG, OLD_TAG)["skipped"]
+        == "invalid_names"
+    )
+    assert (
+        service.promote_concept("c", "income", "10-Q", "", NEW_TAG)["skipped"]
+        == "invalid_names"
+    )
 
 
 def test_promotion_handles_unique_key_collision_without_losing_the_period(mocker):
@@ -177,8 +211,14 @@ def test_promotion_handles_unique_key_collision_without_losing_the_period(mocker
 
     # bulk repoint trips the unique index …
     value_repo.collection.update_many.side_effect = RuntimeError("E11000 duplicate key")
-    collide_doc = {"_id": ObjectId(), "reporting_period": {"fiscal_year": 2025, "quarter": 1}}
-    fresh_doc = {"_id": ObjectId(), "reporting_period": {"fiscal_year": 2024, "quarter": 4}}
+    collide_doc = {
+        "_id": ObjectId(),
+        "reporting_period": {"fiscal_year": 2025, "quarter": 1},
+    }
+    fresh_doc = {
+        "_id": ObjectId(),
+        "reporting_period": {"fiscal_year": 2024, "quarter": 4},
+    }
     value_repo.collection.find.return_value = [collide_doc, fresh_doc]
     # … the winner already has 2025-Q1 (collision), but not 2024-Q4
     value_repo.collection.find_one.side_effect = [{"_id": ObjectId()}, None]
@@ -191,7 +231,9 @@ def test_promotion_handles_unique_key_collision_without_losing_the_period(mocker
     assert receipt["values_moved"] == 1
     assert receipt["duplicate_values_dropped"] == 1
     # the period that collided keeps the winner's row; only the duplicate goes
-    value_repo.collection.delete_one.assert_called_once_with({"_id": collide_doc["_id"]})
+    value_repo.collection.delete_one.assert_called_once_with(
+        {"_id": collide_doc["_id"]}
+    )
     # the non-colliding period is repointed to the winner
     value_repo.collection.update_one.assert_called_once_with(
         {"_id": fresh_doc["_id"]}, {"$set": {"concept_id": winner["_id"]}}
@@ -204,7 +246,8 @@ def test_promotion_is_scoped_to_the_given_form_type(mocker):
     """A 10-Q promotion asks only the quarterly repositories for data."""
     service = _service(mocker)
     _wire(
-        service, mocker,
+        service,
+        mocker,
         loser={"_id": ObjectId(), "concept": OLD_TAG, "path": "p"},
         winner={"_id": ObjectId(), "concept": NEW_TAG, "path": "p"},
     )
@@ -223,26 +266,40 @@ def test_promotion_reparents_children_with_agent_placed_paths(mocker):
     service = _service(mocker)
     loser = {"_id": ObjectId(), "concept": OLD_TAG, "path": "002.005"}
     winner = {"_id": ObjectId(), "concept": NEW_TAG, "path": "005.006"}
-    child = {"_id": ObjectId(), "concept": "aapl:RetailMember",
-             "path": "002.005.001", "dimension_concept": True}
+    child = {
+        "_id": ObjectId(),
+        "concept": "aapl:RetailMember",
+        "path": "002.005.001",
+        "dimension_concept": True,
+    }
 
     concept_repo = Mock()
     concept_repo.find_existing.side_effect = [loser, winner]
-    concept_repo.collection.find.side_effect = (
-        lambda q: [child] if q.get("dimension_concept") is True else []
+    concept_repo.collection.find.side_effect = lambda q: (
+        [child] if q.get("dimension_concept") is True else []
     )
     concept_repo.collection.find_one.return_value = None
     concept_repo.collection.delete_one.return_value = Mock(deleted_count=1)
     value_repo = Mock()
     value_repo.collection.update_many.return_value = Mock(modified_count=0)
-    mocker.patch.object(service, "_get_concept_repo_by_form_type", return_value=concept_repo)
-    mocker.patch.object(service, "_get_value_repo_by_form_type", return_value=value_repo)
+    mocker.patch.object(
+        service, "_get_concept_repo_by_form_type", return_value=concept_repo
+    )
+    mocker.patch.object(
+        service, "_get_value_repo_by_form_type", return_value=value_repo
+    )
     service._concept_alias_store = Mock()
     service._concept_alias_store.promote.return_value = 0
 
     receipt = service.promote_concept(
-        "0000320193", "cashflow", "10-K", OLD_TAG, NEW_TAG,
-        children=[{"concept": "aapl:RetailMember", "path": "005.006.001", "order_key": "a"}],
+        "0000320193",
+        "cashflow",
+        "10-K",
+        OLD_TAG,
+        NEW_TAG,
+        children=[
+            {"concept": "aapl:RetailMember", "path": "005.006.001", "order_key": "a"}
+        ],
     )
 
     assert receipt["dimensional_children_moved"] == 1
@@ -250,7 +307,7 @@ def test_promotion_reparents_children_with_agent_placed_paths(mocker):
     update = concept_repo.collection.update_one.call_args
     assert update[0][0] == {"_id": child["_id"]}
     fields = update[0][1]["$set"]
-    assert fields["path"] == "005.006.001"      # from the AGENT's plan
+    assert fields["path"] == "005.006.001"  # from the AGENT's plan
     assert fields["parent_path"] == "005.006"
     assert fields["concept_id"] == winner["_id"]
 
@@ -261,29 +318,39 @@ def test_promotion_without_agent_path_keeps_child_path_and_reports_it(mocker):
     service = _service(mocker)
     loser = {"_id": ObjectId(), "concept": OLD_TAG, "path": "002.005"}
     winner = {"_id": ObjectId(), "concept": NEW_TAG, "path": "005.006"}
-    child = {"_id": ObjectId(), "concept": "aapl:RetailMember",
-             "path": "002.005.001", "dimension_concept": True}
+    child = {
+        "_id": ObjectId(),
+        "concept": "aapl:RetailMember",
+        "path": "002.005.001",
+        "dimension_concept": True,
+    }
 
     concept_repo = Mock()
     concept_repo.find_existing.side_effect = [loser, winner]
-    concept_repo.collection.find.side_effect = (
-        lambda q: [child] if q.get("dimension_concept") is True else []
+    concept_repo.collection.find.side_effect = lambda q: (
+        [child] if q.get("dimension_concept") is True else []
     )
     concept_repo.collection.find_one.return_value = None
     concept_repo.collection.delete_one.return_value = Mock(deleted_count=1)
     value_repo = Mock()
     value_repo.collection.update_many.return_value = Mock(modified_count=0)
-    mocker.patch.object(service, "_get_concept_repo_by_form_type", return_value=concept_repo)
-    mocker.patch.object(service, "_get_value_repo_by_form_type", return_value=value_repo)
+    mocker.patch.object(
+        service, "_get_concept_repo_by_form_type", return_value=concept_repo
+    )
+    mocker.patch.object(
+        service, "_get_value_repo_by_form_type", return_value=value_repo
+    )
     service._concept_alias_store = Mock()
     service._concept_alias_store.promote.return_value = 0
 
-    receipt = service.promote_concept("0000320193", "cashflow", "10-K", OLD_TAG, NEW_TAG)
+    receipt = service.promote_concept(
+        "0000320193", "cashflow", "10-K", OLD_TAG, NEW_TAG
+    )
 
     assert receipt["dimensional_children_moved"] == 1
     assert receipt["unplaced_children"] == ["aapl:RetailMember"]
     fields = concept_repo.collection.update_one.call_args[0][1]["$set"]
-    assert "path" not in fields                 # never invented
+    assert "path" not in fields  # never invented
     assert fields["concept_id"] == winner["_id"]
 
 
@@ -295,25 +362,41 @@ def test_promotion_reparents_direct_children_and_drops_stale_duplicates(mocker):
     service = _service(mocker)
     loser = {"_id": ObjectId(), "concept": OLD_TAG, "path": "001", "order_key": "a"}
     winner = {"_id": ObjectId(), "concept": NEW_TAG, "path": "001"}
-    stale = {"_id": ObjectId(), "concept": "custom:ProductSegmentation",
-             "path": "001.001", "parent_concept": OLD_TAG, "dimension_concept": False}
-    movable = {"_id": ObjectId(), "concept": "custom:GeographicSegmentation",
-               "path": "001.002", "parent_concept": OLD_TAG, "dimension_concept": False}
+    stale = {
+        "_id": ObjectId(),
+        "concept": "custom:ProductSegmentation",
+        "path": "001.001",
+        "parent_concept": OLD_TAG,
+        "dimension_concept": False,
+    }
+    movable = {
+        "_id": ObjectId(),
+        "concept": "custom:GeographicSegmentation",
+        "path": "001.002",
+        "parent_concept": OLD_TAG,
+        "dimension_concept": False,
+    }
 
     concept_repo = Mock()
     concept_repo.find_existing.side_effect = [loser, winner]
-    concept_repo.collection.find.side_effect = (
-        lambda q: [stale, movable] if q.get("dimension_concept") == {"$ne": True} else []
+    concept_repo.collection.find.side_effect = lambda q: (
+        [stale, movable] if q.get("dimension_concept") == {"$ne": True} else []
     )
     # a fresh `custom:ProductSegmentation` already hangs under the winner …
-    concept_repo.collection.find_one.side_effect = (
-        lambda q: {"_id": ObjectId()} if q.get("concept") == "custom:ProductSegmentation" else None
+    concept_repo.collection.find_one.side_effect = lambda q: (
+        {"_id": ObjectId()}
+        if q.get("concept") == "custom:ProductSegmentation"
+        else None
     )
     concept_repo.collection.delete_one.return_value = Mock(deleted_count=1)
     value_repo = Mock()
     value_repo.collection.update_many.return_value = Mock(modified_count=0)
-    mocker.patch.object(service, "_get_concept_repo_by_form_type", return_value=concept_repo)
-    mocker.patch.object(service, "_get_value_repo_by_form_type", return_value=value_repo)
+    mocker.patch.object(
+        service, "_get_concept_repo_by_form_type", return_value=concept_repo
+    )
+    mocker.patch.object(
+        service, "_get_value_repo_by_form_type", return_value=value_repo
+    )
     service._concept_alias_store = Mock()
     service._concept_alias_store.promote.return_value = 0
 
@@ -322,10 +405,15 @@ def test_promotion_reparents_direct_children_and_drops_stale_duplicates(mocker):
     assert receipt["stale_children_deleted"] == 1
     assert receipt["children_reparented"] == 1
     # the stale copy is deleted …
-    assert {"_id": stale["_id"]} in [c.args[0] for c in concept_repo.collection.delete_one.call_args_list]
+    assert {"_id": stale["_id"]} in [
+        c.args[0] for c in concept_repo.collection.delete_one.call_args_list
+    ]
     # … the other is re-parented onto the winner (path untouched)
-    reparent = [c for c in concept_repo.collection.update_one.call_args_list
-                if c.args[0] == {"_id": movable["_id"]}]
+    reparent = [
+        c
+        for c in concept_repo.collection.update_one.call_args_list
+        if c.args[0] == {"_id": movable["_id"]}
+    ]
     assert len(reparent) == 1
     assert reparent[0].args[1]["$set"]["parent_concept"] == NEW_TAG
     assert "path" not in reparent[0].args[1]["$set"]

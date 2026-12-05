@@ -2,6 +2,7 @@
 
 Provides clean CRUD interfaces for companies and financial statements.
 """
+
 from __future__ import annotations
 
 from database.repositories.repositories import (

@@ -1,4 +1,5 @@
 """Unit tests for scale/sign parsing and currency-metadata preservation."""
+
 from __future__ import annotations
 
 import unittest
@@ -19,10 +20,15 @@ class TestParseLlmResponse(unittest.TestCase):
             '"[us-gaap:EarningsPerShareDiluted]":1.5}'
         )
         self.assertEqual(
-            out["[us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest]"],
+            out[
+                "[us-gaap:IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest]"
+            ],
             4_829_000_000,
         )
-        self.assertEqual(out["[us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding]"], 1_772_000_000)
+        self.assertEqual(
+            out["[us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding]"],
+            1_772_000_000,
+        )
         self.assertEqual(out["[us-gaap:EarningsPerShareDiluted]"], 1.5)
 
     def test_weighted_avg_shares_scaled_even_when_in_no_scale_keys(self):
@@ -44,11 +50,18 @@ class TestParseLlmResponse(unittest.TestCase):
             '{"__scale__":"millions","[us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding]":1772000}',
             shares_multiplier=1_000,
         )
-        self.assertEqual(out["[us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding]"], 1_772_000_000)
+        self.assertEqual(
+            out["[us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding]"],
+            1_772_000_000,
+        )
 
     def test_per_value_evidence_scale_is_authoritative(self):
         import json
-        ev = {f"a{i}": {"lines": [100 + i, 100 + i], "scale": "thousands"} for i in range(5)}
+
+        ev = {
+            f"a{i}": {"lines": [100 + i, 100 + i], "scale": "thousands"}
+            for i in range(5)
+        }
         ev["seg"] = {"lines": [110, 110], "scale": "millions"}
         d = {f"a{i}": 1000.0 for i in range(5)}
         d.update({"seg": 12500.0, "__scale__": "thousands", "__evidence__": ev})
@@ -73,11 +86,15 @@ class TestParseLlmResponse(unittest.TestCase):
         self.assertEqual(out["[us-gaap:Revenues]"], 1_234_000_000)
 
     def test_parenthesized_is_negative(self):
-        out = _parse_llm_response('{"__currency__":"USD","[us-gaap:InterestExpense]":"(175,685)"}')
+        out = _parse_llm_response(
+            '{"__currency__":"USD","[us-gaap:InterestExpense]":"(175,685)"}'
+        )
         self.assertEqual(out["[us-gaap:InterestExpense]"], -175_685.0)
 
     def test_currency_never_scaled_as_number(self):
-        out = _parse_llm_response('{"__scale__":"thousands","__currency__":"USD","x": 5}')
+        out = _parse_llm_response(
+            '{"__scale__":"thousands","__currency__":"USD","x": 5}'
+        )
         self.assertEqual(out["__currency__"], "USD")
         self.assertEqual(out["x"], 5_000)
 
@@ -110,24 +127,35 @@ class TestBuildNoScaleKeys(unittest.TestCase):
     def test_per_ordinary_share_and_per_ads_labels(self):
         # Exact labels from the PDD run — neither matches the old regex.
         concepts = [
-            self._concept("Basic (Earnings per ordinary share)", "custom:Basic|014.001"),
-            self._concept("Diluted (Earnings per ordinary share)", "custom:Diluted|014.002"),
+            self._concept(
+                "Basic (Earnings per ordinary share)", "custom:Basic|014.001"
+            ),
+            self._concept(
+                "Diluted (Earnings per ordinary share)", "custom:Diluted|014.002"
+            ),
             self._concept(
                 "Basic (Earnings per ADS (4 ordinary shares equal one ADS))",
                 "custom:Basic|015.001",
             ),
-            self._concept("Revenue", "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"),
+            self._concept(
+                "Revenue", "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"
+            ),
         ]
         keys = build_no_scale_keys(concepts)
         self.assertIn("[custom:Basic|014.001]", keys)
         self.assertIn("custom:Diluted|014.002", keys)
         self.assertIn("[custom:Basic|015.001]", keys)
-        self.assertNotIn("us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", keys)
+        self.assertNotIn(
+            "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax", keys
+        )
 
     def test_percentage_and_share_count_labels(self):
         concepts = [
             self._concept("Gross Profit Margin", "us-gaap:GrossProfitMargin"),
-            self._concept("Weighted-average shares outstanding", "us-gaap:WeightedAverageNumberOfSharesOutstanding"),
+            self._concept(
+                "Weighted-average shares outstanding",
+                "us-gaap:WeightedAverageNumberOfSharesOutstanding",
+            ),
         ]
         keys = build_no_scale_keys(concepts)
         self.assertIn("us-gaap:GrossProfitMargin", keys)
@@ -140,7 +168,9 @@ class TestBuildNoScaleKeys(unittest.TestCase):
         ]
         self.assertEqual(build_no_scale_keys(concepts), set())
 
-    def test_monetary_concepts_with_ration_rate_employee_margin_shares_labels_scale(self):
+    def test_monetary_concepts_with_ration_rate_employee_margin_shares_labels_scale(
+        self,
+    ):
         # Regression: words containing "ratio" ("operations", "administration",
         # "integration", "separation", "consideration"), monetary "exchange rate",
         # "employee benefits", "Gross margin" on us-gaap:GrossProfit, "Cost of
@@ -156,8 +186,13 @@ class TestBuildNoScaleKeys(unittest.TestCase):
                 "Selling, general and administration",
                 "us-gaap:SellingGeneralAndAdministrativeExpense",
             ),
-            self._concept("Acquisition and integration costs", "custom:AcquisitionAndIntegrationCosts"),
-            self._concept("Restructuring and separation", "custom:RestructuringAndSeparation"),
+            self._concept(
+                "Acquisition and integration costs",
+                "custom:AcquisitionAndIntegrationCosts",
+            ),
+            self._concept(
+                "Restructuring and separation", "custom:RestructuringAndSeparation"
+            ),
             self._concept(
                 "Effect of exchange rate changes on cash and cash equivalents",
                 "us-gaap:EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
@@ -188,16 +223,24 @@ class TestBuildNoScaleKeys(unittest.TestCase):
         )
         out = _parse_llm_response(payload, no_scale_keys=build_no_scale_keys(concepts))
         self.assertEqual(out["[us-gaap:OperatingIncomeLoss]"], 4_200_000_000)
-        self.assertEqual(out["[us-gaap:SellingGeneralAndAdministrativeExpense]"], 1_800_000_000)
         self.assertEqual(
-            out["[us-gaap:EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents]"],
+            out["[us-gaap:SellingGeneralAndAdministrativeExpense]"], 1_800_000_000
+        )
+        self.assertEqual(
+            out[
+                "[us-gaap:EffectOfExchangeRateOnCashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents]"
+            ],
             -45_000_000,
         )
-        self.assertEqual(out["[us-gaap:EmployeeBenefitsAndShareBasedCompensation]"], 500_000_000)
+        self.assertEqual(
+            out["[us-gaap:EmployeeBenefitsAndShareBasedCompensation]"], 500_000_000
+        )
         self.assertEqual(out["[us-gaap:GrossProfit]"], 8_602_000_000)
         self.assertEqual(out["[us-gaap:CommonStockValue]"], 12_000_000)
 
-    def test_llm_scale_not_downgraded_by_prescan_and_per_value_evidence_scale_honored(self):
+    def test_llm_scale_not_downgraded_by_prescan_and_per_value_evidence_scale_honored(
+        self,
+    ):
         # Agent confirmed table is in millions even though prescan saw "in thousands"
         out = _parse_llm_response(
             '{"__scale__":"millions","__currency__":"USD","[us-gaap:Revenues]": 1234}',
@@ -226,7 +269,7 @@ class TestBuildNoScaleKeys(unittest.TestCase):
             '"[us-gaap:CostOfRevenue]":{"lines":[102,103],"scale":"millions"},'
             '"[us-gaap:OperatingIncomeLoss]":{"lines":[110,111]},'
             '"[us-gaap:NetIncomeLoss]":{"lines":[120,121],"scale":"none"}'
-            '},'
+            "},"
             '"[us-gaap:Revenues]": 15400,'
             '"[us-gaap:CostOfRevenue]": -6798,'
             '"[us-gaap:GrossProfit]": 8602,'
@@ -254,7 +297,7 @@ class TestBuildNoScaleKeys(unittest.TestCase):
             '"[us-gaap:Assets]":{"lines":[305,306],"scale":"thousands"},'
             '"[us-gaap:Liabilities]":{"lines":[325,326],"scale":"thousands"},'
             '"[us-gaap:StockholdersEquity]":{"lines":[315,316]}'
-            '},'
+            "},"
             '"[us-gaap:Revenues]": 1200,'
             '"[us-gaap:NetIncomeLoss]": 300,'
             '"[us-gaap:Assets]": 950000,'
@@ -295,7 +338,9 @@ class TestSanitizeToolMessages(unittest.TestCase):
         from earnings_agents.agent.loop import _sanitize_tool_messages
 
         msg = AIMessage(content="")
-        msg.invalid_tool_calls = [{"name": "bad_tool", "args": {}, "id": "call_inv_1", "error": "bad"}]
+        msg.invalid_tool_calls = [
+            {"name": "bad_tool", "args": {}, "id": "call_inv_1", "error": "bad"}
+        ]
         messages = [msg]
         sanitized = _sanitize_tool_messages(messages)
         self.assertEqual(len(sanitized), 2)

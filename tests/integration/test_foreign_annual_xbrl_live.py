@@ -44,8 +44,9 @@ pytestmark = pytest.mark.skipif(
     ],
     ids=["ASML-US-GAAP-EUR", "Novo-Nordisk-IFRS-DKK"],
 )
-def test_foreign_20f_xbrl_extraction(cik, accession_path, index_filename,
-                                    filing_date, fiscal_year, expected_taxonomy):
+def test_foreign_20f_xbrl_extraction(
+    cik, accession_path, index_filename, filing_date, fiscal_year, expected_taxonomy
+):
     filing_url = (
         f"https://www.sec.gov/Archives/edgar/data/{cik}/"
         f"{accession_path}/{index_filename}"
@@ -64,7 +65,9 @@ def test_foreign_20f_xbrl_extraction(cik, accession_path, index_filename,
 
     assert result
     assert not result.get("no_xbrl_available")
-    assert {"income_statement", "balance_sheet", "cash_flow"} <= set(result["statements"])
+    assert {"income_statement", "balance_sheet", "cash_flow"} <= set(
+        result["statements"]
+    )
     assert expected_taxonomy in extractor.discovered_taxonomies
     primary_period = result["filing_info"]["primary_period_info"]
     assert primary_period["fiscal_year"] == fiscal_year

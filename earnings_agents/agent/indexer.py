@@ -18,6 +18,7 @@ to a fast provider via ``INDEX_LLM_PROVIDER`` / ``INDEX_LLM_MODEL`` even when
 the agent loops run on a slower default provider (e.g. gemini-2.5-flash for
 the indexer, deepseek for the loops).
 """
+
 from __future__ import annotations
 
 import json
@@ -75,7 +76,8 @@ def _parse_index_json(raw: str) -> dict[str, Any] | None:
     to a degraded (empty) map.
     """
     cleaned = (
-        (raw or "").strip()
+        (raw or "")
+        .strip()
         .removeprefix("```json")
         .removeprefix("```")
         .removesuffix("```")
@@ -154,7 +156,8 @@ def _build_indexer_llm() -> Any:
     if provider:
         logger.info(
             "section indexer routed to provider=%s model=%s",
-            provider, model or "(provider default)",
+            provider,
+            model or "(provider default)",
         )
     try:
         return build_llm(
@@ -229,9 +232,7 @@ def format_section_index(index: dict[str, Any] | None) -> str:
     index = index or {}
     sections = index.get("sections") or []
     coverage = str(index.get("coverage") or "unknown")
-    lines = [
-        f"Document section map — {len(sections)} section(s), coverage: {coverage}"
-    ]
+    lines = [f"Document section map — {len(sections)} section(s), coverage: {coverage}"]
     for i, s in enumerate(sections, 1):
         parts = [f"{i}. {s.get('name')}"]
         if s.get("label"):

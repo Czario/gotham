@@ -13,6 +13,7 @@ Two independent checks:
    collection outside the allowed set.  This catches a reintroduction even if
    it is built by string concatenation.
 """
+
 from __future__ import annotations
 
 import re
@@ -24,19 +25,23 @@ from unittest.mock import patch
 from bson import ObjectId
 
 # Collections this project must never create or write again.
-FORBIDDEN_COLLECTIONS = frozenset({
-    "earnings_backfill_ledger",
-    "quarterly_concept_bootstrap",
-})
+FORBIDDEN_COLLECTIONS = frozenset(
+    {
+        "earnings_backfill_ledger",
+        "quarterly_concept_bootstrap",
+    }
+)
 
 # Everything the normalized-data flows may touch.
-ALLOWED_COLLECTIONS = frozenset({
-    "companies",
-    "normalized_concepts_annual",
-    "normalized_concepts_quarterly",
-    "concept_values_annual",
-    "concept_values_quarterly",
-})
+ALLOWED_COLLECTIONS = frozenset(
+    {
+        "companies",
+        "normalized_concepts_annual",
+        "normalized_concepts_quarterly",
+        "concept_values_annual",
+        "concept_values_quarterly",
+    }
+)
 
 
 class ForbiddenCollectionError(AssertionError):
@@ -58,10 +63,13 @@ class _GuardedCollection:
         return [d for d in self.docs if all(d.get(k) == v for k, v in query.items())]
 
     def distinct(self, field, query):  # noqa: ARG002
-        return sorted({
-            d.get(field) for d in self.docs
-            if all(d.get(k) == v for k, v in query.items()) and d.get(field)
-        })
+        return sorted(
+            {
+                d.get(field)
+                for d in self.docs
+                if all(d.get(k) == v for k, v in query.items()) and d.get(field)
+            }
+        )
 
     def update_one(self, query, update, upsert=False):  # noqa: ARG002
         return type("R", (), {"upserted_id": None, "modified_count": 0})()
@@ -144,14 +152,28 @@ class TestNoBookkeepingCollectionsAtRuntime(unittest.TestCase):
         db = _GuardedDb()
         # Seed the company's annual concepts so the bootstrap has work to do.
         parent_id = ObjectId()
-        db["normalized_concepts_annual"].docs.extend([
-            {"_id": parent_id, "cik": "0001", "statement_type": "income",
-             "concept": "us-gaap:Revenues", "label": "Revenue", "path": "001"},
-            {"_id": ObjectId(), "cik": "0001", "statement_type": "income",
-             "concept": "us-gaap:CostOfRevenue", "label": "Cost of revenue",
-             "path": "001.001", "parent_concept": "us-gaap:Revenues",
-             "parent_concept_id": parent_id},
-        ])
+        db["normalized_concepts_annual"].docs.extend(
+            [
+                {
+                    "_id": parent_id,
+                    "cik": "0001",
+                    "statement_type": "income",
+                    "concept": "us-gaap:Revenues",
+                    "label": "Revenue",
+                    "path": "001",
+                },
+                {
+                    "_id": ObjectId(),
+                    "cik": "0001",
+                    "statement_type": "income",
+                    "concept": "us-gaap:CostOfRevenue",
+                    "label": "Cost of revenue",
+                    "path": "001.001",
+                    "parent_concept": "us-gaap:Revenues",
+                    "parent_concept_id": parent_id,
+                },
+            ]
+        )
         return db
 
     def test_concept_bootstrap_uses_only_concept_collections(self):
@@ -190,10 +212,15 @@ class TestNoBookkeepingCollectionsAtRuntime(unittest.TestCase):
             return_value=_GuardedClient(db),
         ):
             summary = run_backfill(
-                graph=_Graph(), cik="0001", ticker="T", company_name="Test Co",
-                candidates=candidates, printer=lambda *_: None,
+                graph=_Graph(),
+                cik="0001",
+                ticker="T",
+                company_name="Test Co",
+                candidates=candidates,
+                printer=lambda *_: None,
                 state_builder=lambda info, **kw: {
-                    "status": "discovered", "accession_number": kw["accession"],
+                    "status": "discovered",
+                    "accession_number": kw["accession"],
                 },
             )
 
@@ -207,8 +234,11 @@ class TestNoBookkeepingCollectionsAtRuntime(unittest.TestCase):
 
         db = self._db()
         period = DetectedPeriod(
-            period_type="quarterly", period_end=date(2026, 6, 30), quarter=2,
-            fiscal_year=2026, period_label="Three Months Ended June 30, 2026",
+            period_type="quarterly",
+            period_end=date(2026, 6, 30),
+            quarter=2,
+            fiscal_year=2026,
+            period_label="Three Months Ended June 30, 2026",
         )
         cid = "5072e8e0c9d3f4a1b2c3d4e5"
         with patch(
@@ -216,8 +246,10 @@ class TestNoBookkeepingCollectionsAtRuntime(unittest.TestCase):
             return_value=_GuardedClient(db),
         ):
             n = upsert_concept_values(
-                cik="0001", company_name="Test Co",
-                concept_metrics={cid: 100.0}, period=period,
+                cik="0001",
+                company_name="Test Co",
+                concept_metrics={cid: 100.0},
+                period=period,
                 value_metadata_by_id={cid: {"currency": "USD"}},
             )
         self.assertEqual(n, 1)

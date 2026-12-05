@@ -5,6 +5,7 @@ execute tools → feed results back → repeat until finalize or max steps.
 
 Shared by both the pipeline node and the lightweight extractor.
 """
+
 from __future__ import annotations
 
 import json
@@ -111,12 +112,7 @@ def _coerce_number(v: Any) -> float | None:
     if s.startswith("(") and s.endswith(")"):
         negative = True
         s = s[1:-1].strip()
-    s = (
-        s.replace("$", "")
-        .replace(",", "")
-        .replace("\xa0", "")
-        .replace(" ", "")
-    )
+    s = s.replace("$", "").replace(",", "").replace("\xa0", "").replace(" ", "")
     if not s:
         return None
     try:
@@ -188,9 +184,7 @@ def _parse_llm_response(
             if s in SCALE_MULTIPLIERS:
                 scale_counts[s] = scale_counts.get(s, 0) + 1
     dominant_evidence_scale = (
-        max(scale_counts, key=lambda k: scale_counts[k])
-        if scale_counts
-        else ""
+        max(scale_counts, key=lambda k: scale_counts[k]) if scale_counts else ""
     )
     dominant_evidence_multiplier = SCALE_MULTIPLIERS.get(dominant_evidence_scale, 1)
 
@@ -255,8 +249,7 @@ def _parse_llm_response(
             parsed[k] = coerced
 
     has_per_value_scale = any(
-        isinstance(ev, dict) and ev.get("scale")
-        for ev in evidence.values()
+        isinstance(ev, dict) and ev.get("scale") for ev in evidence.values()
     )
     if multiplier > 1 or shares_multiplier > 1 or has_per_value_scale:
         for k, v in list(parsed.items()):
@@ -267,7 +260,9 @@ def _parse_llm_response(
             # Label-derived as-is keys (per-share/percentage/ratio/share
             # counts) are never scaled — even when the key string itself does
             # not match the regex below (member-tagged EPS keys).
-            if (k in no_scale or k.strip("[]") in no_scale) and not _WA_SHARES_PATTERN.search(k):
+            if (
+                k in no_scale or k.strip("[]") in no_scale
+            ) and not _WA_SHARES_PATTERN.search(k):
                 continue
             # Booleans must never be scaled (e.g. "__company_mismatch__": true
             # would otherwise become 1000 under a thousands multiplier).
@@ -321,7 +316,9 @@ def _parse_llm_response(
                     parsed[k] = v * share_mult
             elif (
                 not is_share_count
-                and (is_gross_margin_dollars or not _PCT_OR_PER_SHARE_PATTERNS.search(k))
+                and (
+                    is_gross_margin_dollars or not _PCT_OR_PER_SHARE_PATTERNS.search(k)
+                )
                 and key_multiplier > 1
                 and abs(v) < key_raw_max
             ):
@@ -440,6 +437,7 @@ def run_agent_loop(
     def finalize_tool(result_json: str) -> str:
         """Call this when done. Pass a JSON string with all results."""
         return result_json
+
     finalize_tool.name = finalize_name
     finalize_tool.description = finalize_description
     all_tools = list(tools) + [finalize_tool]
@@ -465,8 +463,7 @@ def run_agent_loop(
         # Matches the "→ calling llm" convention consumed by the CLI printer
         # and worker progress publisher (LLM-call counting + highlighting).
         report_call(
-            f"  [llm]  agent step {step}  → calling llm  "
-            f"({LLM_PROVIDER or 'llm'})"
+            f"  [llm]  agent step {step}  → calling llm  ({LLM_PROVIDER or 'llm'})"
         )
 
         messages = _sanitize_tool_messages(messages)
@@ -481,7 +478,10 @@ def run_agent_loop(
             detail = f"{type(exc).__name__}: {exc}"
             logger.error(
                 "Agent LLM call failed at step %d for %s — %s",
-                step, ticker, detail, exc_info=True,
+                step,
+                ticker,
+                detail,
+                exc_info=True,
             )
             report_call(f"  [llm]  ✗ provider error at step {step}: {detail[:800]}")
             raise AgentProviderError(
@@ -501,10 +501,12 @@ def run_agent_loop(
             content = getattr(response, "content", "") or ""
             if "finalize" in content.lower() or "{" in content:
                 break
-            messages.append(HumanMessage(
-                content="Use your tools to explore the document (search, read_lines, "
-                f"get_document_info). When done, call {finalize_name}."
-            ))
+            messages.append(
+                HumanMessage(
+                    content="Use your tools to explore the document (search, read_lines, "
+                    f"get_document_info). When done, call {finalize_name}."
+                )
+            )
             continue
 
         tool_messages: list[ToolMessage] = []
@@ -515,7 +517,9 @@ def run_agent_loop(
 
             logger.info(
                 "Agent step %d for %s → tool: %s(%s)",
-                step, ticker, tool_name,
+                step,
+                ticker,
+                tool_name,
                 str(tool_args)[:120],
             )
             # Surface tool calls on the CLI progress display and worker
@@ -533,7 +537,11 @@ def run_agent_loop(
             if tool_name == finalize_name:
                 try:
                     raw_result = tool_args.get("result_json", "")
-                    result_str = raw_result if isinstance(raw_result, str) else json.dumps(raw_result)
+                    result_str = (
+                        raw_result
+                        if isinstance(raw_result, str)
+                        else json.dumps(raw_result)
+                    )
                 except Exception:
                     result_str = str(tool_args)
 
@@ -552,15 +560,17 @@ def run_agent_loop(
                         ticker,
                         len([k for k in final_result if not k.startswith("__")]),
                     )
-                tool_messages.append(ToolMessage(
-                    content=(
-                        "Finalize received. Extraction complete."
-                        if parsed is not None
-                        else "Failed to parse result JSON. Ensure it's valid JSON "
-                             "and dates use YYYY-MM-DD format."
-                    ),
-                    tool_call_id=tool_call_id,
-                ))
+                tool_messages.append(
+                    ToolMessage(
+                        content=(
+                            "Finalize received. Extraction complete."
+                            if parsed is not None
+                            else "Failed to parse result JSON. Ensure it's valid JSON "
+                            "and dates use YYYY-MM-DD format."
+                        ),
+                        tool_call_id=tool_call_id,
+                    )
+                )
             else:
                 tool_fn = next((t for t in all_tools if t.name == tool_name), None)
                 if tool_fn is not None:
@@ -571,7 +581,9 @@ def run_agent_loop(
                 else:
                     result = f"Unknown tool: {tool_name}"
 
-                if isinstance(result, str) and result.startswith(("Tool error", "Unknown tool")):
+                if isinstance(result, str) and result.startswith(
+                    ("Tool error", "Unknown tool")
+                ):
                     report_call(f"  [tool]  ✗ {result[:120]}")
 
                 if isinstance(result, str) and len(result) > _TOOL_RESULT_CAPS.get(
@@ -579,7 +591,9 @@ def run_agent_loop(
                 ):
                     cap = _TOOL_RESULT_CAPS.get(tool_name, 8000)
                     result = result[:cap] + "\n... (truncated)"
-                tool_messages.append(ToolMessage(content=str(result), tool_call_id=tool_call_id))
+                tool_messages.append(
+                    ToolMessage(content=str(result), tool_call_id=tool_call_id)
+                )
 
         for itc in invalid_tool_calls:
             tool_call_id = itc.get("id") or ""
@@ -587,22 +601,25 @@ def run_agent_loop(
             tool_name = itc.get("name") or "unknown"
             logger.warning(
                 "Agent step %d for %s → invalid tool call: %s: %s",
-                step, ticker, tool_name, err,
+                step,
+                ticker,
+                tool_name,
+                err,
             )
             report_call(f"  [tool]  ✗ invalid call to {tool_name}: {str(err)[:100]}")
-            tool_messages.append(ToolMessage(
-                content=f"Error: Invalid arguments for tool {tool_name}: {err}",
-                tool_call_id=tool_call_id,
-            ))
+            tool_messages.append(
+                ToolMessage(
+                    content=f"Error: Invalid arguments for tool {tool_name}: {err}",
+                    tool_call_id=tool_call_id,
+                )
+            )
 
         messages.extend(tool_messages)
         if final_result is not None:
             break
     else:
         logger.warning("Agent for %s hit the %d-step cap", ticker, step_cap)
-        report_call(
-            f"  [llm]  ✗ step cap ({step_cap}) reached without {finalize_name}"
-        )
+        report_call(f"  [llm]  ✗ step cap ({step_cap}) reached without {finalize_name}")
 
     # Fallback: try to recover JSON from last message
     if final_result is None:
@@ -614,8 +631,10 @@ def run_agent_loop(
                     parsed = parse_final_result(json_match.group())
                     if parsed is not None:
                         final_result = parsed
-                        logger.info("Agent loop: recovered %d keys from final message",
-                                    len([k for k in final_result if not k.startswith("__")]))
+                        logger.info(
+                            "Agent loop: recovered %d keys from final message",
+                            len([k for k in final_result if not k.startswith("__")]),
+                        )
                         break
 
     if final_result is None:

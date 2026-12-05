@@ -4,6 +4,7 @@ The decision is a hard rail (validation ceiling) plus an explicit choice
 (policy by default, an LLM judge when enabled).  ``persist`` executes it
 literally; nothing reaches the database without a decision.
 """
+
 from datetime import datetime, timezone
 
 from bson import ObjectId
@@ -51,11 +52,15 @@ def bundle(statement_type="income", items=None):
         created_at=datetime.now(tz=timezone.utc),
         statement_id=ObjectId(),
         filing_id=ObjectId(),
-        concepts=list(items if items is not None else [
-            item("us-gaap:Revenues", 1_000_000.0, path="001", order_key="a"),
-            item("us-gaap:CostOfRevenue", 400_000.0, path="002", order_key="b"),
-            item("us-gaap:GrossProfit", 600_000.0, path="003", order_key="c"),
-        ]),
+        concepts=list(
+            items
+            if items is not None
+            else [
+                item("us-gaap:Revenues", 1_000_000.0, path="001", order_key="a"),
+                item("us-gaap:CostOfRevenue", 400_000.0, path="002", order_key="b"),
+                item("us-gaap:GrossProfit", 600_000.0, path="003", order_key="c"),
+            ]
+        ),
         values=[],
         source_items=[],
     )
@@ -110,8 +115,8 @@ def test_ceiling_blocks_statement_level_and_excludes_concept_level():
     permitted, blocked, drops = compute_ceiling(
         [income, balance], [math_finding(), structural_finding()]
     )
-    assert permitted == ["income"]          # concept-scoped finding keeps income
-    assert blocked == ["balancesheet"]      # statement-scoped finding blocks it
+    assert permitted == ["income"]  # concept-scoped finding keeps income
+    assert blocked == ["balancesheet"]  # statement-scoped finding blocks it
     assert drops == {"income": ["us-gaap:GrossProfit"]}
 
 
@@ -127,8 +132,14 @@ def test_ceiling_filing_level_finding_blocks_everything():
 def test_ceiling_ignores_non_blocking_findings():
     permitted, blocked, drops = compute_ceiling(
         [bundle("income")],
-        [{"type": "duplicate_concept", "severity": "medium", "message": "m",
-          "statement_type": "income"}],
+        [
+            {
+                "type": "duplicate_concept",
+                "severity": "medium",
+                "message": "m",
+                "statement_type": "income",
+            }
+        ],
     )
     assert permitted == ["income"] and blocked == [] and drops == {}
 
@@ -144,7 +155,9 @@ def test_policy_writes_everything_when_validation_passes():
 
 
 def test_policy_skips_on_blocking_findings_by_default():
-    decision = policy_decision([bundle("income")], [math_finding()], strict_accuracy=True)
+    decision = policy_decision(
+        [bundle("income")], [math_finding()], strict_accuracy=True
+    )
     assert decision.action == ACTION_SKIP
     assert decision.statements == []
     # The ceiling is recorded so the agent can see what is still writable.
@@ -182,15 +195,20 @@ def test_needs_agent_decision_only_for_the_ambiguous_middle():
 
 
 def test_apply_agent_plan_can_open_a_partial_write_within_the_ceiling():
-    policy = policy_decision([bundle("income"), bundle("balancesheet")], [structural_finding()])
+    policy = policy_decision(
+        [bundle("income"), bundle("balancesheet")], [structural_finding()]
+    )
     assert policy.action == ACTION_SKIP and policy.permitted == ["income"]
 
-    decision = apply_agent_plan(policy, {
-        "action": "write_partial",
-        "statements": ["income"],
-        "reason": "balance sheet unreliable; income independently sound",
-        "confidence": 0.8,
-    })
+    decision = apply_agent_plan(
+        policy,
+        {
+            "action": "write_partial",
+            "statements": ["income"],
+            "reason": "balance sheet unreliable; income independently sound",
+            "confidence": 0.8,
+        },
+    )
     assert decision.action == ACTION_WRITE_PARTIAL
     assert decision.statements == ["income"]
     assert decision.decided_by == "agent"
@@ -198,38 +216,54 @@ def test_apply_agent_plan_can_open_a_partial_write_within_the_ceiling():
 
 
 def test_apply_agent_plan_cannot_widen_the_ceiling():
-    policy = policy_decision([bundle("income"), bundle("balancesheet")], [structural_finding()])
-    decision = apply_agent_plan(policy, {
-        "action": "write",
-        "statements": ["income", "balancesheet"],  # balance sheet is blocked
-        "reason": "trust me",
-    })
+    policy = policy_decision(
+        [bundle("income"), bundle("balancesheet")], [structural_finding()]
+    )
+    decision = apply_agent_plan(
+        policy,
+        {
+            "action": "write",
+            "statements": ["income", "balancesheet"],  # balance sheet is blocked
+            "reason": "trust me",
+        },
+    )
     assert decision.statements == ["income"]  # ceiling wins
     assert "balancesheet" not in decision.statements
 
 
 def test_apply_agent_plan_cannot_remove_ceiling_concept_exclusions():
     policy = policy_decision([bundle("income")], [math_finding()])
-    decision = apply_agent_plan(policy, {
-        "action": "write",
-        "statements": ["income"],
-        "drop_concepts": {},  # tries to clear the proven-bad concept
-        "reason": "looks fine to me",
-    })
+    decision = apply_agent_plan(
+        policy,
+        {
+            "action": "write",
+            "statements": ["income"],
+            "drop_concepts": {},  # tries to clear the proven-bad concept
+            "reason": "looks fine to me",
+        },
+    )
     assert decision.drop_concepts["income"] == ["us-gaap:GrossProfit"]
 
 
 def test_apply_agent_plan_may_add_exclusions_and_skip():
     policy = policy_decision([bundle("income")], [math_finding()])
-    narrowed = apply_agent_plan(policy, {
-        "action": "write_partial",
-        "statements": ["income"],
-        "drop_concepts": {"income": ["us-gaap:Revenues"]},
-        "reason": "revenue looks stale too",
-    })
-    assert set(narrowed.drop_concepts["income"]) == {"us-gaap:GrossProfit", "us-gaap:Revenues"}
+    narrowed = apply_agent_plan(
+        policy,
+        {
+            "action": "write_partial",
+            "statements": ["income"],
+            "drop_concepts": {"income": ["us-gaap:Revenues"]},
+            "reason": "revenue looks stale too",
+        },
+    )
+    assert set(narrowed.drop_concepts["income"]) == {
+        "us-gaap:GrossProfit",
+        "us-gaap:Revenues",
+    }
 
-    skipped = apply_agent_plan(policy, {"action": "skip", "reason": "extraction suspect"})
+    skipped = apply_agent_plan(
+        policy, {"action": "skip", "reason": "extraction suspect"}
+    )
     assert skipped.action == ACTION_SKIP
     assert skipped.reason == "extraction suspect"
 
@@ -266,7 +300,8 @@ def test_decide_node_records_the_policy_decision():
     store = FakeStore()
     events = []
     node = make_decide_node(
-        report_store=store, on_event=lambda e, **f: events.append((e, f)),
+        report_store=store,
+        on_event=lambda e, **f: events.append((e, f)),
         strict_accuracy=True,  # strict: blocking finding → skip
     )
     out = node(_state([bundle("income")], [math_finding()]))
@@ -300,11 +335,13 @@ class StubDecisionChat:
     def invoke(self, messages):
         return AIMessage(
             content="",
-            tool_calls=[{
-                "name": "finalize_decision",
-                "args": {"result_json": self.payload},
-                "id": "d1",
-            }],
+            tool_calls=[
+                {
+                    "name": "finalize_decision",
+                    "args": {"result_json": self.payload},
+                    "id": "d1",
+                }
+            ],
         )
 
 
@@ -319,7 +356,9 @@ def test_decide_node_uses_the_agent_judge_when_enabled(monkeypatch):
             '"reason":"balance sheet untrustworthy","confidence":0.7}'
         )
     )
-    out = node(_state([bundle("income"), bundle("balancesheet")], [structural_finding()]))
+    out = node(
+        _state([bundle("income"), bundle("balancesheet")], [structural_finding()])
+    )
 
     assert out["decision"]["action"] == ACTION_WRITE_PARTIAL
     assert out["decision"]["statements"] == ["income"]
@@ -381,8 +420,11 @@ class FakeNormService:
 
 def _graph_state(bundles):
     state = new_state(
-        cik="0000320193", ticker="AAPL", company_name="Apple Inc.",
-        form_type="10-K", accession_number="acc-1",
+        cik="0000320193",
+        ticker="AAPL",
+        company_name="Apple Inc.",
+        form_type="10-K",
+        accession_number="acc-1",
         statement_docs=[{"statement_type": b.statement_type} for b in bundles],
         filing_doc={"form_type": "10-K"},
         company_doc={"cik": "0000320193"},
@@ -394,14 +436,20 @@ def _graph_state(bundles):
         ("us-gaap:GrossProfit", 600_000.0),
         ("us-gaap:GrossProfit", 999_999.0),
     ]
-    state["html_text"] = ('<xbrli:context id="current"><xbrli:period>'
-        '<xbrli:startDate>2024-01-01</xbrli:startDate>'
-        '<xbrli:endDate>2024-12-31</xbrli:endDate>'
-        '</xbrli:period></xbrli:context><table><tr>') + "".join(
-        f'<td><ix:nonFraction id="{concept}-{value}" name="{concept}" '
-        f'contextRef="current">{int(value)}</ix:nonFraction></td>'
-        for concept, value in facts
-    ) + "</tr></table>"
+    state["html_text"] = (
+        (
+            '<xbrli:context id="current"><xbrli:period>'
+            "<xbrli:startDate>2024-01-01</xbrli:startDate>"
+            "<xbrli:endDate>2024-12-31</xbrli:endDate>"
+            "</xbrli:period></xbrli:context><table><tr>"
+        )
+        + "".join(
+            f'<td><ix:nonFraction id="{concept}-{value}" name="{concept}" '
+            f'contextRef="current">{int(value)}</ix:nonFraction></td>'
+            for concept, value in facts
+        )
+        + "</tr></table>"
+    )
     return state
 
 
@@ -425,11 +473,14 @@ def test_graph_persists_partial_write_minus_excluded_concept(monkeypatch):
     import filings_agent.config as config
 
     monkeypatch.setattr(config, "STRICT_ACCURACY", False)
-    income = bundle("income", [
-        item("us-gaap:Revenues", 1_000_000.0, path="001", order_key="a"),
-        item("us-gaap:CostOfRevenue", 400_000.0, path="002", order_key="b"),
-        item("us-gaap:GrossProfit", 999_999.0, path="003", order_key="c"),
-    ])
+    income = bundle(
+        "income",
+        [
+            item("us-gaap:Revenues", 1_000_000.0, path="001", order_key="a"),
+            item("us-gaap:CostOfRevenue", 400_000.0, path="002", order_key="b"),
+            item("us-gaap:GrossProfit", 999_999.0, path="003", order_key="c"),
+        ],
+    )
     income.values = [{"concept": "us-gaap:GrossProfit", "value": 999_999.0}]
     svc = FakeNormService([income])
     graph = build_filing_graph(svc)
@@ -442,7 +493,8 @@ def test_graph_persists_partial_write_minus_excluded_concept(monkeypatch):
     # The proven-wrong concept never reaches the writer.
     written = svc.persisted[0]
     assert [c["concept"] for c in written.concepts] == [
-        "us-gaap:Revenues", "us-gaap:CostOfRevenue",
+        "us-gaap:Revenues",
+        "us-gaap:CostOfRevenue",
     ]
     assert [v["concept"] for v in written.values] == []
 
@@ -467,11 +519,14 @@ def test_pre_write_hook_runs_only_when_the_agent_writes(monkeypatch):
 
     # Blocked filing -> policy skips -> the hook must NOT run.
     monkeypatch.setattr(config, "STRICT_ACCURACY", True)
-    income = bundle("income", [
-        item("us-gaap:Revenues", 1_000_000.0, path="001", order_key="a"),
-        item("us-gaap:CostOfRevenue", 400_000.0, path="002", order_key="b"),
-        item("us-gaap:GrossProfit", 999_999.0, path="003", order_key="c"),
-    ])
+    income = bundle(
+        "income",
+        [
+            item("us-gaap:Revenues", 1_000_000.0, path="001", order_key="a"),
+            item("us-gaap:CostOfRevenue", 400_000.0, path="002", order_key="b"),
+            item("us-gaap:GrossProfit", 999_999.0, path="003", order_key="c"),
+        ],
+    )
     called2 = []
     svc2 = FakeNormService([income])
     state2 = _graph_state([income])
@@ -480,7 +535,7 @@ def test_pre_write_hook_runs_only_when_the_agent_writes(monkeypatch):
 
     assert final2["decision"]["action"] == "skip"
     assert final2["status"] == "skipped"
-    assert called2 == []           # existing data survives the skip
+    assert called2 == []  # existing data survives the skip
     assert svc2.persisted == []
 
 
@@ -496,4 +551,4 @@ def test_pre_write_hook_failure_blocks_the_write():
 
     assert final["status"] == "failed"
     assert "pre-write step failed" in (final["error"] or "")
-    assert svc.persisted == []     # nothing written after a failed delete
+    assert svc.persisted == []  # nothing written after a failed delete

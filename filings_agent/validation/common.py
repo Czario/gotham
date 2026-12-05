@@ -5,6 +5,7 @@ The checks operate on duck-typed ``StatementBundle`` objects (they only read
 ``values``) so this package has no import dependency on the normalization
 service.
 """
+
 from __future__ import annotations
 
 from datetime import date, datetime
@@ -14,7 +15,7 @@ from typing import Any, Iterable, Optional
 def numeric_items(bundle: Any) -> list[dict]:
     """Concrete items of a bundle that carry a real numeric value."""
     out = []
-    for item in (getattr(bundle, "concepts", None) or []):
+    for item in getattr(bundle, "concepts", None) or []:
         if not isinstance(item, dict):
             continue
         value = item.get("value")

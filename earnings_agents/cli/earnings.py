@@ -7,6 +7,7 @@ Usage examples:
     uv run earnings --ticker AAPL MSFT GOOGL
     uv run earnings --cik 0000320193 0000789019
 """
+
 from __future__ import annotations
 
 import argparse
@@ -84,7 +85,10 @@ def _check_ollama() -> tuple[bool, str]:
         available = [m["name"] for m in resp.json().get("models", [])]
         base_name = OLLAMA_MODEL.split(":")[0]
         if not any(m.startswith(base_name) for m in available):
-            return False, f"Model '{OLLAMA_MODEL}' not pulled (available: {available or 'none'})"
+            return (
+                False,
+                f"Model '{OLLAMA_MODEL}' not pulled (available: {available or 'none'})",
+            )
         return True, f"Ollama OK — model '{OLLAMA_MODEL}' available"
     except Exception as exc:  # noqa: BLE001
         return False, f"Ollama unreachable: {exc}"
@@ -127,7 +131,9 @@ def _print_insertion_summary(results: list[dict], printer=print) -> None:
     with ``[DERIVED]`` so they are visually distinct from values read directly
     from the filing.
     """
-    saved = [r for r in results if r.get("status") == "saved" and r.get("concept_metrics")]
+    saved = [
+        r for r in results if r.get("status") == "saved" and r.get("concept_metrics")
+    ]
     if not saved:
         return
 
@@ -145,6 +151,7 @@ def _print_insertion_summary(results: list[dict], printer=print) -> None:
 
         try:
             from earnings_agents.agent.period import require_detected_period
+
             detected_period = require_detected_period(result)
             period = detected_period.period_end.isoformat()
         except Exception:
@@ -172,7 +179,9 @@ def _print_insertion_summary(results: list[dict], printer=print) -> None:
                 label = id_to_label.get(cid, cid)
                 printer(f"│  {label:<45} {value}  [DERIVED]")
 
-        absent = sorted(c["label"] for c in target_concepts if c["_id"] not in concept_metrics)
+        absent = sorted(
+            c["label"] for c in target_concepts if c["_id"] not in concept_metrics
+        )
         if absent:
             printer(f"├─ Not in filing ({len(absent)}) ─{'─' * 51}")
             for lbl in absent:
@@ -268,7 +277,9 @@ def _build_8k_state(
         "metrics": None,
         "error": None,
         "exhibit_meta": [],
-        "target_statements": target_statements if target_statements is not None else TARGET_STATEMENTS,
+        "target_statements": target_statements
+        if target_statements is not None
+        else TARGET_STATEMENTS,
     }
     if quarterly_only:
         # Opt-in: the period agent still decides the period, but an annual
@@ -392,8 +403,7 @@ def _build_8k_state(
             "supplemental_file_urls": [],
             "status": "failed",
             "error": (
-                f"No {'/'.join(forms)} earnings filing found on SEC EDGAR "
-                f"for CIK {cik}"
+                f"No {'/'.join(forms)} earnings filing found on SEC EDGAR for CIK {cik}"
             ),
         }
 
@@ -581,7 +591,9 @@ def _dry_run_company(
                     "  Action  : Start Ollama and pull the required model (see OLLAMA_MODEL in .env)"
                 )
             else:
-                printer("  Action  : Set GROQ_API_KEY (and optionally GROQ_MODEL) in .env")
+                printer(
+                    "  Action  : Set GROQ_API_KEY (and optionally GROQ_MODEL) in .env"
+                )
         if not mongo_ok:
             printer("  Action  : Start MongoDB or check MONGODB_URI in .env")
     else:
@@ -593,10 +605,12 @@ def _dry_run_company(
 
 # ── Thread-pool workers ──────────────────────────────────────────────────────
 
+
 def _is_already_saved(ticker: str) -> bool:
     """Return True if an earnings document for *ticker* already exists in MongoDB for the current year."""
     from datetime import datetime, timezone
     from earnings_agents.integrations.mongo import get_collection
+
     year = datetime.now(timezone.utc).year
     doc_id = f"{ticker}_{year}_latest"
     try:
@@ -625,13 +639,18 @@ def _run_company_parallel(args: tuple) -> dict:
     # The SAME presenter the backfill CLI uses — one implementation, so both
     # paths print byte-identical stage/step/[llm]/[tool]/[db] output.
     presenter = RunPresenter(
-        name, label=label, progress=progress, task=company_task,
+        name,
+        label=label,
+        progress=progress,
+        task=company_task,
     )
     if info.get("quiet"):
         presenter.quiet = True
         presenter.silent_console = True
     presenter.install()
-    result = _run_company(graph, info, printer=lambda _: None, target_statements=target_statements)
+    result = _run_company(
+        graph, info, printer=lambda _: None, target_statements=target_statements
+    )
     RunPresenter.uninstall()
 
     desc, _ok = presenter.result_description(result)
@@ -656,12 +675,20 @@ def _dry_run_company_parallel(args: tuple) -> dict:
         return {"_dry_run_verdict": "ready", "status": "skipped", "ticker": ticker}
 
     company_task = progress.add_task(f"{label}  checking\u2026", total=None)
-    result = _dry_run_company(info, printer=lambda _: None, target_statements=target_statements)
+    result = _dry_run_company(
+        info, printer=lambda _: None, target_statements=target_statements
+    )
     verdict = result.get("_dry_run_verdict", "?")
-    color = {"ready": "green", "warning": "yellow", "blocked": "red"}.get(verdict, "white")
+    color = {"ready": "green", "warning": "yellow", "blocked": "red"}.get(
+        verdict, "white"
+    )
     verdict_label = verdict
-    progress.update(company_task, total=1, completed=1,
-                    description=f"[{color}]{name}[/]  {verdict_label}")
+    progress.update(
+        company_task,
+        total=1,
+        completed=1,
+        description=f"[{color}]{name}[/]  {verdict_label}",
+    )
     progress.update(overall_task, advance=1)
     return result
 
@@ -802,7 +829,7 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         default=False,
         help=(
-"Save the document to MongoDB even when high-severity findings are unresolved."
+            "Save the document to MongoDB even when high-severity findings are unresolved."
         ),
     )
     parser.add_argument(
@@ -830,7 +857,9 @@ def main(argv: list[str] | None = None) -> None:
 
     try:
         target_statements: list[str] = (
-            parse_statement_list(args.statements) if args.statements else TARGET_STATEMENTS
+            parse_statement_list(args.statements)
+            if args.statements
+            else TARGET_STATEMENTS
         )
     except ValueError as exc:
         parser.error(str(exc))
@@ -840,10 +869,13 @@ def main(argv: list[str] | None = None) -> None:
         # module at save time, so this override is honored.  (Setting
         # graph.STRICT_ACCURACY did nothing: the graph never reads it.)
         import earnings_agents.config as _cfg
+
         _cfg.STRICT_ACCURACY = False
-        print("  [config]  --allow-inconsistent: STRICT_ACCURACY disabled "
-              "(high-severity findings will not block the save; values with "
-              "an unconfirmed currency are still omitted, never assumed USD)")
+        print(
+            "  [config]  --allow-inconsistent: STRICT_ACCURACY disabled "
+            "(high-severity findings will not block the save; values with "
+            "an unconfirmed currency are still omitted, never assumed USD)"
+        )
 
     companies = _resolve_companies(args.cik, args.ticker)
     if not companies:
@@ -857,6 +889,7 @@ def main(argv: list[str] | None = None) -> None:
     resolved_pdf: str | None = None
     if args.pdf_path:
         from pathlib import Path as _Path
+
         p = _Path(args.pdf_path).expanduser().resolve()
         if not p.is_file():
             parser.error(f"PDF file not found: {args.pdf_path}")
@@ -928,7 +961,9 @@ def main(argv: list[str] | None = None) -> None:
         llm_label = f"ollama:{OLLAMA_MODEL}"
     if args.verbose and not args.quiet:
         _progress.console.print(f"[bold cyan]LLM[/]      : {llm_label}")
-        _progress.console.print(f"[bold cyan]Statements[/] : {', '.join(target_statements)}")
+        _progress.console.print(
+            f"[bold cyan]Statements[/] : {', '.join(target_statements)}"
+        )
 
     if args.dry_run:
         total = len(companies)
@@ -942,7 +977,9 @@ def main(argv: list[str] | None = None) -> None:
             if total == 1:
                 results.append(_dry_run_company_parallel(worker_args[0]))
             else:
-                with concurrent.futures.ThreadPoolExecutor(max_workers=args.max_workers) as pool:
+                with concurrent.futures.ThreadPoolExecutor(
+                    max_workers=args.max_workers
+                ) as pool:
                     for future in concurrent.futures.as_completed(
                         pool.submit(_dry_run_company_parallel, wa) for wa in worker_args
                     ):
@@ -965,6 +1002,7 @@ def main(argv: list[str] | None = None) -> None:
     # Live run
     if args.guidance_only:
         from earnings_agents.graph import build_guidance_only_graph
+
         graph = build_guidance_only_graph()
     else:
         graph = build_graph()
@@ -979,7 +1017,9 @@ def main(argv: list[str] | None = None) -> None:
         if total == 1:
             results.append(_run_company_parallel(worker_args[0]))
         else:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=args.max_workers) as pool:
+            with concurrent.futures.ThreadPoolExecutor(
+                max_workers=args.max_workers
+            ) as pool:
                 for future in concurrent.futures.as_completed(
                     pool.submit(_run_company_parallel, wa) for wa in worker_args
                 ):
@@ -1009,4 +1049,3 @@ def main(argv: list[str] | None = None) -> None:
 
 if __name__ == "__main__":
     main()
-

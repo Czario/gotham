@@ -4,6 +4,7 @@ The hierarchy agent is authoritative and ``HIERARCHY_AGENT_FAILURE_POLICY=block`
 means an unretried provider timeout blocks the whole filing, so the retry count
 actually reaching ``ChatOpenAI`` is a correctness property, not a tuning detail.
 """
+
 from __future__ import annotations
 
 import sys
