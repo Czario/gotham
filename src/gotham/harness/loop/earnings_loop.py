@@ -19,6 +19,8 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from gotham.infrastructure.config import earnings as config
 from gotham.application.earnings.prompts import FINALIZE_DESCRIPTION
 from gotham.infrastructure.config.earnings import LLM_PROVIDER
+from gotham.harness.tools.caps import cap_tool_result
+from gotham.harness.tools.registry import ToolRegistry
 from gotham.harness.tracing.hooks import report_call
 from gotham.infrastructure.llm.factory import build_earnings_chat_llm as build_chat_llm
 
@@ -450,6 +452,7 @@ def run_agent_loop(
         return None
 
     llm_with_tools = chat_llm.bind_tools(all_tools)
+    registry = ToolRegistry(all_tools)
     messages: list = [
         SystemMessage(content=system_prompt),
         HumanMessage(content=initial_message),
@@ -572,25 +575,14 @@ def run_agent_loop(
                     )
                 )
             else:
-                tool_fn = next((t for t in all_tools if t.name == tool_name), None)
-                if tool_fn is not None:
-                    try:
-                        result = tool_fn.invoke(tool_args)
-                    except Exception as exc:
-                        result = f"Tool error: {exc}"
-                else:
-                    result = f"Unknown tool: {tool_name}"
+                result, _ = registry.invoke(tool_name, tool_args)
 
                 if isinstance(result, str) and result.startswith(
                     ("Tool error", "Unknown tool")
                 ):
                     report_call(f"  [tool]  ✗ {result[:120]}")
 
-                if isinstance(result, str) and len(result) > _TOOL_RESULT_CAPS.get(
-                    tool_name, 8000
-                ):
-                    cap = _TOOL_RESULT_CAPS.get(tool_name, 8000)
-                    result = result[:cap] + "\n... (truncated)"
+                result = cap_tool_result(tool_name, result, _TOOL_RESULT_CAPS)
                 tool_messages.append(
                     ToolMessage(content=str(result), tool_call_id=tool_call_id)
                 )

@@ -25,6 +25,8 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from gotham.application.filings.agents.guidance.prompts import FINALIZE_DESCRIPTION
 from gotham.infrastructure.config.filings import LLM_PROVIDER
 from gotham.harness.tracing.hooks import report_call, report_detail
+from gotham.harness.tools.caps import cap_tool_result
+from gotham.harness.tools.registry import ToolRegistry
 from gotham.infrastructure.llm.factory import build_filings_chat_llm as build_chat_llm
 
 logger = logging.getLogger(__name__)
@@ -45,7 +47,6 @@ _TOOL_RESULT_CAPS: dict[str, int] = {
     "preview_hierarchy": 60_000,
     "lint_hierarchy": 16_000,
 }
-_DEFAULT_TOOL_RESULT_CAP = 8_000
 
 
 class AgentProviderError(RuntimeError):
@@ -260,6 +261,7 @@ def run_agent_loop(
             return None
 
     llm_with_tools = chat_llm.bind_tools(all_tools)
+    registry = ToolRegistry(all_tools)
     messages: list = [
         SystemMessage(content=system_prompt),
         HumanMessage(content=initial_message),
@@ -467,18 +469,7 @@ def run_agent_loop(
                         )
                         continue
 
-                tool_fn = next((t for t in all_tools if t.name == tool_name), None)
-                if tool_fn is not None:
-                    _t_tool = time.perf_counter()
-                    try:
-                        result = tool_fn.invoke(tool_args)
-                        _tool_dur = time.perf_counter() - _t_tool
-                    except Exception as exc:  # noqa: BLE001
-                        _tool_dur = time.perf_counter() - _t_tool
-                        result = f"Tool error: {exc}"
-                else:
-                    _tool_dur = 0.0
-                    result = f"Unknown tool: {tool_name}"
+                result, _tool_dur = registry.invoke(tool_name, tool_args)
 
                 if callable(after_tool_callback):
                     post_res = after_tool_callback(tool_name, tool_args, result)
@@ -496,10 +487,7 @@ def run_agent_loop(
                     _elapsed,
                 )
 
-                if isinstance(result, str):
-                    cap = _TOOL_RESULT_CAPS.get(tool_name, _DEFAULT_TOOL_RESULT_CAP)
-                    if len(result) > cap:
-                        result = result[:cap] + "\n... (truncated)"
+                result = cap_tool_result(tool_name, result, _TOOL_RESULT_CAPS)
                 tool_messages.append(
                     ToolMessage(content=str(result), tool_call_id=tool_call_id)
                 )
