@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tiny stand-in for the dei taxonomy. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+  xmlns:xbrli="http://www.xbrl.org/2003/instance"
+  targetNamespace="http://xbrl.sec.gov/dei/2023" elementFormDefault="qualified">
+  <xs:import namespace="http://www.xbrl.org/2003/instance" schemaLocation="http://www.xbrl.org/2003/xbrl-instance-2003-12-31.xsd"/>
+  <xs:element id="dei_DocumentType" name="DocumentType" type="xbrli:stringItemType" substitutionGroup="xbrli:item" nillable="true" xbrli:periodType="duration"/>
+  <xs:element id="dei_DocumentPeriodEndDate" name="DocumentPeriodEndDate" type="xbrli:dateItemType" substitutionGroup="xbrli:item" nillable="true" xbrli:periodType="duration"/>
+  <xs:element id="dei_DocumentFiscalYearFocus" name="DocumentFiscalYearFocus" type="xbrli:gYearItemType" substitutionGroup="xbrli:item" nillable="true" xbrli:periodType="duration"/>
+  <xs:element id="dei_DocumentFiscalPeriodFocus" name="DocumentFiscalPeriodFocus" type="xbrli:stringItemType" substitutionGroup="xbrli:item" nillable="true" xbrli:periodType="duration"/>
+  <xs:element id="dei_EntityRegistrantName" name="EntityRegistrantName" type="xbrli:stringItemType" substitutionGroup="xbrli:item" nillable="true" xbrli:periodType="duration"/>
+  <xs:element id="dei_EntityCentralIndexKey" name="EntityCentralIndexKey" type="xbrli:stringItemType" substitutionGroup="xbrli:item" nillable="true" xbrli:periodType="duration"/>
+  <xs:element id="dei_CurrentFiscalYearEndDate" name="CurrentFiscalYearEndDate" type="xbrli:gMonthDayItemType" substitutionGroup="xbrli:item" nillable="true" xbrli:periodType="duration"/>
+</xs:schema>

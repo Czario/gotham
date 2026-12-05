@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<link:linkbase xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <link:roleRef roleURI="http://tiny.example/role/IncomeStatement" xlink:type="simple" xlink:href="tiny.xsd#IncomeStatement"/>
+  <link:calculationLink xlink:type="extended" xlink:role="http://tiny.example/role/IncomeStatement">
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_GrossProfit" xlink:label="gp"/>
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_Revenues" xlink:label="rev"/>
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_CostOfRevenue" xlink:label="cor"/>
+    <link:calculationArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/summation-item" xlink:from="gp" xlink:to="rev" order="1" weight="1"/>
+    <link:calculationArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/summation-item" xlink:from="gp" xlink:to="cor" order="2" weight="-1"/>
+  </link:calculationLink>
+</link:linkbase>

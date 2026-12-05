@@ -4,6 +4,30 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-05: Refactor S3.7: XBRL parsers into infrastructure
+
+**Done** (decisions D-29):
+- Added an offline golden extraction & presentation snapshot test
+  (`tests/characterization/test_xbrl_extraction_golden.py`) against a tiny
+  self-contained 10-K fixture (`tests/fixtures/xbrl/tiny/`), verified
+  deterministic across hash seeds.
+- Moved 9 XBRL modules byte-identical except import lines with `make move`:
+  `core/extractors/{xbrl_parser,sec_presentation_extractor,sec_data_extractors,dimensional_data_extractor,dimensional_filters,dimensional_context_filters}.py`,
+  `core/processors/statement_processor.py`,
+  `core/transformers/{advanced_transformers,data_transformers}.py` →
+  `src/gotham/infrastructure/xbrl/`. Zero layer-rule exceptions needed.
+- Added `tests/characterization/test_sec_client_fallbacks.py` so `ticker_resolver`
+  and `SECAPIClient` error-handling branches do not depend on xdist worker order.
+
+**`make check`:** OK. 480 files formatted; ruff clean; import contracts 3 kept;
+33 architecture tests; basedpyright 0 errors; `make test` 1491 passed,
+3 skipped, 23 xfailed; coverage 57.2% (floor 54.2% → raised to 57.2%);
+integration passed; e2e passed; pip-audit no new advisories; semgrep clean;
+gitleaks passed.
+
+**Next:** S3.8 (SEC HTML verification gate, move only), S3.9 (LLM providers,
+observability, tracing hooks), then STOP 3.
+
 ## 2026-12-05: Refactor S3.6: SEC and document adapters into infrastructure
 
 **Done** (decisions D-28): 9 modules moved byte-identical except import lines

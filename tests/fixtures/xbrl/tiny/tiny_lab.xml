@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<link:linkbase xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:xlink="http://www.w3.org/1999/xlink" xml:lang="en-US">
+  <link:labelLink xlink:type="extended" xlink:role="http://www.xbrl.org/2003/role/link">
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_IncomeStatementAbstract" xlink:label="abs_loc"/>
+    <link:label xlink:type="resource" xlink:label="abs_lab" xlink:role="http://www.xbrl.org/2003/role/label" xml:lang="en-US">Income Statement [Abstract]</link:label>
+    <link:labelArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label" xlink:from="abs_loc" xlink:to="abs_lab"/>
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_Revenues" xlink:label="rev_loc"/>
+    <link:label xlink:type="resource" xlink:label="rev_lab" xlink:role="http://www.xbrl.org/2003/role/label" xml:lang="en-US">Net sales</link:label>
+    <link:labelArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label" xlink:from="rev_loc" xlink:to="rev_lab"/>
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_CostOfRevenue" xlink:label="cor_loc"/>
+    <link:label xlink:type="resource" xlink:label="cor_lab" xlink:role="http://www.xbrl.org/2003/role/label" xml:lang="en-US">Cost of sales</link:label>
+    <link:labelArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label" xlink:from="cor_loc" xlink:to="cor_lab"/>
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_GrossProfit" xlink:label="gp_loc"/>
+    <link:label xlink:type="resource" xlink:label="gp_lab" xlink:role="http://www.xbrl.org/2003/role/label" xml:lang="en-US">Gross margin</link:label>
+    <link:labelArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label" xlink:from="gp_loc" xlink:to="gp_lab"/>
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_NetIncomeLoss" xlink:label="ni_loc"/>
+    <link:label xlink:type="resource" xlink:label="ni_lab" xlink:role="http://www.xbrl.org/2003/role/label" xml:lang="en-US">Net income</link:label>
+    <link:labelArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label" xlink:from="ni_loc" xlink:to="ni_lab"/>
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_StatementOfFinancialPositionAbstract" xlink:label="bs_loc"/>
+    <link:label xlink:type="resource" xlink:label="bs_lab" xlink:role="http://www.xbrl.org/2003/role/label" xml:lang="en-US">Statement of Financial Position [Abstract]</link:label>
+    <link:labelArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label" xlink:from="bs_loc" xlink:to="bs_lab"/>
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_Cash" xlink:label="cash_loc"/>
+    <link:label xlink:type="resource" xlink:label="cash_lab" xlink:role="http://www.xbrl.org/2003/role/label" xml:lang="en-US">Cash and cash equivalents</link:label>
+    <link:labelArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label" xlink:from="cash_loc" xlink:to="cash_lab"/>
+    <link:loc xlink:type="locator" xlink:href="tiny-gaap.xsd#us-gaap_Assets" xlink:label="assets_loc"/>
+    <link:label xlink:type="resource" xlink:label="assets_lab" xlink:role="http://www.xbrl.org/2003/role/label" xml:lang="en-US">Total assets</link:label>
+    <link:labelArc xlink:type="arc" xlink:arcrole="http://www.xbrl.org/2003/arcrole/concept-label" xlink:from="assets_loc" xlink:to="assets_lab"/>
+  </link:labelLink>
+</link:linkbase>

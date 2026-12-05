@@ -1,0 +1,388 @@
+{
+  "outside_presentation_concepts": [],
+  "rendered_html_tables": {},
+  "statements": {
+    "balancesheet": {
+      "comparative_periods": {
+        "2022-10-01 00:00:00": {
+          "concepts": [
+            {
+              "calc_parent_concept": null,
+              "concept": "us-gaap:Cash",
+              "context_id": "I2022",
+              "decimals": "-6",
+              "end_date": "2022-09-30",
+              "fact_id": null,
+              "label": "Cash and cash equivalents",
+              "parent_concept": "us-gaap:StatementOfFinancialPositionAbstract",
+              "period": "2022-10-01 00:00:00",
+              "period_type": "instant",
+              "reading_order": 2,
+              "start_date": null,
+              "unit": "USD",
+              "value": 200000000.0
+            },
+            {
+              "calc_parent_concept": null,
+              "concept": "us-gaap:Assets",
+              "context_id": "I2022",
+              "decimals": "-6",
+              "end_date": "2022-09-30",
+              "fact_id": null,
+              "label": "us-gaap:Assets",
+              "parent_concept": "us-gaap:StatementOfFinancialPositionAbstract",
+              "period": "2022-10-01 00:00:00",
+              "period_type": "instant",
+              "reading_order": 3,
+              "start_date": null,
+              "unit": "USD",
+              "value": 1800000000.0
+            }
+          ],
+          "dimensional_facts": []
+        }
+      },
+      "concrete_concepts": [
+        "us-gaap:Cash",
+        "us-gaap:Assets"
+      ],
+      "description": "0003 - Statement - CONSOLIDATED BALANCE SHEETS",
+      "dimensional_breakdowns": {},
+      "nodes": [
+        {
+          "abstract": true,
+          "calc_parent_concept": null,
+          "calc_weight": null,
+          "calculation_children": [],
+          "calculation_parents": [],
+          "concept": "us-gaap:StatementOfFinancialPositionAbstract",
+          "dimensional_members": [],
+          "expected_display_sign": null,
+          "is_negated_label": false,
+          "label": "Statement of Financial Position [Abstract]",
+          "level": 0,
+          "order": 0.0,
+          "parent_concept": null,
+          "period": "",
+          "preferred_label_role": null,
+          "reading_order": 1,
+          "sec_parent_concept": null,
+          "value": null
+        },
+        {
+          "abstract": false,
+          "calc_parent_concept": null,
+          "calc_weight": null,
+          "calculation_children": [],
+          "calculation_parents": [],
+          "concept": "us-gaap:Cash",
+          "dimensional_members": [],
+          "expected_display_sign": 1,
+          "is_negated_label": false,
+          "label": "Cash and cash equivalents",
+          "level": 1,
+          "order": 1.0,
+          "parent_concept": "us-gaap:StatementOfFinancialPositionAbstract",
+          "period": "2023-10-01 00:00:00",
+          "preferred_label_role": null,
+          "reading_order": 2,
+          "sec_parent_concept": "us-gaap:StatementOfFinancialPositionAbstract",
+          "value": 250000000.0
+        },
+        {
+          "abstract": false,
+          "calc_parent_concept": null,
+          "calc_weight": null,
+          "calculation_children": [],
+          "calculation_parents": [],
+          "concept": "us-gaap:Assets",
+          "dimensional_members": [],
+          "expected_display_sign": 1,
+          "is_negated_label": false,
+          "label": "us-gaap:Assets",
+          "level": 1,
+          "order": 2.0,
+          "parent_concept": "us-gaap:StatementOfFinancialPositionAbstract",
+          "period": "2023-10-01 00:00:00",
+          "preferred_label_role": "http://www.xbrl.org/2003/role/totalLabel",
+          "reading_order": 3,
+          "sec_parent_concept": "us-gaap:StatementOfFinancialPositionAbstract",
+          "value": 2000000000.0
+        }
+      ],
+      "role_uri": "http://tiny.example/role/BalanceSheet"
+    },
+    "income": {
+      "comparative_periods": {
+        "2021-10-01 00:00:00 to 2022-10-01 00:00:00": {
+          "concepts": [
+            {
+              "calc_parent_concept": "us-gaap:GrossProfit",
+              "concept": "us-gaap:Revenues",
+              "context_id": "FY2022",
+              "decimals": "-6",
+              "end_date": "2022-09-30",
+              "fact_id": null,
+              "label": "Net sales",
+              "parent_concept": "us-gaap:IncomeStatementAbstract",
+              "period": "2021-10-01 00:00:00 to 2022-10-01 00:00:00",
+              "period_type": "duration",
+              "reading_order": 2,
+              "start_date": "2021-10-01",
+              "unit": "USD",
+              "value": 900000000.0
+            },
+            {
+              "calc_parent_concept": "us-gaap:GrossProfit",
+              "concept": "us-gaap:CostOfRevenue",
+              "context_id": "FY2022",
+              "decimals": "-6",
+              "end_date": "2022-09-30",
+              "fact_id": null,
+              "label": "us-gaap:CostOfRevenue",
+              "parent_concept": "us-gaap:IncomeStatementAbstract",
+              "period": "2021-10-01 00:00:00 to 2022-10-01 00:00:00",
+              "period_type": "duration",
+              "reading_order": 3,
+              "start_date": "2021-10-01",
+              "unit": "USD",
+              "value": 550000000.0
+            },
+            {
+              "calc_parent_concept": null,
+              "concept": "us-gaap:GrossProfit",
+              "context_id": "FY2022",
+              "decimals": "-6",
+              "end_date": "2022-09-30",
+              "fact_id": null,
+              "label": "us-gaap:GrossProfit",
+              "parent_concept": "us-gaap:IncomeStatementAbstract",
+              "period": "2021-10-01 00:00:00 to 2022-10-01 00:00:00",
+              "period_type": "duration",
+              "reading_order": 4,
+              "start_date": "2021-10-01",
+              "unit": "USD",
+              "value": 350000000.0
+            },
+            {
+              "calc_parent_concept": null,
+              "concept": "us-gaap:NetIncomeLoss",
+              "context_id": "FY2022",
+              "decimals": "-6",
+              "end_date": "2022-09-30",
+              "fact_id": null,
+              "label": "Net income",
+              "parent_concept": "us-gaap:IncomeStatementAbstract",
+              "period": "2021-10-01 00:00:00 to 2022-10-01 00:00:00",
+              "period_type": "duration",
+              "reading_order": 5,
+              "start_date": "2021-10-01",
+              "unit": "USD",
+              "value": 120000000.0
+            }
+          ],
+          "dimensional_facts": []
+        }
+      },
+      "concrete_concepts": [
+        "us-gaap:Revenues",
+        "us-gaap:CostOfRevenue",
+        "us-gaap:GrossProfit",
+        "us-gaap:NetIncomeLoss"
+      ],
+      "description": "0002 - Statement - CONSOLIDATED STATEMENTS OF OPERATIONS",
+      "dimensional_breakdowns": {
+        "us-gaap:CostOfRevenue": [
+          {
+            "axis": null,
+            "label": null,
+            "member": null,
+            "period": "2022-10-01 00:00:00 to 2023-10-01 00:00:00",
+            "value": 600000000.0
+          }
+        ],
+        "us-gaap:GrossProfit": [
+          {
+            "axis": null,
+            "label": null,
+            "member": null,
+            "period": "2022-10-01 00:00:00 to 2023-10-01 00:00:00",
+            "value": 400000000.0
+          }
+        ],
+        "us-gaap:NetIncomeLoss": [
+          {
+            "axis": null,
+            "label": null,
+            "member": null,
+            "period": "2022-10-01 00:00:00 to 2023-10-01 00:00:00",
+            "value": 150000000.0
+          }
+        ],
+        "us-gaap:Revenues": [
+          {
+            "axis": null,
+            "label": null,
+            "member": null,
+            "period": "2022-10-01 00:00:00 to 2023-10-01 00:00:00",
+            "value": 1000000000.0
+          }
+        ]
+      },
+      "nodes": [
+        {
+          "abstract": true,
+          "calc_parent_concept": null,
+          "calc_weight": null,
+          "calculation_children": [],
+          "calculation_parents": [],
+          "concept": "us-gaap:IncomeStatementAbstract",
+          "dimensional_members": [],
+          "expected_display_sign": null,
+          "is_negated_label": false,
+          "label": "Income Statement [Abstract]",
+          "level": 0,
+          "order": 0.0,
+          "parent_concept": null,
+          "period": "",
+          "preferred_label_role": null,
+          "reading_order": 1,
+          "sec_parent_concept": null,
+          "value": null
+        },
+        {
+          "abstract": false,
+          "calc_parent_concept": "us-gaap:GrossProfit",
+          "calc_weight": 1.0,
+          "calculation_children": [],
+          "calculation_parents": [
+            {
+              "concept": "us-gaap:GrossProfit",
+              "weight": 1.0
+            }
+          ],
+          "concept": "us-gaap:Revenues",
+          "dimensional_members": [
+            {
+              "axis": null,
+              "label": null,
+              "member": null,
+              "period": "2022-10-01 00:00:00 to 2023-10-01 00:00:00",
+              "value": 1000000000.0
+            }
+          ],
+          "expected_display_sign": 1,
+          "is_negated_label": false,
+          "label": "Net sales",
+          "level": 1,
+          "order": 1.0,
+          "parent_concept": "us-gaap:IncomeStatementAbstract",
+          "period": "2022-10-01 00:00:00 to 2023-10-01 00:00:00",
+          "preferred_label_role": null,
+          "reading_order": 2,
+          "sec_parent_concept": "us-gaap:IncomeStatementAbstract",
+          "value": 1000000000.0
+        },
+        {
+          "abstract": false,
+          "calc_parent_concept": "us-gaap:GrossProfit",
+          "calc_weight": -1.0,
+          "calculation_children": [],
+          "calculation_parents": [
+            {
+              "concept": "us-gaap:GrossProfit",
+              "weight": -1.0
+            }
+          ],
+          "concept": "us-gaap:CostOfRevenue",
+          "dimensional_members": [
+            {
+              "axis": null,
+              "label": null,
+              "member": null,
+              "period": "2022-10-01 00:00:00 to 2023-10-01 00:00:00",
+              "value": 600000000.0
+            }
+          ],
+          "expected_display_sign": 1,
+          "is_negated_label": true,
+          "label": "us-gaap:CostOfRevenue",
+          "level": 1,
+          "order": 2.0,
+          "parent_concept": "us-gaap:IncomeStatementAbstract",
+          "period": "2022-10-01 00:00:00 to 2023-10-01 00:00:00",
+          "preferred_label_role": "http://www.xbrl.org/2009/role/negatedLabel",
+          "reading_order": 3,
+          "sec_parent_concept": "us-gaap:IncomeStatementAbstract",
+          "value": 600000000.0
+        },
+        {
+          "abstract": false,
+          "calc_parent_concept": null,
+          "calc_weight": null,
+          "calculation_children": [
+            {
+              "concept": "us-gaap:Revenues",
+              "weight": 1.0
+            },
+            {
+              "concept": "us-gaap:CostOfRevenue",
+              "weight": -1.0
+            }
+          ],
+          "calculation_parents": [],
+          "concept": "us-gaap:GrossProfit",
+          "dimensional_members": [
+            {
+              "axis": null,
+              "label": null,
+              "member": null,
+              "period": "2022-10-01 00:00:00 to 2023-10-01 00:00:00",
+              "value": 400000000.0
+            }
+          ],
+          "expected_display_sign": 1,
+          "is_negated_label": false,
+          "label": "us-gaap:GrossProfit",
+          "level": 1,
+          "order": 3.0,
+          "parent_concept": "us-gaap:IncomeStatementAbstract",
+          "period": "2022-10-01 00:00:00 to 2023-10-01 00:00:00",
+          "preferred_label_role": "http://www.xbrl.org/2003/role/totalLabel",
+          "reading_order": 4,
+          "sec_parent_concept": "us-gaap:IncomeStatementAbstract",
+          "value": 400000000.0
+        },
+        {
+          "abstract": false,
+          "calc_parent_concept": null,
+          "calc_weight": null,
+          "calculation_children": [],
+          "calculation_parents": [],
+          "concept": "us-gaap:NetIncomeLoss",
+          "dimensional_members": [
+            {
+              "axis": null,
+              "label": null,
+              "member": null,
+              "period": "2022-10-01 00:00:00 to 2023-10-01 00:00:00",
+              "value": 150000000.0
+            }
+          ],
+          "expected_display_sign": 1,
+          "is_negated_label": false,
+          "label": "Net income",
+          "level": 1,
+          "order": 4.0,
+          "parent_concept": "us-gaap:IncomeStatementAbstract",
+          "period": "2022-10-01 00:00:00 to 2023-10-01 00:00:00",
+          "preferred_label_role": null,
+          "reading_order": 5,
+          "sec_parent_concept": "us-gaap:IncomeStatementAbstract",
+          "value": 150000000.0
+        }
+      ],
+      "role_uri": "http://tiny.example/role/IncomeStatement"
+    }
+  }
+}

@@ -50,7 +50,7 @@ def make_normalize_node(norm_service: Any) -> Callable[[dict], dict]:
         sec_pres = state.get("sec_presentation")
         if not sec_pres and statement_docs:
             try:
-                from core.extractors.sec_presentation_extractor import (
+                from gotham.infrastructure.xbrl.presentation import (
                     build_sec_presentation_snapshot,
                 )
 

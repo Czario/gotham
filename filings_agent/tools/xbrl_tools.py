@@ -113,7 +113,7 @@ def execute_xbrl_extraction(
     """
     if financial_processor is None:
         try:
-            from core.processors.statement_processor import (
+            from gotham.infrastructure.xbrl.statement_processor import (
                 EnhancedFinancialStatementProcessor,
             )
 

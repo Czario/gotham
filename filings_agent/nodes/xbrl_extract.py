@@ -29,7 +29,7 @@ def make_xbrl_extract_node(
             sec_pres = state.get("sec_presentation")
             if not sec_pres:
                 try:
-                    from core.extractors.sec_presentation_extractor import (
+                    from gotham.infrastructure.xbrl.presentation import (
                         build_sec_presentation_snapshot,
                     )
 
@@ -128,7 +128,7 @@ def make_xbrl_extract_node(
                     )
 
                 if not statements:
-                    from core.extractors.sec_presentation_extractor import (
+                    from gotham.infrastructure.xbrl.presentation import (
                         parse_rendered_sec_html_tables,
                     )
 
@@ -195,7 +195,7 @@ def make_xbrl_extract_node(
                 statement_docs.append({"statement_type": st_type, "data": st_data})
 
         try:
-            from core.extractors.sec_presentation_extractor import (
+            from gotham.infrastructure.xbrl.presentation import (
                 build_sec_presentation_snapshot,
             )
 
