@@ -19,7 +19,7 @@ import time
 from collections import deque
 from typing import Any
 
-from filings_agent.config import (
+from gotham.infrastructure.config.filings import (
     DEEPSEEK_API_KEY,
     DEEPSEEK_BASE_URL,
     DEEPSEEK_REASONING_EFFORT,
@@ -477,7 +477,7 @@ def _configured_chat_retries() -> int:
     Read off the config module rather than bound at import so a test (or an
     operator reloading config) can change it without reimporting this module.
     """
-    from filings_agent import config
+    from gotham.infrastructure.config import filings as config
 
     try:
         val = int(getattr(config, "LLM_CHAT_MAX_RETRIES", 1))
@@ -517,7 +517,7 @@ def build_chat_llm(
     if max_retries is None:
         retries = _configured_chat_retries()
     else:
-        from filings_agent import config
+        from gotham.infrastructure.config import filings as config
 
         retries = min(
             int(getattr(config, "MAX_RETRY_LIMIT", 3)), max(0, int(max_retries))

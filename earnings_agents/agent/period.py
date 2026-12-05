@@ -303,7 +303,7 @@ def run_period_detection(
     remember_period_tool = None
     if cik:
         try:
-            from earnings_agents.config import MEMORY_ENABLED
+            from gotham.infrastructure.config.earnings import MEMORY_ENABLED
 
             if MEMORY_ENABLED:
                 from earnings_agents.agent.memory import (

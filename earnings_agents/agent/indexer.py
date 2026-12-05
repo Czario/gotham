@@ -26,7 +26,7 @@ import logging
 import time
 from typing import Any
 
-from earnings_agents.config import LLM_PROVIDER
+from gotham.infrastructure.config.earnings import LLM_PROVIDER
 
 logger = logging.getLogger(__name__)
 
@@ -148,7 +148,10 @@ def _build_indexer_llm() -> Any:
     falling back to the default provider when the routed provider's API key is
     missing — the indexer must never fail a run on its own.
     """
-    from earnings_agents.config import INDEX_LLM_MODEL, INDEX_LLM_PROVIDER
+    from gotham.infrastructure.config.earnings import (
+        INDEX_LLM_MODEL,
+        INDEX_LLM_PROVIDER,
+    )
     from earnings_agents.llm import build_llm
 
     provider = (INDEX_LLM_PROVIDER or "").strip().lower() or None

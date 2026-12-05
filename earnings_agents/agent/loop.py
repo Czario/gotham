@@ -16,9 +16,9 @@ from typing import Any, Callable
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
-from earnings_agents import config
+from gotham.infrastructure.config import earnings as config
 from earnings_agents.agent.prompts import FINALIZE_DESCRIPTION
-from earnings_agents.config import LLM_PROVIDER
+from gotham.infrastructure.config.earnings import LLM_PROVIDER
 from earnings_agents.hooks import report_call
 from earnings_agents.llm import build_chat_llm
 

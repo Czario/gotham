@@ -54,7 +54,7 @@ def has_native_google_adk() -> bool:
 
 def build_adk_model(provider: Optional[str] = None) -> Any:
     """Build an ADK model specification (native Gemini string or LiteLlm wrapper)."""
-    from filings_agent import config
+    from gotham.infrastructure.config import filings as config
 
     prov = (provider or config.LLM_PROVIDER).strip().lower()
     model_name = config.get_model_name(prov)

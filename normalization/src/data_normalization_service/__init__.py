@@ -8,7 +8,7 @@ into a structured MongoDB database format with proper hierarchy and period manag
 __version__ = "0.2.0"
 __author__ = "TrueGrids"
 
-from .core.config import AppConfig
+from gotham.infrastructure.config.normalization import AppConfig
 from .services.normalization_service import FinancialNormalizationService
 
 __all__ = ["AppConfig", "FinancialNormalizationService"]

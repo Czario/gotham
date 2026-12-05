@@ -32,7 +32,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
-from earnings_agents.config import NORMALIZE_DB_NAME
+from gotham.infrastructure.config.earnings import NORMALIZE_DB_NAME
 
 logger = logging.getLogger(__name__)
 

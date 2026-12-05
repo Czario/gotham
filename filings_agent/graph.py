@@ -94,7 +94,7 @@ def build_filing_graph(
     def _normalize_and_start_guidance(state: dict) -> dict:
         out = _norm_node(state)
         if out.get("status") == "normalized":
-            from . import config
+            from gotham.infrastructure.config import filings as config
 
             if config.GUIDANCE_ENABLED:
                 from concurrent.futures import ThreadPoolExecutor

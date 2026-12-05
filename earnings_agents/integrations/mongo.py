@@ -9,7 +9,11 @@ from typing import Optional
 from pymongo import MongoClient
 from pymongo.collection import Collection
 
-from earnings_agents.config import MONGODB_COLLECTION, MONGODB_DB, MONGODB_URI
+from gotham.infrastructure.config.earnings import (
+    MONGODB_COLLECTION,
+    MONGODB_DB,
+    MONGODB_URI,
+)
 
 logger = logging.getLogger(__name__)
 

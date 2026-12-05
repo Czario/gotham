@@ -10,7 +10,7 @@ import argparse
 from pathlib import Path
 from typing import List
 
-from data_normalization_service.core.config import AppConfig
+from gotham.infrastructure.config.normalization import AppConfig
 from data_normalization_service.core.logging_config import (
     setup_logging as setup_comprehensive_logging,
     get_logger,

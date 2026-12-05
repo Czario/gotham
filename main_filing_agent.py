@@ -124,7 +124,7 @@ def load_fixture_state(path: str | Path) -> dict:
 
 def _build_norm_service():
     """Build the normalization service from the environment (``.env``)."""
-    from data_normalization_service.core.config import AppConfig
+    from gotham.infrastructure.config.normalization import AppConfig
     from data_normalization_service.services.normalization_service import (
         FinancialNormalizationService,
     )

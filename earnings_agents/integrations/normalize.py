@@ -20,7 +20,7 @@ from pymongo import MongoClient, UpdateOne
 
 from gotham.domain.earnings.currency import is_currency_code
 from gotham.domain.earnings.period import DetectedPeriod, format_period_label
-from earnings_agents.config import MONGODB_URI, NORMALIZE_DB_NAME
+from gotham.infrastructure.config.earnings import MONGODB_URI, NORMALIZE_DB_NAME
 
 logger = logging.getLogger(__name__)
 

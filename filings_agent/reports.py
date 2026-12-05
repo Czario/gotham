@@ -96,7 +96,7 @@ def build_report_store() -> Optional[ValidationReportStore]:
     try:
         from pymongo import MongoClient
 
-        from .config import DATABASE_NAME, MONGODB_URI
+        from gotham.infrastructure.config.filings import DATABASE_NAME, MONGODB_URI
 
         return ValidationReportStore(MongoClient(MONGODB_URI)[DATABASE_NAME])
     except Exception as exc:  # noqa: BLE001 — report storage is best-effort

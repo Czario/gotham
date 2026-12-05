@@ -25,7 +25,7 @@ import uuid
 
 from gotham.domain.forms import parse_statement_list
 from earnings_agents.cli.earnings import _resolve_companies
-from earnings_agents.config import TARGET_STATEMENTS
+from gotham.infrastructure.config.earnings import TARGET_STATEMENTS
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -217,7 +217,7 @@ def main(argv: list[str] | None = None) -> None:
         )
 
     if args.allow_inconsistent:
-        import earnings_agents.config as _cfg
+        from gotham.infrastructure.config import earnings as _cfg
 
         _cfg.STRICT_ACCURACY = False
         print("  [config]  --allow-inconsistent: STRICT_ACCURACY disabled")

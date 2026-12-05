@@ -22,7 +22,10 @@ from urllib.parse import unquote, urlparse
 
 from bs4 import BeautifulSoup
 
-from earnings_agents.config import FETCH_EXHIBIT_MAX_CHARS, FETCH_TOTAL_MAX_CHARS
+from gotham.infrastructure.config.earnings import (
+    FETCH_EXHIBIT_MAX_CHARS,
+    FETCH_TOTAL_MAX_CHARS,
+)
 from earnings_agents.integrations.html import MIN_CONTENT_CHARS, strip_sgml_wrapper
 from earnings_agents.integrations.http import get as _http_get
 from earnings_agents.integrations.http import get_binary as _http_get_binary

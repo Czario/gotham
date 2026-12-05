@@ -46,7 +46,7 @@ def _get_db() -> Any:
     """Return the target database handle (patchable in tests)."""
     from pymongo import MongoClient
 
-    from filings_agent.config import DATABASE_NAME, MONGODB_URI
+    from gotham.infrastructure.config.filings import DATABASE_NAME, MONGODB_URI
 
     return MongoClient(MONGODB_URI)[DATABASE_NAME]
 

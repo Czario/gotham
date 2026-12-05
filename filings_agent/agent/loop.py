@@ -23,7 +23,7 @@ from typing import Any, Callable
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
 from filings_agent.agent.prompts import FINALIZE_DESCRIPTION
-from filings_agent.config import LLM_PROVIDER
+from gotham.infrastructure.config.filings import LLM_PROVIDER
 from filings_agent.hooks import report_call, report_detail
 from filings_agent.llm import build_chat_llm
 
@@ -229,7 +229,7 @@ def run_agent_loop(
     Returns:
         The parsed final result dict, or ``None`` if the agent produced none.
     """
-    from filings_agent import config
+    from gotham.infrastructure.config import filings as config
 
     if parse_final_result is None:
         parse_final_result = parse_json_object

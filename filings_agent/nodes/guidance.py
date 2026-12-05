@@ -75,7 +75,7 @@ def make_guidance_extract_node(
     """Build the ``extract_guidance`` node."""
 
     def extract_guidance_node(state: dict) -> dict:
-        from .. import config
+        from gotham.infrastructure.config import filings as config
         from ..agent.guidance import normalize_guidance_records
         from ..agent.loop import run_agent_loop
         from ..tools.guidance_tools import build_mda_tools
@@ -211,7 +211,7 @@ def make_guidance_save_node(*, force_enabled: bool = False) -> Callable[[dict], 
     """Build the ``save_guidance`` node (upsert + score; never fails the run)."""
 
     def save_guidance_node(state: dict) -> dict:
-        from .. import config
+        from gotham.infrastructure.config import filings as config
         from ..integrations.guidance import (
             score_guidance_for_cik,
             upsert_guidance_records,

@@ -54,7 +54,7 @@ def make_persist_node(
     """Build the ``persist`` node bound to a normalization service."""
 
     def persist_node(state: dict) -> dict:
-        from ..config import STRICT_ACCURACY
+        from gotham.infrastructure.config.filings import STRICT_ACCURACY
         from gotham.domain.filings.decision import ACTION_SKIP, policy_decision
 
         bundles = state.get("bundles") or []

@@ -284,7 +284,7 @@ def fetch_mda_text(
 
 def default_mda_provider(state: dict) -> Optional[str]:
     """Graph-state MD&A provider using the local archive + env config."""
-    from .config import GUIDANCE_MAX_CHARS
+    from gotham.infrastructure.config.filings import GUIDANCE_MAX_CHARS
 
     return fetch_mda_text(
         accession_number=str(state.get("accession_number") or ""),

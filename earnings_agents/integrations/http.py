@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import requests
 
-from earnings_agents.config import HTTP_TIMEOUT
+from gotham.infrastructure.config.earnings import HTTP_TIMEOUT
 
 # SEC EDGAR requires a descriptive, non-browser User-Agent with contact info.
 SEC_HEADERS: dict[str, str] = {
