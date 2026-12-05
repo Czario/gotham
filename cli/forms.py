@@ -186,3 +186,14 @@ def normalize_quarter(q: Optional[Any]) -> Optional[str]:
         f"Invalid fiscal quarter '{q}'. Must be one of: Q1, Q2, Q3, Q4 (or 1, 2, 3, 4)."
     )
 
+
+def parse_statement_list(raw: str) -> list[str]:
+    """Convert a comma-separated ``--statements`` value to canonical names.
+
+    Raises:
+        ValueError: if any entry is not a recognized statement type, or none is given.
+    """
+    statements = [canonicalize_statement_type(p.strip()) for p in raw.split(",") if p.strip()]
+    if not statements:
+        raise ValueError("No statement types given.")
+    return list(dict.fromkeys(statements))

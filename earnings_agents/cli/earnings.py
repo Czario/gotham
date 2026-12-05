@@ -29,6 +29,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 
+from cli.forms import parse_statement_list  # noqa: E402
 from earnings_agents.config import (  # noqa: E402
     GEMINI_API_KEY,
     DEEPSEEK_API_KEY,
@@ -827,11 +828,12 @@ def main(argv: list[str] | None = None) -> None:
     if not args.cik and not args.ticker:
         parser.error("Provide at least one --cik or --ticker argument.")
 
-    target_statements: list[str] = (
-        [s.strip().lower() for s in args.statements.split(",") if s.strip()]
-        if args.statements
-        else TARGET_STATEMENTS
-    )
+    try:
+        target_statements: list[str] = (
+            parse_statement_list(args.statements) if args.statements else TARGET_STATEMENTS
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
 
     if args.allow_inconsistent:
         # Flip the REAL config knob — save.py reads it lazily from the config

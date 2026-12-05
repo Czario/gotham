@@ -22,6 +22,7 @@ import logging
 import sys
 import uuid
 
+from cli.forms import parse_statement_list
 from earnings_agents.cli.earnings import _resolve_companies
 from earnings_agents.config import TARGET_STATEMENTS
 
@@ -134,11 +135,13 @@ def main(argv: list[str] | None = None) -> None:
         _cfg.STRICT_ACCURACY = False
         print("  [config]  --allow-inconsistent: STRICT_ACCURACY disabled")
 
-    target_statements: list[str] = (
-        [s.strip().lower() for s in args.statements.split(",") if s.strip()]
-        if args.statements
-        else TARGET_STATEMENTS
-    )
+    try:
+        target_statements: list[str] = (
+            parse_statement_list(args.statements) if args.statements else TARGET_STATEMENTS
+        )
+    except ValueError as exc:
+        print(f"error: --statements: {exc}")
+        sys.exit(2)
 
     companies = _resolve_companies(args.cik, args.ticker)
     if not companies:
