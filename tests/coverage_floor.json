@@ -98,8 +98,10 @@
     "src/gotham/domain/statements/models.py": 89.8,
     "src/gotham/domain/statements/statement_type.py": 100.0,
     "src/gotham/harness/context/assembly.py": 100.0,
-    "src/gotham/harness/loop/earnings_loop.py": 92.5,
-    "src/gotham/harness/loop/filings_loop.py": 93.4,
+    "src/gotham/harness/loop/agent.py": 96.8,
+    "src/gotham/harness/loop/earnings_loop.py": 93.6,
+    "src/gotham/harness/loop/filings_loop.py": 95.6,
+    "src/gotham/harness/loop/policies.py": 79.4,
     "src/gotham/harness/models/__init__.py": 100.0,
     "src/gotham/harness/models/registry.py": 98.4,
     "src/gotham/harness/orchestration/legacy_builtin_tools.py": 68.3,
@@ -110,7 +112,7 @@
     "src/gotham/harness/tools/permissions.py": 100.0,
     "src/gotham/harness/tools/registry.py": 100.0,
     "src/gotham/harness/tools/sandbox.py": 100.0,
-    "src/gotham/harness/tracing/hooks.py": 91.4,
+    "src/gotham/harness/tracing/hooks.py": 93.1,
     "src/gotham/infrastructure/config/earnings.py": 100.0,
     "src/gotham/infrastructure/config/filings.py": 96.4,
     "src/gotham/infrastructure/config/mongodb.py": 66.1,
@@ -175,5 +177,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 48.5,
     "worker_10kq.py": 77.8
   },
-  "total": 60.9
+  "total": 61.5
 }

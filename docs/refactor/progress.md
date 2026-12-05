@@ -9,6 +9,9 @@ Update at the end of every session: date, branch, what changed, what's next.
 Owner OK for C7 ("continue with C7").
 - C7a: `harness/context/assembly.py` builds the loops' messages; 2 prompt
   exceptions removed (D-52).
+- C7b: ADK engine (`harness/loop/agent.py`, `policies.py`) with filings and
+  earnings policies; parity suite and contract suite green on both engines;
+  full suite and evals green with ADK as default (D-53).
 
 ## 2026-12-05: Refactor Stage 4 C6 (tools) — STOP (tools/context)
 

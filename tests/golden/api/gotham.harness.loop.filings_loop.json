@@ -4,6 +4,20 @@
     "kind": "class",
     "methods": {}
   },
+  "FilingsLoopPolicy": {
+    "init": "(*, ticker: 'str', max_retries: 'int', finalize_name: 'str', finalize_description: 'str', parse_final_result: 'Callable[[str], dict[str, Any] | None]', recovery_regex: 're.Pattern', on_event: 'Callable[[dict], None] | None', before_tool_callback: 'Callable[[str, dict[str, Any]], Any] | None', after_tool_callback: 'Callable[[str, dict[str, Any], Any], Any] | None', finalize_validator: 'Callable[[dict[str, Any]], str | None] | None') -> 'None'",
+    "kind": "class",
+    "methods": {
+      "bind_tools": "(self, chat_llm: 'Any', all_tools: 'list[Any]') -> 'Any'",
+      "call_model": "(self, state: 'LoopState', bound_llm: 'Any', messages: 'list[Any]') -> 'Any'",
+      "end_tool_step": "(self, state: 'LoopState') -> 'bool'",
+      "finalize_tool": "(self) -> 'Any'",
+      "finish": "(self, state: 'LoopState') -> 'dict[str, Any] | None'",
+      "on_text_reply": "(self, state: 'LoopState', response: 'Any') -> 'str | None'",
+      "order_tool_calls": "(self, tool_calls: 'list[dict]') -> 'list[dict]'",
+      "run_tool_call": "(self, state: 'LoopState', call: 'dict') -> 'str'"
+    }
+  },
   "parse_json_object": {
     "kind": "function",
     "signature": "(raw: 'str') -> 'dict[str, Any] | None'"
