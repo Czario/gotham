@@ -483,6 +483,9 @@ def main(argv: list[str] | None = None) -> None:
     )
 
     log_chromium_sandbox_status("worker-10kq", keep_warm=True)
+    from gotham.interface.composition import install_usage_store
+
+    install_usage_store()  # OBS-1: one llm_usage document per model call
 
     queue_name = normalize_queue_name(args.queue_name)
     dead_letter_queue = normalize_queue_name(args.dead_letter_queue)

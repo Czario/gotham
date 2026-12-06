@@ -20,6 +20,7 @@ drives model -> tools -> model; a ``LoopPolicy`` makes every decision.
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any, AsyncGenerator, Optional
 
 from google.adk.agents import LlmAgent
@@ -41,6 +42,7 @@ from gotham.harness.context.assembly import (
 )
 from gotham.harness.adk_runtime import CallerThread, run_on_adk
 from gotham.harness.loop.policies import LoopPolicy, LoopState
+from gotham.harness.tracing import usage as usage_records
 
 _APP = "gotham"
 _USER = "gotham"
@@ -129,11 +131,37 @@ class _Run:
         self.absorb(contents)
         state.step += 1
         state.transcript = self.policy.prepare_messages(state, state.transcript)
-        response = self.policy.call_model(state, self.bound_llm, state.transcript)
+        response = self._timed_call(state)
         state.transcript.append(response)
         return LlmResponse(
             content=self.reply(response), usage_metadata=_usage(response)
         )
+
+    def _timed_call(self, state: LoopState) -> Any:
+        """The policy's model call, with one usage record per call (OBS-1)."""
+        policy = self.policy
+        who = {
+            "agent": str(getattr(policy, "finalize_name", type(policy).__name__)),
+            "ticker": getattr(policy, "ticker", None),
+            "step": state.step,
+            "fallback_model": _model_name(self.bound_llm),
+        }
+        t0 = time.perf_counter()
+        try:
+            response = policy.call_model(state, self.bound_llm, state.transcript)
+        except Exception as exc:
+            usage_records.emit(
+                usage_records.failed_record(
+                    exc, latency_ms=(time.perf_counter() - t0) * 1000, **who
+                )
+            )
+            raise
+        usage_records.emit(
+            usage_records.record_from_response(
+                response, latency_ms=(time.perf_counter() - t0) * 1000, **who
+            )
+        )
+        return response
 
     def after_invocation(self) -> Optional[str]:
         """An ADK invocation ended: the next user message, or None to stop."""
@@ -199,6 +227,14 @@ def _original_id(kind_call: tuple[str, dict]) -> Any:
     if kind == "invalid":
         return call.get("id") or ""
     return call.get("id", "")
+
+
+def _model_name(llm: Any) -> Optional[str]:
+    for attr in ("model", "model_name"):
+        value = getattr(llm, attr, None)
+        if isinstance(value, str) and value:
+            return value
+    return None
 
 
 def _usage(response: Any) -> Optional[types.GenerateContentResponseUsageMetadata]:
