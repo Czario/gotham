@@ -50,7 +50,10 @@ from gotham.infrastructure.config.earnings import (  # noqa: E402
 )
 from earnings_agents.nodes.detect import detect_document_type_node  # noqa: E402
 from gotham.application.earnings.pipeline import build_graph  # noqa: E402
-from earnings_agents.registry import lookup_by_cik, lookup_by_ticker  # noqa: E402
+from gotham.infrastructure.sec.ticker_resolver import (  # noqa: E402
+    lookup_by_cik,
+    lookup_by_ticker,
+)
 from gotham.infrastructure.sec.edgar import (  # noqa: E402
     EARNINGS_FORMS,
     accession_from_url,

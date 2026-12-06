@@ -19,6 +19,7 @@ Owner OK for C8 ("continue with C8").
 - C9: one `parse_llm_json` in `harness/models/llm_json.py`, per-caller options, KB-15 kept (D-61).
 - C10: provider and loop errors carry domain types; text retry rules in `harness/orchestration/failure_rules.py`, KB-16/18 kept (D-62).
 - C11a–b: form-type sets in `domain/forms.py` (annual set stays in `domain/periods/fiscal.py`); CIK helpers recorded (4 different rules), guidance-store pair moved to `domain/forms` (D-63).
+- C11c: `earnings_agents/registry.py` merged into `infrastructure/sec/ticker_resolver.py`, behaviour kept (D-64).
 - C8c (ledger as an ADK SessionService): held for the owner, see the C8 STOP notes.
 
 ## 2026-12-05: Refactor Stage 4 C7 (agent loop on ADK), done; STOP

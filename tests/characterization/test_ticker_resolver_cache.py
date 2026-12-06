@@ -90,3 +90,16 @@ def test_both_sources_failing_leaves_cache_unloaded(fresh_cache, monkeypatch):
     monkeypatch.setattr("gotham.infrastructure.storage.mongo.client.get_database", boom)
     assert tr.resolve_ticker("AAPL") is None
     assert tr._loaded is False
+
+
+def test_db_company_without_ticker_or_name_adds_nothing(fresh_cache, monkeypatch):
+    def fake_get(url, headers, timeout):
+        return _Resp({})
+
+    monkeypatch.setattr(tr.requests, "get", fake_get)
+    monkeypatch.setattr(
+        "gotham.infrastructure.storage.mongo.client.get_database",
+        lambda *a, **k: _db([{"cik": "5"}]),
+    )
+    assert tr.get_ticker_to_cik() == {}
+    assert tr.get_cik_to_name() == {}
