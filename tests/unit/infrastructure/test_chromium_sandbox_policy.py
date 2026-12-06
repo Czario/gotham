@@ -98,3 +98,29 @@ def test_startup_probe_only_warns_when_opted_out(env):
 def test_startup_probe_reports_ready(env):
     env(sandbox_works=True)
     assert gate.log_chromium_sandbox_status("worker-test", keep_warm=False) is True
+
+
+# ── SH-3 (D-79): the startup probe fails fast when Chromium cannot start ─────
+
+
+class _BrokenChromium(_Chromium):
+    def launch(self, *, headless: bool, chromium_sandbox: bool) -> _Browser:
+        self.launches.append(chromium_sandbox)
+        raise PlaywrightError("Executable doesn't exist at /ms-playwright/chromium")
+
+
+@pytest.mark.parametrize("required", [None, "0"])
+def test_startup_probe_aborts_when_chromium_cannot_start(env, monkeypatch, required):
+    pw = env(sandbox_works=True, required=required)
+    pw.chromium = _BrokenChromium(True)
+    # Required (default): the sandboxed launch is the only one tried, so the
+    # sandbox error stops startup; opted out: ChromiumUnavailableError does.
+    expected = (
+        gate.ChromiumSandboxRequiredError
+        if required is None
+        else gate.ChromiumUnavailableError
+    )
+    with pytest.raises(expected) as info:
+        gate.log_chromium_sandbox_status("worker-test", keep_warm=False)
+    assert isinstance(info.value, ConfigError)
+    assert "Executable doesn't exist" in str(info.value)

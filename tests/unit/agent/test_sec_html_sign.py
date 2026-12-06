@@ -451,6 +451,45 @@ def test_persist_verifies_before_writing_and_withholds_unmatched_values():
     assert service.written.concepts[0]["value"] == -1_234_000
     assert service.written.concepts[1]["value"] is None
     assert len(out["sec_sign_verification"]["withheld"]) == 1
+    # SH-3 (D-79): the share withheld is reported (1 withheld of 2 checked)
+    assert out["sec_sign_verification"]["withheld_ratio"] == 0.5
+
+
+def test_sh3_persist_logs_error_when_most_values_are_withheld(caplog):
+    class Service:
+        def persist_statement_bundle(self, bundle, **kwargs):
+            return True
+
+    bundle = SimpleNamespace(
+        statement_type="income",
+        values=[],
+        comparative_periods=[],
+        form_type="10-K",
+        reporting_period={"end_date": "2024-12-31"},
+        concepts=[
+            {
+                "concept": "us-gaap:CashFlow",
+                "fact_id": "f1",
+                "context_id": "current",
+                "value": 1_234_000,
+            },
+            {"concept": "us-gaap:MissingA", "value": 1},
+            {"concept": "us-gaap:MissingB", "value": 2},
+        ],
+    )
+    state = {
+        "bundles": [bundle],
+        "html_text": HTML,
+        "write_plan": {"action": "write", "statements": ["income"]},
+    }
+    with caplog.at_level("WARNING"):
+        out = make_persist_node(Service())(state)
+    assert out["status"] == "saved"
+    sv = out["sec_sign_verification"]
+    assert sv["verified"] == 1 and len(sv["withheld"]) == 2
+    assert sv["withheld_ratio"] == round(2 / 3, 4)
+    errors = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert any("withholding 2 of 3 values" in r.getMessage() for r in errors)
 
 
 def test_persist_never_runs_replacement_hook_if_values_are_unverified():

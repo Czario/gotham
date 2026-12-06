@@ -18,7 +18,8 @@ Owner OK for Stage 5 ("continue"). Order from `02-plan.md` §5; one
 | EA-3 / EA-4 (KB-9, KB-10) | earnings limiter deadlocked on an oversize request; `LLM_CACHE=1` broke every earnings agent loop → one limiter behaviour, one tool-capable cache wrapper | D-75 | `5f683a4` |
 | HAR-3 (KB-18) | overflow became a plain provider error and the earnings worker retried it → `AgentContextOverflowError`, non-retryable, dead-lettered | D-76 | `cbe45fc` |
 | FA-3 (KB-21) | filings workflows kept one ADK session per run forever → session deleted after every run; option removed | D-77 | `a777d8c` |
-| SH-2 | static HTML silently rendered in an unsandboxed Chromium as root / on sandbox failure → `REQUIRE_CHROMIUM_SANDBOX` (default on): no fallback, startup aborts | D-78 | (this commit) |
+| SH-2 | static HTML silently rendered in an unsandboxed Chromium as root / on sandbox failure → `REQUIRE_CHROMIUM_SANDBOX` (default on): no fallback, startup aborts | D-78 | `c1b97a5` |
+| SH-3 | Chromium unable to start only logged at startup, then every value withheld → probe raises and startup stops; `withheld_ratio` in the receipt, ERROR above 50% | D-79 | (this commit) |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK), in progress

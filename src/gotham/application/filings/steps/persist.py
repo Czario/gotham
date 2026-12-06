@@ -25,6 +25,10 @@ from gotham.domain.filings.validation.findings import blocking_findings
 
 logger = logging.getLogger(__name__)
 
+#: Above this share of values withheld by the SEC HTML gate, persist logs at
+#: ERROR instead of WARNING (SH-3, D-79).
+WITHHELD_RATIO_ERROR = 0.5
+
 
 def _drop_concepts(bundle: Any, drops: set[str]) -> None:
     """Remove excluded concepts from every in-memory view of the bundle."""
@@ -140,10 +144,20 @@ def make_persist_node(
             for entry in result.get("primary_withheld", result["withheld"])
         ]
         verified = sum(result["verified"] for result in sign_results)
+        checked = verified + len(withheld)
+        # SH-3 (D-79): report the share withheld; most of a filing withheld
+        # usually means the gate itself is broken (browser, cached HTML).
+        withheld_ratio = round(len(withheld) / checked, 4) if checked else 0.0
         if withheld:
-            logger.warning(
-                "persist: withholding %d values without verified SEC cells: %s",
+            logger.log(
+                logging.ERROR
+                if withheld_ratio > WITHHELD_RATIO_ERROR
+                else logging.WARNING,
+                "persist: withholding %d of %d values (%.0f%%) without verified "
+                "SEC cells: %s",
                 len(withheld),
+                checked,
+                withheld_ratio * 100,
                 withheld[:10],
             )
         if not verified:
@@ -151,7 +165,11 @@ def make_persist_node(
                 **state,
                 "status": "failed",
                 "error": "No value has a verified SEC HTML cell",
-                "sec_sign_verification": {"verified": 0, "withheld": withheld},
+                "sec_sign_verification": {
+                    "verified": 0,
+                    "withheld": withheld,
+                    "withheld_ratio": withheld_ratio,
+                },
             }
         if (
             primary_withheld
@@ -162,11 +180,19 @@ def make_persist_node(
                 **state,
                 "status": "failed",
                 "error": "Cannot run a pre-write replacement while SEC cell verification is incomplete",
-                "sec_sign_verification": {"verified": verified, "withheld": withheld},
+                "sec_sign_verification": {
+                    "verified": verified,
+                    "withheld": withheld,
+                    "withheld_ratio": withheld_ratio,
+                },
             }
         state = {
             **state,
-            "sec_sign_verification": {"verified": verified, "withheld": withheld},
+            "sec_sign_verification": {
+                "verified": verified,
+                "withheld": withheld,
+                "withheld_ratio": withheld_ratio,
+            },
         }
 
         # A write is now certain: run the deferred pre-write step (the scraper
