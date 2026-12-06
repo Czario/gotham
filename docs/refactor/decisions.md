@@ -6,6 +6,29 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK; LangChain out)
 
+**D-70. C14: one quarterly subtraction (DUP-12); the rules stay per pipeline.**
+Of the five "deaccumulation" sites, three already delegated (`sec_scraper`
+twice and the filings company node call `QuarterlyService`;
+`tools.deaccumulate_cashflow` calls `deaccumulate_cashflow_value`), and
+`service._normalize_cashflow_quarters` is the dead cash-flow chain (DEAD-8,
+to delete, not merge). The live arithmetic, `YTD - (earlier quarters)` and
+`Annual - (Q1 + Q2 + Q3)`, is now `domain/earnings/deaccumulate.py`
+(`quarter_from_ytd`, `q4_from_annual`; pure), used by normalization Q2/Q3,
+XBRL Q4 (value and as-reported), earnings Q4 and the earnings tool. It keeps
+each caller's float behaviour bit for bit: left-to-right addition,
+`ndigits=6` where they rounded, and `start=0` for the tool, which used
+`sum()` (that start turns an all `-0.0` prior into `0.0`).
+`tests/domain/test_deaccumulate_math.py` compares it against verbatim copies
+of the old expressions over a value grid including `-0.0`, `nan`, `inf`.
+Not merged, because they differ (Stage 5 list): which concepts are copied
+instead of subtracted (XBRL: balance sheet and share counts by name;
+earnings: point-in-time regexes, beginning/ending-cash rules, strict mode
+with `Q4_ALLOW_INCOMPLETE`), annual-to-quarterly concept matching (XBRL:
+name/canonical/alias; earnings: name + path proximity, label + path,
+dimension member), restatement tracking (XBRL only) and the scale-divisor
+inference (earnings tool only). The sign-verification gate is untouched:
+KB-2 stays quarantined and KB-7 stays pinned.
+
 **D-69. C13: one progress publisher, a worker base (DUP-11).**
 `earnings_agents/progress.py` is deleted. Its publisher was the XBRL worker's
 (`infrastructure/storage/redis/progress.py`) plus a run-log mirror and a

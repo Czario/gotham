@@ -33,6 +33,8 @@ from typing import Any
 
 from bson import ObjectId
 
+from gotham.domain.earnings.deaccumulate import quarter_from_ytd
+
 from gotham.infrastructure.storage.mongo.earnings_values import (
     _get_client,
     _NORMALIZE_DB,
@@ -530,8 +532,9 @@ def deaccumulate_cashflow_value(
         q: (priors[q] / divisor if divisor > 1 else priors[q])
         for q in range(1, quarter)
     }
-    prior_sum = sum(aligned_priors[q] for q in range(1, quarter))
-    quarterly = round(value - prior_sum, 6)
+    quarterly = quarter_from_ytd(
+        value, [aligned_priors[q] for q in range(1, quarter)], start=0, ndigits=6
+    )
     breakdown = " + ".join(
         f"Q{q} {format_value_for_llm(aligned_priors[q])}" for q in range(1, quarter)
     )

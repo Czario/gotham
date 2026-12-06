@@ -23,6 +23,7 @@ from collections import defaultdict
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 
+from gotham.domain.earnings.deaccumulate import quarter_from_ytd
 from gotham.domain.periods.fiscal import ANNUAL_REPORT_FORMS, is_annual_form
 from gotham.infrastructure.config.normalization import AppConfig
 from gotham.infrastructure.observability.logging import get_status_logger
@@ -1159,7 +1160,7 @@ class PeriodBasedFinancialCalculationService:
                         q2_cumulative[base_concept] = raw_val
                         if has_q1:
                             q1_val = q1_individual.get(base_concept, 0.0)
-                            ind_val = raw_val - q1_val
+                            ind_val = quarter_from_ytd(raw_val, [q1_val])
                             q2_individual[base_concept] = ind_val
                             individual_values[value_key] = ind_val
                             logger.debug(
@@ -1202,17 +1203,21 @@ class PeriodBasedFinancialCalculationService:
                         individual_values[value_key] = raw_val
                     else:
                         if has_q1 and has_q2:
-                            prior_sum = q1_individual.get(
-                                base_concept, 0.0
-                            ) + q2_individual.get(base_concept, 0.0)
-                            ind_val = raw_val - prior_sum
+                            ind_val = quarter_from_ytd(
+                                raw_val,
+                                [
+                                    q1_individual.get(base_concept, 0.0),
+                                    q2_individual.get(base_concept, 0.0),
+                                ],
+                            )
                             individual_values[value_key] = ind_val
                             logger.debug(
                                 f"Q{quarter_num} {base_concept}: {raw_val:,.0f} (cumulative) -> {ind_val:,.0f} (individual)"
                             )
                         elif has_q2 and base_concept in q2_cumulative:
-                            prior_sum = q2_cumulative.get(base_concept, 0.0)
-                            ind_val = raw_val - prior_sum
+                            ind_val = quarter_from_ytd(
+                                raw_val, [q2_cumulative.get(base_concept, 0.0)]
+                            )
                             individual_values[value_key] = ind_val
                             logger.debug(
                                 f"Q{quarter_num} {base_concept}: {raw_val:,.0f} (cumulative) -> {ind_val:,.0f} (individual via Q2_cum)"

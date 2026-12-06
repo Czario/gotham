@@ -13,6 +13,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
+from gotham.domain.earnings.deaccumulate import q4_from_annual
+
 
 def _is_share_count_concept(concept: str) -> bool:
     low = (concept or "").split(":")[-1].lower()
@@ -181,15 +183,15 @@ def auto_calculate_q4_for_fiscal_year(
                     q4_val = float(a_val)
                     q4_orig_val = a_orig_val
                 else:
-                    q4_val = round(float(a_val) - (q_map[1] + q_map[2] + q_map[3]), 6)
-                    q4_orig_val = round(
-                        a_orig_val
-                        - (
-                            q_orig.get(1, q_map[1])
-                            + q_orig.get(2, q_map[2])
-                            + q_orig.get(3, q_map[3])
-                        ),
-                        6,
+                    q4_val = q4_from_annual(
+                        float(a_val), q_map[1], q_map[2], q_map[3], ndigits=6
+                    )
+                    q4_orig_val = q4_from_annual(
+                        a_orig_val,
+                        q_orig.get(1, q_map[1]),
+                        q_orig.get(2, q_map[2]),
+                        q_orig.get(3, q_map[3]),
+                        ndigits=6,
                     )
 
             q4_is_restated = any_input_restated and abs(q4_val - q4_orig_val) > max(

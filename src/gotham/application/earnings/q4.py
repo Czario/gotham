@@ -42,6 +42,7 @@ from bson import ObjectId
 from pymongo import MongoClient
 
 from gotham.domain.earnings.currency import is_currency_code
+from gotham.domain.earnings.deaccumulate import q4_from_annual
 from gotham.application.earnings.deaccumulate import (
     is_beginning_cash_concept,
     is_ending_cash_concept,
@@ -596,10 +597,11 @@ def calculate_q4_for_period(
                     summary["skipped"] += 1
                     _bump_skip(summary, f"missing {'/'.join(missing)}")
                     continue
-            q4_value = annual_value - (
-                (q1["value"] if q1 else 0.0)
-                + (q2["value"] if q2 else 0.0)
-                + (q3["value"] if q3 else 0.0)
+            q4_value = q4_from_annual(
+                annual_value,
+                q1["value"] if q1 else 0.0,
+                q2["value"] if q2 else 0.0,
+                q3["value"] if q3 else 0.0,
             )
 
         try:
