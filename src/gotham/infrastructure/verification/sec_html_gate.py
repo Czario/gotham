@@ -147,6 +147,11 @@ def close_thread_playwright() -> None:
         _close_browser_entry(entry)
 
 
+class ChromiumUnavailableError(ConfigError):
+    """Headless Chromium could not start at all, so no value can be verified
+    and every write would be withheld; the startup probe raises it (SH-3, D-79)."""
+
+
 class ChromiumSandboxRequiredError(ConfigError):
     """Chromium's OS sandbox is required (``REQUIRE_CHROMIUM_SANDBOX``, default
     on) but could not start, so untrusted HTML is not rendered (SH-2, D-78)."""
@@ -235,7 +240,8 @@ def log_chromium_sandbox_status(
 
     Returns True if Chromium launched with ``chromium_sandbox=True``, False otherwise.
     Raises ``ChromiumSandboxRequiredError`` (so the CLI or worker stops at
-    startup) when the sandbox is required and cannot start (SH-2, D-78).
+    startup) when the sandbox is required and cannot start (SH-2, D-78), and
+    ``ChromiumUnavailableError`` when Chromium cannot start at all (SH-3, D-79).
     """
     uid = os.geteuid() if hasattr(os, "geteuid") else "n/a"
     try:
@@ -263,14 +269,18 @@ def log_chromium_sandbox_status(
         close_thread_playwright()
         raise
     except Exception as exc:
+        # SH-3 (D-79): without a browser no value verifies and every write is
+        # withheld, so stop now instead of "running" while writing nothing.
         logger.error(
-            "[%s] ❌ Chromium OS sandbox NOT started (uid=%s): %s",
+            "[%s] ❌ Chromium could not start (uid=%s): %s — aborting",
             context,
             uid,
             exc,
         )
         close_thread_playwright()
-        return False
+        raise ChromiumUnavailableError(
+            f"headless Chromium could not start (uid={uid}): {exc}"
+        ) from exc
 
 
 _DOM_EVALUATE_JS = """() => {

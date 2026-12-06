@@ -8,6 +8,26 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-79. SH-3: the SEC HTML gate fails fast at startup and reports its withheld share. Behavior change.**
+Before: when headless Chromium could not start at all (not installed,
+missing libraries), the startup probe logged "NOT started" and returned
+False; the CLI or worker carried on and every statement's values were then
+withheld at persist, so a run "succeeded" while writing nothing (persist does
+fail a filing in which no value verifies, but only filing by filing).
+Withheld values were logged as a count at WARNING.
+After: the probe raises `ChromiumUnavailableError` (a `ConfigError`), so the
+CLI (when it will write), the XBRL worker and the earnings worker stop at
+startup (with the sandbox required, D-78, the sandbox error stops it first).
+Persist adds `withheld_ratio` (withheld / checked, 4 dp) to
+`sec_sign_verification` and logs "withholding N of M values (P%)" at ERROR
+when the ratio is above `WITHHELD_RATIO_ERROR = 0.5`, else at WARNING. The
+ratio is the hook for the OBS metrics items; there is no alerting system
+here to wire it to. "Cached HTML missing" was already fatal per filing
+(`SignVerificationError` → status failed).
+Tests: `test_startup_probe_aborts_when_chromium_cannot_start[required,
+opted-out]`, `test_sh3_persist_logs_error_when_most_values_are_withheld`,
+the existing persist test asserts the ratio; API snapshot updated.
+
 **D-78. SH-2: no silent unsandboxed Chromium; required by default. Behavior change.**
 Before: for unscripted (static) filing HTML the verifier launched Chromium
 with its OS sandbox, but fell back to `chromium_sandbox=False` with only a
