@@ -343,8 +343,9 @@ def test_filings_step_exception_fails_the_run(monkeypatch):
 
     graph, rec = _filings(monkeypatch, {"decide": fail})
     out = graph.invoke({"cik": "1"})
-    # with_recovery retries the step once before the run fails
-    assert rec.order == FILINGS_ORDER[: FILINGS_ORDER.index("decide")] + ["decide"] * 2
+    # HAR-7 (D-87): a KeyError is a programming error by type, so recovery
+    # escalates at once (it used to retry: the message lacked "keyerror:")
+    assert rec.order == FILINGS_ORDER[: FILINGS_ORDER.index("decide")] + ["decide"]
     assert out["status"] == "failed"
 
 

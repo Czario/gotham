@@ -1,62 +1,103 @@
-"""Retry/escalate rules that read failure TEXT (C10, D-62).
+"""Retry/escalate rules (C10 D-62; HAR-7 D-87).
 
-The two places that decide on a failure from its message share this module:
-the node recovery wrapper (``recovery.with_recovery``) and the earnings job
-worker. Both receive only a string: ``hooks.with_hooks`` turns a node's
-exception into ``"<node> raised: <message>"`` and the worker reads the final
-state's ``error``. Text matching has known faults that are kept on purpose
-until Stage 5 switches these decisions to ``domain.errors.is_retryable``:
-
-* KB-16: substring matching. ``"429"`` inside an accession number reads as a
-  rate limit, and the ``"typeerror:"`` patterns never see a type name because
-  hooks drops it.
-* KB-18: a context-overflow message is not in ``JOB_NON_RETRYABLE_MARKERS``,
-  so the worker re-queues a job that can never succeed.
+* Node recovery (``recovery.with_recovery``) decides from the exception's
+  TYPE (``classify_exception``), which ``hooks.with_hooks`` keeps with the
+  failed state: gotham errors by their ``retryable`` flag, programming errors
+  escalate, timeouts/connection errors and HTTP 429/5xx retry, anything else
+  goes to the recovery judge. It used to match substrings of the message
+  ("429" inside an accession number read as a rate limit, KB-16).
+* The earnings worker sees only the job's error text, so it keeps
+  ``JOB_NON_RETRYABLE_MARKERS``; status codes must stand alone (not digits
+  inside an accession number).
 """
 
 from __future__ import annotations
 
+import re
 from typing import Optional
 
-#: Node failure text that means "retry" (checked after the permanent ones).
-NODE_TRANSIENT_PATTERNS = (
-    "timeout",
-    "timed out",
-    "connectionerror",
-    "connection reset",
-    "connection refused",
-    "rate limit",
-    "ratelimit",
-    "429",
-    "502",
-    "503",
-    "504",
-    "temporarily unavailable",
-    "autoreconnect",
-    "networktimeout",
-    "serverselectiontimeouterror",
+from gotham.domain.errors import GothamError
+
+_STANDALONE_402 = re.compile(r"(?<![\d-])402(?![\d-])")
+
+#: Exception types that a retry cannot fix (programming errors).
+PERMANENT_TYPES: tuple[type[BaseException], ...] = (
+    TypeError,
+    KeyError,
+    AttributeError,
+    SyntaxError,
+    NameError,
+    ZeroDivisionError,
+    ImportError,
 )
 
-#: Node failure text that means "escalate" (programming errors).
-NODE_PERMANENT_PATTERNS = (
-    "typeerror:",
-    "keyerror:",
-    "attributeerror:",
-    "syntaxerror:",
-    "nameerror:",
-    "zerodivisionerror:",
-    "importerror:",
-    "modulenotfounderror:",
+#: Exception types (or class names anywhere in the MRO, for libraries the
+#: harness does not import: requests, pymongo, httpx) that are transient.
+TRANSIENT_TYPES: tuple[type[BaseException], ...] = (TimeoutError, ConnectionError)
+TRANSIENT_TYPE_NAMES = frozenset(
+    {
+        "Timeout",
+        "ReadTimeout",
+        "ConnectTimeout",
+        "ConnectionError",
+        "AutoReconnect",
+        "NetworkTimeout",
+        "ServerSelectionTimeoutError",
+        "ExecutionTimeout",
+    }
 )
+TRANSIENT_HTTP_STATUS = frozenset({429, 502, 503, 504})
+
+
+def _status_code(exc: BaseException) -> Optional[int]:
+    for holder in (exc, getattr(exc, "response", None)):
+        code = getattr(holder, "status_code", None)
+        if isinstance(code, int):
+            return code
+    return None
+
+
+def _classify_one(exc: BaseException) -> Optional[dict]:
+    name = type(exc).__name__
+    if isinstance(exc, GothamError):
+        retryable = bool(getattr(exc, "retryable", False))
+        return {
+            "action": "retry" if retryable else "escalate",
+            "reason": f"{name} is {'retryable' if retryable else 'not retryable'}",
+        }
+    if isinstance(exc, PERMANENT_TYPES):
+        return {"action": "escalate", "reason": f"permanent error ({name})"}
+    names = {cls.__name__ for cls in type(exc).__mro__}
+    if isinstance(exc, TRANSIENT_TYPES) or names & TRANSIENT_TYPE_NAMES:
+        return {"action": "retry", "reason": f"transient error ({name})"}
+    status = _status_code(exc)
+    if status in TRANSIENT_HTTP_STATUS:
+        return {"action": "retry", "reason": f"transient HTTP {status} ({name})"}
+    return None
+
+
+def classify_exception(exc: BaseException) -> Optional[dict]:
+    """``{"action": "retry"|"escalate", "reason"}`` from the exception's type
+    (or its causes'), or ``None`` when the type does not say."""
+    seen: set[int] = set()
+    current: Optional[BaseException] = exc
+    while current is not None and id(current) not in seen and len(seen) < 5:
+        seen.add(id(current))
+        decision = _classify_one(current)
+        if decision is not None:
+            return decision
+        current = current.__cause__ or current.__context__
+    return None
+
 
 #: Job failure text that sends an earnings job straight to the dead-letter
 #: queue: provider billing/auth and DB write conflicts, which re-running the
 #: same filing reproduces. Everything else is re-queued.
 JOB_NON_RETRYABLE_MARKERS = (
     "invalid temporary_filing_id",  # SEC-3: a bad upload id never becomes valid
-    "402",
     "insufficient balance",
     "payment required",
+    "error code: 402",
     "invalid api key",
     "authentication",
     "unauthorized",
@@ -72,34 +113,20 @@ JOB_NON_RETRYABLE_MARKERS = (
 )
 
 
-def classify_node_error(error: str) -> Optional[dict]:
-    """``{"action": "retry"|"escalate", "reason": ...}``, or ``None`` if unknown."""
-    low = (error or "").lower()
-    for pat in NODE_PERMANENT_PATTERNS:
-        if pat in low:
-            return {
-                "action": "escalate",
-                "reason": f"deterministic classification: permanent error ({pat.rstrip(':')})",
-            }
-    for pat in NODE_TRANSIENT_PATTERNS:
-        if pat in low:
-            return {
-                "action": "retry",
-                "reason": f"deterministic classification: transient error ({pat})",
-            }
-    return None
-
-
 def job_is_retryable(last_error: str) -> bool:
     """False when the job's error text names a failure a re-run would repeat."""
     low = str(last_error or "").lower()
+    if _STANDALONE_402.search(low):  # HTTP 402, not digits of an accession number
+        return False
     return not any(marker in low for marker in JOB_NON_RETRYABLE_MARKERS)
 
 
 __all__ = [
     "JOB_NON_RETRYABLE_MARKERS",
-    "NODE_PERMANENT_PATTERNS",
-    "NODE_TRANSIENT_PATTERNS",
-    "classify_node_error",
+    "PERMANENT_TYPES",
+    "TRANSIENT_HTTP_STATUS",
+    "TRANSIENT_TYPES",
+    "TRANSIENT_TYPE_NAMES",
+    "classify_exception",
     "job_is_retryable",
 ]

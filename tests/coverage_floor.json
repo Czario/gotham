@@ -48,7 +48,7 @@
     "src/gotham/application/filings/steps/xbrl_extract.py": 20.0,
     "src/gotham/application/filings/tools/filing.py": 52.9,
     "src/gotham/application/filings/tools/hierarchy.py": 71.3,
-    "src/gotham/application/filings/tools/html_table.py": 75.8,
+    "src/gotham/application/filings/tools/html_table.py": 88.6,
     "src/gotham/application/filings/tools/review.py": 83.3,
     "src/gotham/application/filings/tools/xbrl.py": 45.1,
     "src/gotham/application/guidance/extraction.py": 78.0,
@@ -112,7 +112,7 @@
     "src/gotham/harness/models/registry.py": 98.4,
     "src/gotham/harness/orchestration/deadline.py": 98.1,
     "src/gotham/harness/orchestration/failure_rules.py": 100.0,
-    "src/gotham/harness/orchestration/recovery.py": 95.9,
+    "src/gotham/harness/orchestration/recovery.py": 100.0,
     "src/gotham/harness/orchestration/workflow.py": 100.0,
     "src/gotham/harness/tools/builtin.py": 100.0,
     "src/gotham/harness/tools/caps.py": 100.0,
@@ -121,7 +121,7 @@
     "src/gotham/harness/tools/registry.py": 100.0,
     "src/gotham/harness/tools/sandbox.py": 100.0,
     "src/gotham/harness/tools/schema.py": 97.3,
-    "src/gotham/harness/tracing/hooks.py": 93.1,
+    "src/gotham/harness/tracing/hooks.py": 93.4,
     "src/gotham/harness/tracing/transcripts.py": 96.4,
     "src/gotham/harness/tracing/usage.py": 100.0,
     "src/gotham/infrastructure/config/earnings.py": 100.0,
@@ -195,5 +195,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 81.6,
     "worker_10kq.py": 77.8
   },
-  "total": 65.6
+  "total": 65.7
 }

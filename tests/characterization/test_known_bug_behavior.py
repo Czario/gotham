@@ -334,24 +334,19 @@ def test_kb15_derive_fence_regex_does_not_strip_fences():
 
 
 @pytest.mark.parametrize(
-    "error,expected",
+    "exc,expected",
     [
-        # shared.hooks formats errors as "<node> raised: <str(exc)>" — no type
-        # name — so a TypeError's message never hits the 'typeerror:' pattern.
-        ("persist raised: unsupported operand type(s) for +: 'int' and 'str'", None),
-        # Only an explicit "TypeError:" text is classified as permanent.
-        ("persist raised: TypeError: bad operand", "escalate"),
-        # '429' inside an accession number is treated as a rate limit.
-        ("persist raised: duplicate accession 0000320193-24-000429", "retry"),
-        ("fetch raised: Read timed out", "retry"),
+        (TypeError("unsupported operand type(s) for +: 'int' and 'str'"), "escalate"),
+        (ValueError("duplicate accession 0000320193-24-000429"), None),
+        (TimeoutError("Read timed out"), "retry"),
     ],
 )
-def test_kb16_recovery_classification_is_substring_based(error, expected):
-    """KB-16: retry/escalate is decided by substring match on the message."""
-    from gotham.harness.orchestration.failure_rules import classify_node_error
+def test_kb16_fixed_recovery_classifies_by_exception_type(exc, expected):
+    """KB-16 fixed (HAR-7, D-87): the exception's type decides, never a
+    substring of its message ('429' in an accession number is no rate limit)."""
+    from gotham.harness.orchestration.failure_rules import classify_exception
 
-    result = classify_node_error(error)
-    assert (result or {}).get("action") == expected, result
+    assert (classify_exception(exc) or {}).get("action") == expected
 
 
 def test_kb17_calculator_raises_attribute_error_for_unsupported_nodes():

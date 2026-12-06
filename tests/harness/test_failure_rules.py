@@ -5,8 +5,7 @@ rules: for every text, what the node recovery wrapper decided and whether
 the earnings worker would re-queue the job. The provider texts are the ones
 the clients really raise (``tests/golden/providers/error_*.json``), wrapped
 the way the loops, ``hooks.with_hooks`` and the worker wrap them. KB-16
-(substring matching, ``429`` inside an accession number) and KB-18 (context
-overflow re-queued) are part of the table and stay until Stage 5.
+(substring recovery) is fixed by HAR-7 and KB-18 by HAR-3.
 """
 
 from __future__ import annotations
@@ -62,18 +61,14 @@ def texts() -> list[str]:
 
 
 def _rules():
-    from gotham.harness.orchestration.failure_rules import (
-        classify_node_error,
-        job_is_retryable,
-    )
+    from gotham.harness.orchestration.failure_rules import job_is_retryable
 
-    return classify_node_error, job_is_retryable
+    return job_is_retryable
 
 
 def test_outcomes_are_unchanged():
-    classify, retryable = _rules()
-    table = [
-        {"text": t, "recovery": classify(t), "job_retryable": retryable(t)}
-        for t in texts()
-    ]
+    # Node recovery classifies exception TYPES since HAR-7 (D-87,
+    # tests/unit/agent/test_repair.py); only the worker's text rule is here.
+    retryable = _rules()
+    table = [{"text": t, "job_retryable": retryable(t)} for t in texts()]
     assert_golden_json("harness/failure_rules.json", table)
