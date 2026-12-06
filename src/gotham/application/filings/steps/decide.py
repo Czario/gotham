@@ -22,6 +22,11 @@ from gotham.domain.filings.decision import (
     policy_decision,
 )
 
+from gotham.harness.context.untrusted import (
+    UNTRUSTED_RULE,
+    frame_untrusted,
+)
+
 logger = logging.getLogger(__name__)
 
 
@@ -59,15 +64,15 @@ def _ask_decision_agent(
     from gotham.application.filings.tools.review import build_review_tools
 
     tools = build_review_tools(state.get("bundles") or [])
-    system_prompt = (
-        decision_system_prompt_TEMPLATE
-        + "\n\nTHIS FILING\n"
-        + _ceiling_brief(state, policy)
-        + f"\n\nFORM: {state.get('form_type')}  PERIOD: {state.get('reporting_period')}"
-    )
+    # SEC-1a (D-97): the system prompt is fixed; this filing's facts and its
+    # findings (which quote filer labels) go in the user turn, framed.
+    system_prompt = f"{decision_system_prompt_TEMPLATE}\n\n{UNTRUSTED_RULE}"
     initial_message = (
         f"Decide what to write for {state.get('company_name') or state.get('cik')} "
-        f"({state.get('ticker') or '?'}), filing {state.get('accession_number')}."
+        f"({state.get('ticker') or '?'}), filing {state.get('accession_number')}.\n\n"
+        f"FORM: {state.get('form_type')}  PERIOD: {state.get('reporting_period')}\n\n"
+        "THIS FILING\n"
+        + frame_untrusted(_ceiling_brief(state, policy), source="validation findings")
     )
     return run_agent_loop(
         system_prompt,

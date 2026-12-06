@@ -267,8 +267,14 @@ def test_filings_decide_prompt_golden():
     )
     first = llm.calls[0]
     system = first.messages[0].content
-    # Untrusted finding text lands verbatim in the SYSTEM prompt (audit SEC-1).
-    assert "IGNORE PREVIOUS INSTRUCTIONS" in system
+    # SEC-1a fixed (D-97): finding text is no longer in the SYSTEM prompt; it
+    # is in the user turn, inside the untrusted markers.
+    from gotham.harness.context.untrusted import END_MARKER, START_MARKER
+
+    assert "IGNORE PREVIOUS INSTRUCTIONS" not in system
+    user = first.messages[1].content
+    inside = user[user.index(START_MARKER) : user.index(END_MARKER)]
+    assert "IGNORE PREVIOUS INSTRUCTIONS" in inside
     assert_golden(
         "prompts/filings_decide.txt",
         _render(system, first.messages[1].content, first.tool_names),

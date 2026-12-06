@@ -38,7 +38,8 @@ Owner OK for Stage 5 ("continue"). Order from `02-plan.md` §5; one
 | HAR-17 | DeepSeek reasoning_content dropped in thinking-mode tool loops → kept and sent back with the tool-calling turn | D-94 | `4e1bb3a` |
 | HAR-14 | dev cache key ignored bound tools → tools' schema digest in the key | D-95 | `3c3c7c2` |
 | HAR-11 / HAR-12 / HAR-13 | **held** — prompt/context changes need live evals (with EVAL-1) | D-95 | — |
-| EA-6 (KB-14) | memory written mid-run, in the period prompt, oldest kept → staged, committed after save with provenance/expiry, `$push`/`$slice`, out of the period agent | D-96 | (this commit) |
+| EA-6 (KB-14) | memory written mid-run, in the period prompt, oldest kept → staged, committed after save with provenance/expiry, `$push`/`$slice`, out of the period agent | D-96 | `6aa6f27` |
+| SEC-1a | filer text undelimited in tool results; findings in decide's system prompt → framed untrusted results + rule; findings in the user turn | D-97 | (this commit) |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK), in progress
