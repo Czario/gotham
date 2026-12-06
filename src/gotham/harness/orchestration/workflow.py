@@ -20,6 +20,7 @@ runs the chain as an ADK ``SequentialAgent`` of step agents under a
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, field
 from typing import Any, AsyncGenerator, Callable, Mapping, Optional, Protocol, Sequence
 
@@ -30,6 +31,7 @@ from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
 from gotham.harness.adk_runtime import CallerThread, run_on_adk
+from gotham.harness.tracing.usage import current_run_id, run_context
 
 END = "__end__"
 START = "__start__"
@@ -193,7 +195,11 @@ class Workflow:
                     app_name=self.app_name, user_id=user_id, session_id=session.id
                 )
 
-        run_on_adk(drive)
+        # OBS-1 (D-80): model calls in this run carry one run id: the enclosing
+        # run's, else the state's ``run_id``, else a new one.
+        run_id = current_run_id() or str(state.get("run_id") or uuid.uuid4().hex)
+        with run_context(run_id):
+            run_on_adk(drive)
         return dict(run.state)
 
 

@@ -629,6 +629,9 @@ def main(argv: list[str] | None = None) -> None:
     )
 
     log_chromium_sandbox_status("worker-8k", keep_warm=False)
+    from gotham.interface.composition import install_usage_store
+
+    install_usage_store()  # OBS-1: one llm_usage document per model call
     logger.info(
         "Gotham earnings worker (8-K, 8-K/A, 6-K, 6-K/A, IR PDFs) listening on Redis queue '%s'",
         queue_name,

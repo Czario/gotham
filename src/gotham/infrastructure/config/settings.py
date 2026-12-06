@@ -57,6 +57,34 @@ def env_str(name: str, default: str = "") -> str:
     return os.getenv(name, default)
 
 
+def parse_llm_prices(raw: str) -> dict[str, tuple[float, float, float]]:
+    """Parse ``LLM_PRICES``: ``model=in:out[:cached_in]`` entries, comma-separated,
+    in USD per million tokens. Cached input defaults to the input price.
+    No prices ship with the code; unpriced models record ``cost_usd=None``."""
+    prices: dict[str, tuple[float, float, float]] = {}
+    for entry in (raw or "").split(","):
+        entry = entry.strip()
+        if not entry:
+            continue
+        try:
+            model, rest = entry.split("=", 1)
+            parts = [float(p) for p in rest.split(":")]
+            if len(parts) not in (2, 3):
+                raise ValueError(entry)
+        except ValueError:
+            raise ValueError(
+                f"LLM_PRICES entry {entry!r} must be model=in:out[:cached_in]"
+            ) from None
+        inp, out = parts[0], parts[1]
+        prices[model.strip()] = (inp, out, parts[2] if len(parts) == 3 else inp)
+    return prices
+
+
+def llm_prices() -> dict[str, tuple[float, float, float]]:
+    """``LLM_PRICES`` parsed (read on each call; OBS-1, D-80)."""
+    return parse_llm_prices(os.getenv("LLM_PRICES", ""))
+
+
 def require_chromium_sandbox() -> bool:
     """``REQUIRE_CHROMIUM_SANDBOX`` (default on), read on each call.
 

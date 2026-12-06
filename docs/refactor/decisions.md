@@ -8,6 +8,30 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-80. OBS-1: one usage record per model call, stored by the workers. Behavior change (new output only).**
+Before: no token, latency, cost or model id was recorded for any agent call;
+`usage_metadata` was ignored (only passed to ADK's own telemetry).
+After: `harness/tracing/usage.py` defines `UsageRecord` (run_id, agent =
+the agent's finalize tool name, ticker, step, model, input/output/cached
+tokens, latency_ms, ok, error, cost_usd, ts). The ADK engine
+(`harness/loop/agent.py`, the only place model calls happen) times each
+`policy.call_model` and emits a record, also for a failed call (ok=False,
+error text, no tokens). `run_context` sets the run id: `Workflow.invoke`
+opens one per run (the enclosing run's id, else `state["run_id"]`, else a new
+uuid4 hex), so a filing's or an earnings job's calls share an id. Sinks are
+callables registered with `add_usage_sink`; one that raises is logged at
+WARNING and skipped. Without a sink, records go to the `gotham.usage` logger
+at DEBUG. Both workers install `MongoUsageSink` at startup
+(`interface.composition.install_usage_store`): one `llm_usage` document per
+call. Cost: `LLM_PRICES` (`model=in:out[:cached_in]`, USD per million tokens;
+empty by default, no prices shipped, unpriced models record `cost_usd=None`);
+`env.example` gains the line. The CLIs do not install the Mongo sink (their
+records go to the debug log); provider requests are unchanged.
+Tests: `tests/harness/test_usage_records.py` (both loops: a record per call
+with tokens/model/run id, failed call, missing usage, broken sink, nested run
+ids, workflow run ids), `tests/unit/infrastructure/test_usage_store.py`
+(price parsing, pricing with cached input, Mongo sink, installer).
+
 **D-79. SH-3: the SEC HTML gate fails fast at startup and reports its withheld share. Behavior change.**
 Before: when headless Chromium could not start at all (not installed,
 missing libraries), the startup probe logged "NOT started" and returned
