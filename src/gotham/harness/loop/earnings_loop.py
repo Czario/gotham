@@ -446,6 +446,7 @@ def run_agent_loop(
         tools=tools,
         chat_llm=chat_llm,
         max_steps=max(1, max_steps or config.AGENT_MAX_STEPS),
+        context_tokens=config.LLM_CONTEXT_TOKENS,
     )
 
 

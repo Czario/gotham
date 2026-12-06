@@ -147,6 +147,8 @@ class Settings(BaseModel):
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.1:8b"
     ollama_num_ctx: int = 4096
+    # HAR-1 (D-83): estimated request size above which agent loops compact
+    llm_context_tokens: int = 100_000
 
     index_llm_provider: str = ""
     index_llm_model: str = ""
@@ -274,6 +276,7 @@ class Settings(BaseModel):
             ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
             ollama_model=os.getenv("OLLAMA_MODEL") or model_name or "llama3.1:8b",
             ollama_num_ctx=int(os.getenv("OLLAMA_NUM_CTX", "4096")),
+            llm_context_tokens=int(os.getenv("LLM_CONTEXT_TOKENS", "100000")),
             index_llm_provider=os.getenv("INDEX_LLM_PROVIDER", "").strip().lower(),
             index_llm_model=os.getenv("INDEX_LLM_MODEL", "").strip(),
             llm_chat_max_retries=min(

@@ -22,7 +22,9 @@ Owner OK for Stage 5 ("continue"). Order from `02-plan.md` §5; one
 | SH-3 | Chromium unable to start only logged at startup, then every value withheld → probe raises and startup stops; `withheld_ratio` in the receipt, ERROR above 50% | D-79 | `58b842a` |
 | OBS-1 | no token/latency/cost/model tracking → `UsageRecord` per model call with a run id; workers store them in `llm_usage`; optional `LLM_PRICES` | D-80 | `d302d9c` |
 | OBS-2 | prompts, replies and tool results never stored → `TranscriptRecord` per loop run (messages, tool I/O, usage, prompt hash, outcome); workers store them in `agent_transcripts` | D-81 | `d1a1d80` |
-| OBS-3 | failed/retried/dead-lettered jobs left no record; `earnings-failures` read a dead collection → run record per terminal job state in `pipeline_runs` (shared run id); CLI reads it | D-82 | (this commit) |
+| OBS-3 | failed/retried/dead-lettered jobs left no record; `earnings-failures` read a dead collection → run record per terminal job state in `pipeline_runs` (shared run id); CLI reads it | D-82 | `65471c2` |
+| EVAL-1 | held: needs ≈50 real documents run live (`make eval-live`, keys, cost) and owner-labelled expected outputs; cannot be produced offline without inventing expectations. OBS-2 transcripts (`agent_transcripts`) now capture each run's inputs/replies for building cases | — | — |
+| HAR-1 | history only grew until the provider refused → token estimate + `LLM_CONTEXT_TOKENS` budget; consumed tool results stubbed oldest first; typed overflow before sending | D-83 | (this commit) |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK), in progress

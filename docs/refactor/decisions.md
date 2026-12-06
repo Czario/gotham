@@ -8,6 +8,32 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-83. HAR-1: token budget and deterministic compaction before every model call. Behavior change (only over budget).**
+Before: neither loop counted tokens; history only grew (per-tool caps but no
+total cap: an earnings run at 30 steps can reach about 1.8M chars), so long
+runs ended in a provider context-length error (now typed, D-76).
+After: `harness/context/budget.estimate_tokens` (≈3.5 chars/token + 4 per
+message, tool-call args counted; conservative and provider-agnostic, the
+real counts are in `llm_usage`) and `harness/context/compaction.compact`:
+when over budget, tool results the model has already answered (tool
+messages before the latest assistant turn) are replaced oldest first by
+"[tool result removed to fit the context window: N chars; call the tool
+again if it is needed]" (same `tool_call_id`) until it fits; the system
+prompt, user and assistant turns and the latest round are never changed;
+the input list is not mutated and a compacted transcript is stable. If it
+still does not fit, the engine raises `AgentContextOverflowError` (D-76)
+without sending the request. The engine (`run_loop(..., context_tokens=)`)
+does this after `prepare_messages`, before the timed call; both loops pass
+`LLM_CONTEXT_TOKENS` (new setting, default 100000, in `config.filings`
+and `config.earnings`; `env.example` line added). Under budget the request
+is the same object, so every provider-request and loop golden is unchanged.
+Not done here: a per-model tokenizer (the estimate is the same for all
+models) and summarization; HAR-2 sizes Ollama's window.
+Tests: `tests/harness/test_context_budget.py` (estimate, unchanged under
+budget, oldest-first stubs keep ids and are idempotent, overflow raised,
+both loops compact before the call / never send an oversize request /
+untouched at the default budget).
+
 **D-82. OBS-3: a run record for every terminal job state; `earnings-failures` reads them. Behavior change.**
 Before: the workers wrote no record of a job's outcome (only the load
 request's status), so failed, retried and dead-lettered runs were visible
