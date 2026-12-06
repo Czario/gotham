@@ -1,9 +1,10 @@
 """Characterization: the LLM company-identity check in earnings extraction.
 
-It fails a document only when the model says, with high confidence, that the
-names are different companies; anything else (low confidence, no JSON,
-broken JSON, a provider error) counts as the same company. Recorded before
-C9 changed the parser (D-61).
+It fails a document when the model says, with high confidence, that the
+names are different companies; a readable answer otherwise counts as the
+same company. Recorded before C9 changed the parser (D-61). Since HAR-10
+(D-90) no JSON, broken JSON or a provider error raise
+``CompanyIdentityUnverifiedError`` (``None`` below) instead of passing.
 """
 
 from __future__ import annotations
@@ -24,8 +25,8 @@ REPLIES = {
     ),
     "different_low": ('{"same_company": false, "confidence": "low"}', True),
     "same": ('{"same_company": true, "confidence": "high"}', True),
-    "no_json": ("they look different", True),
-    "broken_json": ('{"same_company": false, "confidence": }', True),
+    "no_json": ("they look different", None),
+    "broken_json": ('{"same_company": false, "confidence": }', None),
     "list": ('[{"same_company": false, "confidence": "high"}]', False),
     "message_object": (
         SimpleNamespace(content='{"same_company": false, "confidence": "high"}'),
@@ -45,13 +46,19 @@ def test_identity_check(monkeypatch, case):
         "build_earnings_llm",
         lambda **kw: SimpleNamespace(invoke=lambda prompt: reply),
     )
+    if expected is None:
+        with pytest.raises(extraction.CompanyIdentityUnverifiedError):
+            extraction._semantically_verify_same_company(
+                "Apple Inc.", "Netflix", "AAPL"
+            )
+        return
     assert (
         extraction._semantically_verify_same_company("Apple Inc.", "Netflix", "AAPL")
         is expected
     )
 
 
-def test_identity_check_survives_a_provider_error(monkeypatch):
+def test_identity_check_fails_closed_on_a_provider_error(monkeypatch):
     from gotham.application.earnings.agents import extraction
     from gotham.infrastructure.llm import factory
 
@@ -59,4 +66,7 @@ def test_identity_check_survives_a_provider_error(monkeypatch):
         raise RuntimeError("provider down")
 
     monkeypatch.setattr(factory, "build_earnings_llm", boom)
-    assert extraction._semantically_verify_same_company("A", "B") is True
+    with pytest.raises(
+        extraction.CompanyIdentityUnverifiedError, match="provider down"
+    ):
+        extraction._semantically_verify_same_company("A", "B")

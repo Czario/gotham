@@ -23,9 +23,15 @@ from gotham.application.filings.agents.hierarchy.prompts import (
 )
 from gotham.application.filings.tools.hierarchy import build_unified_hierarchy_tools
 from gotham.harness.loop.filings_loop import run_agent_loop
+from gotham.harness.orchestration.background import BackgroundCancelledError
+from gotham.harness.orchestration.deadline import JobBudgetExceededError
+from gotham.harness.tracing.failures import record_failure
 from gotham.harness.tracing.hooks import report_call, report_detail
 
 logger = logging.getLogger(__name__)
+
+#: Errors that end the job; a degrading handler re-raises them (HAR-10).
+FATAL_ERRORS = (JobBudgetExceededError, BackgroundCancelledError)
 
 _ORDER_CHARS = "abcdefghijklmnopqrstuvwxyz"
 
@@ -1600,13 +1606,23 @@ def make_hierarchy_agent_node(
                             on_event=on_event,
                             finalize_validator=_validate_all_placed,
                         )
-                    except Exception as exc:  # noqa: BLE001
+                    except FATAL_ERRORS:
+                        raise
+                    except Exception as exc:  # noqa: BLE001 — degrade, but record it
                         logger.warning(
                             "hierarchy agent failed for %s/%s: %s",
                             bundle.company_cik,
                             bundle.statement_type,
                             exc,
                         )
+                        record_failure(
+                            "hierarchy_agent_loop",
+                            exc,
+                            degraded=True,
+                            ticker=state.get("ticker"),
+                        )
+                        # KB-22: the statement is blocked; say why
+                        bundle._agent_error = f"{type(exc).__name__}: {exc}"[:300]
 
                 if no_new_concept:
                     # Strictly keep the stored hierarchy untouched in --no-new-concept mode:
@@ -2026,6 +2042,11 @@ def make_hierarchy_agent_node(
 
         extra_findings: list[dict] = []
         unresolved_statements: list[str] = []
+        agent_errors = {
+            str(getattr(b, "statement_type", "")): getattr(b, "_agent_error", "")
+            for b in bundles
+            if getattr(b, "_agent_error", None)
+        }
         for res in results:
             if res is None:
                 continue
@@ -2037,7 +2058,12 @@ def make_hierarchy_agent_node(
                         "type": "unresolved_hierarchy",
                         "severity": "high",
                         "statement_type": st_name,
-                        "message": f"{st_name}: hierarchy agent produced no checked tree — refusing to write unplaced concepts",
+                        "message": f"{st_name}: hierarchy agent produced no checked tree — refusing to write unplaced concepts"
+                        + (
+                            f" (agent failed: {agent_errors[st_name]})"
+                            if st_name in agent_errors
+                            else ""
+                        ),
                     }
                 )
                 continue
@@ -2052,6 +2078,7 @@ def make_hierarchy_agent_node(
             "decided_by": "agent",
             "seeded_statement_types": seeded,
             "unresolved_statements": unresolved_statements,
+            "agent_errors": agent_errors,  # KB-22 (D-90)
             "existing_updates": [
                 u for b in bundles for u in getattr(b, "_agent_updates", [])
             ],
@@ -2091,7 +2118,10 @@ def make_hierarchy_agent_node(
         """
         try:
             return hierarchy_agent_node(state)
+        except FATAL_ERRORS:
+            raise  # HAR-10: the job's deadline/cancellation is never degraded
         except Exception as exc:  # noqa: BLE001 — hierarchy must not stop the write
+            record_failure("hierarchy", exc, degraded=True, ticker=state.get("ticker"))
             logger.error(
                 "hierarchy agent node failed (%s); continuing with stored placement",
                 exc,

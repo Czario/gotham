@@ -412,8 +412,10 @@ def test_context_overflow_surfaces_as_provider_error(pipeline, monkeypatch):
             ea.run_agent_loop("S", "M", [])
 
 
-def test_filings_hierarchy_node_swallows_overflow_and_blocks_statement():
-    """FA hierarchy catches the provider error: no exception, statement blocked."""
+def test_filings_hierarchy_node_overflow_blocks_statement_and_says_why():
+    """FA hierarchy degrades on the provider error: no exception, the statement
+    is blocked and the error is in the plan and the finding (KB-22 fixed,
+    HAR-10, D-90)."""
     from gotham.application.filings.steps.hierarchy import make_hierarchy_agent_node
 
     llm = ScriptedChatModel([RuntimeError("maximum context length exceeded")])
@@ -432,7 +434,13 @@ def test_filings_hierarchy_node_swallows_overflow_and_blocks_statement():
         json.dumps(
             {
                 "status": out.get("status"),
-                "unresolved": out.get("unresolved_hierarchy"),
+                "unresolved": out["hierarchy_plan"]["unresolved_statements"],
+                "agent_errors": out["hierarchy_plan"]["agent_errors"],
+                "findings": [
+                    f["message"]
+                    for f in out.get("findings") or []
+                    if f.get("type") == "unresolved_hierarchy"
+                ],
             },
             sort_keys=True,
             default=str,
