@@ -8,6 +8,20 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-88. HAR-8: persist is never retried. Behavior change.**
+Before: `with_recovery` wrapped every filings step, persist included, with 2
+attempts; persist can delete promoted concepts (`pending_concept_deletions`,
+D-74) and sweep stale values before an exception, so a retry re-ran those
+deletes against a half-written filing.
+After: `pipeline.NOT_RETRIED_STEPS = {"persist_node"}` gets `max_attempts=1`:
+a failed persist is recorded and fails the run; a transient error still
+reaches the worker, which re-queues the whole job from fetch. Value writes
+were already idempotent (`upsert_concept_values` upserts by identity filter
+before its stale sweep), so no storage change was needed. Other steps keep
+2 attempts.
+Tests: `test_filings_persist_is_never_retried`,
+`test_transient_failures_of_other_steps_are_still_retried`.
+
 **D-87. HAR-7: retry/escalate by exception type (KB-16 fixed). Behavior change.**
 Before: `with_hooks` turned a node exception into the text "<node> raised:
 <message>" (no type), and recovery matched substrings: the "typeerror:" etc.

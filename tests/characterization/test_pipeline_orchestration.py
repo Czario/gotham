@@ -409,3 +409,25 @@ def test_company_graph_runs_every_step_whatever_the_status(monkeypatch):
         "finalize_validation_reports",
     ]
     assert out == {"status": "x", "done": 1}
+
+
+def test_filings_persist_is_never_retried(monkeypatch):
+    """HAR-8 (D-88): persist can run deletes before it raises, so even a
+    transient error fails the run instead of re-running the step."""
+
+    def flaky(_s):
+        raise TimeoutError("mongo write timed out")
+
+    graph, rec = _filings(monkeypatch, {"persist": flaky})
+    out = graph.invoke({"cik": "1"})
+    assert rec.order.count("persist") == 1
+    assert out["status"] == "failed"
+
+
+def test_transient_failures_of_other_steps_are_still_retried(monkeypatch):
+    def flaky(_s):
+        raise TimeoutError("read timed out")
+
+    graph, rec = _filings(monkeypatch, {"decide": flaky})
+    graph.invoke({"cik": "1"})
+    assert rec.order.count("decide") == 2
