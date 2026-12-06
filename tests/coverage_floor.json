@@ -27,7 +27,7 @@
     "src/gotham/application/earnings/steps/save_guidance.py": 78.4,
     "src/gotham/application/earnings/tools.py": 83.6,
     "src/gotham/application/filings/agents/breakdowns/agent.py": 83.1,
-    "src/gotham/application/filings/agents/fix_hierarchy/agent.py": 58.2,
+    "src/gotham/application/filings/agents/fix_hierarchy/agent.py": 86.2,
     "src/gotham/application/filings/agents/guidance/agent.py": 100.0,
     "src/gotham/application/filings/agents/guidance/prompts.py": 100.0,
     "src/gotham/application/filings/agents/hierarchy/prompts.py": 100.0,
@@ -177,7 +177,7 @@
     "src/gotham/interface/cli/filings_cli.py": 51.1,
     "src/gotham/interface/cli/filings_presenter.py": 71.2,
     "src/gotham/interface/cli/progress_ui.py": 33.9,
-    "src/gotham/interface/cli/sec_scraper.py": 46.3,
+    "src/gotham/interface/cli/sec_scraper.py": 47.2,
     "src/gotham/interface/composition.py": 100.0,
     "src/gotham/interface/scripts/backfill_guidance_period_type.py": 96.2,
     "src/gotham/interface/workers/base.py": 96.6,
@@ -187,5 +187,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 77.7,
     "worker_10kq.py": 77.8
   },
-  "total": 64.4
+  "total": 64.6
 }

@@ -76,7 +76,8 @@ uv run main --companies ASML --form 20f-6k --guidence-only --year 2024
 
 # Utilities
 uv run main --companies MSFT --profile-only --upsert
-uv run main --companies MSFT --fix-hierarchy
+uv run main --companies MSFT --fix-hierarchy            # dry run: prints the proposed changes
+uv run main --companies MSFT --fix-hierarchy --apply    # validated, backed up, then written
 uv run main --companies MSFT --fill-restated  # backfill ONLY restated values for already-inserted companies
 uv run main --failures --companies MSFT
 uv run load-statement --company AAPL --fiscal-year 2024 --quarter Q1 -s income --upsert
@@ -121,7 +122,8 @@ uv run earnings-8k-worker                     # local 8-K/6-K/IR PDF worker
 | `--no-restated` | Disable comparative prior-period restatement tracking (enabled by default) |
 | `--no-dimensions` | Skip dimensional (segment/product/geography) extraction |
 | `--no-reconciliation` | Skip SEC `companyfacts` reconciliation (unverified values are not inserted) |
-| `--fix-hierarchy`, `--fix-hi` | Fix stored hierarchy in place without re-scraping values |
+| `--fix-hierarchy`, `--fix-hi` | Propose a fixed stored hierarchy and print the changes (dry run); nothing is written |
+| `--apply` | With `--fix-hierarchy`: validate, back up to `hierarchy_fix_backups`, then write (merges can move or delete values) |
 | `--accession ACC [...]` | Pin exact accession number(s) for `8-K`/`6-K` |
 | `--quarterly-only` | Skip annual filings for `8-K`/`6-K` |
 | `--dry-run` | Preview `8-K`/`6-K` candidates / test connectivity without LLM calls or writes |

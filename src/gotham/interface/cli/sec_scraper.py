@@ -4232,8 +4232,16 @@ def main(argv: Optional[Sequence[str]] = None):
         "--fix-hi",
         action="store_true",
         dest="fix_hierarchy",
-        help="Fix stored hierarchy in place for the selected companies/statement "
-        "using the ADK Hierarchy Agent + SEC .htm tables without re-scraping values.",
+        help="Propose a fixed stored hierarchy for the selected companies/statement "
+        "using the ADK Hierarchy Agent + SEC .htm tables, and print the changes "
+        "(dry run). Add --apply to write them (validated, backed up first).",
+    )
+    proc.add_argument(
+        "--apply",
+        action="store_true",
+        dest="apply",
+        help="With --fix-hierarchy: write the validated changes (a backup is saved "
+        "to hierarchy_fix_backups first). Without it nothing is written.",
     )
     proc.add_argument(
         "--no-new-concept",
@@ -5051,8 +5059,9 @@ def main(argv: Optional[Sequence[str]] = None):
                 if target_statement
                 else ["income", "balancesheet", "cashflow"]
             )
+            mode = "applying" if args.apply else "dry run, pass --apply to write"
             print(
-                f"\n🔧 Fixing stored hierarchies for {len(companies)} company(ies)..."
+                f"\n🔧 Fixing stored hierarchies for {len(companies)} company(ies) ({mode})..."
             )
             for cik in companies:
                 ticker = (
@@ -5070,11 +5079,39 @@ def main(argv: Optional[Sequence[str]] = None):
                             st,
                             html_dir=html_download_path
                             or os.getenv("SEC_HTML_DOWNLOAD_PATH"),
+                            apply=args.apply,
                         )
-                        if not res.get("skipped"):
+                        if res.get("skipped"):
+                            continue
+                        if res.get("error"):
                             print(
-                                f"  ✓ {ticker} ({cadence}/{st}): {res.get('updated', 0)} updated, {res.get('merged', 0)} merged"
+                                f"  ✗ {ticker} ({cadence}/{st}): nothing written — {res['error']}"
                             )
+                            continue
+                        verb = "updated" if res.get("applied") else "would update"
+                        print(
+                            f"  ✓ {ticker} ({cadence}/{st}): {res.get('updated', 0)} {verb}, "
+                            f"{res.get('merged', 0)} merged"
+                            + (
+                                f" (backup {res['backup_id']})"
+                                if res.get("applied")
+                                else ""
+                            )
+                        )
+                        for ch in res.get("changes") or []:
+                            if "merge" in ch:
+                                print(
+                                    f"      merge {ch['merge']} → {ch['into']} "
+                                    f"({ch['values_moved']} values moved, "
+                                    f"{ch['values_deleted']} duplicates deleted)"
+                                )
+                            elif ch["before"] != ch["after"]:
+                                b, a = ch["before"], ch["after"]
+                                print(
+                                    f"      {ch['concept']}: parent {b.get('parent_concept')} → "
+                                    f"{a.get('parent_concept')}, order {b.get('order_key')} → "
+                                    f"{a.get('order_key')}"
+                                )
             sys.exit(0)
 
         # Process companies with before/after DB snapshots for run summary report

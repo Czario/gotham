@@ -46,6 +46,9 @@ class _FakeColl:
             if "$set" in upd:
                 doc.update(upd["$set"])
 
+    def insert_one(self, doc):
+        self.docs.append(doc)
+
     def delete_one(self, q):
         for i, d in enumerate(self.docs):
             if self._matches(d, q):
@@ -137,10 +140,11 @@ def test_fix_company_statement_hierarchy_updates_in_place():
     db = {
         "normalized_concepts_annual": ccol,
         "concept_values_annual": vcol,
+        "hierarchy_fix_backups": _FakeColl(),
     }
 
     res = fix_company_statement_hierarchy(
-        db, cik, "ROST", "annual", "income", chat_llm=_ScriptedFixChat()
+        db, cik, "ROST", "annual", "income", chat_llm=_ScriptedFixChat(), apply=True
     )
     assert res["updated"] == 3
     by_c = {d["concept"]: d for d in ccol.docs}
@@ -148,3 +152,289 @@ def test_fix_company_statement_hierarchy_updates_in_place():
     assert by_c["us-gaap:CostsAndExpenses"]["order_key"] == "b"
     assert by_c["us-gaap:OperatingIncomeLoss"]["order_key"] == "c"
     assert vcol.docs[0]["concept_id"] == id_ce
+
+
+# ── FA-1 (D-73): dry run by default, validated proposal, backup before apply ──
+
+import mongomock  # noqa: E402
+import pytest  # noqa: E402
+
+CIK = "0000745732"
+REV, COGS, GP, OPEX = (
+    "us-gaap:Revenues",
+    "us-gaap:CostOfRevenue",
+    "us-gaap:GrossProfit",
+    "us-gaap:OperatingExpenses",
+)
+
+
+class _Chat:
+    """Proposes *rows* (and *merges*) then finalizes, repeating on rejection."""
+
+    def __init__(self, rows, merges=None):
+        self.rows, self.merges, self.step, self.seen = rows, merges or [], 0, []
+
+    def bind_tools(self, tools):
+        return self
+
+    def invoke(self, messages):
+        self.step += 1
+        self.seen.append(getattr(messages[-1], "content", ""))
+        calls = []
+        if self.step == 1:
+            calls = [
+                {
+                    "id": f"m{i}",
+                    "name": "decide_mapping",
+                    "args": {"concept_json": json.dumps(m)},
+                }
+                for i, m in enumerate(self.merges)
+            ]
+            calls.append(
+                {
+                    "id": "p",
+                    "name": "propose_hierarchy",
+                    "args": {"rows_json": json.dumps(self.rows), "dims_json": "[]"},
+                }
+            )
+        else:
+            calls = [
+                {
+                    "id": f"f{self.step}",
+                    "name": "finalize_hierarchy",
+                    "args": {"result_json": json.dumps({"status": "done"})},
+                }
+            ]
+        return AIMessage(content="", tool_calls=calls)
+
+
+def _db():
+    db = mongomock.MongoClient()["normalize_data"]
+    ids = {}
+    for i, c in enumerate([REV, COGS, GP, OPEX]):
+        ids[c] = (
+            db["normalized_concepts_annual"]
+            .insert_one(
+                {
+                    "cik": CIK,
+                    "statement_type": "income",
+                    "concept": c,
+                    "path": f"00{i}",
+                    "order_key": "abcd"[i],
+                }
+            )
+            .inserted_id
+        )
+    db["concept_values_annual"].insert_many(
+        [
+            {
+                "cik": CIK,
+                "statement_type": "income",
+                "concept_id": ids[c],
+                "value": v,
+                "reporting_period": {"fiscal_year": 2025},
+            }
+            for c, v in [(REV, 100.0), (COGS, 60.0), (GP, 40.0), (OPEX, 10.0)]
+        ]
+    )
+    return db, ids
+
+
+def _rows(*pairs):
+    return [
+        {"concept": c, "parent": p, "position": i + 1} for i, (c, p) in enumerate(pairs)
+    ]
+
+
+GOOD = _rows((REV, None), (COGS, None), (GP, None), (OPEX, GP))
+MERGED = _rows((REV, None), (GP, None), (OPEX, GP))  # COGS merged into REV
+
+
+def _snapshot(db):
+    return {
+        name: sorted((str(sorted(d.items())) for d in db[name].find({}, {"_id": 0})))
+        for name in ("normalized_concepts_annual", "concept_values_annual")
+    }
+
+
+def test_fa1_dry_run_by_default_writes_nothing():
+    db, _ = _db()
+    before = _snapshot(db)
+    res = fix_company_statement_hierarchy(
+        db, CIK, "ROST", "annual", "income", chat_llm=_Chat(GOOD)
+    )
+    assert _snapshot(db) == before
+    assert res["dry_run"] is True and res["applied"] is False
+    assert res["updated"] == 4 and res["merged"] == 0
+    changed = {c["concept"]: c for c in res["changes"]}
+    assert changed[OPEX]["before"]["parent_concept"] is None
+    assert changed[OPEX]["after"]["parent_concept"] == GP
+    assert "hierarchy_fix_backups" not in db.list_collection_names()
+
+
+def test_fa1_apply_backs_up_then_writes():
+    db, ids = _db()
+    res = fix_company_statement_hierarchy(
+        db,
+        CIK,
+        "ROST",
+        "annual",
+        "income",
+        apply=True,
+        chat_llm=_Chat(MERGED, merges=[{"concept": COGS, "same_as": REV}]),
+    )
+    assert res["applied"] is True and res["merged"] == 1
+    backup = db["hierarchy_fix_backups"].find_one({"_id": res["backup_id"]})
+    assert backup["cik"] == CIK and backup["cadence"] == "annual"
+    assert {d["concept"] for d in backup["concepts"]} == {REV, COGS, GP, OPEX}
+    assert [v["value"] for v in backup["values"]] == [60.0]  # values a merge touches
+    assert db["normalized_concepts_annual"].find_one({"concept": COGS}) is None
+    assert (
+        db["normalized_concepts_annual"].find_one({"concept": OPEX})["parent_concept"]
+        == GP
+    )
+    moved = db["concept_values_annual"].find_one({"value": 60.0})
+    assert moved is None or moved["concept_id"] == ids[REV]
+
+
+@pytest.mark.parametrize(
+    ("rows", "merges", "problem"),
+    [
+        (_rows((REV, None), (COGS, None), (GP, None)), [], "not placed"),
+        (GOOD + _rows((REV, None)), [], "more than once"),
+        (GOOD + _rows(("us-gaap:Invented", None)), [], "not a stored concept"),
+        (_rows((REV, None), (COGS, None), (GP, OPEX), (OPEX, GP)), [], "cycle"),
+        (
+            _rows((REV, None), (COGS, "us-gaap:Nowhere"), (GP, None), (OPEX, None)),
+            [],
+            "unknown parent",
+        ),
+        (
+            GOOD,
+            [{"concept": "us-gaap:NotStored", "same_as": REV}],
+            "not a stored concept",
+        ),
+        (
+            _rows((REV, None), (GP, None), (OPEX, COGS)),
+            [{"concept": COGS, "same_as": REV}],
+            "merged away",
+        ),
+    ],
+    ids=[
+        "missing",
+        "duplicate",
+        "invented",
+        "cycle",
+        "unknown-parent",
+        "merge-unknown",
+        "parent-merged",
+    ],
+)
+def test_fa1_invalid_proposal_is_never_applied(rows, merges, problem):
+    db, _ = _db()
+    before = _snapshot(db)
+    chat = _Chat(rows, merges=merges)
+    res = fix_company_statement_hierarchy(
+        db, CIK, "ROST", "annual", "income", apply=True, chat_llm=chat
+    )
+    assert _snapshot(db) == before
+    assert res["applied"] is False
+    assert problem in res["error"]
+    assert any(problem in str(m) for m in chat.seen)  # the model was told at finalize
+
+
+def test_fa1_validator_alone():
+    from gotham.application.filings.agents.fix_hierarchy.agent import (
+        validate_fix_proposal,
+    )
+
+    stored = [REV, COGS, GP, OPEX]
+    assert validate_fix_proposal(stored, GOOD, {}) == []
+    assert validate_fix_proposal(stored, GOOD[:3], {}) == [f"not placed: {OPEX}"]
+    assert (
+        validate_fix_proposal(
+            stored, [r for r in GOOD if r["concept"] != COGS], {COGS: REV}
+        )
+        == []
+    )
+
+
+def test_fa1_restore_puts_everything_back():
+    from gotham.application.filings.agents.fix_hierarchy.agent import (
+        restore_hierarchy_backup,
+    )
+
+    db, _ = _db()
+    before = _snapshot(db)
+    res = fix_company_statement_hierarchy(
+        db,
+        CIK,
+        "ROST",
+        "annual",
+        "income",
+        apply=True,
+        chat_llm=_Chat(MERGED, merges=[{"concept": COGS, "same_as": REV}]),
+    )
+    assert _snapshot(db) != before
+    restored = restore_hierarchy_backup(db, res["backup_id"])
+    assert restored == {"concepts": 4, "values": 1}
+    assert _snapshot(db) == before
+
+
+@pytest.mark.parametrize("extra", [[], ["--apply"]], ids=["dry-run", "apply"])
+def test_fa1_cli_passes_apply_and_prints_the_diff(extra, capsys):
+    from unittest.mock import patch
+
+    from gotham.interface.cli import sec_scraper as cli
+
+    calls = []
+
+    def fake_fix(db, cik, ticker, cadence, st, *, html_dir=None, apply=False):
+        calls.append((cadence, st, apply))
+        return {
+            "updated": 1,
+            "merged": 0,
+            "skipped": False,
+            "applied": apply,
+            "dry_run": not apply,
+            "backup_id": "b1" if apply else None,
+            "changes": [
+                {
+                    "concept": OPEX,
+                    "before": {"parent_concept": None, "order_key": "d"},
+                    "after": {"parent_concept": GP, "order_key": "c"},
+                }
+            ],
+        }
+
+    with (
+        patch.object(cli, "SECDataScraperApp") as app_cls,
+        patch(
+            "gotham.application.filings.agents.fix_hierarchy.agent.fix_company_statement_hierarchy",
+            fake_fix,
+        ),
+        patch("pymongo.MongoClient", lambda *a, **k: {"db": None}),
+    ):
+        app = app_cls.return_value
+        app.setup_database.return_value = True
+        app._reconciliation_db_uri = "mongodb://x"
+        app._reconciliation_db_name = "db"
+        app.sec_client.get_ticker_from_cik.return_value = "ROST"
+        with pytest.raises(SystemExit):
+            cli.main(
+                [
+                    "--companies",
+                    CIK,
+                    "--fix-hierarchy",
+                    "--statement",
+                    "income",
+                    "--no-download-html-filings",
+                    *extra,
+                ]
+            )
+    applied = bool(extra)
+    assert calls == [("quarterly", "income", applied), ("annual", "income", applied)]
+    out = capsys.readouterr().out
+    assert ("would update" in out) is not applied
+    assert (" updated" in out and "backup b1" in out) is applied
+    assert f"{OPEX}: parent None → {GP}" in out
