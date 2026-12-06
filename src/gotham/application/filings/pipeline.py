@@ -21,6 +21,10 @@ from gotham.harness.orchestration.workflow import (
     Workflow,
 )
 from gotham.harness.tracing.hooks import with_hooks
+from gotham.harness.orchestration.background import (
+    BackgroundTask,
+    BackgroundTimeoutError,
+)
 from gotham.harness.orchestration.recovery import DEFAULT_MAX_ATTEMPTS, with_recovery
 from gotham.application.filings.steps.decide import make_decide_node
 from gotham.application.filings.steps.fetch_filing import make_fetch_filing_node
@@ -65,11 +69,23 @@ def _wrap(node_fn: Any, name: str, recover_llm: Any) -> Any:
     )
 
 
+#: How long the guidance step waits for the background extraction (HAR-9).
+GUIDANCE_TIMEOUT_S = 600.0
+
+
+def _cancel_guidance(state: dict) -> None:
+    """Stop the background guidance task when the run ends without it."""
+    task = state.get("_guidance_future")
+    if task is not None:
+        task.cancel()
+
+
 def _route_after(next_node: str) -> Callable[[dict], str]:
     """Route to *next_node*, or END when the run failed / was skipped."""
 
     def _route(state: dict) -> str:
         if state.get("status") in _SHORT_CIRCUIT:
+            _cancel_guidance(state)
             return "__end__"
         return next_node
 
@@ -94,18 +110,14 @@ def build_filing_graph(
     financial_transformer: Any = None,
     sec_client: Any = None,
     db_collections: Any = None,
+    guidance_timeout_s: float = GUIDANCE_TIMEOUT_S,
 ) -> Workflow:
     """Build the streamlined Google ADK filings-agent workflow."""
 
     def _route_after_save(state: dict) -> str:
         if state.get("status") == "saved":
             return "extract_guidance"
-        fut = state.get("_guidance_future")
-        if fut is not None:
-            try:
-                fut.cancel()
-            except Exception:
-                pass
+        _cancel_guidance(state)
         return "__end__"
 
     guidance_extract_fn = make_guidance_extract_node(
@@ -121,12 +133,9 @@ def build_filing_graph(
             from gotham.infrastructure.config import filings as config
 
             if config.GUIDANCE_ENABLED:
-                from concurrent.futures import ThreadPoolExecutor
-
-                pool = ThreadPoolExecutor(max_workers=1)
-                fut = pool.submit(guidance_extract_fn, dict(out))
-                pool.shutdown(wait=False)
-                out["_guidance_future"] = fut
+                out["_guidance_future"] = BackgroundTask(
+                    guidance_extract_fn, dict(out), name="filings-guidance"
+                )
         return out
 
     def _await_or_run_guidance(state: dict) -> dict:
@@ -134,11 +143,19 @@ def build_filing_graph(
         if fut is not None:
             clean_state = {k: v for k, v in state.items() if k != "_guidance_future"}
             try:
-                res = fut.result()
+                res = fut.result(timeout=guidance_timeout_s)
                 return {
                     **clean_state,
                     "guidance_records": res.get("guidance_records", []),
                     "guidance_extract": res.get("guidance_extract", {}),
+                }
+            except BackgroundTimeoutError as exc:
+                # HAR-9: the task is cancelled; no second (synchronous) run
+                logger.warning("guidance extraction %s", exc)
+                return {
+                    **clean_state,
+                    "guidance_records": [],
+                    "guidance_extract": {"error": f"guidance {exc}"},
                 }
             except Exception as exc:  # noqa: BLE001
                 logger.warning(

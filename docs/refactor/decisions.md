@@ -8,6 +8,28 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-89. HAR-9: background guidance is cancellable, joined with a timeout and runs in the job's context. Behavior change.**
+Before: normalize started guidance extraction on a `ThreadPoolExecutor`
+thread; only the persist→END route called `Future.cancel()` (a no-op on a
+running future), every other END route left the thread calling the LLM,
+`fut.result()` had no timeout, and the thread lost the run id and job budget
+(contextvars are not copied into executor threads).
+After: `harness/orchestration/background.BackgroundTask` runs the function
+in a daemon thread with a copy of the caller's context and a stop event;
+`cancel()` makes the work raise `BackgroundCancelledError` (not retryable)
+at its next `deadline.check_budget()`, which every model call and workflow
+step already makes. Every END route of the filings workflow (`_route_after`
+on failed/skipped and the persist route) cancels the task. The guidance
+step joins with `guidance_timeout_s` (`GUIDANCE_TIMEOUT_S = 600`, a
+`build_filing_graph` argument); on timeout the task is cancelled and the
+step continues with no records and `guidance_extract.error = "guidance
+background task timed out after Ns"` instead of running extraction a
+second time. Other errors still fall back to a synchronous run, as before.
+Tests: `tests/harness/test_background.py`; orchestration:
+`test_guidance_thread_is_cancelled_when_the_run_ends_early[validate|decide]`,
+`test_guidance_join_times_out_and_cancels`,
+`test_guidance_result_is_joined_when_ready`.
+
 **D-88. HAR-8: persist is never retried. Behavior change.**
 Before: `with_recovery` wrapped every filings step, persist included, with 2
 attempts; persist can delete promoted concepts (`pending_concept_deletions`,

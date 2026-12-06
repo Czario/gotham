@@ -88,7 +88,11 @@ def charge(record: Any) -> None:
 
 
 def check_budget() -> None:
-    """Raise ``JobBudgetExceededError`` when the open budget is spent."""
+    """Raise ``JobBudgetExceededError`` when the open budget is spent (and
+    ``BackgroundCancelledError`` inside a cancelled background task)."""
+    from gotham.harness.orchestration.background import check_cancelled
+
+    check_cancelled()  # HAR-9: a cancelled background task stops here
     budget = _BUDGET.get()
     if budget is None:
         return
