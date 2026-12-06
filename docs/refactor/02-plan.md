@@ -466,7 +466,7 @@ STOP after every 3, and after C5, C6, C7, C8 (provider/loop/context).
 | **STOP** | | | |
 | [x] C12 | Credentials ("auth"): keys/UA only via Settings; no other reads of `*_API_KEY`. Done: env exceptions empty, contract `tests/architecture/test_credential_reads.py` (D-67, D-68) | creds integration tests; grep contract | — |
 | [x] C13 | Redis progress publishers + worker base (DUP-11). Done: D-69 | E2E workers, pubsub event goldens | ∥ C14 |
-| [ ] C14 | Deaccumulation/Q4 single implementations (gate behavior kept) | KB-2/KB-7, UNIT quarterly | ∥ C13 |
+| [x] C14 | Deaccumulation/Q4 single implementations (gate behavior kept). Done: one arithmetic in `D/earnings/deaccumulate.py`; differing rules listed for Stage 5 (D-70) | KB-2/KB-7, UNIT quarterly | ∥ C13 |
 | **STOP** | | | |
 
 ### Stage 5 — harness fixes (section 4 table; one "behavior change" commit each)
