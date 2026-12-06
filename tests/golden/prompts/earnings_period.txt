@@ -45,7 +45,7 @@ RULES — CRITICAL
   • If the fiscal year or quarter cannot be established from the filing and
     the fiscal-year-end context, do not guess; the run must be rejected.
 
-Call finalize_period with a JSON string:
+Call finalize_period with a JSON object:
   {"period_type": "quarterly" | "annual",
     "period_end": "YYYY-MM-DD",
     "quarter": 1|2|3|null,

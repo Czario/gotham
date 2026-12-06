@@ -49,8 +49,8 @@ EXAMPLE TRAJECTORIES (SINGLE-PASS):
     decide_mapping({"concept": "<new_tag>", "same_as": "<stored_tag>"})
     # 2. For genuine new line items / members, pass ONLY the new concepts to insert:
     propose_hierarchy(
-        rows_json='[{"concept": "<new_concept>", "parent": "<stored_parent>", "position": <pos>}]',
-        dims_json='[{"concept": "<new_member>", "parent_concept": "<stored_parent>", "parent_header": "<header>"}]'
+        rows_json=[{"concept": "<new_concept>", "parent": "<stored_parent>", "position": <pos>}],
+        dims_json=[{"concept": "<new_member>", "parent_concept": "<stored_parent>", "parent_header": "<header>"}]
     )
     finalize_hierarchy({"status": "done"})
 

@@ -8,6 +8,28 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-92. HAR-15b: structured tool arguments are typed JSON. Behavior change.**
+Before: every finalize tool (`result_json`) and the hierarchy, fix-hierarchy,
+HTML-extract and breakdown tools (`rows_json`, `dims_json`, `concept_json`,
+`row_json`, `items_json`) declared a `string` argument holding JSON, so the
+model double-escaped its whole result, the provider could not check the
+shape, and each tool hand-parsed it.
+After: `harness/tools/schema.JsonArray` (list of objects) and `JsonObject`
+annotate those arguments; the schemas say `array`/`object`; a malformed
+value is a validation error ("Tool error: ...", seen by the model) before
+the tool runs; a JSON string is still parsed (models and cached replies
+that send strings keep working). Tool bodies use `loads_if_str`. The
+argument NAMES stay (`*_json`), so prompts, eval transcripts and cached
+tool calls stay valid; renaming them is a separate, owner-visible prompt
+change. Prompt and tool descriptions that said "Pass a JSON string" now say
+"JSON object", and the hierarchy prompt's example passes arrays instead of
+quoted strings. Not done: provider strict JSON-schema mode (no provider in
+use is registered `supports_strict_json_schema`).
+Tests: `tests/harness/test_typed_tool_args.py`;
+`test_tools.py::test_structured_arguments_are_validated_before_the_tool_runs`
+(was `test_json_string_arguments_bypass_schema_validation`; its reply golden
+deleted); tool-schema, prompt, period-node and provider-request goldens.
+
 **D-91. HAR-15a: every model request caps its reply. Behavior change.**
 Before: no request set an output limit (the audit found no `max_tokens`
 anywhere); a runaway reply ran to the provider's own maximum, and the

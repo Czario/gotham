@@ -13,22 +13,47 @@ observable behaviour (D-58), recorded over every tool the test suite builds:
 - **Schema:** ``openai_schema()`` is the OpenAI-format function the
   providers receive: the model's JSON schema without titles; when the
   description is empty, the function's cleaned docstring stands in.
+- **Structured arguments (HAR-15b, D-92):** ``JsonArray`` / ``JsonObject``
+  annotate a list of objects / an object. The schema says so, a JSON string
+  (what the models sent before) is still parsed, and anything else is a
+  validation error the model sees before the tool runs.
 """
 
 from __future__ import annotations
 
 import inspect
+import json
 import textwrap
-from typing import Any, Callable, Optional, get_type_hints
+from typing import Annotated, Any, Callable, Optional, get_type_hints
 
-from pydantic import BaseModel, ConfigDict, create_model
+from pydantic import BaseModel, BeforeValidator, ConfigDict, create_model
 from pydantic.fields import FieldInfo
 
 _SKIPPED_PARAMS = ("run_manager", "callbacks")
 
 
+def loads_if_str(value: Any) -> Any:
+    """Parse *value* when it is a JSON string; anything else is returned as is."""
+    if isinstance(value, str):
+        return json.loads(value)
+    return value
+
+
+def _json_value(value: Any) -> Any:
+    try:
+        return loads_if_str(value)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"invalid JSON: {exc}") from exc
+
+
+#: A list of JSON objects (HAR-15b).
+JsonArray = Annotated[list[dict[str, Any]], BeforeValidator(_json_value)]
+#: One JSON object (HAR-15b).
+JsonObject = Annotated[dict[str, Any], BeforeValidator(_json_value)]
+
+
 def _args_model(model_name: str, func: Callable[..., Any]) -> type[BaseModel]:
-    hints = get_type_hints(func)
+    hints = get_type_hints(func, include_extras=True)
     fields: dict[str, Any] = {}
     for param in inspect.signature(func).parameters.values():
         if param.kind in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
@@ -144,4 +169,4 @@ def to_openai_tools(tools: list[Any]) -> list[Any]:
     return [t.openai_schema() if isinstance(t, Tool) else t for t in tools]
 
 
-__all__ = ["Tool", "tool", "to_openai_tools"]
+__all__ = ["JsonArray", "JsonObject", "Tool", "loads_if_str", "tool", "to_openai_tools"]

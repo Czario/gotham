@@ -16,6 +16,7 @@ import re
 import time
 from typing import Any, Callable
 
+from gotham.harness.tools.schema import JsonObject
 from gotham.domain.errors import (
     AgentContextOverflowError,
     AgentProviderError,
@@ -407,7 +408,7 @@ def run_agent_loop(
         finalize_name: Name of the terminal tool (extraction: ``finalize_extraction``,
             period detection: ``finalize_period``).
         finalize_description: Docstring for the terminal tool.
-        parse_final_result: Parser for the terminal tool's JSON string.  Defaults
+        parse_final_result: Parser for the terminal tool's JSON result (sent as text).  Defaults
             to the scale-aware extraction parser bound to *dollar_multiplier*.
         recovery_regex: Pattern used to recover a final JSON blob from the last AI
             message when the agent never called the terminal tool.  Defaults to the
@@ -466,9 +467,9 @@ def _build_finalize_tool(name: str, description: str):
     from gotham.harness.tools.schema import tool as _as_tool
 
     @_as_tool
-    def finalize_tool(result_json: str) -> str:
-        """Call this when done. Pass a JSON string with all results."""
-        return result_json
+    def finalize_tool(result_json: JsonObject) -> str:
+        """Call this when done. Pass all results as one JSON object."""
+        return json.dumps(result_json)
 
     finalize_tool.name = name
     finalize_tool.description = description

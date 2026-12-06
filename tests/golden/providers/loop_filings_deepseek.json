@@ -68,7 +68,8 @@
               "parameters": {
                 "properties": {
                   "result_json": {
-                    "type": "string"
+                    "additionalProperties": true,
+                    "type": "object"
                   }
                 },
                 "required": [
@@ -194,7 +195,8 @@
               "parameters": {
                 "properties": {
                   "result_json": {
-                    "type": "string"
+                    "additionalProperties": true,
+                    "type": "object"
                   }
                 },
                 "required": [

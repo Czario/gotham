@@ -70,7 +70,7 @@
               "parameters": {
                 "properties": {
                   "result_json": {
-                    "type": "string"
+                    "type": "object"
                   }
                 },
                 "required": [
@@ -181,7 +181,7 @@
               "parameters": {
                 "properties": {
                   "result_json": {
-                    "type": "string"
+                    "type": "object"
                   }
                 },
                 "required": [

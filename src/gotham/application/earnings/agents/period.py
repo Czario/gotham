@@ -90,7 +90,7 @@ RULES — CRITICAL
   • If the fiscal year or quarter cannot be established from the filing and
     the fiscal-year-end context, do not guess; the run must be rejected.
 
-Call finalize_period with a JSON string:
+Call finalize_period with a JSON object:
   {{"period_type": "quarterly" | "annual",
     "period_end": "YYYY-MM-DD",
     "quarter": 1|2|3|null,
@@ -100,7 +100,7 @@ Call finalize_period with a JSON string:
 
 FINALIZE_PERIOD_DESCRIPTION = (
     "Call this when you have determined the current reporting period. "
-    "Pass a JSON string with:\n"
+    "Pass a JSON object with:\n"
     '  - period_type: "quarterly" or "annual" (Q4 is ALWAYS annual)\n'
     '  - period_end: "YYYY-MM-DD" (current period end date, e.g. "2026-07-26")\n'
     "  - quarter: 1, 2, 3, or null (null for annual)\n"

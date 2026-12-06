@@ -8,12 +8,11 @@ the surviving tag.
 
 from __future__ import annotations
 
-import json
 import re
 from collections import defaultdict
 from typing import Any, Optional
 
-from gotham.harness.tools.schema import tool
+from gotham.harness.tools.schema import JsonArray, JsonObject, loads_if_str, tool
 from gotham.domain.periods.fiscal import is_annual_form
 
 
@@ -710,12 +709,10 @@ def build_unified_hierarchy_tools(
         return "\n".join(lines)
 
     @tool
-    def decide_mapping(concept_json: str) -> str:
+    def decide_mapping(concept_json: JsonObject) -> str:
         """Record an equivalence decision; choose the winner by latest period."""
-        try:
-            parsed = json.loads(concept_json)
-        except json.JSONDecodeError as exc:
-            return f"Invalid JSON: {exc}"
+        # validated by the tool schema (HAR-15b): already a list/dict
+        parsed = loads_if_str(concept_json)
         concept = parsed.get("concept")
         same_as = parsed.get("same_as")
         keep_tag = parsed.get("keep_tag", "stored")
@@ -1022,26 +1019,18 @@ def build_unified_hierarchy_tools(
         return final_rows, final_dims
 
     @tool
-    def propose_hierarchy(rows_json: str, dims_json: str) -> str:
+    def propose_hierarchy(rows_json: JsonArray, dims_json: JsonArray) -> str:
         """Submit (or revise) the tree proposal.
         - Each call ACCUMULATES: rows are keyed by (parent, concept) and dims by
           (parent_concept, concept).
         - FRESH SEED: pass the complete tree per universal blueprint.
         - INCREMENTAL UPDATE: pass ONLY the new or modified concepts (with their
           'parent' and sibling 'position'). Stored rows are kept automatically!"""
-        try:
-            parsed_rows = json.loads(rows_json)
-        except json.JSONDecodeError as exc:
-            return f"Invalid JSON in rows: {exc}"
-        if not isinstance(parsed_rows, list):
-            return "Error: rows_json must be a JSON array."
+        # validated by the tool schema (HAR-15b): already a list/dict
+        parsed_rows = loads_if_str(rows_json or [])
 
-        try:
-            parsed_dims = json.loads(dims_json)
-        except json.JSONDecodeError as exc:
-            return f"Invalid JSON in dims: {exc}"
-        if not isinstance(parsed_dims, list):
-            return "Error: dims_json must be a JSON array."
+        # validated by the tool schema (HAR-15b): already a list/dict
+        parsed_dims = loads_if_str(dims_json or [])
 
         # Enforce parent-specific segmentation header concept names and labels when
         # running on SEC filings (or when generic 'custom:SegmentSegmentation' is proposed)
@@ -1210,7 +1199,7 @@ def build_unified_hierarchy_tools(
         return f"OK — {summary_line} Structural check clean. Call finalize_hierarchy() now."
 
     @tool
-    def move_row(row_json: str) -> str:
+    def move_row(row_json: JsonObject) -> str:
         """Re-parent / re-position ONE row or member — a MOVE, not an add.
 
         Pass {"concept": "...", "parent": "...", "position": N} (add
@@ -1218,12 +1207,8 @@ def build_unified_hierarchy_tools(
         proposal entry for this concept is dropped first, so re-parenting never
         leaves a duplicate behind. Use this whenever you change a row's parent.
         """
-        try:
-            parsed = json.loads(row_json)
-        except json.JSONDecodeError as exc:
-            return f"Invalid JSON: {exc}"
-        if not isinstance(parsed, dict):
-            return "Error: row_json must be a JSON object."
+        # validated by the tool schema (HAR-15b): already a list/dict
+        parsed = loads_if_str(row_json)
         concept = parsed.get("concept") or parsed.get("member")
         if not concept:
             return "Error: 'concept' is required."
@@ -1264,18 +1249,14 @@ def build_unified_hierarchy_tools(
         return f"OK — '{concept}' moved to parent={parent!r} in {where}. Structural check clean. Call finalize_hierarchy() now."
 
     @tool
-    def remove_row(row_json: str) -> str:
+    def remove_row(row_json: JsonObject) -> str:
         """Remove ONE row or member from the tree (e.g. a spurious wrapper header).
 
         Pass {"concept": "<name>"} to remove every instance, or
         {"concept": "<name>", "parent": "<parent>"} to remove one instance.
         """
-        try:
-            parsed = json.loads(row_json)
-        except json.JSONDecodeError as exc:
-            return f"Invalid JSON: {exc}"
-        if not isinstance(parsed, dict):
-            return "Error: row_json must be a JSON object."
+        # validated by the tool schema (HAR-15b): already a list/dict
+        parsed = loads_if_str(row_json)
         concept = parsed.get("concept") or parsed.get("member")
         if not concept:
             return "Error: 'concept' is required."
