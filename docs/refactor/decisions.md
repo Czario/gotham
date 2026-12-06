@@ -8,6 +8,30 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-86. HAR-6: per-job deadline and token/cost budget; the heartbeat stops at the deadline. Behavior change.**
+Before: no cost limit and no wall-clock limit; a hung job held its worker
+forever while the queue heartbeat kept it marked alive, so it was never
+recovered. A filing can make 30+ model calls.
+After: `harness/orchestration/deadline.py`: `job_budget(deadline_s,
+max_tokens, max_cost_usd, price)` (a context variable; 0/None = off),
+`charge(record)` (the engine charges every model call's usage record),
+`check_budget()` (before every model call in the engine and before every
+workflow step) raising `JobBudgetExceededError` ("job deadline exceeded
+after Ns" / "job budget exceeded: ..."; `GothamError`, not retryable; both
+texts are job-non-retryable, so the job is dead-lettered). Agent callers that
+degrade on agent errors (hierarchy, guidance) still degrade; the next
+workflow step then stops the job. Workers run each attempt in
+`workers.base.job_scope(jobs, run_id)`: run id (OBS-3) + budget from
+`JOB_DEADLINE_S` (default 3600), `JOB_MAX_TOKENS`, `JOB_MAX_COST_USD`
+(default 0 = off; cost priced with `LLM_PRICES`), and
+`ReliableQueue.hold_until(deadline)`: past the deadline plus one heartbeat
+TTL (60 s) the heartbeat stops (logged at ERROR), so another worker
+recovers the job (an attempt is counted). A single provider call is still
+bounded only by its request timeout. `env.example` gains the three lines.
+Without an open budget (CLIs, tests) nothing changes.
+Tests: `tests/harness/test_job_budget.py`, `tests/unit/infrastructure/
+test_queue_deadline.py`; queue API snapshot updated.
+
 **D-85. HAR-4: a text answer cannot bypass the finalize tool or its validator (KB-12 fixed). Behavior change.**
 Before: in both loops a plain-text reply containing "{" or the word
 "finalize" ended the loop at once; filings then returned JSON matched by

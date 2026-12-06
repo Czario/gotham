@@ -149,6 +149,10 @@ class Settings(BaseModel):
     ollama_num_ctx: int = 32768  # HAR-2 (D-84): was 4096, smaller than the prompts
     # HAR-1 (D-83): estimated request size above which agent loops compact
     llm_context_tokens: int = 100_000
+    # HAR-6 (D-86): per-job limits in the workers (0 = off)
+    job_deadline_s: int = 3600
+    job_max_tokens: int = 0
+    job_max_cost_usd: float = 0.0
 
     index_llm_provider: str = ""
     index_llm_model: str = ""
@@ -277,6 +281,9 @@ class Settings(BaseModel):
             ollama_model=os.getenv("OLLAMA_MODEL") or model_name or "llama3.1:8b",
             ollama_num_ctx=int(os.getenv("OLLAMA_NUM_CTX", "32768")),
             llm_context_tokens=int(os.getenv("LLM_CONTEXT_TOKENS", "100000")),
+            job_deadline_s=int(os.getenv("JOB_DEADLINE_S", "3600")),
+            job_max_tokens=int(os.getenv("JOB_MAX_TOKENS", "0")),
+            job_max_cost_usd=float(os.getenv("JOB_MAX_COST_USD", "0")),
             index_llm_provider=os.getenv("INDEX_LLM_PROVIDER", "").strip().lower(),
             index_llm_model=os.getenv("INDEX_LLM_MODEL", "").strip(),
             llm_chat_max_retries=min(

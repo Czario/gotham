@@ -31,6 +31,7 @@ from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
 from gotham.harness.adk_runtime import CallerThread, run_on_adk
+from gotham.harness.orchestration.deadline import check_budget
 from gotham.harness.tracing.usage import current_run_id, run_context
 
 END = "__end__"
@@ -215,6 +216,7 @@ class _WorkflowRun:
     def execute(self, name: str) -> None:
         """Run step *name* and its route, on the caller's thread."""
         wf = self.workflow
+        check_budget()  # HAR-6: stop between steps once the job is out of time
         result = wf.steps[name].fn(dict(self.state))
         self.state = wf.state_rule.apply(self.state, result)
         route = wf.routes.get(name)

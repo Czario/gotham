@@ -41,10 +41,10 @@ from gotham.interface.workers.base import (
     add_queue_arguments,
     blocking_redis_client,
     consume,
+    job_scope,
     record_run,
     update_load_request_status,
 )
-from gotham.harness.tracing.usage import run_context
 from gotham.domain.forms import EARNINGS_RELEASE_FORMS
 from gotham.harness.orchestration.failure_rules import job_is_retryable
 from gotham.infrastructure.config.earnings import REDIS_URL, TARGET_STATEMENTS
@@ -695,7 +695,7 @@ def main(argv: list[str] | None = None) -> None:
             )
 
         try:
-            with run_context(run_id):
+            with job_scope(jobs, run_id):
                 success = _process_payload(
                     graph, payload, default_statements=default_statements
                 )
