@@ -19,6 +19,7 @@ _MODEL_NAME: str = _S.model_name
 OLLAMA_BASE_URL: str = _S.ollama_base_url
 OLLAMA_MODEL: str = _S.ollama_model
 OLLAMA_NUM_CTX: int = _S.ollama_num_ctx
+LLM_CONTEXT_TOKENS: int = _S.llm_context_tokens
 
 LLM_PROVIDER: str = _S.llm_provider
 

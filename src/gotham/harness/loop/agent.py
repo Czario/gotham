@@ -41,9 +41,13 @@ from gotham.harness.context.assembly import (
     user_message,
 )
 from gotham.harness.adk_runtime import CallerThread, run_on_adk
+from gotham.domain.errors import AgentContextOverflowError, ContextOverflowError
+from gotham.harness.context.compaction import compact
 from gotham.harness.loop.policies import LoopPolicy, LoopState
 from gotham.harness.tracing import transcripts
 from gotham.harness.tracing import usage as usage_records
+
+_logger = logging.getLogger(__name__)
 
 _APP = "gotham"
 _USER = "gotham"
@@ -61,6 +65,7 @@ class _Run:
         self.bound_llm = bound_llm
         self.system_prompt = system_prompt
         self.calls: dict[str, tuple[str, dict]] = {}  # adk id -> (kind, call)
+        self.context_tokens: Optional[int] = None  # HAR-1 budget (None = off)
         self.usage: list[dict[str, Any]] = []  # this loop's usage records (OBS-2)
         self.tool_io: list[dict[str, Any]] = []  # every tool call and reply
         self.consumed = (
@@ -134,11 +139,32 @@ class _Run:
         self.absorb(contents)
         state.step += 1
         state.transcript = self.policy.prepare_messages(state, state.transcript)
+        if self.context_tokens:
+            self._fit_context(state)
         response = self._timed_call(state)
         state.transcript.append(response)
         return LlmResponse(
             content=self.reply(response), usage_metadata=_usage(response)
         )
+
+    def _fit_context(self, state: LoopState) -> None:
+        """Compact the request to the budget, or stop typed (HAR-1, D-83)."""
+        try:
+            state.transcript, removed = compact(
+                state.transcript, max_tokens=self.context_tokens or 0
+            )
+        except ContextOverflowError as exc:
+            _logger.error("agent step %d: %s", state.step, exc)
+            raise AgentContextOverflowError(
+                f"LLM context window exceeded before agent call {state.step}: {exc}"
+            ) from exc
+        if removed:
+            _logger.warning(
+                "agent step %d: replaced %d consumed tool result(s) to fit %d tokens",
+                state.step,
+                removed,
+                self.context_tokens,
+            )
 
     def _timed_call(self, state: LoopState) -> Any:
         """The policy's model call, with one usage record per call (OBS-1)."""
@@ -324,8 +350,13 @@ def run_loop(
     tools: list[Any],
     chat_llm: Any,
     max_steps: int,
+    context_tokens: Optional[int] = None,
 ) -> Optional[dict[str, Any]]:
-    """Run one agent to completion on ADK; return the policy's result."""
+    """Run one agent to completion on ADK; return the policy's result.
+
+    *context_tokens*: estimated request budget; over it, consumed tool results
+    are compacted, and if that is not enough the call is not made (HAR-1).
+    """
     all_tools = list(tools) + [policy.finalize_tool()]
     bound = policy.bind_tools(chat_llm, all_tools)
     state = LoopState(
@@ -333,6 +364,7 @@ def run_loop(
         transcript=initial_messages(system_prompt, initial_message),
     )
     run = _Run(policy, state, bound, system_prompt)
+    run.context_tokens = context_tokens
     agent = LlmAgent(
         name="gotham_agent",
         model=_TranscriptModel(model="gotham-transcript", run=run),
