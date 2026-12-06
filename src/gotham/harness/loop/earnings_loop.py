@@ -34,7 +34,7 @@ from gotham.harness.loop.agent import run_loop
 from gotham.harness.loop.policies import LoopPolicy, LoopState
 from gotham.harness.tracing.hooks import report_call
 from gotham.infrastructure.llm.factory import build_earnings_chat_llm as build_chat_llm
-from gotham.harness.models.llm_json import parse_llm_json
+from gotham.harness.models.llm_json import LastJsonObject, parse_llm_json
 
 logger = logging.getLogger(__name__)
 
@@ -424,8 +424,11 @@ def run_agent_loop(
         parse_final_result = lambda s: _parse_llm_response(  # noqa: E731
             s, shares_multiplier, dollar_multiplier, no_scale_keys
         )
-    if recovery_regex is None:
-        recovery_regex = re.compile(r'\{[^{}]*"__scale__"[^{}]*\}', re.DOTALL)
+    # HAR-4 (D-85): by default the last whole JSON object, nested
+    # ``__evidence__`` included (the old flat-object regex never matched one)
+    recovery: re.Pattern | LastJsonObject = (
+        recovery_regex if recovery_regex is not None else LastJsonObject()
+    )
 
     # Build chat model
     try:
@@ -440,7 +443,7 @@ def run_agent_loop(
             finalize_name=finalize_name,
             finalize_description=finalize_description,
             parse_final_result=parse_final_result,
-            recovery_regex=recovery_regex,
+            recovery_regex=recovery,
         ),
         system_prompt=system_prompt,
         initial_message=initial_message,
@@ -481,7 +484,7 @@ class EarningsLoopPolicy(LoopPolicy):
         finalize_name: str,
         finalize_description: str,
         parse_final_result: Callable[[str], dict[str, Any] | None],
-        recovery_regex: re.Pattern,
+        recovery_regex: re.Pattern | LastJsonObject,
     ) -> None:
         self.ticker = ticker
         self.finalize_name = finalize_name
@@ -626,7 +629,11 @@ class EarningsLoopPolicy(LoopPolicy):
     def on_text_reply(self, state: LoopState, response: Any) -> str | None:
         content = getattr(response, "content", "") or ""
         if "finalize" in content.lower() or "{" in content:
-            return None
+            # HAR-4 (D-85): ask for the finalize call instead of ending here
+            return (
+                f"Call {self.finalize_name} with your result as JSON; a plain-text "
+                "answer is not accepted."
+            )
         return (
             "Use your tools to explore the document (search, read_lines, "
             f"get_document_info). When done, call {self.finalize_name}."

@@ -8,6 +8,32 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-85. HAR-4: a text answer cannot bypass the finalize tool or its validator (KB-12 fixed). Behavior change.**
+Before: in both loops a plain-text reply containing "{" or the word
+"finalize" ended the loop at once; filings then returned JSON matched by
+the recovery regex without running `finalize_validator` (KB-12), and the
+earnings default recovery regex (flat object with `"__scale__"`) could not
+match a result carrying the nested `__evidence__` dict, so near-final
+answers were dropped.
+After: such a reply is a non-resolving turn: the model gets "Call
+<finalize> with your result as JSON; a plain-text answer is not accepted."
+(filings: counts toward `max_retries`, at most 3; earnings: until the step
+cap, as other text replies). Only if the loop then ends without a finalize
+call is JSON recovered from the last reply, and in filings it must pass
+`finalize_validator` (rejected → no result, logged). The earnings default
+recovery is `harness.models.llm_json.LastJsonObject`: the last complete JSON
+object in the reply, nested objects included (explicit regexes such as the
+period agent's are unchanged). Cost: one or more extra model calls when a
+model answers in text.
+Tests: `test_har4_*` in the loop contract suite (both loops), KB-12 flipped;
+two loop-parity scenarios now script the finalize call after the text reply
+and their goldens record the nudge (4 files); a policy-edge test runs with
+`repeat_last`.
+Eval `period_rejects_invalid_quarter` (its model only ever gives a bad
+period, then a text reply) now sets `"repeat_last": true` (new eval-runner
+option): the text reply is nudged until the step cap and the task still ends
+in `PeriodDetectionError`; `make eval` 5/5.
+
 **D-84. HAR-2: Ollama's window fits the prompts, or Ollama is refused. Behavior change.**
 Before: `OLLAMA_NUM_CTX` defaulted to 4096 tokens while the filings hierarchy
 prompt alone is about 4k and the earnings fixed text about 7k; Ollama

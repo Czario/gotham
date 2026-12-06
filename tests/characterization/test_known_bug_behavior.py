@@ -271,12 +271,12 @@ def test_kb10_fixed_earnings_cache_wrapper_binds_tools(monkeypatch, tmp_path):
 # ── agent loops ──────────────────────────────────────────────────────────────
 
 
-def test_kb12_filings_loop_accepts_text_json_without_running_validator():
-    """KB-12: a plain-text reply containing JSON ends the loop and is returned
-    even though finalize_validator would reject it."""
+def test_kb12_fixed_text_json_cannot_bypass_the_validator():
+    """KB-12 fixed (HAR-4, D-85): a plain-text JSON reply no longer ends the
+    filings loop at once, and recovered JSON must pass finalize_validator."""
     from gotham.harness.loop.filings_loop import run_agent_loop
 
-    llm = ScriptedChatModel([text('{"decision": "write"}')])
+    llm = ScriptedChatModel([text('{"decision": "write"}')], repeat_last=True)
     validator_calls = []
 
     def reject_everything(parsed):
@@ -286,8 +286,9 @@ def test_kb12_filings_loop_accepts_text_json_without_running_validator():
     out = run_agent_loop(
         "sys", "go", [], chat_llm=llm, finalize_validator=reject_everything
     )
-    assert out == {"decision": "write"}
-    assert validator_calls == []
+    assert out is None
+    assert validator_calls == [{"decision": "write"}]
+    assert llm.call_count == 3  # nudged like any non-resolving turn
 
 
 def test_kb13_earnings_loop_max_steps_zero_means_default(monkeypatch):

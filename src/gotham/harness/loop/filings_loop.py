@@ -520,8 +520,10 @@ class FilingsLoopPolicy(LoopPolicy):
 
     def on_text_reply(self, state: LoopState, response: Any) -> str | None:
         content = getattr(response, "content", "") or ""
-        if "finalize" in content.lower() or "{" in content:
-            return None
+        # HAR-4 (D-85): a plain-text answer never ends the loop by itself; it
+        # is a non-resolving turn like any other (it used to end the loop when
+        # it contained "{" or "finalize", skipping the validator, KB-12).
+        answered_in_text = "finalize" in content.lower() or "{" in content
         self.consecutive_non_resolving += 1
         if self.consecutive_non_resolving >= self.max_retries:
             logger.warning(
@@ -533,6 +535,11 @@ class FilingsLoopPolicy(LoopPolicy):
                 f"  [agent]  ⚠ exceeded max retries ({self.max_retries}) without resolving — exiting"
             )
             return None
+        if answered_in_text:
+            return (
+                f"Call {self.finalize_name} with your result as JSON; a plain-text "
+                "answer is not accepted."
+            )
         return (
             f"Use your tools to investigate, then call {self.finalize_name} when done."
         )
@@ -548,6 +555,20 @@ class FilingsLoopPolicy(LoopPolicy):
                     if json_match:
                         parsed = self.parse_final_result(json_match.group())
                         if parsed is not None:
+                            rejection = (
+                                self.finalize_validator(parsed)
+                                if self.finalize_validator is not None
+                                else None
+                            )
+                            if rejection:
+                                # HAR-4: recovered JSON passes the same gate
+                                logger.warning(
+                                    "Agent for %s: recovered result rejected by "
+                                    "the validator: %s",
+                                    self.ticker,
+                                    rejection,
+                                )
+                                break
                             final_result = parsed
                             logger.info(
                                 "Agent loop: recovered result from final message"

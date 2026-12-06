@@ -1,6 +1,6 @@
 {
   "EarningsLoopPolicy": {
-    "init": "(*, ticker: 'str', finalize_name: 'str', finalize_description: 'str', parse_final_result: 'Callable[[str], dict[str, Any] | None]', recovery_regex: 're.Pattern') -> 'None'",
+    "init": "(*, ticker: 'str', finalize_name: 'str', finalize_description: 'str', parse_final_result: 'Callable[[str], dict[str, Any] | None]', recovery_regex: 're.Pattern | LastJsonObject') -> 'None'",
     "kind": "class",
     "methods": {
       "bind_tools": "(self, chat_llm: 'Any', all_tools: 'list[Any]') -> 'Any'",

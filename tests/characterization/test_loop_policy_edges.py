@@ -214,12 +214,13 @@ def test_earnings_finalize_accepts_an_object_payload(monkeypatch):
 
 
 def test_earnings_recovery_skips_unparseable_matches(monkeypatch):
-    llm = ScriptedChatModel([text('done {"bad"}')])
+    llm = ScriptedChatModel([text('done {"bad"}')], repeat_last=True)
     out = _earnings(
         monkeypatch,
         llm,
         parse_final_result=lambda s: None,
         recovery_regex=re.compile(r"\{.*\}"),
+        max_steps=2,
     )
     assert out is None
 

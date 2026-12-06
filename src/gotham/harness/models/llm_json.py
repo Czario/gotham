@@ -93,3 +93,32 @@ __all__ = [
     "parse_llm_json",
     "strip_json_fences",
 ]
+
+
+class LastJsonObject:
+    """A ``re.Pattern``-like finder for the last complete JSON object in a
+    text, nested objects included (HAR-4, D-85: the earnings default regex
+    could not match a result carrying an ``__evidence__`` dict)."""
+
+    class _Match:
+        def __init__(self, text: str) -> None:
+            self._text = text
+
+        def group(self) -> str:
+            return self._text
+
+    def search(self, text: str) -> "LastJsonObject._Match | None":
+        import json as _json
+
+        decoder = _json.JSONDecoder()
+        found = None
+        i = text.find("{")
+        while i != -1:
+            try:
+                _obj, end = decoder.raw_decode(text, i)
+            except ValueError:
+                i = text.find("{", i + 1)
+                continue
+            found = text[i:end]  # decoding at "{" always yields an object
+            i = text.find("{", end)
+        return LastJsonObject._Match(found) if found is not None else None

@@ -2,6 +2,7 @@
   "id": "period_rejects_invalid_quarter",
   "agent": "earnings_period",
   "replay_only": true,
+  "repeat_last": true,
   "description": "A model that only ever answers quarter=5 must fail loudly, not save a bad period.",
   "input": {
     "ticker": "ACME", "company_name": "Acme Corp", "fy_end_code": "1231",
