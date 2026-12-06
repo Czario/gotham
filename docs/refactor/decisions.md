@@ -8,6 +8,35 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-87. HAR-7: retry/escalate by exception type (KB-16 fixed). Behavior change.**
+Before: `with_hooks` turned a node exception into the text "<node> raised:
+<message>" (no type), and recovery matched substrings: the "typeerror:" etc.
+patterns never matched, "429"/"50x" matched digits of accession numbers, and
+`_raised_exception` stayed in the state, so a later node's deliberate
+failure could be retried.
+After: `failure_rules.classify_exception(exc)`: `GothamError` by its
+`retryable` flag (ProviderError and subclasses as raised; ConfigError,
+Verification/DataIntegrity, JobBudgetExceeded, AgentContextOverflow →
+escalate); TypeError/KeyError/AttributeError/SyntaxError/NameError/
+ZeroDivisionError/ImportError → escalate; TimeoutError/ConnectionError or a
+class named Timeout/ReadTimeout/ConnectTimeout/ConnectionError/
+AutoReconnect/NetworkTimeout/ServerSelectionTimeoutError/ExecutionTimeout
+anywhere in the MRO (requests/pymongo, which harness does not import) →
+retry; `status_code` (own or `.response`) 429/502/503/504 → retry; else the
+cause chain, else None (the recovery judge decides, as before for unknown
+failures). `with_hooks` stores `_failure = {type, action, reason}` with the
+failed state and strips both markers from a node's input; recovery decides
+from `_failure` and strips them before a retry. The text classifier
+(`classify_node_error`, `NODE_*_PATTERNS`) is deleted. The earnings worker
+still decides from text (it has only text): the bare "402" marker became a
+standalone match (not inside digits/accession numbers) plus "error code:
+402"; all 49 golden texts keep their job verdicts (golden now holds only
+that column). Visible change: a filings step raising a programming error
+now escalates at once instead of being retried once (orchestration test
+updated).
+Tests: `tests/unit/agent/test_repair.py` (rewritten: type table, causes,
+no judge for typed decisions, accession 429, stale markers), KB-16 flipped.
+
 **D-86. HAR-6: per-job deadline and token/cost budget; the heartbeat stops at the deadline. Behavior change.**
 Before: no cost limit and no wall-clock limit; a hung job held its worker
 forever while the queue heartbeat kept it marked alive, so it was never

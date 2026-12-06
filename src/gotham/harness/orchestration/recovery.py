@@ -30,16 +30,11 @@ from functools import wraps
 from typing import Any, Callable, Optional
 
 from gotham.harness.loop.filings_loop import parse_json_object
-from gotham.harness.orchestration.failure_rules import classify_node_error
 from gotham.harness.tracing.hooks import report_call
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_ATTEMPTS = 2
-
-# Node failures that are NOT retried (deterministic / data errors) — escalating
-# straight away avoids burning an LLM call on something a retry cannot fix.
-_NON_RETRYABLE = frozenset({})
 
 
 def _summarize(state: dict, node: str, error: str) -> dict:
@@ -158,17 +153,17 @@ def with_recovery(
 
             # ── Escalate after the retry budget is exhausted ───────────────
             if attempt >= bounded_attempts:
-                result["_issues"] = issues
-                return result
+                break
 
             # ── Decide retry vs escalate (deterministic first, LLM judge on ambiguity) ──
-            decision = None
-            if node_name not in _NON_RETRYABLE:
-                decision = classify_node_error(error)
-                if decision is None:
-                    decision = _ask_recover_agent(
-                        _summarize(result, node_name, error), chat_llm
-                    )
+            # HAR-7 (D-87): the exception's type (kept by with_hooks) decides;
+            # the judge only when the type says nothing.
+            failure = result.get("_failure") or {}
+            decision = failure if failure.get("action") else None
+            if decision is None:
+                decision = _ask_recover_agent(
+                    _summarize(result, node_name, error), chat_llm
+                )
             action = (decision or {}).get("action")
             reason = (decision or {}).get("reason") or "deterministic retry"
             if action == "escalate":
@@ -179,13 +174,17 @@ def with_recovery(
             report_call(f"  [recovery]  ↻ retrying {node_name} — {reason[:120]}")
             # Clear transient failure markers so the node can re-run cleanly.
             current = {
-                **result,
+                **{
+                    k: v
+                    for k, v in result.items()
+                    if k not in ("_raised_exception", "_failure")
+                },
                 "error": None,
                 "status": state.get("status") or "validated",
             }
 
-        if issues:
-            result["_issues"] = issues
+        # retry budget exhausted: escalate with the full issue log
+        result["_issues"] = issues
         return result
 
     return _wrapper

@@ -25,6 +25,8 @@ _trace_logger = logging.getLogger("pipeline.trace")
 
 _thread_local = _threading.local()
 
+_FAILURE_MARKERS = ("_raised_exception", "_failure")
+
 
 def set_node_callback(callback) -> None:
     """Register a per-thread callback invoked on node events.
@@ -118,6 +120,8 @@ def with_hooks(
             state.get("status", "?"),
         )
 
+        # HAR-7: an earlier failure's markers never leak into this node's result
+        state = {k: v for k, v in state.items() if k not in _FAILURE_MARKERS}
         try:
             new_state = node_fn(state)
         except Exception as exc:  # noqa: BLE001
@@ -136,11 +140,20 @@ def with_hooks(
             cb = getattr(_thread_local, "node_callback", None)
             if cb:
                 cb(node_name, "error", ticker, None, elapsed_ms)
+            from gotham.harness.orchestration.failure_rules import (
+                classify_exception,
+            )
+
             return {
                 **state,
                 "status": "failed",
                 "error": f"{node_name} raised: {exc}",
                 "_raised_exception": True,
+                # HAR-7: the type decides retry/escalate, not the message
+                "_failure": {
+                    "type": type(exc).__name__,
+                    **(classify_exception(exc) or {"action": None}),
+                },
             }
 
         elapsed_ms = (time.perf_counter() - t0) * 1000
