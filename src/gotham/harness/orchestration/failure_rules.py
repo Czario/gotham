@@ -62,6 +62,10 @@ JOB_NON_RETRYABLE_MARKERS = (
     "unauthorized",
     "duplicate key",
     "e11000",
+    # HAR-3 / KB-18: the same input overflows the context window again.
+    "context window exceeded",  # AgentContextOverflowError text
+    "maximum context length",
+    "context_length_exceeded",
 )
 
 

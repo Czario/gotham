@@ -454,3 +454,35 @@ def test_filings_non_string_tool_results_are_not_capped():
     llm = ScriptedChatModel([tool_call("huge_dict"), finalize({})])
     run_agent_loop("S", "M", [huge_dict], chat_llm=llm)
     assert len(_tool_messages(llm.calls[1])[0].content) > 50_000
+
+
+def test_har3_context_overflow_is_typed_and_not_retryable(loop):
+    """HAR-3 (D-76): a provider context-overflow error leaves the loop as
+    AgentContextOverflowError (an AgentProviderError AND a ContextOverflowError),
+    never retryable, with a stable "context window exceeded" text."""
+    from gotham.domain.errors import (
+        AgentContextOverflowError,
+        AgentProviderError,
+        ContextOverflowError,
+    )
+
+    llm = ScriptedChatModel(
+        [ContextOverflowError("maximum context length is 131072 tokens")]
+    )
+    with pytest.raises(AgentContextOverflowError) as info:
+        loop.run(llm, [])
+    exc = info.value
+    assert isinstance(exc, AgentProviderError) and isinstance(exc, ContextOverflowError)
+    assert exc.retryable is False
+    assert "context window exceeded" in str(exc)
+    assert "maximum context length is 131072 tokens" in str(exc)
+    assert llm.call_count == 1
+
+
+def test_har3_other_provider_errors_keep_their_type(loop):
+    from gotham.domain.errors import AgentContextOverflowError, AgentProviderError
+
+    llm = ScriptedChatModel([RuntimeError("HTTP 503 upstream")])
+    with pytest.raises(AgentProviderError) as info:
+        loop.run(llm, [])
+    assert not isinstance(info.value, AgentContextOverflowError)

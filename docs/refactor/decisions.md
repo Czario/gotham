@@ -8,6 +8,25 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-76. HAR-3: context overflow is a typed, non-retryable error (KB-18 fixed). Behavior change.**
+Before: the provider clients already raised `ContextOverflowError` (C10),
+but both agent loops wrapped it in a plain `AgentProviderError`, and the
+earnings worker, which decides from the error text, re-queued the job up to
+`REDIS_MAX_ATTEMPTS` times although the same input overflows every time.
+After: `domain.errors.AgentContextOverflowError` (an `AgentProviderError`
+and a `ContextOverflowError`, `retryable=False`); both loops raise it for an
+overflow, with "LLM context window exceeded at ..." plus the provider detail.
+`JOB_NON_RETRYABLE_MARKERS` gained "context window exceeded", "maximum
+context length" and "context_length_exceeded", so those jobs go straight to
+the dead-letter queue. Other provider errors are unchanged. The filings
+steps still catch agent failures and degrade (hierarchy keeps stored
+placement, guidance records the error), which the overflow now names
+explicitly in their logs/receipts; making them stop the filing is not part
+of this item.
+Tests: `test_har3_*` in `tests/harness/test_agent_loop_contract.py` (both
+loops), `test_kb18_fixed_*` (flipped, 3 texts); failure-rules golden: exactly
+the four overflow rows flip `job_retryable` to false.
+
 **D-75. EA-3 / EA-4: the earnings Groq limiter and dev cache work like the filings ones (KB-9, KB-10 fixed). Behavior change.**
 EA-3, before: the earnings limiter (`admit_oversize=False`) waited until the
 estimated tokens fit the TPM budget, so one request estimated above the

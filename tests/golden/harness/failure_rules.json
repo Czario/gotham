@@ -84,7 +84,7 @@
     "text": "ServerSelectionTimeoutError: No servers found yet"
   },
   {
-    "job_retryable": true,
+    "job_retryable": false,
     "recovery": null,
     "text": "llm provider failed: badrequesterror: maximum context length is 131072 tokens"
   },
@@ -233,17 +233,17 @@
     "text": "OpenAIInvalidRequestError: Error code: 400 - {'error': {'message': 'bad field'}}"
   },
   {
-    "job_retryable": true,
+    "job_retryable": false,
     "recovery": null,
     "text": "extract raised: LLM provider failed at agent call: OpenAIContextOverflowError: Error code: 400 - {'error': {'message': 'too long', 'code': 'context_length_exceeded'}}"
   },
   {
-    "job_retryable": true,
+    "job_retryable": false,
     "recovery": null,
     "text": "AgentProviderError: LLM provider failed at extraction step 1: OpenAIContextOverflowError: Error code: 400 - {'error': {'message': 'too long', 'code': 'context_length_exceeded'}}"
   },
   {
-    "job_retryable": true,
+    "job_retryable": false,
     "recovery": null,
     "text": "OpenAIContextOverflowError: Error code: 400 - {'error': {'message': 'too long', 'code': 'context_length_exceeded'}}"
   },
