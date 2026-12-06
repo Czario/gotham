@@ -4,6 +4,15 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-06: Refactor Stage 5 (harness fixes), in progress
+
+Owner OK for Stage 5 ("continue"). Order from `02-plan.md` §5; one
+`fix(...)!: ... [behavior change]` commit each; before/after in decisions.
+
+| Item | Before → after | Decision | Commit |
+|---|---|---|---|
+| SEC-3 (KB-8) | queue-supplied upload id joined unchecked, file read and deleted → `<uuid>.pdf` only, resolved path jailed, bad id dead-lettered | D-71 | (this commit) |
+
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK), in progress
 
 Owner OK for C8 ("continue with C8").

@@ -181,10 +181,10 @@
     "src/gotham/interface/scripts/backfill_guidance_period_type.py": 96.2,
     "src/gotham/interface/workers/base.py": 96.6,
     "src/gotham/interface/workers/earnings_progress.py": 85.7,
-    "src/gotham/interface/workers/earnings_worker.py": 84.6,
+    "src/gotham/interface/workers/earnings_worker.py": 85.4,
     "src/gotham/interface/workers/run_all.py": 37.1,
     "src/gotham/interface/workers/xbrl_worker.py": 77.7,
     "worker_10kq.py": 77.8
   },
-  "total": 64.1
+  "total": 64.2
 }

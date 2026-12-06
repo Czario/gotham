@@ -1,4 +1,5 @@
-"""Sandboxed helpers for tools (Stage 4, C6): a safe arithmetic evaluator.
+"""Sandboxed helpers for tools (Stage 4, C6): a safe arithmetic evaluator,
+and (SEC-3, D-71) ``jailed_path`` for names that come from outside.
 
 ``evaluate_arithmetic`` parses an expression with ``ast`` and evaluates only
 numbers, ``+ - * /`` and unary ``+ -``: no names, calls, attributes or
@@ -11,8 +12,34 @@ from __future__ import annotations
 
 import ast
 import operator
+import re
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from pathlib import Path
+from typing import Any, Callable, Union
+
+
+class UnsafePathError(ValueError):
+    """A name from outside does not fit its pattern or leaves its directory."""
+
+
+def jailed_path(root: Union[str, Path], name: Any, *, pattern: re.Pattern[str]) -> Path:
+    """``root / name``, only if it is safe to read or delete.
+
+    *name* must match *pattern* in full (so no separators unless the pattern
+    allows them), and the path with symlinks resolved must lie inside the
+    resolved *root*. Returns the path as joined, not resolved, so callers see
+    the same path text as before. Raises ``UnsafePathError`` otherwise.
+    """
+    text = name if isinstance(name, str) else str(name)
+    if not text or not pattern.fullmatch(text):
+        raise UnsafePathError(f"name {text!r} does not match {pattern.pattern}")
+    joined = Path(root) / text
+    real_root = Path(root).resolve()
+    real = joined.resolve()
+    if real == real_root or not real.is_relative_to(real_root):
+        raise UnsafePathError(f"{text!r} resolves outside {real_root}")
+    return joined
+
 
 BINARY_OPS: dict[type, Callable[[Any, Any], Any]] = {
     ast.Add: operator.add,

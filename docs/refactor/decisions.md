@@ -4,6 +4,30 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 <!-- Newest entries first. -->
 
+## 2026-12-06: Refactor Stage 5 (harness fixes, behavior changes)
+
+Each entry: before → after, the test that was flipped or added, and the commit.
+
+**D-71. SEC-3: uploaded-filing ids are jailed (KB-8 fixed). Behavior change.**
+Before: the earnings worker joined `temporary_filing_id` from the queue
+message to `IR_TEMP_FILINGS_DIR` unchecked, then read the file and later
+`unlink`ed it: `../x` or an absolute path let any queue producer read or
+delete any file the worker can write.
+After: the id must be exactly `<uuid>.pdf` (the admin backend's
+`randomUUID()` + `.pdf`, a stricter form of its own `^[a-f0-9-]+\.pdf$`
+check), and the path with symlinks resolved must lie inside the temp
+directory (`harness/tools/sandbox.jailed_path`, `UnsafePathError`).
+Cleanup refuses anything else and logs an error. Processing fails the job
+with `invalid temporary_filing_id: ...`, which is now in
+`JOB_NON_RETRYABLE_MARKERS`, so it goes to the dead-letter queue at once
+(the graph never runs, the file is never read). Valid ids keep the same path
+text as before (joined, not resolved), so state and URLs are unchanged.
+Not changed: the earnings CLI's local-PDF option (operator input).
+Tests: `test_kb8_*` flipped to `test_kb8_fixed_*` (traversal, absolute,
+subdirectory, wrong extension, newline, empty, symlink out, valid upper and
+lower case, job not retried, path text kept); e2e smoke uploads now use real
+`<uuid>.pdf` names.
+
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK; LangChain out)
 
 **D-70. C14: one quarterly subtraction (DUP-12); the rules stay per pipeline.**
