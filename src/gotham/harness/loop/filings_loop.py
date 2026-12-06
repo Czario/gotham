@@ -29,7 +29,9 @@ from gotham.domain.errors import (
 from gotham.harness.models.messages import AIMessage
 
 from gotham.application.filings.agents.guidance.prompts import FINALIZE_DESCRIPTION
+from gotham.infrastructure.config import filings as filings_config
 from gotham.infrastructure.config.filings import LLM_CONTEXT_TOKENS, LLM_PROVIDER
+from gotham.harness.context.budget import agent_context_tokens
 from gotham.harness.tracing.hooks import report_call, report_detail
 from gotham.harness.tools.caps import cap_tool_result
 from gotham.harness.tools.registry import ToolRegistry
@@ -278,7 +280,9 @@ def run_agent_loop(
         tools=tools,
         chat_llm=chat_llm,
         max_steps=effective_max_steps,
-        context_tokens=LLM_CONTEXT_TOKENS,
+        context_tokens=agent_context_tokens(
+            LLM_PROVIDER, LLM_CONTEXT_TOKENS, filings_config.OLLAMA_NUM_CTX
+        ),
     )
 
 

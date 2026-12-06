@@ -30,6 +30,7 @@ from gotham.harness.models.registry import (
 from gotham.infrastructure.config import earnings as earnings_cfg
 from gotham.infrastructure.config import filings as filings_cfg
 from gotham.infrastructure.config.settings import Settings
+from gotham.domain.errors import ConfigError
 from gotham.infrastructure.llm.cache import CachedLLM
 from gotham.infrastructure.llm.clients import OllamaChat, OllamaText, OpenAIChat
 from gotham.infrastructure.llm.gemini import (
@@ -55,6 +56,11 @@ _earnings_groq_limiter = GroqRateLimiter(
     rpm=earnings_cfg.GROQ_RPM,
     tpm=earnings_cfg.GROQ_TPM,
 )
+
+
+#: Smallest Ollama window that holds the fixed prompts (about 7k tokens for
+#: earnings) plus a document and the reply (HAR-2, D-84).
+OLLAMA_MIN_NUM_CTX = 16384
 
 
 def _profile_cfg(profile: ProfileName) -> Any:
@@ -180,6 +186,11 @@ def resolve_model_spec(
         else None
     )
 
+    if norm_provider == "ollama" and int(cfg.OLLAMA_NUM_CTX) < OLLAMA_MIN_NUM_CTX:
+        raise ConfigError(
+            f"OLLAMA_NUM_CTX={int(cfg.OLLAMA_NUM_CTX)} is below the minimum "
+            f"{OLLAMA_MIN_NUM_CTX}: Ollama would silently truncate the prompts"
+        )
     return reg.resolve(
         provider=norm_provider,
         model_id=model_id,

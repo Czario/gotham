@@ -6,7 +6,7 @@
         "format": "json",
         "model": "filings-model",
         "options": {
-          "num_ctx": 4096,
+          "num_ctx": 32768,
           "temperature": 0.0
         },
         "prompt": "Summarize: revenue 10.",

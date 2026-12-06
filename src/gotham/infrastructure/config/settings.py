@@ -146,7 +146,7 @@ class Settings(BaseModel):
 
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.1:8b"
-    ollama_num_ctx: int = 4096
+    ollama_num_ctx: int = 32768  # HAR-2 (D-84): was 4096, smaller than the prompts
     # HAR-1 (D-83): estimated request size above which agent loops compact
     llm_context_tokens: int = 100_000
 
@@ -275,7 +275,7 @@ class Settings(BaseModel):
             gemini_request_timeout=float(os.getenv("GEMINI_REQUEST_TIMEOUT", "120")),
             ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
             ollama_model=os.getenv("OLLAMA_MODEL") or model_name or "llama3.1:8b",
-            ollama_num_ctx=int(os.getenv("OLLAMA_NUM_CTX", "4096")),
+            ollama_num_ctx=int(os.getenv("OLLAMA_NUM_CTX", "32768")),
             llm_context_tokens=int(os.getenv("LLM_CONTEXT_TOKENS", "100000")),
             index_llm_provider=os.getenv("INDEX_LLM_PROVIDER", "").strip().lower(),
             index_llm_model=os.getenv("INDEX_LLM_MODEL", "").strip(),

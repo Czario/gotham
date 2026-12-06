@@ -14,7 +14,7 @@
         ],
         "model": "earnings-ollama-model",
         "options": {
-          "num_ctx": 4096,
+          "num_ctx": 32768,
           "temperature": 0.0
         },
         "stream": true,
@@ -124,7 +124,7 @@
         ],
         "model": "earnings-ollama-model",
         "options": {
-          "num_ctx": 4096,
+          "num_ctx": 32768,
           "temperature": 0.0
         },
         "stream": true,

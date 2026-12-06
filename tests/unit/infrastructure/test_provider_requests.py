@@ -103,7 +103,7 @@ def provider(monkeypatch):
         monkeypatch.setattr(cfg, "DEEPSEEK_API_KEY", "test-deepseek-key")
         monkeypatch.setattr(cfg, "GROQ_REQUEST_TIMEOUT", 31.0)
         monkeypatch.setattr(cfg, "DEEPSEEK_REQUEST_TIMEOUT", 32.0)
-        monkeypatch.setattr(cfg, "OLLAMA_NUM_CTX", 4096)
+        monkeypatch.setattr(cfg, "OLLAMA_NUM_CTX", 32768)  # HAR-2 default
         monkeypatch.setattr(cfg, "LLM_CACHE_ENABLED", False)
     monkeypatch.setattr(fcfg, "MODEL_NAME", "filings-model")
     monkeypatch.setattr(fcfg, "HIERARCHY_MODEL", "")
