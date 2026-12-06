@@ -21,7 +21,7 @@ from gotham.harness.orchestration.workflow import (
     Workflow,
 )
 from gotham.harness.tracing.hooks import with_hooks
-from gotham.harness.orchestration.recovery import with_recovery
+from gotham.harness.orchestration.recovery import DEFAULT_MAX_ATTEMPTS, with_recovery
 from gotham.application.filings.steps.decide import make_decide_node
 from gotham.application.filings.steps.fetch_filing import make_fetch_filing_node
 from gotham.application.filings.steps.guidance import (
@@ -50,9 +50,19 @@ def _named(node_fn: Any, name: str) -> Any:
     return node_fn
 
 
+#: Steps that are never re-run on failure (HAR-8, D-88): persist can delete
+#: promoted concepts and stale values before it raises, so a retry could act
+#: on a half-written filing. A failed persist fails the run; the job retry
+#: starts the whole filing again from fetch.
+NOT_RETRIED_STEPS = frozenset({"persist_node"})
+
+
 def _wrap(node_fn: Any, name: str, recover_llm: Any) -> Any:
     """Named node + logging hooks + the generic self-healing retry wrapper."""
-    return with_recovery(with_hooks(_named(node_fn, name)), chat_llm=recover_llm)
+    attempts = 1 if name in NOT_RETRIED_STEPS else DEFAULT_MAX_ATTEMPTS
+    return with_recovery(
+        with_hooks(_named(node_fn, name)), chat_llm=recover_llm, max_attempts=attempts
+    )
 
 
 def _route_after(next_node: str) -> Callable[[dict], str]:

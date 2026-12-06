@@ -35,7 +35,7 @@
     "src/gotham/application/filings/agents/stock_audit/agent.py": 88.5,
     "src/gotham/application/filings/batch.py": 88.1,
     "src/gotham/application/filings/company_pipeline.py": 100.0,
-    "src/gotham/application/filings/pipeline.py": 93.2,
+    "src/gotham/application/filings/pipeline.py": 93.3,
     "src/gotham/application/filings/state.py": 100.0,
     "src/gotham/application/filings/steps/company.py": 94.1,
     "src/gotham/application/filings/steps/decide.py": 96.6,
@@ -48,7 +48,7 @@
     "src/gotham/application/filings/steps/xbrl_extract.py": 20.0,
     "src/gotham/application/filings/tools/filing.py": 52.9,
     "src/gotham/application/filings/tools/hierarchy.py": 71.3,
-    "src/gotham/application/filings/tools/html_table.py": 88.6,
+    "src/gotham/application/filings/tools/html_table.py": 89.6,
     "src/gotham/application/filings/tools/review.py": 83.3,
     "src/gotham/application/filings/tools/xbrl.py": 45.1,
     "src/gotham/application/guidance/extraction.py": 78.0,
@@ -195,5 +195,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 81.6,
     "worker_10kq.py": 77.8
   },
-  "total": 65.7
+  "total": 65.8
 }
