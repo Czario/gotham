@@ -123,24 +123,103 @@ def test_kb7_quarterly_save_period_data_always_rejects():
 # ── earnings worker: temp-file path handling ─────────────────────────────────
 
 
+# KB-8 fixed (SEC-3, D-71): the id must be "<uuid>.pdf" and its resolved path
+# must stay inside IR_TEMP_FILINGS_DIR; anything else is never read or deleted.
+_UUID_PDF = "3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b.pdf"
+
+
 @pytest.mark.parametrize(
-    "make_id", [lambda victim: "../" + victim.name, lambda victim: str(victim)]
+    "make_id",
+    [
+        lambda victim: "../" + victim.name,
+        lambda victim: str(victim),
+        lambda victim: "../" + _UUID_PDF,
+        lambda victim: "sub/" + _UUID_PDF,
+        lambda victim: _UUID_PDF.replace(".pdf", ".txt"),
+        lambda victim: _UUID_PDF + "\n",
+        lambda victim: "",
+    ],
+    ids=["dotdot", "absolute", "dotdot-uuid", "subdir", "not-pdf", "newline", "empty"],
 )
-def test_kb8_temporary_filing_cleanup_can_delete_outside_temp_dir(
-    monkeypatch, tmp_path, make_id
-):
-    """KB-8: temporary_filing_id is joined unchecked, so '../x' or an absolute
-    path deletes a file outside IR_TEMP_FILINGS_DIR."""
+def test_kb8_fixed_cleanup_refuses_ids_outside_temp_dir(monkeypatch, tmp_path, make_id):
+    from gotham.interface.workers import earnings_worker as worker
+
+    temp_dir = tmp_path / "ir-filings"
+    (temp_dir / "sub").mkdir(parents=True)
+    victim = tmp_path / "victim.txt"
+    victim.write_text("important")
+    (tmp_path / _UUID_PDF).write_text("outside")
+    (temp_dir / "sub" / _UUID_PDF).write_text("nested")
+    monkeypatch.setenv("IR_TEMP_FILINGS_DIR", str(temp_dir))
+
+    worker._cleanup_temporary_filing({"temporary_filing_id": make_id(victim)})
+    assert victim.read_text() == "important"
+    assert (tmp_path / _UUID_PDF).exists()
+    assert (temp_dir / "sub" / _UUID_PDF).exists()
+
+
+def test_kb8_fixed_symlink_out_of_temp_dir_is_refused(monkeypatch, tmp_path):
     from gotham.interface.workers import earnings_worker as worker
 
     temp_dir = tmp_path / "ir-filings"
     temp_dir.mkdir()
     victim = tmp_path / "victim.txt"
     victim.write_text("important")
+    (temp_dir / _UUID_PDF).symlink_to(victim)
     monkeypatch.setenv("IR_TEMP_FILINGS_DIR", str(temp_dir))
 
-    worker._cleanup_temporary_filing({"temporary_filing_id": make_id(victim)})
-    assert not victim.exists()
+    worker._cleanup_temporary_filing({"temporary_filing_id": _UUID_PDF})
+    assert victim.read_text() == "important"
+
+
+@pytest.mark.parametrize("name", [_UUID_PDF, _UUID_PDF.upper().replace(".PDF", ".pdf")])
+def test_kb8_fixed_valid_upload_is_still_deleted(monkeypatch, tmp_path, name):
+    from gotham.interface.workers import earnings_worker as worker
+
+    temp_dir = tmp_path / "ir-filings"
+    temp_dir.mkdir()
+    (temp_dir / name).write_text("%PDF")
+    monkeypatch.setenv("IR_TEMP_FILINGS_DIR", str(temp_dir))
+
+    worker._cleanup_temporary_filing({"temporary_filing_id": name})
+    assert not (temp_dir / name).exists()
+
+
+def test_kb8_fixed_invalid_id_fails_the_job_without_retry(monkeypatch, tmp_path):
+    from unittest.mock import MagicMock
+
+    from gotham.harness.orchestration.failure_rules import job_is_retryable
+    from gotham.interface.workers import earnings_worker as worker
+
+    monkeypatch.setenv("IR_TEMP_FILINGS_DIR", str(tmp_path))
+    pub = MagicMock()
+    monkeypatch.setattr(worker, "WorkerProgressPublisher", lambda *a, **k: pub)
+    monkeypatch.setattr(
+        "gotham.infrastructure.storage.mongo.earnings_values.get_company_by_ticker",
+        lambda t: {"cik": "0000000001", "name": "Acme"},
+    )
+    graph = MagicMock()
+    payload = {
+        "ticker": "ACME",
+        "filing_type": "8-K",
+        "temporary_filing_id": "../etc/passwd",
+    }
+    assert worker._process_payload(graph, payload) is False
+    graph.invoke.assert_not_called()
+    assert payload["last_error"].startswith("invalid temporary_filing_id")
+    assert job_is_retryable(payload["last_error"]) is False
+    pub.close.assert_called_once()
+
+
+def test_kb8_fixed_valid_id_keeps_the_unresolved_path(monkeypatch, tmp_path):
+    from gotham.interface.workers import earnings_worker as worker
+
+    monkeypatch.setenv("IR_TEMP_FILINGS_DIR", str(tmp_path / "x" / ".." / "ir"))
+    (tmp_path / "ir").mkdir()
+    assert (
+        worker._temporary_filing_path(_UUID_PDF)
+        == tmp_path / "x" / ".." / "ir" / _UUID_PDF
+    )
 
 
 # ── earnings LLM layer ───────────────────────────────────────────────────────

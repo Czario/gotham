@@ -53,6 +53,7 @@ NODE_PERMANENT_PATTERNS = (
 #: queue: provider billing/auth and DB write conflicts, which re-running the
 #: same filing reproduces. Everything else is re-queued.
 JOB_NON_RETRYABLE_MARKERS = (
+    "invalid temporary_filing_id",  # SEC-3: a bad upload id never becomes valid
     "402",
     "insufficient balance",
     "payment required",

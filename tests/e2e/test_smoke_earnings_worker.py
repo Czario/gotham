@@ -65,7 +65,7 @@ class RecorderGraph:
         return {**state, **self.final}
 
 
-def _uploaded_pdf(name="ir.pdf") -> str:
+def _uploaded_pdf(name="0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0.pdf") -> str:
     path = Path(os.environ["IR_TEMP_FILINGS_DIR"]) / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"%PDF-1.4 fake")
@@ -98,7 +98,9 @@ def test_uploaded_filing_runs_graph_and_reports_saved(worker_env):
     state = graph.states[0]
     assert (state["ticker"], state["company_name"]) == ("ACME", "Acme Corp")
     assert "cik" not in state  # current behavior: CIK is resolved but not put in state
-    assert state["local_filing_path"].endswith("/ir.pdf")
+    assert state["local_filing_path"].endswith(
+        "/0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0.pdf"
+    )
     assert state["target_statements"] == ["income", "income"]
     assert state["replace"] is False and state["reload"] is False
     assert payload["_sec_period_label"]
@@ -126,7 +128,9 @@ def test_failed_pipeline_returns_false_and_records_error(worker_env):
     payload = {
         "ticker": "ACME",
         "filing_type": "8-K",
-        "temporary_filing_id": _uploaded_pdf("b.pdf"),
+        "temporary_filing_id": _uploaded_pdf(
+            "1b2b3b4b-0000-4000-8000-00000000000b.pdf"
+        ),
         "mode": "replace",
     }
     assert worker._process_payload(graph, payload) is False
@@ -147,7 +151,9 @@ def test_graph_exception_propagates(worker_env):
             {
                 "ticker": "ACME",
                 "filing_type": "8-K",
-                "temporary_filing_id": _uploaded_pdf("c.pdf"),
+                "temporary_filing_id": _uploaded_pdf(
+                    "1c2c3c4c-0000-4000-8000-00000000000c.pdf"
+                ),
             },
         )
     assert "provider down" in "\n".join(events())

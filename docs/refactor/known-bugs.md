@@ -27,7 +27,6 @@ latent.
 | KB-5 | H | `hard_replace=True` deletes **all** rows for the period, including official 10-Q/10-K values, not only earnings (8-K) rows. The default upsert also sweeps every earnings row that this run did not write. | `earnings_agents/integrations/normalize.py:814` `upsert_concept_values` | `tests/integration/test_earnings_writes.py::test_kb5_*` (real Mongo) |
 | KB-6 | M | `SECDataScraperApp` binds the dedup/replace collections (`_cv_*`) to a hard-coded `normalize_data`, while guidance uses `DATABASE_NAME`. With `DATABASE_NAME=staging_db` the scraper reads and deletes production collections. | `sec_scraper_cli.py` | `test_known_bug_behavior.py::test_kb6_*` |
 | KB-7 | M | `_save_period_data` always raises `SignVerificationError`, so its body is unreachable while callers report success. | `normalization/.../services/quarterly_service.py:1136` | `test_kb7_*` |
-| KB-8 | H (security) | `temporary_filing_id` from the queue message is joined to the temp dir unchecked: `../x` or an absolute path deletes files outside `IR_TEMP_FILINGS_DIR`. | `earnings_agents/cli/worker.py:94` `_cleanup_temporary_filing` | `test_kb8_*` |
 | KB-9 | H | The Groq rate limiter waits forever when a single request is estimated above the TPM budget: the worker hangs. | `earnings_agents/llm.py:46` `_GroqRateLimiter` | `test_kb9_*` |
 | KB-10 | H | With `LLM_CACHE=1`, `build_chat_llm` returns a wrapper without `bind_tools`, so every agent loop crashes. | `earnings_agents/llm.py:321` | `test_kb10_*` |
 | KB-11 | M | `determine_quarter_from_form_and_date("10-Q/A", …)` returns `None`: amended quarterlies get no quarter. The code is duplicated in two places. | `utilities/helpers/period_utils.py:732`, `core/transformers/advanced_transformers.py:478` | `tests/characterization/test_forms_and_periods.py` |
@@ -51,4 +50,6 @@ latent.
 
 ## Fixed
 
-_None yet._
+| ID | Fixed by | What changed | Test |
+|---|---|---|---|
+| KB-8 | SEC-3 (D-71) | Upload id must be `<uuid>.pdf` and stay inside `IR_TEMP_FILINGS_DIR` (symlinks resolved); a bad id is refused and dead-lettered. Was: `temporary_filing_id` from the queue message is joined to the temp dir unchecked: `../x` or an absolute path deletes files outside `IR_TEMP_FILINGS_DIR`. | `test_kb8_fixed_*` |

@@ -22,6 +22,7 @@ import argparse
 import json
 import logging
 import os
+import re
 import signal
 import time
 from pathlib import Path
@@ -32,6 +33,7 @@ from bson import ObjectId
 from pymongo import MongoClient
 from redis import Redis
 
+from gotham.harness.tools.sandbox import UnsafePathError, jailed_path
 from gotham.interface.composition import company_profile_kwargs
 from gotham.interface.workers.base import (
     add_queue_arguments,
@@ -95,6 +97,23 @@ def _update_load_request_status(
     )
 
 
+#: The admin backend names uploads ``<randomUUID()>.pdf`` (SEC-3, D-71).
+TEMP_FILING_ID = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf",
+    re.IGNORECASE,
+)
+
+
+def _temporary_filing_path(filing_id: Any) -> Path:
+    """The uploaded PDF's path in ``IR_TEMP_FILINGS_DIR``.
+
+    Raises ``UnsafePathError`` unless the id is ``<uuid>.pdf`` and the file
+    (symlinks resolved) stays inside that directory (KB-8 fixed).
+    """
+    temp_dir = os.getenv("IR_TEMP_FILINGS_DIR", "/app/uploads/ir-filings")
+    return jailed_path(temp_dir, filing_id, pattern=TEMP_FILING_ID)
+
+
 def _cleanup_temporary_filing(payload: dict[str, Any]) -> None:
     """Delete an uploaded admin PDF directly from the shared worker mount."""
     filing_id = payload.get("temporary_filing_id")
@@ -102,8 +121,11 @@ def _cleanup_temporary_filing(payload: dict[str, Any]) -> None:
         return
 
     try:
-        temp_dir = os.getenv("IR_TEMP_FILINGS_DIR", "/app/uploads/ir-filings")
-        file_path = Path(temp_dir) / str(filing_id)
+        file_path = _temporary_filing_path(filing_id)
+    except UnsafePathError as exc:
+        logger.error("Refusing to delete temporary filing: %s", exc)
+        return
+    try:
         file_path.unlink(missing_ok=True)
         logger.info("Deleted temporary uploaded PDF %s", file_path)
     except Exception as exc:  # noqa: BLE001
@@ -169,8 +191,16 @@ def _process_payload(
     temporary_filing_id = payload.get("temporary_filing_id")
     local_filing_path = None
     if temporary_filing_id:
-        temp_dir = os.getenv("IR_TEMP_FILINGS_DIR", "/app/uploads/ir-filings")
-        local_filing_path = str(Path(temp_dir) / str(temporary_filing_id))
+        try:
+            local_filing_path = str(_temporary_filing_path(temporary_filing_id))
+        except UnsafePathError as exc:
+            # Never read a file outside the upload directory (KB-8). A bad id
+            # cannot become valid, so the job is not retried.
+            payload["last_error"] = f"invalid temporary_filing_id: {exc}"
+            pub.publish("skip", f"✗ {payload['last_error']}", kind="skip")
+            pub.close(summary="✗ invalid temporary_filing_id")
+            logger.error("8-K job for %s: %s", ticker, payload["last_error"])
+            return False
 
     # Parse target statements from payload or default fallback
     raw_statements = (
