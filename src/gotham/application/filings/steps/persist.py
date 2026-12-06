@@ -237,6 +237,45 @@ def make_persist_node(
                     exc_info=True,
                 )
 
+        # Deletions the hierarchy step found (FA-2): only behind the gate,
+        # scoped to the company, failures logged and reported, never hidden.
+        deletion_receipts: list[dict] = []
+        for item in state.get("pending_concept_deletions") or []:
+            del_statement = item.get("statement_type")
+            if not _allows(plan, del_statement):
+                continue
+            del_receipt: dict[str, Any] = {
+                "statement_type": del_statement,
+                "concepts": list(item.get("concepts") or []),
+                "deleted": False,
+                "error": None,
+            }
+            try:
+                repo = norm_service._get_concept_repo_by_form_type(
+                    item.get("form_type")
+                )
+                repo.collection.delete_many(
+                    {
+                        "_id": {"$in": list(item.get("ids") or [])},
+                        "cik": item.get("cik") or state.get("cik"),
+                    }
+                )
+                del_receipt["deleted"] = True
+                report_call(
+                    f"  [persist]  removed {len(del_receipt['concepts'])} "
+                    f"{item.get('reason') or 'polluted'} row(s) from {del_statement}"
+                )
+            except Exception as exc:  # noqa: BLE001 — reported, the write goes on
+                del_receipt["error"] = f"{type(exc).__name__}: {exc}"
+                logger.error(
+                    "persist: deleting %s from %s failed: %s",
+                    del_receipt["concepts"],
+                    del_statement,
+                    exc,
+                    exc_info=True,
+                )
+            deletion_receipts.append(del_receipt)
+
         for bundle in bundles:
             statement_type = getattr(bundle, "statement_type", None)
             if not _allows(plan, statement_type):
@@ -358,6 +397,7 @@ def make_persist_node(
                         blocking_findings(state.get("findings") or [])
                     ),
                     "write_errors": write_errors,
+                    "concept_deletions": deletion_receipts,
                     "action": plan.get("action"),
                     "decided_by": plan.get("decided_by"),
                     "decision_reason": plan.get("reason"),
@@ -446,6 +486,7 @@ def make_persist_node(
             "blocking_findings": len(blocking_findings(state.get("findings") or [])),
             "dropped_concepts": plan.get("drop_concepts") or {},
             "promotions": promotion_receipts,
+            "concept_deletions": deletion_receipts,
             "restatements_recorded": restatements_recorded,
             "write_errors": write_errors,
             "action": plan.get("action"),

@@ -871,14 +871,15 @@ def _materialize(
 
 
 def _stored_rows_for(
-    norm_service: Any, bundle: Any
+    norm_service: Any, bundle: Any, *, exclude_ids: Optional[set] = None
 ) -> tuple[list[dict], dict[str, str], set, dict]:
     """Fetch all stored rows (main + dims) for this cik+statement.
 
     Returns ``(stored, path_by_concept, occupied_paths, identity_paths,
     identity_order_keys)``.  Rows are returned in stored tree order (siblings
     by ``order_key``) so the agent and the encoder never fall back to Mongo's
-    arbitrary natural order.
+    arbitrary natural order. Rows whose ``_id`` is in *exclude_ids* (pending
+    deletions, FA-2) are left out as if already deleted.
     """
     resolver = getattr(norm_service, "_get_concept_repo_by_form_type", None)
     if not callable(resolver):
@@ -902,8 +903,11 @@ def _stored_rows_for(
             )
             if not r.get("dimension_concept") and not is_polluted_path(r.get("path"))
         ]
-    except Exception:
-        main = []
+    except Exception as exc:
+        # A failed read is not "no stored hierarchy": treating it as empty
+        # would seed a fresh tree over the stored one (FA-2, D-74).
+        logger.error("hierarchy: reading stored main rows failed: %s", exc)
+        raise
     try:
         dims = [
             dict(r)
@@ -917,8 +921,14 @@ def _stored_rows_for(
             )
             if r.get("dimension_concept") and not is_polluted_path(r.get("path"))
         ]
-    except Exception:
-        dims = []
+    except Exception as exc:
+        # A failed read is not "no stored hierarchy": treating it as empty
+        # would seed a fresh tree over the stored one (FA-2, D-74).
+        logger.error("hierarchy: reading stored dims rows failed: %s", exc)
+        raise
+    if exclude_ids:
+        main = [r for r in main if r.get("_id") not in exclude_ids]
+        dims = [r for r in dims if r.get("_id") not in exclude_ids]
 
     def _tree_key(s: dict) -> tuple:
         p = str(s.get("path") or "")
@@ -1266,46 +1276,31 @@ _POLLUTED_EQUITY_ROLLFORWARD_CONCEPTS = {
 }
 
 
-def _repair_corrupted_stored_hierarchy_if_needed(
-    norm_service: Any,
-    bundle: Any,
-    stored: list[dict],
-) -> bool:
-    """Detect and repair in-place any stored hierarchy corrupted by sibling-as-parent
-    paths (e.g. COGS/SG&A under Sales, PPE Net under PPE Gross) or leaked equity members.
-    Returns True if the stored DB rows were modified and should be reloaded.
+def _pending_deletions_for(bundle: Any, stored: list[dict]) -> Optional[dict]:
+    """Stored rows this statement should lose: leaked Statement of
+    Stockholders' Equity roll-forward members.
+
+    FA-2 (D-74): the hierarchy step no longer deletes them itself (it ran
+    before the decide/persist gate and swallowed errors). It returns them
+    here; the node leaves them out of what the agent sees and hands them to
+    persist, which deletes them only for statements the gate allows.
     """
-    if not stored:
-        return False
-    repo_resolver = getattr(norm_service, "_get_concept_repo_by_form_type", None)
-    if not callable(repo_resolver):
-        return False
-    form_type = getattr(bundle, "form_type", None) or "10-Q"
-    cik = str(getattr(bundle, "company_cik", "") or "")
-    stmt_type = str(getattr(bundle, "statement_type", "") or "")
-    try:
-        repo = repo_resolver(form_type)
-        coll = repo.collection
-    except Exception:
-        return False
-
-    modified_db = False
-
-    # 1. Remove leaked Statement of Stockholders' Equity roll-forward members
-    polluted_ids = [
-        r["_id"]
-        for r in stored
+    polluted = [
+        r
+        for r in stored or []
         if r.get("_id") is not None
         and str(r.get("concept") or "") in _POLLUTED_EQUITY_ROLLFORWARD_CONCEPTS
     ]
-    if polluted_ids and hasattr(coll, "delete_many"):
-        try:
-            coll.delete_many({"_id": {"$in": polluted_ids}})
-            modified_db = True
-        except Exception:
-            pass
-
-    return modified_db
+    if not polluted:
+        return None
+    return {
+        "cik": str(getattr(bundle, "company_cik", "") or ""),
+        "statement_type": str(getattr(bundle, "statement_type", "") or ""),
+        "form_type": getattr(bundle, "form_type", None) or "10-Q",
+        "ids": [r["_id"] for r in polluted],
+        "concepts": [str(r.get("concept")) for r in polluted],
+        "reason": "leaked stockholders' equity roll-forward member",
+    }
 
 
 def make_hierarchy_agent_node(
@@ -1322,6 +1317,7 @@ def make_hierarchy_agent_node(
         total_updates = 0
         seeded: list[str] = []
         all_promotions: list[dict] = []
+        pending_deletions: list[dict] = []
 
         def _process_one_bundle(bundle):
             stmt_t0 = time.perf_counter()
@@ -1333,16 +1329,18 @@ def make_hierarchy_agent_node(
                 identity_paths,
                 identity_order_keys,
             ) = _stored_rows_for(norm_service, bundle)
-            if stored and _repair_corrupted_stored_hierarchy_if_needed(
-                norm_service, bundle, stored
-            ):
+            pending = _pending_deletions_for(bundle, stored) if stored else None
+            if pending:
+                pending_deletions.append(pending)
                 (
                     stored,
                     stored_paths,
                     occupied_paths,
                     identity_paths,
                     identity_order_keys,
-                ) = _stored_rows_for(norm_service, bundle)
+                ) = _stored_rows_for(
+                    norm_service, bundle, exclude_ids=set(pending["ids"])
+                )
             filing_rows = _filing_rows_for(
                 bundle, sec_presentation=state.get("sec_presentation")
             )
@@ -2079,6 +2077,7 @@ def make_hierarchy_agent_node(
             "findings": merged_findings,
             "hierarchy_plan": plan,
             "concept_promotions": all_promotions,
+            "pending_concept_deletions": pending_deletions,
             "status": "hierarchy_agent_done",
         }
 
@@ -2111,6 +2110,8 @@ def make_hierarchy_agent_node(
                     "resolved_concepts": 0,
                 },
                 "concept_promotions": state.get("concept_promotions") or [],
+                "pending_concept_deletions": state.get("pending_concept_deletions")
+                or [],
                 "status": "hierarchy_agent_done",
             }
 

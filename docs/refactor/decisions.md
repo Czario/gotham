@@ -8,6 +8,28 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-74. FA-2: the hierarchy step never deletes; persist does, behind the gate. Behavior change.**
+Before: before the agent ran, the hierarchy step deleted stored concept rows
+that were leaked stockholders'-equity roll-forward members (`delete_many`),
+i.e. before the decide/persist gate, even for filings the gate later
+skipped, and swallowed any error (`except Exception: pass`). A failed read
+of the stored hierarchy was treated as "no stored rows" (`except: main = []`),
+which would seed a fresh tree over the existing one.
+After: `_pending_deletions_for` returns those rows; the node leaves them out
+of what the agent sees (`_stored_rows_for(..., exclude_ids=...)`, the same
+as the old re-read after the delete) and returns them as
+`pending_concept_deletions`. Persist deletes them only for statements the
+write plan allows, scoped by `_id` and `cik`, and reports each in
+`persist_receipt["concept_deletions"]` (a failure is logged at ERROR and
+reported; the write continues). A failed stored read is logged and raised,
+so the node's degraded path runs ("writing with stored placement") instead
+of seeding. Concept promotions were already applied in persist behind the
+plan; their missing human approval is SEC-6.
+Tests (`tests/unit/agent/test_hierarchy_agent_unified.py`, `test_fa2_*`):
+step records instead of deleting, excluded rows, persist deletes only when
+allowed (write/other statement/skip), failed delete reported, failed read not
+seeded; graph receipt and state API snapshot updated.
+
 **D-73. FA-1: `--fix-hierarchy` is a dry run; `--apply` writes a validated, backed-up plan. Behavior change.**
 Before: `--fix-hierarchy` ran the hierarchy agent and immediately applied
 its output: LLM `merges` moved or **deleted** `concept_values_*` rows and

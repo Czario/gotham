@@ -88,6 +88,10 @@ class FilingAgentState(TypedDict):
     # the stored concept's values onto the new tag and deletes the old row.
     # [{cik, statement_type, form_type, from_concept, to_concept, reason, ...}]
     concept_promotions: NotRequired[Optional[list]]
+    # Stored concept rows the hierarchy step found polluted (FA-2): persist
+    # deletes them only for statements the decision gate allows.
+    # [{cik, statement_type, form_type, ids, concepts, reason}]
+    pending_concept_deletions: NotRequired[Optional[list]]
 
     # ── guidance (P6) ──────────────────────────────────────────────────────
     mda_text: NotRequired[Optional[str]]

@@ -1905,3 +1905,249 @@ def test_html_extract_submit_drops_unstored_concepts_when_no_new_concept():
     )
     assert [it["concept"] for it in extracted.get("income", [])] == ["us-gaap:Revenues"]
     assert extracted["income"][0]["value"] == 10_000.0
+
+
+# ── FA-2 (D-74): the hierarchy step never deletes; persist does, behind the gate ──
+
+
+class _DeletingColl:
+    def __init__(self, docs):
+        self.docs = docs
+        self.deleted = []
+
+    def find(self, q=None, *a, **k):
+        return list(self.docs)
+
+    def delete_many(self, q):
+        self.deleted.append(q)
+        if isinstance(q, dict) and q.get("_id") == "boom":
+            raise RuntimeError("delete failed")
+
+
+class _DeletingService(_Service):
+    def __init__(self, stored):
+        super().__init__(stored)
+        self.coll = _DeletingColl([s for s in stored if not s.get("dimension_concept")])
+
+    def _get_concept_repo_by_form_type(self, form_type):
+        return type("R", (), {"collection": self.coll})()
+
+
+def _polluted_stored():
+    rev, leaked = ObjectId(), ObjectId()
+    return (
+        rev,
+        leaked,
+        [
+            {
+                "_id": rev,
+                "concept": "us-gaap:Revenues",
+                "path": "001",
+                "order_key": "a",
+                "dimension_concept": False,
+            },
+            {
+                "_id": leaked,
+                "concept": "us-gaap:RetainedEarningsMember",
+                "path": "002",
+                "order_key": "b",
+                "dimension_concept": False,
+            },
+        ],
+    )
+
+
+def test_fa2_hierarchy_step_records_instead_of_deleting():
+    rev, leaked, stored = _polluted_stored()
+    service = _DeletingService(stored)
+    bundle = _bundle(
+        [{"concept": "us-gaap:Revenues", "label": "Revenue", "value": 1.0}]
+    )
+    node = make_hierarchy_agent_node(
+        service,
+        chat_llm=_StubChat(
+            rows=[{"concept": "us-gaap:Revenues", "parent": None, "position": 0}]
+        ),
+    )
+    out = node(
+        {
+            "cik": "0000320193",
+            "ticker": "AAPL",
+            "status": "validated",
+            "bundles": [bundle],
+        }
+    )
+    assert service.coll.deleted == []
+    assert out["pending_concept_deletions"] == [
+        {
+            "cik": "0000320193",
+            "statement_type": "income",
+            "form_type": "10-Q",
+            "ids": [leaked],
+            "concepts": ["us-gaap:RetainedEarningsMember"],
+            "reason": "leaked stockholders' equity roll-forward member",
+        }
+    ]
+
+
+def test_fa2_stored_rows_exclude_pending_deletions():
+    from gotham.application.filings.steps.hierarchy import _stored_rows_for
+
+    rev, leaked, stored = _polluted_stored()
+    service = _DeletingService(stored)
+    rows, paths, occupied, *_ = _stored_rows_for(
+        service, _bundle([]), exclude_ids={leaked}
+    )
+    assert [r["_id"] for r in rows] == [rev]
+    assert paths == {"us-gaap:Revenues": "001"} and occupied == {"001"}
+
+
+class _PersistService:
+    def __init__(self, fail=False):
+        self.coll = _DeletingColl([])
+        self.last_write_failures = []
+
+    def _get_concept_repo_by_form_type(self, form_type):
+        self.form_type = form_type
+        return type("R", (), {"collection": self.coll})()
+
+    def persist_statement_bundle(self, bundle, **kwargs):
+        return True
+
+
+_HTML = (
+    "<html><body>"
+    '<xbrli:context id="c1"><xbrli:period>'
+    "<xbrli:startDate>2026-03-29</xbrli:startDate>"
+    "<xbrli:endDate>2026-06-27</xbrli:endDate>"
+    "</xbrli:period></xbrli:context>"
+    "<table><tr><td>Revenues</td>"
+    '<td><ix:nonFraction id="f1" contextRef="c1" name="us-gaap:Revenues">'
+    "100</ix:nonFraction></td></tr></table></body></html>"
+)
+
+
+def _persist_state(pending, plan):
+    bundle = _bundle(
+        [
+            {
+                "concept": "us-gaap:Revenues",
+                "label": "Revenues",
+                "value": 100.0,
+                "fact_id": "f1",
+                "context_id": "c1",
+            }
+        ]
+    )
+    bundle.reporting_period = {
+        "fiscal_year": 2026,
+        "quarter": 3,
+        "start_date": "2026-03-29",
+        "end_date": "2026-06-27",
+    }
+    return {
+        "cik": "0000320193",
+        "bundles": [bundle],
+        "html_text": _HTML,
+        "pending_concept_deletions": pending,
+        "write_plan": plan,
+    }
+
+
+def _pending(ids):
+    return [
+        {
+            "cik": "0000320193",
+            "statement_type": "income",
+            "form_type": "10-Q",
+            "ids": ids,
+            "concepts": ["us-gaap:RetainedEarningsMember"],
+            "reason": "leaked stockholders' equity roll-forward member",
+        }
+    ]
+
+
+def test_fa2_persist_deletes_only_for_allowed_statements():
+    from gotham.application.filings.steps.persist import make_persist_node
+
+    leaked = ObjectId()
+    ns = _PersistService()
+    out = make_persist_node(ns)(
+        _persist_state(
+            _pending([leaked]), {"action": "write", "statements": ["income"]}
+        )
+    )
+    assert ns.coll.deleted == [{"_id": {"$in": [leaked]}, "cik": "0000320193"}]
+    assert ns.form_type == "10-Q"
+    assert out["persist_receipt"]["concept_deletions"] == [
+        {
+            "statement_type": "income",
+            "concepts": ["us-gaap:RetainedEarningsMember"],
+            "deleted": True,
+            "error": None,
+        }
+    ]
+
+    ns = _PersistService()
+    out = make_persist_node(ns)(
+        _persist_state(
+            _pending([leaked]), {"action": "write", "statements": ["balancesheet"]}
+        )
+    )
+    assert ns.coll.deleted == []
+
+    ns = _PersistService()
+    out = make_persist_node(ns)(
+        _persist_state(
+            _pending([leaked]),
+            {"action": "skip", "statements": [], "reason": "blocked"},
+        )
+    )
+    assert ns.coll.deleted == [] and out["status"] == "skipped"
+
+
+def test_fa2_persist_reports_a_failed_delete(caplog):
+    from gotham.application.filings.steps.persist import make_persist_node
+
+    ns = _PersistService()
+    ns.coll.delete_many = lambda q: (_ for _ in ()).throw(RuntimeError("delete failed"))
+    with caplog.at_level("ERROR"):
+        out = make_persist_node(ns)(
+            _persist_state(
+                _pending([ObjectId()]), {"action": "write", "statements": ["income"]}
+            )
+        )
+    (receipt,) = out["persist_receipt"]["concept_deletions"]
+    assert receipt["deleted"] is False and "delete failed" in receipt["error"]
+    assert "delete failed" in caplog.text
+    assert out["persist_receipt"]["statements_written"] == 1
+
+
+def test_fa2_failed_stored_read_is_not_treated_as_no_hierarchy(caplog):
+    class _BrokenColl:
+        def find(self, *a, **k):
+            raise RuntimeError("mongo down")
+
+    class _BrokenService(_Service):
+        def _get_concept_repo_by_form_type(self, form_type):
+            return type("R", (), {"collection": _BrokenColl()})()
+
+    bundle = _bundle(
+        [{"concept": "us-gaap:Revenues", "label": "Revenue", "value": 1.0}]
+    )
+    chat = _StubChat(
+        rows=[{"concept": "us-gaap:Revenues", "parent": None, "position": 0}]
+    )
+    node = make_hierarchy_agent_node(_BrokenService([]), chat_llm=chat)
+    with caplog.at_level("ERROR"):
+        out = node(
+            {
+                "cik": "0000320193",
+                "ticker": "AAPL",
+                "status": "validated",
+                "bundles": [bundle],
+            }
+        )
+    assert out["hierarchy_plan"]["decided_by"] == "degraded"
+    assert chat.step == 0  # never seeded a fresh hierarchy
+    assert "mongo down" in caplog.text

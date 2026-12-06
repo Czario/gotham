@@ -43,6 +43,7 @@
       "mda_text",
       "no_new_concept",
       "only_if_restated",
+      "pending_concept_deletions",
       "persist_receipt",
       "post_write_hook",
       "pre_write_hook",
