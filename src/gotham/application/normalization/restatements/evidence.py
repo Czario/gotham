@@ -34,7 +34,6 @@ from __future__ import annotations
 
 from gotham.harness.models.llm_json import parse_llm_json
 import logging
-import os
 import re
 import threading
 from dataclasses import dataclass
@@ -204,12 +203,14 @@ class RevisionEvidence:
 # ── SEC Document Fetching & HTML Helpers ────────────────────────────────────
 
 
-def _sec_headers() -> Dict[str, str]:
-    ua = os.getenv("SEC_USER_AGENT") or "statements@colab.net"
+def _sec_headers(user_agent: Optional[str] = None) -> Dict[str, str]:
+    ua = user_agent or "statements@colab.net"
     return {"User-Agent": ua, "Accept-Encoding": "gzip, deflate"}
 
 
-def _rate_limited_get(url: str, timeout: int = 20) -> Optional[requests.Response]:
+def _rate_limited_get(
+    url: str, timeout: int = 20, *, user_agent: Optional[str] = None
+) -> Optional[requests.Response]:
     try:
         from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
 
@@ -217,7 +218,7 @@ def _rate_limited_get(url: str, timeout: int = 20) -> Optional[requests.Response
     except Exception:
         pass
     try:
-        resp = requests.get(url, headers=_sec_headers(), timeout=timeout)
+        resp = requests.get(url, headers=_sec_headers(user_agent), timeout=timeout)
         if resp.status_code == 200:
             return resp
         logger.debug("SEC GET %s returned HTTP %s", url, resp.status_code)
@@ -233,8 +234,13 @@ def fetch_sec_filing_html(
     primary_document: Optional[str] = None,
     *,
     fetcher: Optional[Callable[[str, str, Optional[str]], Optional[str]]] = None,
+    user_agent: Optional[str] = None,
 ) -> Optional[str]:
-    """Fetch and cache the primary HTML document for an SEC filing (8-K, 10-K, 10-Q)."""
+    """Fetch and cache the primary HTML document for an SEC filing (8-K, 10-K, 10-Q).
+
+    *user_agent*: the configured ``SEC_USER_AGENT`` (the caller reads it);
+    empty or ``None`` means ``statements@colab.net``.
+    """
     if not cik or not accession_number:
         return None
     cik_digits = str(cik).strip().lstrip("0") or "0"
@@ -253,7 +259,7 @@ def fetch_sec_filing_html(
 
     if not doc_name:
         index_url = f"https://www.sec.gov/Archives/edgar/data/{cik_digits}/{acc_nodash}/index.json"
-        idx_resp = _rate_limited_get(index_url, timeout=15)
+        idx_resp = _rate_limited_get(index_url, timeout=15, user_agent=user_agent)
         if idx_resp is not None:
             try:
                 items = (idx_resp.json().get("directory") or {}).get("item") or []
@@ -274,7 +280,7 @@ def fetch_sec_filing_html(
     html: Optional[str] = None
     if doc_name:
         doc_url = f"https://www.sec.gov/Archives/edgar/data/{cik_digits}/{acc_nodash}/{doc_name}"
-        resp = _rate_limited_get(doc_url, timeout=25)
+        resp = _rate_limited_get(doc_url, timeout=25, user_agent=user_agent)
         if resp is not None:
             html = resp.text
 
@@ -696,11 +702,6 @@ def _gather_candidate_excerpts(
     return "\n\n".join(chunks)
 
 
-def _llm_verify_enabled() -> bool:
-    val = os.getenv("RESTATEMENT_LLM_VERIFY", "1").strip().lower()
-    return val not in ("0", "false", "no", "off")
-
-
 def verify_revision_with_llm(
     *,
     concept: Optional[str],
@@ -715,6 +716,7 @@ def verify_revision_with_llm(
     excerpts: str,
     deterministic_fallback: RevisionEvidence,
     llm_client: Any = None,
+    llm_verify_enabled: bool = True,
 ) -> Optional[RevisionEvidence]:
     """Use the project LLM to verify whether the filing disclosure actually explains
     this specific line item's value change.
@@ -725,7 +727,7 @@ def verify_revision_with_llm(
     if not excerpts or not excerpts.strip():
         return None
     if llm_client is None:
-        if not _llm_verify_enabled():
+        if not llm_verify_enabled:
             return None
         try:
             from gotham.infrastructure.llm.factory import build_filings_llm as build_llm
@@ -841,6 +843,8 @@ def classify_revision(
     ] = None,
     enable_llm: bool = False,
     llm_client: Any = None,
+    user_agent: Optional[str] = None,
+    llm_verify_enabled: bool = True,
 ) -> RevisionEvidence:
     """Classify a historical value change using the 4-source SEC evidence waterfall
     plus optional 8-K Item 4.02 body verification and targeted LLM line-item confirmation.
@@ -875,6 +879,7 @@ def classify_revision(
                 f402.get("accession_number"),
                 f402.get("primary_document"),
                 fetcher=sec_html_fetcher,
+                user_agent=user_agent,
             )
             if html_8k:
                 body_text = extract_item_402_excerpt(html_8k)
@@ -1055,6 +1060,7 @@ def classify_revision(
                 excerpts=excerpts,
                 deterministic_fallback=deterministic,
                 llm_client=llm_client,
+                llm_verify_enabled=llm_verify_enabled,
             )
             if llm_result is not None:
                 return llm_result

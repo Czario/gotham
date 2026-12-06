@@ -6,6 +6,30 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK; LangChain out)
 
+**D-68. C12b: credentials and the SEC User-Agent only through Settings.**
+The last two application modules that read the environment now take the
+values from their callers, so `TEMPORARY_EXCEPTIONS` in the layer rules is
+empty and no import-linter edge was added.
+Restatement evidence: `fetch_sec_filing_html`, `classify_revision` and
+`verify_revision_with_llm` take `user_agent` and `llm_verify_enabled`; the
+normalization service passes `config.normalization.sec_user_agent()` and
+`restatement_llm_verify_enabled()` (read on each call, as before).
+Company profile: `refresh_company_profile`, `extract_latest_dei_from_companyfacts`
+and `_load_filing_html` take `user_agent` (and the resolved `html_dir`); the
+seven interface call sites pass `interface.composition.company_profile_kwargs()`.
+Each caller keeps its own fallback: the profile uses its default only when
+`SEC_USER_AGENT` is unset (an empty value is sent as is), the evidence also
+when it is empty, so `settings.sec_user_agent()` returns `None` when unset.
+One timing difference: the profile read the User-Agent once at import; it
+is now read per refresh, which is the same within a process.
+Contract: `tests/architecture/test_credential_reads.py` fails on any read of
+an `*_API_KEY`/`*_TOKEN`/`*_SECRET`/`*_PASSWORD` or `SEC_USER_AGENT`
+environment variable outside `infrastructure/config/settings.py`, interface
+included. Proof: `test_company_profile_sec_access.py` and
+`test_restatement_evidence_settings.py`, written and passing on the old code
+first (User-Agent sent per environment, cached-HTML location, the LLM gate).
+Per-caller User-Agent strings stay different (KB-23, Stage 5).
+
 **D-67. C12a: one resolver for the local SEC HTML directory.**
 `infrastructure/documents/mda.resolve_html_dir(explicit, *,
 honor_no_download=True, disabled=None)` replaces five inline copies of

@@ -17,7 +17,7 @@
   },
   "extract_latest_dei_from_companyfacts": {
     "kind": "function",
-    "signature": "(cik: 'str') -> 'dict[str, Any]'"
+    "signature": "(cik: 'str', *, user_agent: 'Optional[str]' = None) -> 'dict[str, Any]'"
   },
   "extract_profile_with_agent": {
     "kind": "function",
@@ -37,7 +37,7 @@
   },
   "refresh_company_profile": {
     "kind": "function",
-    "signature": "(cik: 'str', *, db: 'Any' = None, mode: 'str' = 'upsert', include_llm: 'bool' = True, html_dir: 'Optional[str]' = None) -> 'dict[str, Any]'"
+    "signature": "(cik: 'str', *, db: 'Any' = None, mode: 'str' = 'upsert', include_llm: 'bool' = True, html_dir: 'Optional[str]' = None, user_agent: 'Optional[str]' = None) -> 'dict[str, Any]'"
   },
   "upsert_company_profile": {
     "kind": "function",

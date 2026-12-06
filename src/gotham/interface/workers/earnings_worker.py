@@ -32,6 +32,7 @@ from bson import ObjectId
 from pymongo import MongoClient
 from redis import Redis
 
+from gotham.interface.composition import company_profile_kwargs
 from gotham.domain.forms import EARNINGS_RELEASE_FORMS
 from gotham.harness.orchestration.failure_rules import job_is_retryable
 from gotham.infrastructure.config.earnings import REDIS_URL, TARGET_STATEMENTS
@@ -488,7 +489,9 @@ def _process_payload(
         try:
             from gotham.application.company_profile.agent import refresh_company_profile
 
-            refresh_company_profile(cik, db=report_db, mode="default")
+            refresh_company_profile(
+                cik, db=report_db, mode="default", **company_profile_kwargs()
+            )
         except Exception as exc:  # noqa: BLE001
             logger.debug(
                 "Post-save company profile refresh skipped for %s: %s", ticker, exc

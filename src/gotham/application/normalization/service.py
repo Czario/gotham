@@ -30,7 +30,11 @@ from gotham.infrastructure.storage.mongo.normalization_repos import (
     is_polluted_path,
     _POLLUTED_PATH_RX,
 )
-from gotham.infrastructure.config.normalization import AppConfig
+from gotham.infrastructure.config.normalization import (
+    AppConfig,
+    restatement_llm_verify_enabled,
+    sec_user_agent,
+)
 from gotham.domain.concepts.canonical import canonical_concept
 from gotham.domain.concepts.row_identity import (
     row_key_str,
@@ -2379,6 +2383,7 @@ class FinancialNormalizationService:
             orig_acc,
             orig_pdoc,
             fetcher=fetcher,
+            user_agent=sec_user_agent(),
         )
         if not orig_html:
             return None
@@ -2456,6 +2461,8 @@ class FinancialNormalizationService:
             sec_html_fetcher=getattr(self, "_sec_html_fetcher", None),
             enable_llm=True,
             llm_client=getattr(self, "_restatement_llm_client", None),
+            user_agent=sec_user_agent(),
+            llm_verify_enabled=restatement_llm_verify_enabled(),
         )
         return {**restated_info, **evidence.to_dict()}
 

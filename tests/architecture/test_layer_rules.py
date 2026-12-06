@@ -51,16 +51,7 @@ ENV_ZONE = ("interface/", "infrastructure/config/")
 PROMPT_ZONE = ("harness/context/",)
 
 # path relative to src/gotham -> {rule: reason}. Must be empty after Stage 4.
-TEMPORARY_EXCEPTIONS: dict[str, dict[str, str]] = {
-    # S3.11 moves: env reads that predate the move; C1/C3 removes them.
-    "application/normalization/restatements/evidence.py": {
-        "env": "S3.11 move; SEC_USER_AGENT / RESTATEMENT_EVIDENCE_LLM -> C1/C3"
-    },
-    # S3.14 moves: env reads that predate the move; C1/C3 removes them.
-    "application/company_profile/agent.py": {
-        "env": "S3.14 move; SEC_USER_AGENT / COMPANY_PROFILE_LLM -> C1/C3"
-    },
-}
+TEMPORARY_EXCEPTIONS: dict[str, dict[str, str]] = {}
 
 
 def _in_zone(rel: str, zone: tuple[str, ...]) -> bool:
