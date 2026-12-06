@@ -158,16 +158,18 @@ def backfill_restated_values_for_company(
 
     from pathlib import Path
     import os
-    from gotham.infrastructure.documents.mda import find_local_html, read_html_file
+    from gotham.infrastructure.documents.mda import (
+        find_local_html,
+        read_html_file,
+        resolve_html_dir,
+    )
     from gotham.infrastructure.verification.sec_html_gate import (
         SecHtmlSignVerifier,
         SignVerificationError,
     )
 
-    html_base = (
-        getattr(app, "html_download_path", None)
-        or os.getenv("SEC_HTML_DOWNLOAD_PATH")
-        or str(Path.home() / "sec_html_filings")
+    html_base = resolve_html_dir(
+        getattr(app, "html_download_path", None), honor_no_download=False
     )
 
     for filing_info in target_filings:

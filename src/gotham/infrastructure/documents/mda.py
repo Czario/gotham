@@ -143,6 +143,28 @@ def _clean_accession(accession_number: str) -> str:
     return acc[:-5] if acc.endswith("-xbrl") else acc
 
 
+def resolve_html_dir(
+    explicit: Any = None,
+    *,
+    honor_no_download: bool = True,
+    disabled: Optional[str] = None,
+) -> Any:
+    """Where cached SEC HTML filings live (C12a, D-67).
+
+    *explicit* when given (truthy); else ``SEC_HTML_DOWNLOAD_PATH``; else
+    *disabled* when ``SEC_NO_DOWNLOAD_HTML`` is set (and *honor_no_download*);
+    else ``~/sec_html_filings``. The options keep each caller's old rule.
+    """
+    if explicit:
+        return explicit
+    env_dir = env_str("SEC_HTML_DOWNLOAD_PATH")
+    if env_dir:
+        return env_dir
+    if honor_no_download and env_str("SEC_NO_DOWNLOAD_HTML", ""):
+        return disabled
+    return str(Path.home() / "sec_html_filings")
+
+
 def find_local_html(
     accession_number: str,
     *,
@@ -153,9 +175,7 @@ def find_local_html(
     acc = _clean_accession(accession_number)
     if not acc:
         return None
-    raw_base = html_dir or env_str("SEC_HTML_DOWNLOAD_PATH") or None
-    if not raw_base and not env_str("SEC_NO_DOWNLOAD_HTML", ""):
-        raw_base = str(Path.home() / "sec_html_filings")
+    raw_base = resolve_html_dir(html_dir)
     base = Path(raw_base) if raw_base else None
     if base is None or not base.exists():
         return None
@@ -229,15 +249,7 @@ def fetch_mda_text(
             path = find_local_html(accession_number, ticker=ticker, html_dir=html_dir)
             if path is None and sec_client is not None and filing_date:
                 try:
-                    _dl_dir = (
-                        html_dir
-                        or env_str("SEC_HTML_DOWNLOAD_PATH")
-                        or (
-                            ""
-                            if env_str("SEC_NO_DOWNLOAD_HTML", "")
-                            else str(Path.home() / "sec_html_filings")
-                        )
-                    )
+                    _dl_dir = resolve_html_dir(html_dir, disabled="")
                     sec_client.download_html_filing(
                         cik=(cik or ticker or ""),
                         accession_number=accession_number,

@@ -6,6 +6,20 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK; LangChain out)
 
+**D-67. C12a: one resolver for the local SEC HTML directory.**
+`infrastructure/documents/mda.resolve_html_dir(explicit, *,
+honor_no_download=True, disabled=None)` replaces five inline copies of
+"explicit, else `SEC_HTML_DOWNLOAD_PATH`, else `~/sec_html_filings` unless
+`SEC_NO_DOWNLOAD_HTML`": the filings XBRL-extract step, the HTML-table
+tool, the restatement backfill (which ignores the no-download flag) and two
+in `mda` itself (one returns `""` instead of `None` when downloads are off).
+The three application modules stop reading the environment and leave the
+layer-rule `TEMPORARY_EXCEPTIONS`; they already imported `mda`, so no
+import-linter edge is added. `mda`'s guidance helper (no home default) is
+unchanged. Proof: `tests/unit/infrastructure/test_html_dir_resolution.py`
+compares verbatim copies of the old expressions with the resolver over all
+27 combinations of explicit value and environment.
+
 **D-66. C11e–f: concept aliases, polluted paths, label keys, Arelle logging (DUP-17, DUP-18).**
 Aliases: of 15 literal concept lists holding `SalesRevenueNet`, two pairs
 were exact copies: the gross-profit revenue and cost operands (ordered,

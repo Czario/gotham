@@ -9,7 +9,6 @@ deterministic parsers.
 from __future__ import annotations
 
 import hashlib
-import os
 import re
 import threading
 from collections import OrderedDict
@@ -37,18 +36,13 @@ def load_filing_html(
     if not accession_number:
         return None
     try:
-        from pathlib import Path
-        from gotham.infrastructure.documents.mda import find_local_html, read_html_file
-
-        resolved_dir = (
-            html_dir
-            or os.getenv("SEC_HTML_DOWNLOAD_PATH")
-            or (
-                None
-                if os.getenv("SEC_NO_DOWNLOAD_HTML", "")
-                else str(Path.home() / "sec_html_filings")
-            )
+        from gotham.infrastructure.documents.mda import (
+            find_local_html,
+            read_html_file,
+            resolve_html_dir,
         )
+
+        resolved_dir = resolve_html_dir(html_dir)
         path = find_local_html(
             str(accession_number),
             ticker=str(ticker or ""),
