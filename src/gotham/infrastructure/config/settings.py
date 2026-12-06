@@ -57,6 +57,16 @@ def env_str(name: str, default: str = "") -> str:
     return os.getenv(name, default)
 
 
+def require_chromium_sandbox() -> bool:
+    """``REQUIRE_CHROMIUM_SANDBOX`` (default on), read on each call.
+
+    On: rendering untrusted filing HTML never falls back to a Chromium without
+    its OS sandbox, and the startup probe aborts when the sandbox cannot start
+    (SH-2, D-78). ``0``/``false``/``no``/``off`` restores the old fallback.
+    """
+    return env_bool("REQUIRE_CHROMIUM_SANDBOX", default=True, empty_is_false=False)
+
+
 def sec_user_agent() -> Optional[str]:
     """``SEC_USER_AGENT`` as set, or ``None`` when unset (read on each call).
 

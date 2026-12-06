@@ -159,7 +159,7 @@
     "src/gotham/infrastructure/storage/redis/client.py": 94.1,
     "src/gotham/infrastructure/storage/redis/progress.py": 89.4,
     "src/gotham/infrastructure/storage/redis/queue.py": 93.5,
-    "src/gotham/infrastructure/verification/sec_html_gate.py": 72.2,
+    "src/gotham/infrastructure/verification/sec_html_gate.py": 75.7,
     "src/gotham/infrastructure/xbrl/arelle_logging.py": 100.0,
     "src/gotham/infrastructure/xbrl/data_transformers.py": 28.1,
     "src/gotham/infrastructure/xbrl/dimensional_context_filters.py": 42.3,
@@ -187,5 +187,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 77.7,
     "worker_10kq.py": 77.8
   },
-  "total": 64.7
+  "total": 64.8
 }

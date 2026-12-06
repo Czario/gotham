@@ -33,6 +33,10 @@ are rejected. The Docker worker runs as non-root user `gotham` with
 `PLAYWRIGHT_BROWSERS_PATH=/ms-playwright`, `init: true`, `shm_size: "1gb"`, and
 `docker/chrome-seccomp.json` so Chromium's OS sandbox (`chromium_sandbox=True`)
 is supported inside the container.
+Static (unscripted) pages also require the sandbox by default: with
+`REQUIRE_CHROMIUM_SANDBOX=1` (the default) the CLI and workers stop at startup
+if it cannot start, instead of rendering without it; `REQUIRE_CHROMIUM_SANDBOX=0`
+allows the unsandboxed fallback (for example on a host run as root).
 Other browser rendering edge cases may remain; this is not a guarantee of
 matching every public display.
 Existing records are not backfilled or verified.

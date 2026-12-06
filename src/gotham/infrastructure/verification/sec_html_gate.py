@@ -25,6 +25,8 @@ from gotham.domain.concepts.aliases import (
     GROSS_PROFIT_REVENUE_LOCALS,
 )
 from gotham.domain.periods.fiscal import ANNUAL_REPORT_FORMS
+from gotham.domain.errors import ConfigError
+from gotham.infrastructure.config.settings import require_chromium_sandbox
 
 logger = logging.getLogger(__name__)
 
@@ -145,6 +147,20 @@ def close_thread_playwright() -> None:
         _close_browser_entry(entry)
 
 
+class ChromiumSandboxRequiredError(ConfigError):
+    """Chromium's OS sandbox is required (``REQUIRE_CHROMIUM_SANDBOX``, default
+    on) but could not start, so untrusted HTML is not rendered (SH-2, D-78)."""
+
+
+def _sandbox_required_error(uid: Any, reason: str) -> ChromiumSandboxRequiredError:
+    return ChromiumSandboxRequiredError(
+        f"Chromium OS sandbox could not start (uid={uid}): {reason}. "
+        "Untrusted HTML is not rendered without it; run as a non-root user with "
+        "the seccomp profile (docker/chrome-seccomp.json), or set "
+        "REQUIRE_CHROMIUM_SANDBOX=0 to allow the unsandboxed fallback."
+    )
+
+
 def _get_warm_unscripted_browser() -> Any:
     """Return a thread-local warm headless Chromium browser (isolated per context)."""
     entry = _get_tls_entry()
@@ -166,11 +182,13 @@ def _get_warm_unscripted_browser() -> Any:
     pw = get_thread_playwright()
     uid = os.geteuid() if hasattr(os, "geteuid") else "n/a"
     sandbox_active = False
+    required = require_chromium_sandbox()
     try:
-        # Prefer Chromium OS sandbox whenever non-root environment supports it;
-        # fall back to chromium_sandbox=False only on unscripted static HTML when
-        # running in environments without userns (e.g. root host shell).
+        # Use the Chromium OS sandbox. Without it (root, no user namespaces) the
+        # unsandboxed fallback is allowed only with REQUIRE_CHROMIUM_SANDBOX=0.
         can_try_sandbox = hasattr(os, "geteuid") and os.geteuid() != 0
+        if required and not can_try_sandbox:
+            raise _sandbox_required_error(uid, "running as root")
         if can_try_sandbox:
             try:
                 browser = pw.chromium.launch(headless=True, chromium_sandbox=True)
@@ -180,6 +198,8 @@ def _get_warm_unscripted_browser() -> Any:
                     uid,
                 )
             except PlaywrightError as exc:
+                if required:
+                    raise _sandbox_required_error(uid, str(exc)) from exc
                 logger.warning(
                     "Chromium sandbox NOT started (mode=unscripted, uid=%s): %s — "
                     "falling back to chromium_sandbox=False",
@@ -214,6 +234,8 @@ def log_chromium_sandbox_status(
     """Probe headless Chromium OS sandbox availability and log a clear status line.
 
     Returns True if Chromium launched with ``chromium_sandbox=True``, False otherwise.
+    Raises ``ChromiumSandboxRequiredError`` (so the CLI or worker stops at
+    startup) when the sandbox is required and cannot start (SH-2, D-78).
     """
     uid = os.geteuid() if hasattr(os, "geteuid") else "n/a"
     try:
@@ -236,6 +258,10 @@ def log_chromium_sandbox_status(
         if not keep_warm:
             close_thread_playwright()
         return sandbox_ok
+    except ChromiumSandboxRequiredError as exc:
+        logger.error("[%s] ❌ %s — aborting", context, exc)
+        close_thread_playwright()
+        raise
     except Exception as exc:
         logger.error(
             "[%s] ❌ Chromium OS sandbox NOT started (uid=%s): %s",
