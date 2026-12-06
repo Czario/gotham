@@ -1,19 +1,27 @@
 {
+  "MemoryDraft": {
+    "init": "(cik: 'str', stored: 'list[dict]' = <factory>, items: 'list[dict]' = <factory>) -> None",
+    "kind": "class",
+    "methods": {
+      "for_cik": "(cls, cik: 'str') -> \"'MemoryDraft'\"",
+      "stage": "(self, kind: 'str', text: 'str') -> 'str'"
+    }
+  },
   "build_remember_alias_tool": {
     "kind": "function",
-    "signature": "(cik: 'str')"
+    "signature": "(draft: 'MemoryDraft')"
   },
   "build_remember_currency_tool": {
     "kind": "function",
-    "signature": "(cik: 'str')"
+    "signature": "(draft: 'MemoryDraft')"
   },
   "build_remember_layout_tool": {
     "kind": "function",
-    "signature": "(cik: 'str')"
+    "signature": "(draft: 'MemoryDraft')"
   },
-  "build_remember_period_tool": {
+  "commit_learnings": {
     "kind": "function",
-    "signature": "(cik: 'str')"
+    "signature": "(cik: 'str', items: 'list[dict]', *, source: 'Optional[dict]' = None) -> 'int'"
   },
   "recall_memory": {
     "kind": "function",

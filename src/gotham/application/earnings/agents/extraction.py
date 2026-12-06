@@ -544,12 +544,14 @@ def _run_extraction_pass(
     # remember_alias / remember_layout tools.
     memory_block = ""
     memory_tools: list = []
+    memory_draft = None  # EA-6: learnings staged here, committed by the save step
     if cik:
         try:
             from gotham.infrastructure.config.earnings import MEMORY_ENABLED
 
             if MEMORY_ENABLED:
                 from gotham.application.earnings.memory import (
+                    MemoryDraft,
                     build_remember_alias_tool,
                     build_remember_currency_tool,
                     build_remember_layout_tool,
@@ -562,10 +564,11 @@ def _run_extraction_pass(
                 memory_block = mem["local_block"]
                 if memory_block:
                     report_call(f"  [memory]  advisory hints injected for {ticker}")
+                memory_draft = MemoryDraft.for_cik(cik)
                 memory_tools = [
-                    build_remember_alias_tool(cik),
-                    build_remember_layout_tool(cik),
-                    build_remember_currency_tool(cik),
+                    build_remember_alias_tool(memory_draft),
+                    build_remember_layout_tool(memory_draft),
+                    build_remember_currency_tool(memory_draft),
                 ]
         except Exception as exc:  # noqa: BLE001
             logger.warning("memory setup failed for %s: %s", ticker, exc)
@@ -1539,6 +1542,7 @@ def _run_extraction_pass(
         "missing_toplevel_labels": missing_toplevel,
         "missing_segment_labels": missing_segments,
         "memory_block": memory_block,
+        "pending_memory": list(memory_draft.items) if memory_draft else [],
         "currency_metadata": currency_meta,
         "value_metadata_by_id": value_metadata_by_id,
         "ambiguous_paths": sorted(ambiguous_paths),

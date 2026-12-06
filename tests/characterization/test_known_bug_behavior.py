@@ -303,22 +303,32 @@ def test_kb13_earnings_loop_max_steps_zero_means_default(monkeypatch):
     assert llm.call_count == 5
 
 
-def test_kb14_memory_keeps_oldest_learnings_and_still_says_remembered(monkeypatch):
-    """KB-14: once 30 learnings exist, new ones are dropped but the tool still
-    reports 'Remembered'."""
+def test_kb14_fixed_full_memory_keeps_the_newest(monkeypatch):
+    """KB-14 fixed (EA-6, D-96): a full memory evicts its OLDEST learning."""
     from gotham.application.earnings import memory
 
     db = mongomock.MongoClient()["mem"]
     monkeypatch.setattr(memory, "_get_db", lambda: db)
-    for i in range(memory._MAX_LEARNINGS):
-        assert memory._persist("1", "label_alias", f"alias number {i}") == "Remembered"
-    assert memory._persist("1", "label_alias", "the newest alias") == "Remembered"
+    items = [
+        {
+            "id": f"label_alias:{i:010d}",
+            "type": "label_alias",
+            "text": f"alias number {i}",
+        }
+        for i in range(memory._MAX_LEARNINGS)
+    ] + [
+        {
+            "id": "label_alias:newest0000",
+            "type": "label_alias",
+            "text": "the newest alias",
+        }
+    ]
+    memory.commit_learnings("1", items)
     stored = [
         x["text"] for x in db[memory._COMPANY_COL].find_one({"cik": "1"})["learnings"]
     ]
     assert len(stored) == memory._MAX_LEARNINGS
-    assert "the newest alias" not in stored
-    assert stored[0] == "alias number 0"
+    assert stored[-1] == "the newest alias" and "alias number 0" not in stored
 
 
 def test_kb15_derive_fence_regex_does_not_strip_fences():

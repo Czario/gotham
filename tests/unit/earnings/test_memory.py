@@ -1,286 +1,168 @@
-"""Unit tests for learned memory (label_alias + layout) with format guards."""
+"""Learned memory: format guards, staging during a run, commit after save
+(EA-6, D-96), newest-kept eviction (KB-14) and expiry."""
 
 from __future__ import annotations
 
-import unittest
-from unittest import mock
+from datetime import datetime, timedelta, timezone
+
+import mongomock
+import pytest
 
 from gotham.application.earnings import memory as mem
 
 
-class _MemoryCol:
-    """Stateful stand-in for the ``agent_memory_company`` collection."""
-
-    def __init__(self):
-        self._docs: dict = {}
-
-    def find_one(self, query, *args, **kwargs):
-        return self._docs.get(query.get("cik"))
-
-    def update_one(self, query, update, upsert=False, *args, **kwargs):
-        self._docs[query["cik"]] = update["$set"]
-        return mock.Mock()
+@pytest.fixture
+def db(monkeypatch):
+    database = mongomock.MongoClient()["mem"]
+    monkeypatch.setattr(mem, "_get_db", lambda: database)
+    return database
 
 
-class _FakeDB(dict):
-    def __getitem__(self, key):
-        return dict.get(self, key, _MemoryCol())
+def _stored(db, cik="1"):
+    doc = db[mem._COMPANY_COL].find_one({"cik": cik}) or {}
+    return doc.get("learnings") or []
 
 
-def _fake_db(col=None):
-    return _FakeDB({mem._COMPANY_COL: col or _MemoryCol()})
+# ── format guards (unchanged) ────────────────────────────────────────────────
 
 
-class TestRememberAlias(unittest.TestCase):
-    def test_records_valid_alias_minimal_and_dedupes(self):
-        col = _MemoryCol()
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db(col)):
-            out = mem._remember_alias(
-                "1",
-                "Fair value adjustment of liabilities",
-                "Change in fair value of liabilities",
-            )
-            self.assertIn("Remembered", out)
-            doc = col._docs["1"]
-            self.assertEqual(len(doc["learnings"]), 1)
-            self.assertEqual(set(doc["learnings"][0].keys()), {"id", "type", "text"})
-            self.assertEqual(doc["learnings"][0]["type"], "label_alias")
-
-            out2 = mem._remember_alias(
-                "1",
-                "Fair value adjustment of liabilities",
-                "Change in fair value of liabilities",
-            )
-            self.assertIn("Already remembered", out2)
-            self.assertEqual(len(col._docs["1"]["learnings"]), 1)
-
-    def test_skips_identical_labels(self):
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db()):
-            out = mem._remember_alias(
-                "1", "United States Revenue", "United States Revenue"
-            )
-            self.assertIn("Skipped", out)
-            self.assertIn("identical", out)
-
-    def test_skips_member_taxonomy_noise(self):
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db()):
-            out = mem._remember_alias(
-                "1",
-                "United States Revenue (segment → country:US)",
-                "United States Revenue",
-            )
-            self.assertIn("Skipped", out)
-            self.assertIn("member", out.lower())
-            # taxonomy key inside the label
-            out2 = mem._remember_alias("1", "Revenue [us-gaap:NonUsMember]", "Revenue")
-            self.assertIn("Skipped", out2)
-
-    def test_rejects_empty(self):
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db()):
-            self.assertIn("Error", mem._remember_alias("1", "", "Revenue"))
-            self.assertIn("Error", mem._remember_alias("1", "Revenue", ""))
+def test_alias_is_staged_minimal_and_deduped(db):
+    draft = mem.MemoryDraft.for_cik("1")
+    out = mem._remember_alias(
+        draft,
+        "Fair value adjustment of liabilities",
+        "Change in fair value of liabilities",
+    )
+    assert out.startswith("Noted")
+    assert [set(i) for i in draft.items] == [{"id", "type", "text"}]
+    assert draft.items[0]["type"] == "label_alias"
+    again = mem._remember_alias(
+        draft,
+        "Fair value adjustment of liabilities",
+        "Change in fair value of liabilities",
+    )
+    assert again == "Already remembered" and len(draft.items) == 1
+    assert _stored(db) == []  # nothing written while the run is going
 
 
-class TestRememberLayout(unittest.TestCase):
-    def test_records_stable_layout_fact(self):
-        col = _MemoryCol()
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db(col)):
-            out = mem._remember_layout(
-                "1", "Income statement is in the second half of the release."
-            )
-            self.assertIn("Remembered", out)
-            l = col._docs["1"]["learnings"][0]
-            self.assertEqual(l["type"], "layout")
+@pytest.mark.parametrize(
+    ("label", "canonical", "reply"),
+    [
+        ("United States Revenue", "United States Revenue", "Skipped"),
+        ("Revenue [Americas Member]", "Revenue", "Skipped"),
+        ("us-gaap:Revenues", "Revenue", "Skipped"),
+        ("", "Revenue", "Error"),
+    ],
+)
+def test_alias_format_guards(db, label, canonical, reply):
+    draft = mem.MemoryDraft.for_cik("1")
+    assert mem._remember_alias(draft, label, canonical).startswith(reply)
+    assert draft.items == []
 
-    def test_rejects_near_duplicate_layout_note(self):
-        col = _MemoryCol()
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db(col)):
-            out1 = mem._remember_layout(
-                "1",
-                "Income statement is in the press release (Exhibit 99.1) after "
-                "the balance sheet; revenue by geography (US/Rest of World) is "
-                "in a separate earlier table.",
-            )
-            self.assertIn("Remembered", out1)
-            out2 = mem._remember_layout(
-                "1",
-                "Income statement is in the press release (Exhibit 99.1) after "
-                "the balance sheet; revenue by geography (United States / Rest "
-                "of the World) is in a separate earlier table near the top.",
-            )
-            self.assertIn("Already remembered (similar)", out2)
-            self.assertEqual(len(col._docs["1"]["learnings"]), 1)
 
-    def test_different_layout_notes_both_kept(self):
-        col = _MemoryCol()
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db(col)):
-            mem._remember_layout(
-                "1", "Income statement is in Exhibit 99.2 (supplemental)."
-            )
-            mem._remember_layout(
-                "1", "Financial tables are near the top of the release."
-            )
-            self.assertEqual(len(col._docs["1"]["learnings"]), 2)
-
-    def test_rejects_long_rephrased_near_duplicate(self):
-        # The observed failing case: two long layout notes, same fact rephrased
-        # + extended (Jaccard ~0.56 but containment high).
-        col = _MemoryCol()
-        note1 = (
-            "Income statement (Condensed Consolidated Statements of Operations "
-            "and Comprehensive (Loss) Income) is in the EX-99.1 earnings "
-            "release, ~30% in, after the Key Business Metrics/revenue table; "
-            "revenue breakdown (US vs Rest of the World) is in a separate "
-            "table near the top. Footnote below income statement shows "
-            "stock-based compensation by expense line."
+def test_layout_guards_and_near_duplicates(db):
+    draft = mem.MemoryDraft.for_cik("1")
+    assert mem._remember_layout(
+        draft, "Income statement is in Exhibit 99.2"
+    ).startswith("Noted")
+    assert (
+        mem._remember_layout(
+            draft, "The income statement is in Exhibit 99.2 (supplemental)"
         )
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db(col)):
-            # note1 is too long — must be rejected as a paragraph
-            out1 = mem._remember_layout("1", note1)
-            self.assertIn("Skipped", out1)
-            self.assertIn("too long", out1)
-            self.assertEqual(col._docs.get("1", {}).get("learnings", []), [])
-
-    def test_short_near_duplicate_rejected_by_similarity(self):
-        col = _MemoryCol()
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db(col)):
-            out1 = mem._remember_layout(
-                "1",
-                "Income statement is in EX-99.1, about 30% in after the revenue table.",
-            )
-            self.assertIn("Remembered", out1)
-            out2 = mem._remember_layout(
-                "1",
-                "Income statement is in the EX-99.1 press release, roughly 30% in after the revenue breakdown table.",
-            )
-            self.assertIn("Already remembered (similar)", out2)
-            self.assertEqual(len(col._docs["1"]["learnings"]), 1)
-
-    def test_rejects_per_filing_line_numbers(self):
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db()):
-            out = mem._remember_layout(
-                "1", "Income statement at lines ~273-420 in this filing."
-            )
-            self.assertIn("Skipped", out)
-            self.assertIn("filing-specific", out)
-
-    def test_rejects_empty(self):
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db()):
-            self.assertIn("Error", mem._remember_layout("1", "  "))
+        == "Already remembered (similar)"
+    )
+    assert mem._remember_layout(
+        draft, "Segment table follows the balance sheet"
+    ).startswith("Noted")
+    assert "filing-specific" in mem._remember_layout(
+        draft, "Income statement at line 120"
+    )
+    assert "too long" in mem._remember_layout(draft, "x " * 200)
+    assert mem._remember_layout(draft, "  ").startswith("Error")
+    assert len(draft.items) == 2
 
 
-class TestTools(unittest.TestCase):
-    def test_tools_are_callable(self):
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db()):
-            alias_tool = mem.build_remember_alias_tool("1")
-            self.assertEqual(alias_tool.name, "remember_alias")
-            self.assertIn(
-                "Remembered",
-                alias_tool.invoke(
-                    {
-                        "filing_label": "Net sales",
-                        "canonical": "Revenue",
-                    }
-                ),
-            )
-
-            layout_tool = mem.build_remember_layout_tool("1")
-            self.assertEqual(layout_tool.name, "remember_layout")
-            self.assertIn(
-                "Remembered",
-                layout_tool.invoke(
-                    {
-                        "note": "Income statement is in Exhibit 99.2 (supplemental).",
-                    }
-                ),
-            )
+def test_stored_learnings_count_as_known(db):
+    first = mem.MemoryDraft.for_cik("1")
+    mem._remember_currency(first, "usd")
+    mem.commit_learnings("1", first.items)
+    second = mem.MemoryDraft.for_cik("1")
+    assert mem._remember_currency(second, "USD") == "Already remembered"
 
 
-class TestLearningKey(unittest.TestCase):
-    def test_short_stable_hash_id(self):
-        l = {"type": "layout", "text": "Income statement is in Exhibit 99.2."}
-        key = mem._learning_key(l)
-        self.assertTrue(key.startswith("layout:"))
-        self.assertEqual(key, mem._learning_key(dict(l)))
+@pytest.mark.parametrize(
+    ("currency", "others", "text"),
+    [
+        ("USD", "", "Reports in USD."),
+        ("usd", "EUR, gbp", "Reports in USD; filing may also contain EUR, GBP."),
+        ("USD", "USD,XX,EUR", "Reports in USD; filing may also contain EUR."),
+    ],
+)
+def test_currency_facts(db, currency, others, text):
+    draft = mem.MemoryDraft.for_cik("1")
+    mem._remember_currency(draft, currency, others)
+    assert draft.items[0]["text"] == text
 
 
-class TestDetectorFacts(unittest.TestCase):
-    def test_remember_currency_single(self):
-        col = _MemoryCol()
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db(col)):
-            out = mem._remember_currency("1", "USD")
-            self.assertIn("Remembered", out)
-            l = col._docs["1"]["learnings"][0]
-            self.assertEqual(l["type"], "currency")
-            self.assertEqual(l["text"], "Reports in USD.")
-
-    def test_remember_currency_with_other_codes(self):
-        col = _MemoryCol()
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db(col)):
-            out = mem._remember_currency("1", "USD", "EUR,GBP")
-            self.assertIn("Remembered", out)
-            text = col._docs["1"]["learnings"][0]["text"]
-            self.assertIn("Reports in USD", text)
-            self.assertIn("EUR", text)
-            self.assertIn("GBP", text)
-
-    def test_remember_currency_dedupes_primary_and_unknown(self):
-        col = _MemoryCol()
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db(col)):
-            # passing USD in other_codes is ignored; junk codes dropped
-            out = mem._remember_currency("1", "USD", "USD,eur,xx")
-            self.assertIn("Remembered", out)
-            text = col._docs["1"]["learnings"][0]["text"]
-            self.assertIn("EUR", text)
-            self.assertNotIn("xx", text)
-            self.assertNotIn("GBP", text)
-
-    def test_remember_currency_rejects_bad_code(self):
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db()):
-            self.assertIn("Error", mem._remember_currency("1", "US"))
-            self.assertIn("Error", mem._remember_currency("1", ""))
-
-    def test_remember_period_derives_stable_prefix(self):
-        col = _MemoryCol()
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db(col)):
-            out = mem._remember_period(
-                "1", "quarterly", "Three Months Ended June 30, 2026"
-            )
-            self.assertIn("Remembered", out)
-            l = col._docs["1"]["learnings"][0]
-            self.assertEqual(l["type"], "period")
-            self.assertIn("quarterly", l["text"])
-            self.assertIn("Three Months Ended", l["text"])
-            # the per-filing date is NOT stored
-            self.assertNotIn("June 30, 2026", l["text"])
-
-    def test_remember_period_skips_invalid(self):
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db()):
-            self.assertIn("Skipped", mem._remember_period("1", "bogus", "label"))
-
-    def test_tools_are_callable(self):
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db()):
-            cur_tool = mem.build_remember_currency_tool("1")
-            self.assertEqual(cur_tool.name, "remember_currency")
-            self.assertIn("Remembered", cur_tool.invoke({"currency": "USD"}))
-
-            per_tool = mem.build_remember_period_tool("1")
-            self.assertEqual(per_tool.name, "remember_period")
-            self.assertIn(
-                "Remembered",
-                per_tool.invoke(
-                    {
-                        "period_type": "quarterly",
-                        "period_label": "Three Months Ended June 30, 2026",
-                    }
-                ),
-            )
+def test_currency_rejects_a_bad_code(db):
+    draft = mem.MemoryDraft.for_cik("1")
+    assert mem._remember_currency(draft, "dollars").startswith("Error")
 
 
-class TestRecall(unittest.TestCase):
-    def test_block_includes_aliases_and_layout_with_never_skip_warning(self):
-        col = _MemoryCol()
-        col._docs["1"] = {
+def test_tools_stage_into_the_draft(db):
+    draft = mem.MemoryDraft.for_cik("1")
+    mem.build_remember_alias_tool(draft).invoke(
+        {"filing_label": "Net sales", "canonical": "Revenue"}
+    )
+    mem.build_remember_layout_tool(draft).invoke(
+        {"note": "Income statement is in EX-99.1"}
+    )
+    mem.build_remember_currency_tool(draft).invoke({"currency": "USD"})
+    assert [i["type"] for i in draft.items] == ["label_alias", "layout", "currency"]
+    assert _stored(db) == []
+
+
+def test_learning_key_is_short_and_stable():
+    key = mem._learning_key({"type": "layout", "text": "A  B"})
+    assert key == mem._learning_key({"type": "layout", "text": "a b"})
+    assert key.startswith("layout:") and len(key) == len("layout:") + 10
+
+
+# ── commit after save (EA-6) ────────────────────────────────────────────────
+
+
+def test_commit_records_provenance_and_expiry(db):
+    draft = mem.MemoryDraft.for_cik("1")
+    mem._remember_alias(draft, "Net sales", "Revenue")
+    source = {"run_id": "r1", "accession_number": "0001-24-000001", "period": "Q1"}
+    assert mem.commit_learnings("1", draft.items, source=source) == 1
+    (learning,) = _stored(db)
+    assert learning["source"] == source
+    learned = datetime.fromisoformat(learning["learned_at"])
+    expires = datetime.fromisoformat(learning["expires_at"])
+    assert expires - learned == mem._LEARNING_TTL
+    assert mem.commit_learnings("1", draft.items) == 0  # already there
+    assert mem.commit_learnings("1", []) == 0
+
+
+def test_kb14_full_memory_keeps_the_newest(db):
+    items = [
+        {"id": f"label_alias:{i:010d}", "type": "label_alias", "text": f"alias {i}"}
+        for i in range(mem._MAX_LEARNINGS + 1)
+    ]
+    assert mem.commit_learnings("1", items) == mem._MAX_LEARNINGS + 1
+    texts = [x["text"] for x in _stored(db)]
+    assert len(texts) == mem._MAX_LEARNINGS
+    assert texts[-1] == f"alias {mem._MAX_LEARNINGS}" and "alias 0" not in texts
+
+
+# ── recall ───────────────────────────────────────────────────────────────────
+
+
+def test_recall_block_newest_first_with_warning_and_type_filter(db):
+    now = datetime.now(timezone.utc)
+    db[mem._COMPANY_COL].insert_one(
+        {
             "cik": "1",
             "learnings": [
                 {
@@ -294,26 +176,25 @@ class TestRecall(unittest.TestCase):
                     "text": "Income statement is in Exhibit 99.2.",
                 },
                 {"id": "c", "type": "currency", "text": "Reports in USD."},
+                {
+                    "id": "d",
+                    "type": "layout",
+                    "text": "Expired layout note",
+                    "expires_at": (now - timedelta(days=1)).isoformat(),
+                },
             ],
         }
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db(col)):
-            block = mem.recall_memory("1")["local_block"]
-            self.assertIn("Net sales", block)
-            self.assertIn("Exhibit 99.2", block)
-            self.assertIn("Reports in USD", block)
-            self.assertIn("NEVER skip", block)
-            self.assertIn("FASTER and MORE ACCURATELY", block)
-
-            # type filter: only layout returned
-            only_layout = mem.recall_memory("1", types={"layout"})["local_block"]
-            self.assertIn("Exhibit 99.2", only_layout)
-            self.assertNotIn("Net sales", only_layout)
-            self.assertNotIn("Reports in USD", only_layout)
-
-    def test_empty_block_without_memory(self):
-        with mock.patch.object(mem, "_get_db", return_value=_fake_db()):
-            self.assertEqual(mem.recall_memory("1")["local_block"], "")
+    )
+    block = mem.recall_memory("1")["local_block"]
+    assert (
+        "Net sales" in block and "Exhibit 99.2" in block and "Reports in USD" in block
+    )
+    assert "NEVER skip" in block and "FASTER and MORE ACCURATELY" in block
+    assert "Expired" not in block
+    assert block.index("Reports in USD") < block.index("Net sales")  # newest first
+    only_layout = mem.recall_memory("1", types={"layout"})["local_block"]
+    assert "Exhibit 99.2" in only_layout and "Net sales" not in only_layout
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_empty_block_without_memory(db):
+    assert mem.recall_memory("1")["local_block"] == ""

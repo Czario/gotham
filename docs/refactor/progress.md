@@ -36,8 +36,9 @@ Owner OK for Stage 5 ("continue"). Order from `02-plan.md` §5; one
 | HAR-15b | finalize/hierarchy/extract tools took JSON in a string → typed array/object schemas, validated before the tool runs; strings still parsed | D-92 | `ed13ece` |
 | HAR-16 | Gemini/missing model → every agent silently "no result" → ConfigError, workers refuse to start, job dead-lettered | D-93 | `0e885cb` |
 | HAR-17 | DeepSeek reasoning_content dropped in thinking-mode tool loops → kept and sent back with the tool-calling turn | D-94 | `4e1bb3a` |
-| HAR-14 | dev cache key ignored bound tools → tools' schema digest in the key | D-95 | (this commit) |
+| HAR-14 | dev cache key ignored bound tools → tools' schema digest in the key | D-95 | `3c3c7c2` |
 | HAR-11 / HAR-12 / HAR-13 | **held** — prompt/context changes need live evals (with EVAL-1) | D-95 | — |
+| EA-6 (KB-14) | memory written mid-run, in the period prompt, oldest kept → staged, committed after save with provenance/expiry, `$push`/`$slice`, out of the period agent | D-96 | (this commit) |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK), in progress

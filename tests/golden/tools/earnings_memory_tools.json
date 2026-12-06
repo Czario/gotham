@@ -39,20 +39,5 @@
     "required": [
       "note"
     ]
-  },
-  "remember_period": {
-    "args": {
-      "period_label": {
-        "type": "string"
-      },
-      "period_type": {
-        "type": "string"
-      }
-    },
-    "description_first_line": "Record this company's filing cadence + period-label format.",
-    "required": [
-      "period_label",
-      "period_type"
-    ]
   }
 }

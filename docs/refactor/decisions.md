@@ -8,6 +8,32 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-96. EA-6: model-written memory is committed only after a successful save (KB-14 fixed). Behavior change.**
+Before: `remember_alias/layout/currency/period` wrote to Mongo
+`agent_memory_company` while the agent ran, before any save gate and even
+when the run then failed; the memory was injected into later prompts,
+including the period agent's (which decides the collection values go
+into); the read-modify-write lost concurrent updates; `learnings[:30]` kept
+the OLDEST entries while the tool still said "Remembered".
+After:
+* The extraction tools stage into the run's `MemoryDraft` (dedup against
+  stored + staged; reply "Noted — kept for future runs once this filing is
+  saved"); the extraction step returns them as `pending_memory`.
+* The save step commits them (`commit_learnings`) only after
+  `upsert_concept_values` succeeded, with `learned_at`, `expires_at` (365
+  days) and `source` (run id, ticker, accession, period). A commit error is
+  an `agent_failures` record (`memory_commit`), never a failed save.
+* Each learning is a conditional `$push` (`learnings.id` absent) with
+  `$slice: -30`: atomic, newest kept.
+* Recall skips expired learnings and lists newest first.
+* The period agent neither recalls memory nor has `remember_period`
+  (deleted with `_remember_period`); stored `period` learnings are no longer
+  read.
+Tests: `tests/unit/earnings/test_memory.py` (rewritten on mongomock),
+`tests/unit/earnings/test_memory_commit.py`, KB-14 flipped,
+`test_period_node_ignores_memory` (its golden deleted), tool/permission
+tests, the memory tool-schema golden.
+
 **D-95. HAR-14: the dev LLM cache key covers the bound tools; HAR-11/12/13 held. Behavior change (dev cache only).**
 Before: `CachedLLM` keyed on `provider:model_id` and the prompt; the same
 prompt with another toolset (or a changed tool schema) replayed a reply

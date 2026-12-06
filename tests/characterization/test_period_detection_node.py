@@ -80,9 +80,13 @@ def test_period_node_outcomes(monkeypatch, case):
     assert_golden_json(f"characterization/period_node_{case}.json", out)
 
 
-def test_period_node_with_memory(monkeypatch):
-    out = _run(monkeypatch, REPLIES["quarterly"], memory=True)
-    assert_golden_json("characterization/period_node_memory.json", out)
+def test_period_node_ignores_memory(monkeypatch):
+    """EA-6 (D-96): the period agent decides which collection values go into,
+    so memory never reaches its prompt or its tools."""
+    with_memory = _run(monkeypatch, REPLIES["quarterly"], memory=True)
+    without = _run(monkeypatch, REPLIES["quarterly"], memory=False)
+    assert with_memory == without
+    assert "KNOWN: quarterly filer" not in str(with_memory)
 
 
 @pytest.mark.parametrize("lookup_error", [None, "db down"])

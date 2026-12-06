@@ -82,11 +82,11 @@ def test_earnings_toolset_without_cashflow_tools():
 def test_earnings_memory_toolset_schema():
     from gotham.application.earnings import memory
 
+    draft = memory.MemoryDraft(cik="1")
     tools = [
-        memory.build_remember_alias_tool("1"),
-        memory.build_remember_layout_tool("1"),
-        memory.build_remember_currency_tool("1"),
-        memory.build_remember_period_tool("1"),
+        memory.build_remember_alias_tool(draft),
+        memory.build_remember_layout_tool(draft),
+        memory.build_remember_currency_tool(draft),
     ]
     assert_golden_json("tools/earnings_memory_tools.json", _schemas(tools))
 
@@ -269,17 +269,19 @@ def test_earnings_document_tools_do_not_write(monkeypatch):
     assert writes == []
 
 
-def test_memory_tools_write_immediately(monkeypatch):
-    """remember_* tools persist mid-run, before any save gate (audit EA-6)."""
+def test_memory_tools_only_stage_until_the_save(monkeypatch):
+    """EA-6 fixed (D-96): remember_* tools stage into the run's draft; nothing
+    reaches Mongo until the save step commits it."""
     from gotham.application.earnings import memory
 
     db = mongomock.MongoClient()["mem"]
     monkeypatch.setattr(memory, "_get_db", lambda: db)
-    tool = memory.build_remember_alias_tool("0000000001")
+    draft = memory.MemoryDraft.for_cik("0000000001")
+    tool = memory.build_remember_alias_tool(draft)
     reply = tool.invoke({"filing_label": "Net sales", "canonical": "Revenue"})
-    assert reply == "Remembered"
-    doc = db[memory._COMPANY_COL].find_one({"cik": "0000000001"})
-    assert doc["learnings"][0]["type"] == "label_alias"
+    assert reply.startswith("Noted")
+    assert db[memory._COMPANY_COL].find_one({"cik": "0000000001"}) is None
+    assert draft.items[0]["type"] == "label_alias"
 
 
 def test_memory_alias_text_has_no_length_cap(monkeypatch):
@@ -288,11 +290,11 @@ def test_memory_alias_text_has_no_length_cap(monkeypatch):
     db = mongomock.MongoClient()["mem"]
     monkeypatch.setattr(memory, "_get_db", lambda: db)
     long_label = "L" * 5000
-    memory.build_remember_alias_tool("1").invoke(
+    draft = memory.MemoryDraft.for_cik("1")
+    memory.build_remember_alias_tool(draft).invoke(
         {"filing_label": long_label, "canonical": "Revenue"}
     )
-    stored = db[memory._COMPANY_COL].find_one({"cik": "1"})["learnings"][0]["text"]
-    assert long_label in stored
+    assert long_label in draft.items[0]["text"]
 
 
 # ── large outputs ────────────────────────────────────────────────────────────
