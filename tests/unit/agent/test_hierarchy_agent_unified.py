@@ -2151,3 +2151,98 @@ def test_fa2_failed_stored_read_is_not_treated_as_no_hierarchy(caplog):
     assert out["hierarchy_plan"]["decided_by"] == "degraded"
     assert chat.step == 0  # never seeded a fresh hierarchy
     assert "mongo down" in caplog.text
+
+
+def _broken_hierarchy_node(error):
+    class _BrokenColl:
+        def find(self, *a, **k):
+            raise error
+
+    class _BrokenService(_Service):
+        def _get_concept_repo_by_form_type(self, form_type):
+            return type("R", (), {"collection": _BrokenColl()})()
+
+    chat = _StubChat(
+        rows=[{"concept": "us-gaap:Revenues", "parent": None, "position": 0}]
+    )
+    node = make_hierarchy_agent_node(_BrokenService([]), chat_llm=chat)
+    state = {
+        "cik": "0000320193",
+        "ticker": "AAPL",
+        "status": "validated",
+        "bundles": [
+            _bundle([{"concept": "us-gaap:Revenues", "label": "Revenue", "value": 1.0}])
+        ],
+    }
+    return node, state
+
+
+def test_har10_degraded_hierarchy_is_recorded_as_a_failure():
+    from gotham.harness.tracing import failures
+
+    got = []
+    remove = failures.add_failure_sink(got.append)
+    try:
+        node, state = _broken_hierarchy_node(RuntimeError("mongo down"))
+        out = node(state)
+    finally:
+        remove()
+    assert out["hierarchy_plan"]["decided_by"] == "degraded"
+    (rec,) = got
+    assert rec.component == "hierarchy" and rec.degraded is True
+    assert rec.error_type == "RuntimeError" and rec.ticker == "AAPL"
+
+
+def test_har10_job_budget_and_cancellation_are_never_degraded():
+    import pytest
+
+    from gotham.harness.orchestration.background import BackgroundCancelledError
+    from gotham.harness.orchestration.deadline import JobBudgetExceededError
+
+    for exc in (
+        JobBudgetExceededError("job deadline exceeded after 1s"),
+        BackgroundCancelledError("background task cancelled"),
+    ):
+        node, state = _broken_hierarchy_node(exc)
+        with pytest.raises(type(exc)):
+            node(state)
+
+
+def test_har10_a_failed_agent_loop_is_recorded(monkeypatch):
+    from gotham.application.filings.steps import hierarchy as step
+    from gotham.domain.errors import AgentProviderError
+    from gotham.harness.tracing import failures
+
+    def failing_loop(*a, **k):
+        raise AgentProviderError("LLM provider failed at agent call: 402")
+
+    monkeypatch.setattr(step, "run_agent_loop", failing_loop)
+    got = []
+    remove = failures.add_failure_sink(got.append)
+    try:
+        node = make_hierarchy_agent_node(
+            _Service([]),
+            chat_llm=_StubChat(rows=[{"concept": "us-gaap:Revenues", "parent": None}]),
+        )
+        node(
+            {
+                "cik": "0000320193",
+                "ticker": "AAPL",
+                "status": "validated",
+                "bundles": [
+                    _bundle(
+                        [
+                            {
+                                "concept": "us-gaap:Revenues",
+                                "label": "Revenue",
+                                "value": 1.0,
+                            }
+                        ]
+                    )
+                ],
+            }
+        )
+    finally:
+        remove()
+    assert [r.component for r in got] == ["hierarchy_agent_loop"]
+    assert got[0].error_type == "AgentProviderError" and got[0].degraded is True

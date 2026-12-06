@@ -86,6 +86,7 @@ def test_store_run_writes_when_installed_and_never_raises(caplog):
         RUNS_COLLECTION: _Coll(),
         USAGE_COLLECTION: _Coll(),
         TRANSCRIPT_COLLECTION: _Coll(),
+        "agent_failures": _Coll(),
     }
     composition.install_run_records(db)
     try:

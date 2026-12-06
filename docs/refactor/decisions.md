@@ -8,6 +8,36 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-90. HAR-10: degraded failures are recorded; the earnings identity check fails closed (KB-22 fixed). Behavior change.**
+Before: the filings hierarchy step caught every exception twice (per
+statement around the agent loop, and the whole node) and only logged it,
+including the job deadline; the blocked statement's finding did not say
+why. The earnings semantic company-identity check (`_semantically_verify_
+same_company`) treated a provider error, no JSON or broken JSON as "same
+company", so the gate passed whenever it could not check.
+After:
+* `harness/tracing/failures.py`: `FailureRecord(run_id, component,
+  error_type, error, degraded, ticker, ts)`, `record_failure(...)` (WARNING
+  log + sinks, never raises), `add_failure_sink`. Workers store records in
+  Mongo `agent_failures` (`usage_store.MongoFailureSink`, registered by
+  `composition.install_run_records`).
+* Hierarchy: both handlers call `record_failure` (`hierarchy_agent_loop`,
+  `hierarchy`) and re-raise `FATAL_ERRORS` (`JobBudgetExceededError`,
+  `BackgroundCancelledError`) instead of degrading them. A failed agent loop
+  puts its error in `hierarchy_plan.agent_errors` and in the
+  `unresolved_hierarchy` finding message (KB-22: the statement was already
+  blocked through `unresolved_statements`; the pinned test read a key that
+  never existed).
+* Earnings: the check raises `CompanyIdentityUnverifiedError` (retryable)
+  on a provider error or an answer without a boolean `same_company`; the
+  extraction step fails the run with "company identity could not be
+  verified (...)" and records it, and the worker re-queues the job. Readable
+  answers keep their meaning (only a high-confidence "different" fails).
+Tests: `tests/harness/test_failure_events.py`; hierarchy `test_har10_*`;
+`test_pipeline_guards.py::test_har10_identity_check_fails_closed_*`;
+`test_company_identity_check.py` (no_json/broken_json/provider error now
+raise); the KB-22 golden.
+
 **D-89. HAR-9: background guidance is cancellable, joined with a timeout and runs in the job's context. Behavior change.**
 Before: normalize started guidance extraction on a `ThreadPoolExecutor`
 thread; only the persist→END route called `Future.cancel()` (a no-op on a

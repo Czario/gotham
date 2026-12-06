@@ -11,7 +11,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from gotham.domain.errors import GothamError
 from gotham.harness.loop.earnings_loop import run_agent_loop
+from gotham.harness.tracing.failures import record_failure
 from gotham.domain.earnings.period import require_detected_period
 from gotham.application.earnings.industry import (
     build_industry_context,
@@ -135,6 +137,13 @@ _CORPORATE_SUFFIX_TOKENS = frozenset(
 )
 
 
+class CompanyIdentityUnverifiedError(GothamError):
+    """The semantic company check could not answer (provider error or an
+    unreadable reply). The run fails; the job is retried (HAR-10, D-90)."""
+
+    retryable = True
+
+
 def check_ticker_identity(expected_ticker: str, reported_ticker: str) -> bool:
     """Deterministic ticker-only cross-check.
 
@@ -199,15 +208,22 @@ def _semantically_verify_same_company(
             data = parse_llm_json(response, fences="regex", object_slice="outer_strict")
         except NoJSONObjectError:
             data = None
-        if (
-            isinstance(data, dict)
-            and data.get("same_company") is False
-            and str(data.get("confidence") or "").strip().lower() == "high"
-        ):
-            return False
     except Exception as exc:  # noqa: BLE001
-        logger.debug("Semantic company check fallback (treating as match): %s", exc)
-    return True
+        # HAR-10 (D-90): fail closed; an unanswered check is not a match
+        raise CompanyIdentityUnverifiedError(
+            f"company identity could not be verified ({expected_name!r} vs "
+            f"{reported_name!r}): {type(exc).__name__}: {exc}"
+        ) from exc
+    if not isinstance(data, dict) or not isinstance(data.get("same_company"), bool):
+        raise CompanyIdentityUnverifiedError(
+            f"company identity could not be verified ({expected_name!r} vs "
+            f"{reported_name!r}): unreadable answer {str(response)[:120]!r}"
+        )
+    # A confident "different company" is a mismatch; any other answer a match.
+    return not (
+        data["same_company"] is False
+        and str(data.get("confidence") or "").strip().lower() == "high"
+    )
 
 
 def check_company_identity(
@@ -1470,13 +1486,19 @@ def _run_extraction_pass(
                 f"{ticker!r} — ticker mismatch"
             ),
         }
-    if (
-        reported_name
-        and expected_name
-        and not check_company_identity(
-            expected_name, reported_name, ticker=ticker, use_llm=True
+    try:
+        same_company = (
+            not reported_name
+            or not expected_name
+            or check_company_identity(
+                expected_name, reported_name, ticker=ticker, use_llm=True
+            )
         )
-    ):
+    except CompanyIdentityUnverifiedError as exc:
+        record_failure("company_identity", exc, degraded=False, ticker=ticker)
+        report_call(f"  [pipeline]  ✗ {exc}")
+        return {**state, "status": "failed", "error": str(exc)}
+    if not same_company:
         report_call(
             f"  [pipeline]  ✗ document company {reported_name!r} does not "
             f"match expected {expected_name!r} — company mismatch"

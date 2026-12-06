@@ -49,14 +49,17 @@ _RUN_RECORD_SINKS_REMOVE: list[Any] = []
 
 def install_run_records(db: Any = None) -> tuple[Any, Any]:
     """Store run records in Mongo: one ``llm_usage`` document per model call
-    (OBS-1, D-80) and one ``agent_transcripts`` document per agent loop run
-    (OBS-2, D-81). Called once by each worker at startup; a second call
+    (OBS-1, D-80), one ``agent_transcripts`` document per agent loop run
+    (OBS-2, D-81) and one ``agent_failures`` document per degraded failure
+    (HAR-10, D-90). Called once by each worker at startup; a second call
     replaces the first sinks. *db* defaults to the configured database.
     """
+    from gotham.harness.tracing.failures import add_failure_sink
     from gotham.harness.tracing.transcripts import add_transcript_sink
     from gotham.harness.tracing.usage import add_usage_sink
     from gotham.infrastructure.config.settings import llm_prices
     from gotham.infrastructure.observability.usage_store import (
+        MongoFailureSink,
         MongoTranscriptSink,
         MongoUsageSink,
     )
@@ -73,7 +76,11 @@ def install_run_records(db: Any = None) -> tuple[Any, Any]:
     usage_sink = MongoUsageSink(db, prices=llm_prices())
     transcript_sink = MongoTranscriptSink(db)
     _RUN_RECORD_SINKS_REMOVE.extend(
-        [add_usage_sink(usage_sink), add_transcript_sink(transcript_sink)]
+        [
+            add_usage_sink(usage_sink),
+            add_transcript_sink(transcript_sink),
+            add_failure_sink(MongoFailureSink(db)),  # HAR-10: agent_failures
+        ]
     )
     return usage_sink, transcript_sink
 

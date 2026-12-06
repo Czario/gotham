@@ -7,7 +7,7 @@
     "normalization/src/data_normalization_service/utils/__init__.py": 100.0,
     "normalization/src/data_normalization_service/utils/taxonomy.py": 24.0,
     "src/gotham/application/company_profile/agent.py": 60.1,
-    "src/gotham/application/earnings/agents/extraction.py": 71.0,
+    "src/gotham/application/earnings/agents/extraction.py": 71.6,
     "src/gotham/application/earnings/agents/indexer.py": 92.7,
     "src/gotham/application/earnings/agents/period.py": 97.9,
     "src/gotham/application/earnings/backfill.py": 75.4,
@@ -41,7 +41,7 @@
     "src/gotham/application/filings/steps/decide.py": 96.6,
     "src/gotham/application/filings/steps/fetch_filing.py": 88.2,
     "src/gotham/application/filings/steps/guidance.py": 81.7,
-    "src/gotham/application/filings/steps/hierarchy.py": 71.7,
+    "src/gotham/application/filings/steps/hierarchy.py": 72.0,
     "src/gotham/application/filings/steps/normalize.py": 92.3,
     "src/gotham/application/filings/steps/persist.py": 70.7,
     "src/gotham/application/filings/steps/validate.py": 92.6,
@@ -122,6 +122,7 @@
     "src/gotham/harness/tools/registry.py": 100.0,
     "src/gotham/harness/tools/sandbox.py": 100.0,
     "src/gotham/harness/tools/schema.py": 97.3,
+    "src/gotham/harness/tracing/failures.py": 100.0,
     "src/gotham/harness/tracing/hooks.py": 93.4,
     "src/gotham/harness/tracing/transcripts.py": 96.4,
     "src/gotham/harness/tracing/usage.py": 100.0,
@@ -196,5 +197,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 81.6,
     "worker_10kq.py": 77.8
   },
-  "total": 65.8
+  "total": 65.9
 }

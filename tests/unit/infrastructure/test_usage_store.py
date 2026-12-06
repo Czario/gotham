@@ -93,11 +93,13 @@ def test_install_run_records_registers_one_set_of_sinks(monkeypatch):
         USAGE_COLLECTION: _Coll(),
         TRANSCRIPT_COLLECTION: _Coll(),
         "pipeline_runs": _Coll(),
+        "agent_failures": _Coll(),
     }
     second = {
         USAGE_COLLECTION: _Coll(),
         TRANSCRIPT_COLLECTION: _Coll(),
         "pipeline_runs": _Coll(),
+        "agent_failures": _Coll(),
     }
     composition.install_run_records(first)
     composition.install_run_records(second)  # replaces
@@ -117,6 +119,9 @@ def test_install_run_records_registers_one_set_of_sinks(monkeypatch):
                 steps=0,
             )
         )
+        from gotham.harness.tracing.failures import record_failure
+
+        record_failure("hierarchy", RuntimeError("x"), degraded=True)
     finally:
         composition.remove_run_records()
     assert (
@@ -126,6 +131,8 @@ def test_install_run_records_registers_one_set_of_sinks(monkeypatch):
         0.6 + 0.4 + 1.0
     )
     assert second[TRANSCRIPT_COLLECTION].docs[0]["outcome"] == "no_result"
+    assert first["agent_failures"].docs == []
+    assert second["agent_failures"].docs[0]["component"] == "hierarchy"
 
 
 def test_llm_prices_reads_the_environment_and_rejects_bad_arity(monkeypatch):
@@ -170,6 +177,7 @@ def test_install_run_records_defaults_to_the_configured_database(monkeypatch):
             USAGE_COLLECTION: coll,
             "agent_transcripts": _Coll(),
             "pipeline_runs": _Coll(),
+            "agent_failures": _Coll(),
         },
     )
     usage_sink, _ = composition.install_run_records()

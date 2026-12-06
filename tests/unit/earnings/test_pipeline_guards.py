@@ -138,3 +138,80 @@ class TestCompanyIdentity(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_har10_identity_check_fails_closed_when_the_llm_cannot_answer():
+    """HAR-10 (D-90): an error or an unreadable answer is no longer a match."""
+    from unittest.mock import MagicMock, patch
+
+    import pytest
+
+    from gotham.application.earnings.agents.extraction import (
+        CompanyIdentityUnverifiedError,
+    )
+
+    broken = MagicMock()
+    broken.invoke.side_effect = RuntimeError("provider down")
+    garbled = MagicMock()
+    garbled.invoke.return_value = "I think so?"
+    for llm in (broken, garbled):
+        with patch(
+            "gotham.infrastructure.llm.factory.build_earnings_llm", return_value=llm
+        ):
+            with pytest.raises(CompanyIdentityUnverifiedError):
+                check_company_identity(
+                    "Alphabet Inc.", "Google", ticker="GOOGL", use_llm=True
+                )
+    assert CompanyIdentityUnverifiedError("x").retryable is True
+
+
+def test_har10_unverified_identity_fails_the_extraction_and_is_recorded(monkeypatch):
+    from gotham.application.earnings.agents import extraction
+    from gotham.harness.tracing import failures
+    from gotham.infrastructure.llm import factory
+
+    def no_llm(**kw):
+        raise RuntimeError("provider down")
+
+    monkeypatch.setattr(factory, "build_earnings_llm", no_llm)
+    monkeypatch.setattr(
+        extraction,
+        "run_agent_loop",
+        lambda **kw: {
+            "__currency__": "USD",
+            "__scale__": "millions",
+            "__company_name__": "Google",
+            "__evidence__": {},
+            "__missing__": "",
+        },
+    )
+    sample = "EXHIBIT 99.1\nGoogle results\nThree Months Ended March 31, 2026\n"
+    state = {
+        "ticker": "GOOGL",
+        "company_name": "Alphabet Inc.",
+        "cik": "0001652044",
+        "raw_text": sample,
+        "document_map": [{"exhibit": "EX-99.1", "line_start": 1, "line_end": 4}],
+        "detected_period": {
+            "period_type": "quarterly",
+            "period_end": "2026-03-31",
+            "quarter": 1,
+            "period_label": "Three Months Ended March 31, 2026",
+            "fiscal_year": 2026,
+        },
+        "target_statements": ["income"],
+        "target_concepts": [],
+        "recent_concept_ids": [],
+        "calculated_concepts": [],
+        "findings": [],
+    }
+    got = []
+    remove = failures.add_failure_sink(got.append)
+    try:
+        out = extraction._run_extraction_pass(state, sample, [])
+    finally:
+        remove()
+    assert out["status"] == "failed"
+    assert "company identity could not be verified" in out["error"]
+    assert [r.component for r in got] == ["company_identity"]
+    assert got[0].degraded is False

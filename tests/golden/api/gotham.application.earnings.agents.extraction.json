@@ -1,4 +1,9 @@
 {
+  "CompanyIdentityUnverifiedError": {
+    "init": "<no signature>",
+    "kind": "class",
+    "methods": {}
+  },
   "agent_document_pipeline_node": {
     "kind": "function",
     "signature": "(state: 'EarningsAgentState') -> 'EarningsAgentState'"

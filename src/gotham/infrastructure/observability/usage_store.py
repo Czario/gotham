@@ -16,6 +16,7 @@ from gotham.harness.tracing.usage import UsageRecord
 
 USAGE_COLLECTION = "llm_usage"
 TRANSCRIPT_COLLECTION = "agent_transcripts"
+FAILURE_COLLECTION = "agent_failures"
 
 Prices = Mapping[str, tuple[float, float, float]]
 
@@ -61,7 +62,19 @@ class MongoTranscriptSink:
         self._collection.insert_one(record.to_doc())
 
 
+class MongoFailureSink:
+    """Insert each degraded-failure record into ``db[agent_failures]`` (HAR-10)."""
+
+    def __init__(self, db: Any) -> None:
+        self._collection = db[FAILURE_COLLECTION]
+
+    def __call__(self, record: Any) -> None:
+        self._collection.insert_one(record.to_doc())
+
+
 __all__ = [
+    "FAILURE_COLLECTION",
+    "MongoFailureSink",
     "TRANSCRIPT_COLLECTION",
     "USAGE_COLLECTION",
     "MongoTranscriptSink",

@@ -30,7 +30,8 @@ Owner OK for Stage 5 ("continue"). Order from `02-plan.md` §5; one
 | HAR-6 | no job deadline or budget; a hung job was never recovered → `job_budget` checked before every model call and step, `JobBudgetExceededError` dead-lettered, heartbeat stops past the deadline | D-86 | `3b637a2` |
 | HAR-7 (KB-16) | recovery matched message substrings (429 in accession numbers; type patterns never matched; stale markers) → exception-type classification, markers cleared | D-87 | `f38286f` |
 | HAR-8 | persist (deletes before writes) was retried by recovery → run once; the job retry restarts the filing | D-88 | `6b62000` |
-| HAR-9 | orphan guidance thread (cancelled on one route only, no join timeout, no run context) → BackgroundTask: context copy, stop event, cancel on every END, 600 s join | D-89 | (this commit) |
+| HAR-9 | orphan guidance thread (cancelled on one route only, no join timeout, no run context) → BackgroundTask: context copy, stop event, cancel on every END, 600 s join | D-89 | `831e945` |
+| HAR-10 (KB-22) | hierarchy swallowed errors (deadline included) and identity check failed open → `agent_failures` records, fatal errors re-raised, agent error in plan/finding, identity fails closed (retryable) | D-90 | (this commit) |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK), in progress
