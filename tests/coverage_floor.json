@@ -21,7 +21,7 @@
     "src/gotham/application/earnings/state.py": 100.0,
     "src/gotham/application/earnings/steps/check.py": 78.0,
     "src/gotham/application/earnings/steps/concepts.py": 67.9,
-    "src/gotham/application/earnings/steps/fetch.py": 44.0,
+    "src/gotham/application/earnings/steps/fetch.py": 44.3,
     "src/gotham/application/earnings/steps/q4.py": 86.5,
     "src/gotham/application/earnings/steps/save.py": 100.0,
     "src/gotham/application/earnings/steps/save_guidance.py": 78.4,
@@ -122,11 +122,12 @@
     "src/gotham/infrastructure/config/filings.py": 96.4,
     "src/gotham/infrastructure/config/mongodb.py": 66.1,
     "src/gotham/infrastructure/config/normalization.py": 77.8,
-    "src/gotham/infrastructure/config/settings.py": 98.3,
-    "src/gotham/infrastructure/documents/browser_fetch.py": 18.9,
+    "src/gotham/infrastructure/config/settings.py": 98.4,
+    "src/gotham/infrastructure/documents/browser_fetch.py": 57.2,
     "src/gotham/infrastructure/documents/html.py": 46.7,
-    "src/gotham/infrastructure/documents/http_fetch.py": 56.2,
+    "src/gotham/infrastructure/documents/http_fetch.py": 100.0,
     "src/gotham/infrastructure/documents/mda.py": 81.8,
+    "src/gotham/infrastructure/documents/url_policy.py": 91.9,
     "src/gotham/infrastructure/llm/cache.py": 100.0,
     "src/gotham/infrastructure/llm/clients.py": 84.4,
     "src/gotham/infrastructure/llm/factory.py": 98.8,
@@ -140,7 +141,7 @@
     "src/gotham/infrastructure/observability/run_log_file.py": 85.2,
     "src/gotham/infrastructure/observability/run_logger.py": 89.2,
     "src/gotham/infrastructure/observability/session_ledger.py": 87.2,
-    "src/gotham/infrastructure/sec/edgar.py": 82.8,
+    "src/gotham/infrastructure/sec/edgar.py": 82.9,
     "src/gotham/infrastructure/sec/http.py": 81.1,
     "src/gotham/infrastructure/sec/rate_limiter.py": 90.0,
     "src/gotham/infrastructure/sec/submissions.py": 65.8,
@@ -186,5 +187,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 77.7,
     "worker_10kq.py": 77.8
   },
-  "total": 64.2
+  "total": 64.4
 }

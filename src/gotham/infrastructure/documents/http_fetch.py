@@ -15,13 +15,30 @@ get(url, *, sec=False) -> requests.Response
     Issue an HTML GET request, automatically choosing the correct header preset.
 get_binary(url, *, sec=False) -> requests.Response
     Issue a static binary GET without spoofing a browser User-Agent.
+
+Every request goes through the SEC-2 URL policy (``url_policy``, D-72):
+https only, public addresses only, optional host allow list. Redirects are
+followed here (at most ``MAX_REDIRECTS``), checking each hop, and bodies are
+capped at ``DOCUMENT_FETCH_MAX_BYTES``.
 """
 
 from __future__ import annotations
 
+from urllib.parse import urljoin
+
 import requests
 
+from gotham.infrastructure.config import earnings as _config
 from gotham.infrastructure.config.earnings import HTTP_TIMEOUT
+from gotham.infrastructure.documents.url_policy import (
+    BlockedUrlError,
+    default_policy,
+    is_sec_url,
+)
+
+__all__ = ["BlockedUrlError", "get", "get_binary", "head", "is_sec_url"]
+
+MAX_REDIRECTS = 5
 
 # SEC EDGAR requires a descriptive, non-browser User-Agent with contact info.
 SEC_HEADERS: dict[str, str] = {
@@ -48,17 +65,54 @@ PDF_HEADERS: dict[str, str] = {
 }
 
 
+def _request(method: str, url: str, *, headers: dict[str, str]) -> requests.Response:
+    """One request with policy checks on every hop and a size cap.
+
+    Raises ``BlockedUrlError`` (a ``ValueError``) for a refused URL, too many
+    redirects or an oversize body; ``requests.RequestException`` on network
+    errors.
+    """
+    policy = default_policy()
+    max_bytes = _config.DOCUMENT_FETCH_MAX_BYTES
+    for _ in range(MAX_REDIRECTS + 1):
+        policy.check(url)
+        response = requests.request(
+            method,
+            url,
+            headers=headers,
+            timeout=HTTP_TIMEOUT,
+            allow_redirects=False,
+            stream=True,
+        )
+        location = response.headers.get("location")
+        if response.is_redirect and location:
+            response.close()
+            url = urljoin(url, location)
+            continue
+        if method != "HEAD":
+            declared = response.headers.get("content-length")
+            if declared and declared.isdigit() and int(declared) > max_bytes:
+                response.close()
+                raise BlockedUrlError(f"response larger than {max_bytes} bytes")
+            body = bytearray()
+            for chunk in response.iter_content(chunk_size=65536):
+                body += chunk
+                if len(body) > max_bytes:
+                    response.close()
+                    raise BlockedUrlError(f"response larger than {max_bytes} bytes")
+            response._content = bytes(body)
+            response._content_consumed = True
+        return response
+    raise BlockedUrlError(f"more than {MAX_REDIRECTS} redirects")
+
+
 def head(url: str) -> requests.Response:
     """Send a HEAD request with browser headers and return the response.
 
-    Raises ``requests.RequestException`` on network errors.
+    Raises ``requests.RequestException`` on network errors and
+    ``BlockedUrlError`` for a URL the policy refuses.
     """
-    return requests.head(
-        url,
-        headers=BROWSER_HEADERS,
-        timeout=HTTP_TIMEOUT,
-        allow_redirects=True,
-    )
+    return _request("HEAD", url, headers=BROWSER_HEADERS)
 
 
 def get(url: str, *, sec: bool = False) -> requests.Response:
@@ -71,10 +125,11 @@ def get(url: str, *, sec: bool = False) -> requests.Response:
     sec:
         When ``True``, send SEC-compliant headers instead of browser headers.
 
-    Raises ``requests.RequestException`` on network errors.
+    Raises ``requests.RequestException`` on network errors and
+    ``BlockedUrlError`` for a URL the policy refuses.
     """
     headers = SEC_HEADERS if sec else BROWSER_HEADERS
-    return requests.get(url, headers=headers, timeout=HTTP_TIMEOUT)
+    return _request("GET", url, headers=headers)
 
 
 def get_binary(url: str, *, sec: bool = False) -> requests.Response:
@@ -85,11 +140,6 @@ def get_binary(url: str, *, sec: bool = False) -> requests.Response:
     from :func:`get` also avoids changing the HTML fetching behavior.
     """
     headers = SEC_HEADERS if sec else PDF_HEADERS
-    response = requests.get(
-        url,
-        headers=headers,
-        timeout=HTTP_TIMEOUT,
-        allow_redirects=True,
-    )
+    response = _request("GET", url, headers=headers)
     response.raise_for_status()
     return response

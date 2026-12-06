@@ -29,6 +29,7 @@ from gotham.infrastructure.config.earnings import (
 from gotham.infrastructure.documents.html import MIN_CONTENT_CHARS, strip_sgml_wrapper
 from gotham.infrastructure.documents.http_fetch import get as _http_get
 from gotham.infrastructure.documents.http_fetch import get_binary as _http_get_binary
+from gotham.infrastructure.documents.http_fetch import is_sec_url
 from gotham.infrastructure.documents.browser_fetch import (
     fetch_binary,
     fetch_binary_curl,
@@ -336,7 +337,7 @@ def fetch_filing_node(state: EarningsAgentState) -> EarningsAgentState:
                     if not pdf_bytes.lstrip().startswith(b"%PDF"):
                         raise ValueError("local file is not a PDF")
                 else:
-                    is_sec = "sec.gov" in u
+                    is_sec = is_sec_url(u)
                     direct_exc: Exception | None = None
                     try:
                         # Start with a narrow static-asset request. In
@@ -371,10 +372,10 @@ def fetch_filing_node(state: EarningsAgentState) -> EarningsAgentState:
                 text = _pdf_to_plain_text(pdf_bytes)
                 any_pdf = True
             else:
-                is_sec = "sec.gov" in u
+                is_sec = is_sec_url(u)
                 response = _http_get(u, sec=is_sec)
                 html = response.text
-                if "sec.gov" not in u:
+                if not is_sec:
                     quick_text = BeautifulSoup(html, "lxml").get_text(strip=True)
                     if len(quick_text) < MIN_CONTENT_CHARS:
                         report_call(f"  [playwright]  JS render  {u[:80]}")

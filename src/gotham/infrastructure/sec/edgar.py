@@ -25,6 +25,7 @@ from typing import Optional
 import requests
 from bs4 import BeautifulSoup
 
+from gotham.infrastructure.documents.url_policy import is_sec_url
 from gotham.infrastructure.config.earnings import HTTP_TIMEOUT
 from gotham.infrastructure.config.settings import env_str
 from gotham.infrastructure.sec.rate_limiter import RateLimiter as _TokenBucket
@@ -172,14 +173,9 @@ def _exhibit_content_looks_like_earnings(url: str, haystack: str = "") -> bool:
         return False
     if haystack and _6K_NON_EARNINGS_METADATA_RX.search(haystack):
         return False
-    # Avoid external network attempts on test stubs (e.g. https://x/...)
-    if not (
-        url.startswith("https://www.sec.gov/")
-        or url.startswith("http://www.sec.gov/")
-        or "sec.gov" in url
-        or "localhost" in url
-        or "127.0.0.1" in url
-    ):
+    # Only SEC-hosted exhibits are opened here (SEC-2, D-72: the host is
+    # parsed; was a substring test that also let localhost through).
+    if not is_sec_url(url):
         return False
     try:
         resp = _edgar_get(url, timeout=HTTP_TIMEOUT)

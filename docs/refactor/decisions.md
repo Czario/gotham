@@ -8,6 +8,35 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-72. SEC-2: one URL policy for every document fetch. Behavior change.**
+Before: filing and IR URLs (queue `filing_url`, CLI `--url`, SEC indexes,
+company websites) were fetched by `requests` (following redirects), `curl
+--location` (any protocol, URL not after `--`) and headless Chromium, with no
+scheme or host rule, no block on private/link-local addresses (cloud
+metadata), no size limit; "is this SEC?" was `"sec.gov" in url`.
+After: `infrastructure/documents/url_policy.py` (`UrlPolicy.check`) requires
+https, a host, no credentials, and every resolved address public
+(`is_global`, IPv4-mapped included; literal IPs checked as given). With
+`DOCUMENT_FETCH_ALLOWED_HOSTS` set, only sec.gov and those hosts (and
+subdomains). `requests`: redirects followed by us with a check per hop (max
+5), body streamed and capped at `DOCUMENT_FETCH_MAX_BYTES` (default 50 MB).
+curl: `--proto =https`, `--resolve` to the checked address (no re-resolution),
+`--max-filesize`, URL after `--`, redirects followed by us and checked.
+Chromium: checked before launch, and a route guard aborts any request
+(navigation, redirect or subresource) the policy refuses; binary bodies
+capped. `is_sec_url` parses the host (fetch step, `edgar` exhibit check; the
+latter also no longer allows localhost). A refused URL raises
+`BlockedUrlError` (a `ValueError`) in `http_fetch` and returns empty from
+the browser/curl fallbacks, so the step reports "fetch failed" as before.
+Choices for the owner: http is no longer fetched (plan: https only); the
+host allow list is OFF by default because manual IR URLs come from many
+company domains, and setting it would block any unlisted IR host; no PDF page
+cap (multi-hundred-page filings are supported on purpose), the byte cap
+bounds it. Remaining gap: `requests` resolves again after the check (DNS
+rebinding between check and connect); curl is pinned, Chromium is guarded per
+request. Tests: `tests/unit/infrastructure/test_url_policy.py`,
+`test_document_fetch_guards.py` (hop checks, caps, curl command, route guard).
+
 **D-71. SEC-3: uploaded-filing ids are jailed (KB-8 fixed). Behavior change.**
 Before: the earnings worker joined `temporary_filing_id` from the queue
 message to `IR_TEMP_FILINGS_DIR` unchecked, then read the file and later

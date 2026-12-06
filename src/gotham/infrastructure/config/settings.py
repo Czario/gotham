@@ -135,6 +135,9 @@ class Settings(BaseModel):
 
     # ── Earnings-specific settings ─────────────────────────────────────────
     http_timeout: int = 30
+    # SEC-2 (D-72): documents fetched from URLs. Empty = any public host.
+    document_fetch_allowed_hosts: tuple[str, ...] = ()
+    document_fetch_max_bytes: int = 50_000_000
     extraction_max_chars: int = 3000000
     target_statements_raw: str = "income,balancesheet,cashflow"
     target_statements: tuple[str, ...] = ("income", "balancesheet", "cashflow")
@@ -260,6 +263,14 @@ class Settings(BaseModel):
             ),
             prompt_history_periods=int(os.getenv("PROMPT_HISTORY_PERIODS", "3")),
             http_timeout=30,
+            document_fetch_allowed_hosts=tuple(
+                h.strip().lower().lstrip(".")
+                for h in os.getenv("DOCUMENT_FETCH_ALLOWED_HOSTS", "").split(",")
+                if h.strip()
+            ),
+            document_fetch_max_bytes=int(
+                os.getenv("DOCUMENT_FETCH_MAX_BYTES", "50000000")
+            ),
             extraction_max_chars=int(os.getenv("EXTRACTION_MAX_CHARS", "3000000")),
             target_statements_raw=target_raw,
             target_statements=target_list,
