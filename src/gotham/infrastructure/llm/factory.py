@@ -30,7 +30,7 @@ from gotham.harness.models.registry import (
 from gotham.infrastructure.config import earnings as earnings_cfg
 from gotham.infrastructure.config import filings as filings_cfg
 from gotham.infrastructure.config.settings import Settings
-from gotham.infrastructure.llm.cache import BasicCachedLLM, CachedLLM
+from gotham.infrastructure.llm.cache import CachedLLM
 from gotham.infrastructure.llm.clients import OllamaChat, OllamaText, OpenAIChat
 from gotham.infrastructure.llm.gemini import (
     build_gemini_adk_llm,
@@ -50,12 +50,10 @@ ProfileName = Literal["filings", "earnings"]
 _filings_groq_limiter = GroqRateLimiter(
     rpm=filings_cfg.GROQ_RPM,
     tpm=filings_cfg.GROQ_TPM,
-    admit_oversize=True,
 )
 _earnings_groq_limiter = GroqRateLimiter(
     rpm=earnings_cfg.GROQ_RPM,
     tpm=earnings_cfg.GROQ_TPM,
-    admit_oversize=False,
 )
 
 
@@ -257,8 +255,7 @@ def _wrap_cache(
     if not getattr(cfg, "LLM_CACHE_ENABLED", False):
         return llm
     cache_dir = str(getattr(cfg, "LLM_CACHE_DIR", ".llm_cache"))
-    if profile == "earnings":
-        return BasicCachedLLM(llm, tag, cache_dir)
+    # One tool-capable wrapper for both profiles (KB-10 fixed, EA-4, D-75).
     return CachedLLM(llm, tag, cache_dir)
 
 

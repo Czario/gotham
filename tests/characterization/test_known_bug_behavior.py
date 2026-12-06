@@ -225,49 +225,47 @@ def test_kb8_fixed_valid_id_keeps_the_unresolved_path(monkeypatch, tmp_path):
 # ── earnings LLM layer ───────────────────────────────────────────────────────
 
 
-def test_kb9_groq_limiter_blocks_forever_when_request_exceeds_tpm(monkeypatch):
-    """KB-9: one request estimated above the TPM budget never gets admitted.
-
-    Only the earnings limiter has the bug; the filings one admits oversize
-    requests (two separate classes before C5, one class with a flag since)."""
+def test_kb9_fixed_oversize_request_is_admitted_by_both_limiters(monkeypatch):
+    """KB-9 fixed (EA-3, D-75): a request estimated above the TPM budget is
+    admitted (reservation clamped to the budget) instead of waiting forever;
+    the earnings limiter now behaves like the filings one (one class, no flag)."""
     from gotham.infrastructure.config import earnings as earnings_cfg
     from gotham.infrastructure.config import filings as filings_cfg
     from gotham.infrastructure.llm import factory, rate_limit
 
-    production = factory._earnings_groq_limiter
-    assert production._admit_oversize is False
-    assert (production._rpm, production._tpm) == (
+    assert (
+        factory._earnings_groq_limiter._rpm,
+        factory._earnings_groq_limiter._tpm,
+    ) == (
         earnings_cfg.GROQ_RPM,
         earnings_cfg.GROQ_TPM,
     )
-    assert factory._filings_groq_limiter._admit_oversize is True
     assert factory._filings_groq_limiter._tpm == filings_cfg.GROQ_TPM
+    assert not hasattr(factory._earnings_groq_limiter, "_admit_oversize")
 
-    limiter = rate_limit.GroqRateLimiter(rpm=30, tpm=100, admit_oversize=False)
-    monkeypatch.setattr(rate_limit.time, "sleep", lambda s: None)
-    calls = {"n": 0}
-    real_monotonic = rate_limit.time.monotonic
-
-    def counting_monotonic():
-        calls["n"] += 1
-        if calls["n"] > 2000:
-            raise TimeoutError("still waiting")
-        return real_monotonic()
-
-    monkeypatch.setattr(rate_limit.time, "monotonic", counting_monotonic)
-    with pytest.raises(TimeoutError):
-        limiter.acquire(estimated_tokens=101)
+    sleeps = []
+    monkeypatch.setattr(rate_limit.time, "sleep", sleeps.append)
+    limiter = rate_limit.GroqRateLimiter(rpm=30, tpm=100)
+    entry = limiter.acquire(
+        estimated_tokens=15_800
+    )  # the indexer prompt vs a 100 budget
+    assert entry[1] == 100 and sleeps == []
+    second = limiter.acquire(estimated_tokens=50)  # budget full: waits at most 3 cycles
+    assert second[1] == 50 and len(sleeps) == 3
 
 
-def test_kb10_llm_cache_wrapper_has_no_bind_tools(monkeypatch):
-    """KB-10: with LLM_CACHE=1 build_earnings_chat_llm returns a wrapper without
-    bind_tools, so every agent loop crashes with AttributeError."""
+def test_kb10_fixed_earnings_cache_wrapper_binds_tools(monkeypatch, tmp_path):
+    """KB-10 fixed (EA-4, D-75): with LLM_CACHE=1 the earnings chat model is the
+    same tool-capable cache wrapper as filings, so agent loops can bind tools."""
     from gotham.infrastructure.config import earnings as earnings_cfg
+    from gotham.infrastructure.llm.cache import CachedLLM
     from gotham.infrastructure.llm.factory import build_earnings_chat_llm
 
     monkeypatch.setattr(earnings_cfg, "LLM_CACHE_ENABLED", True)
+    monkeypatch.setattr(earnings_cfg, "LLM_CACHE_DIR", str(tmp_path / "c"))
     chat = build_earnings_chat_llm()
-    assert not hasattr(chat, "bind_tools")
+    assert isinstance(chat, CachedLLM)
+    assert callable(chat.bind_tools)
 
 
 # ── agent loops ──────────────────────────────────────────────────────────────
