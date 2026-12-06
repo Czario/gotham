@@ -90,6 +90,5 @@ def build_company_graph(
         entry="quarterly_deaccumulation",
         routes=routes,
         state=ReplaceState(),
-        keep_sessions=True,  # KB-21 (pinned until Stage 5)
         app_name="filings_company_agent",
     )

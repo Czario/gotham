@@ -177,10 +177,6 @@ def test_sessions_are_dropped_unless_kept():
     assert wf.session_count() == 0
     with pytest.raises(KeyError):
         _three([], {"a": lambda s: (_ for _ in ()).throw(KeyError("x"))}).invoke({})
-    kept = _three([], keep_sessions=True)
-    for i in range(3):
-        kept.invoke({"cik": f"{i}"})
-    assert kept.session_count() == 3  # KB-21 (filings), pinned until Stage 5
 
 
 def test_shared_between_threads():

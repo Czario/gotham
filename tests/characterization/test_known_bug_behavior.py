@@ -397,9 +397,10 @@ def test_kb20_hierarchy_agent_enabled_flag_is_not_read_anywhere():
     assert hits == []
 
 
-def test_kb21_graph_runner_keeps_every_session(monkeypatch):
-    """KB-21: the filings workflow keeps a session per invoke and never drops it."""
-    from gotham.application.filings import pipeline
+def test_kb21_fixed_filings_workflows_drop_their_sessions(monkeypatch):
+    """KB-21 fixed (FA-3, D-77): every filings workflow deletes its ADK session
+    when a run ends, so a long-lived worker's memory does not grow per filing."""
+    from gotham.application.filings import company_pipeline, pipeline
 
     monkeypatch.setattr(
         pipeline,
@@ -410,4 +411,12 @@ def test_kb21_graph_runner_keeps_every_session(monkeypatch):
     runner = pipeline.build_guidance_only_graph()
     for i in range(5):
         runner.invoke({"i": i})
-    assert runner.session_count() == 5
+    assert runner.session_count() == 0
+    assert pipeline.build_filing_graph(object()).session_count() == 0
+    assert (
+        company_pipeline.build_company_graph(quarterly_service=object()).session_count()
+        == 0
+    )
+    from gotham.harness.orchestration.workflow import Workflow
+
+    assert "keep_sessions" not in Workflow.__init__.__code__.co_varnames

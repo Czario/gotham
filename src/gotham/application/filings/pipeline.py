@@ -269,7 +269,6 @@ def build_filing_graph(
         entry="fetch_filing",
         routes=routes,
         state=ReplaceState(),
-        keep_sessions=True,  # KB-21 (pinned until Stage 5)
         app_name="filings_agent",
     )
 
@@ -320,7 +319,6 @@ def build_guidance_only_graph(
         entry="extract_guidance",
         routes={"extract_guidance": "save_guidance", "save_guidance": END},
         state=ReplaceState(),
-        keep_sessions=True,  # KB-21 (pinned until Stage 5)
         app_name="filings_agent",
     )
 
