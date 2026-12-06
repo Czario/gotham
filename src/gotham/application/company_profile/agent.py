@@ -21,6 +21,7 @@ from __future__ import annotations
 import copy
 import gzip
 import json
+from gotham.harness.models.llm_json import strip_json_fences
 import logging
 import os
 import re
@@ -389,11 +390,7 @@ def extract_sections_from_annual_html(html: str) -> dict[str, str]:
 
 
 def _strip_json_fences(raw: str) -> str:
-    s = str(raw or "").strip()
-    if s.startswith("```"):
-        s = re.sub(r"^```(?:json)?\s*", "", s)
-        s = re.sub(r"\s*```$", "", s)
-    return s.strip()
+    return strip_json_fences(str(raw or ""), style="regex")
 
 
 def _norm_person_name(name: str) -> str:

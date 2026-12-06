@@ -32,7 +32,7 @@ Verification confidence (``verification_status``):
 
 from __future__ import annotations
 
-import json
+from gotham.harness.models.llm_json import parse_llm_json
 import logging
 import os
 import re
@@ -769,10 +769,7 @@ def verify_revision_with_llm(
         raw = llm_client.invoke(prompt)
         if not isinstance(raw, str):
             raw = str(raw)
-        raw = raw.strip()
-        if raw.startswith("```"):
-            raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.DOTALL).strip()
-        parsed = json.loads(raw)
+        parsed = parse_llm_json(raw, fences="regex", object_slice="none")
         if not isinstance(parsed, dict):
             return None
         rtype = str(parsed.get("revision_type") or "").strip().upper()

@@ -6,6 +6,20 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK; LangChain out)
 
+**D-61. C9: one parser for JSON in model replies (DUP-4).**
+`harness/models/llm_json.py` replaces eight copies: the filings and earnings
+loops, the earnings period and indexer agents, earnings derive, the earnings
+company-identity check, restatement evidence and the company-profile fence
+stripper. They differed in fence stripping (`removeprefix`, a regex, and
+derive's double-escaped regex that never matches: KB-15, kept) and in how they
+cut out the `{...}` object, so `parse_llm_json(text, fences=..., object_slice=...)`
+takes those as options and each caller passes its own. Error handling stays
+with each caller. Proof: `tests/golden/harness/llm_json.json`, recorded from
+verbatim copies of the eight old snippets over 26 inputs (fences of every
+kind, prose around the object, nested and unbalanced braces, lists, scalars,
+empty and `None`), reproduced by every caller's new call; suite and
+`make eval` unchanged.
+
 **D-60. C8f2: provider clients on the SDKs; LangChain removed.**
 `infrastructure/llm/clients.py` replaces `ChatOpenAI`, `ChatOllama` and
 `OllamaLLM` with `OpenAIChat` and `OllamaChat` (`bind_tools`, `invoke ->

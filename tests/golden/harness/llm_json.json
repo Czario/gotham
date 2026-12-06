@@ -1,0 +1,839 @@
+{
+  "company_profile_fences": [
+    {
+      "value": "{\"a\": 1}"
+    },
+    {
+      "value": "{\"a\": 1}"
+    },
+    {
+      "value": "{\"a\": 1}"
+    },
+    {
+      "value": "{\"a\": 1}"
+    },
+    {
+      "value": "JSON\n{\"a\": 1}"
+    },
+    {
+      "value": "{\"a\": 1}"
+    },
+    {
+      "value": "\\s{\"a\": 1}\\s"
+    },
+    {
+      "value": "Here you go: {\"a\": {\"b\": [1, 2]}} hope it helps"
+    },
+    {
+      "value": "prefix {\"a\": 1} suffix }"
+    },
+    {
+      "value": "{\"a\": 1}\n```"
+    },
+    {
+      "value": "{\"a\": 1}\n```\ntrailing note"
+    },
+    {
+      "value": "[1, 2]"
+    },
+    {
+      "value": "[{\"a\": 1}]"
+    },
+    {
+      "value": "\"just a string\""
+    },
+    {
+      "value": "42"
+    },
+    {
+      "value": ""
+    },
+    {
+      "value": ""
+    },
+    {
+      "value": "no json here"
+    },
+    {
+      "value": "}{"
+    },
+    {
+      "value": "{\"a\": 1"
+    },
+    {
+      "value": "{\"a\": }"
+    },
+    {
+      "value": "{"
+    },
+    {
+      "value": ""
+    },
+    {
+      "value": ""
+    },
+    {
+      "value": "{\"a\": \"x}y\"} tail"
+    },
+    {
+      "value": ""
+    }
+  ],
+  "earnings_derive": [
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": {
+          "b": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": [
+        1,
+        2
+      ]
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": "just a string"
+    },
+    {
+      "value": 42
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "value": {
+        "a": "x}y"
+      }
+    },
+    {
+      "raises": "AttributeError"
+    }
+  ],
+  "earnings_identity_check": [
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": {
+          "b": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": "<not parsed>"
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": "<not parsed>"
+    },
+    {
+      "value": "<not parsed>"
+    },
+    {
+      "value": "<not parsed>"
+    },
+    {
+      "value": "<not parsed>"
+    },
+    {
+      "value": "<not parsed>"
+    },
+    {
+      "value": "<not parsed>"
+    },
+    {
+      "value": "<not parsed>"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "value": "<not parsed>"
+    },
+    {
+      "value": "<not parsed>"
+    },
+    {
+      "value": "<not parsed>"
+    },
+    {
+      "value": {
+        "a": "x}y"
+      }
+    },
+    {
+      "raises": "AttributeError"
+    }
+  ],
+  "earnings_indexer": [
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": {
+          "b": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "value": null
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": null
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": {
+        "a": "x}y"
+      }
+    },
+    {
+      "value": null
+    }
+  ],
+  "earnings_loop": [
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": {
+          "b": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "value": null
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": [
+        1,
+        2
+      ]
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": "just a string"
+    },
+    {
+      "value": 42
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": {
+        "a": "x}y"
+      }
+    },
+    {
+      "raises": "AttributeError"
+    }
+  ],
+  "earnings_period": [
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": {
+          "b": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "value": null
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": null
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": {
+        "a": "x}y"
+      }
+    },
+    {
+      "raises": "AttributeError"
+    }
+  ],
+  "filings_loop": [
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": {
+          "b": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    {
+      "value": null
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": null
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": null
+    },
+    {
+      "value": {
+        "a": "x}y"
+      }
+    },
+    {
+      "value": null
+    }
+  ],
+  "restatement_evidence": [
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "value": {
+        "a": 1
+      }
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "value": [
+        1,
+        2
+      ]
+    },
+    {
+      "value": [
+        {
+          "a": 1
+        }
+      ]
+    },
+    {
+      "value": "just a string"
+    },
+    {
+      "value": 42
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "JSONDecodeError"
+    },
+    {
+      "raises": "AttributeError"
+    }
+  ]
+}

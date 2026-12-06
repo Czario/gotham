@@ -1,0 +1,31 @@
+{
+  "cik": "0000320193",
+  "detected_period": {
+    "fiscal_year": 2024,
+    "period_end": "2024-06-29",
+    "period_label": "Three Months Ended June 29, 2024",
+    "period_type": "quarterly",
+    "quarter": 3
+  },
+  "error": null,
+  "loop": {
+    "system_prompt_tail": "e future period detection FASTER and MORE ACCURATE.  Once you have determined the period, call remember_period(period_type=..., period_label=...) with the exact header you read so future runs know the cadence and label format up front (they still read the actual dates from the filing).  Skip the call if the COMPANY MEMORY block above already records this cadence/label format \u2014 do not re-record it.",
+    "tools": [
+      "get_document_info",
+      "read_lines",
+      "search",
+      "get_prior_value",
+      "verify_identity",
+      "verify_balance_sheet_identity",
+      "verify_cash_flow_identity",
+      "calculate",
+      "get_company_info",
+      "detect_currency",
+      "detect_scale",
+      "map_concept",
+      "compute",
+      "remember_period"
+    ]
+  },
+  "status": null
+}

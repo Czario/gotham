@@ -460,7 +460,7 @@ STOP after every 3, and after C5, C6, C7, C8 (provider/loop/context).
 | **STOP** (loop/context) | | | |
 | [ ] C8 | **Orchestration → ADK `SequentialAgent`/`ParallelAgent` steps**; earnings state-schema filtering reproduced explicitly (keeps KB-4 until Stage 5); delete LangGraph pipeline, legacy runner, `session.py` ledger → ADK SessionService adapter; drop `langgraph`, `langchain*` deps. Done: `H/orchestration/workflow.py`, legacy runner deleted, provider goldens, `H/tools/schema.py`, `H/models/messages.py`, `I/llm/clients.py`, `langgraph`/`langchain*` dropped (D-55…D-60). Open: ledger → SessionService (C8c), held for the owner | E2E (all), UNIT graph tests, KB-4, KB-21 (session leak still pinned) | — |
 | **STOP** | | | |
-| [ ] C9 | Validation/parsing: one `parse_llm_json` (per-caller quirks as options, KB-15 kept) | unit table of every caller's old outputs | ∥ C10, C11 |
+| [x] C9 | Validation/parsing: one `parse_llm_json` (per-caller quirks as options, KB-15 kept). Done: `H/models/llm_json.py`, 8 callers (D-61) | unit table of every caller's old outputs | ∥ C10, C11 |
 | [ ] C10 | Error handling: typed errors; classification mapping reproduces today's retry/escalate outcomes (KB-16/18 kept) | KB-16/18, worker tests | ∥ |
 | [ ] C11 | Constants, periods, tickers, concept aliases, CIK/label helpers (DUP-13–18) | FP goldens, UNIT | ∥ |
 | **STOP** | | | |

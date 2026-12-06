@@ -27,6 +27,7 @@ import time
 from typing import Any
 
 from gotham.infrastructure.config.earnings import LLM_PROVIDER
+from gotham.harness.models.llm_json import parse_llm_json
 
 logger = logging.getLogger(__name__)
 
@@ -75,22 +76,8 @@ def _parse_index_json(raw: str) -> dict[str, Any] | None:
     dropped.  Returns ``None`` on unparseable input so callers can fall back
     to a degraded (empty) map.
     """
-    cleaned = (
-        (raw or "")
-        .strip()
-        .removeprefix("```json")
-        .removeprefix("```")
-        .removesuffix("```")
-        .strip()
-    )
-    brace = cleaned.find("{")
-    if brace > 0:
-        cleaned = cleaned[brace:]
-    end_brace = cleaned.rfind("}")
-    if end_brace >= 0:
-        cleaned = cleaned[: end_brace + 1]
     try:
-        parsed: Any = json.loads(cleaned)
+        parsed: Any = parse_llm_json(raw or "")
     except json.JSONDecodeError:
         return None
     if not isinstance(parsed, dict):

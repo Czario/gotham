@@ -27,6 +27,7 @@ from gotham.harness.loop.agent import run_loop
 from gotham.harness.loop.policies import LoopPolicy, LoopState
 from gotham.harness.tracing.hooks import report_call
 from gotham.infrastructure.llm.factory import build_earnings_chat_llm as build_chat_llm
+from gotham.harness.models.llm_json import parse_llm_json
 
 logger = logging.getLogger(__name__)
 
@@ -147,21 +148,8 @@ def _parse_llm_response(
     """
     from gotham.application.earnings.derive import SCALE_MULTIPLIERS
 
-    cleaned = (
-        response.strip()
-        .removeprefix("```json")
-        .removeprefix("```")
-        .removesuffix("```")
-        .strip()
-    )
-    brace = cleaned.find("{")
-    if brace > 0:
-        cleaned = cleaned[brace:]
-    end_brace = cleaned.rfind("}")
-    if end_brace >= 0:
-        cleaned = cleaned[: end_brace + 1]
     try:
-        parsed: dict[str, Any] = json.loads(cleaned)
+        parsed: dict[str, Any] = parse_llm_json(response)
     except json.JSONDecodeError:
         return None
 
