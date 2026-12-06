@@ -89,8 +89,16 @@ def test_install_run_records_registers_one_set_of_sinks(monkeypatch):
     from gotham.infrastructure.observability.usage_store import TRANSCRIPT_COLLECTION
 
     monkeypatch.setenv("LLM_PRICES", "deepseek-chat=1:2")
-    first = {USAGE_COLLECTION: _Coll(), TRANSCRIPT_COLLECTION: _Coll()}
-    second = {USAGE_COLLECTION: _Coll(), TRANSCRIPT_COLLECTION: _Coll()}
+    first = {
+        USAGE_COLLECTION: _Coll(),
+        TRANSCRIPT_COLLECTION: _Coll(),
+        "pipeline_runs": _Coll(),
+    }
+    second = {
+        USAGE_COLLECTION: _Coll(),
+        TRANSCRIPT_COLLECTION: _Coll(),
+        "pipeline_runs": _Coll(),
+    }
     composition.install_run_records(first)
     composition.install_run_records(second)  # replaces
     try:
@@ -158,7 +166,11 @@ def test_install_run_records_defaults_to_the_configured_database(monkeypatch):
     monkeypatch.setattr(
         client,
         "get_database",
-        lambda *a, **k: {USAGE_COLLECTION: coll, "agent_transcripts": _Coll()},
+        lambda *a, **k: {
+            USAGE_COLLECTION: coll,
+            "agent_transcripts": _Coll(),
+            "pipeline_runs": _Coll(),
+        },
     )
     usage_sink, _ = composition.install_run_records()
     try:

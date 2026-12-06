@@ -1,14 +1,17 @@
 usage: earnings-failures [-h] [--ticker TICKER [TICKER ...]] [--days N]
-                         [--status {degraded,failed}] [--detail]
+                         [--status {retrying,dead_lettered,rejected}]
+                         [--pipeline {earnings,filings,all}] [--detail]
 
-Report degraded/failed earnings runs from MongoDB.
+Report failed worker runs (pipeline_runs in MongoDB).
 
 options:
   -h, --help            show this help message and exit
   --ticker TICKER [TICKER ...]
                         Filter to one or more tickers (e.g. MSFT AAPL).
-  --days N              Only include docs scraped in the last N days.
-  --status {degraded,failed}
-                        Filter by document status. Omit to show both.
-  --detail              Show individual finding messages, not just counts.
+  --days N              Only include runs that ended in the last N days.
+  --status {retrying,dead_lettered,rejected}
+                        Filter by run outcome. Omit to show every failed outcome.
+  --pipeline {earnings,filings,all}
+                        Which worker's runs to report (default: earnings).
+  --detail              Show full error texts, not just their kind.
 [exit] 0

@@ -105,6 +105,14 @@
       "{\"ticker\": \"T\", \"form_type\": \"10-K\"}"
     ],
     [
+      "run",
+      "filings",
+      "T",
+      "completed",
+      null,
+      true
+    ],
+    [
       "close"
     ]
   ],

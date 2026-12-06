@@ -93,6 +93,13 @@ def _setup(monkeypatch, w, script, outcomes):
     import gotham.interface.composition as composition
 
     monkeypatch.setattr(composition, "install_run_records", lambda *a, **k: None)
+    monkeypatch.setattr(
+        w,
+        "record_run",
+        lambda p, *, pipeline, outcome, run_id, started=None, error=None: log.append(
+            ["run", pipeline, p.get("ticker"), outcome, p.get("attempts"), bool(run_id)]
+        ),
+    )
     return log
 
 

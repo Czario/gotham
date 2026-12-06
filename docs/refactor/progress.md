@@ -21,7 +21,8 @@ Owner OK for Stage 5 ("continue"). Order from `02-plan.md` §5; one
 | SH-2 | static HTML silently rendered in an unsandboxed Chromium as root / on sandbox failure → `REQUIRE_CHROMIUM_SANDBOX` (default on): no fallback, startup aborts | D-78 | `c1b97a5` |
 | SH-3 | Chromium unable to start only logged at startup, then every value withheld → probe raises and startup stops; `withheld_ratio` in the receipt, ERROR above 50% | D-79 | `58b842a` |
 | OBS-1 | no token/latency/cost/model tracking → `UsageRecord` per model call with a run id; workers store them in `llm_usage`; optional `LLM_PRICES` | D-80 | `d302d9c` |
-| OBS-2 | prompts, replies and tool results never stored → `TranscriptRecord` per loop run (messages, tool I/O, usage, prompt hash, outcome); workers store them in `agent_transcripts` | D-81 | (this commit) |
+| OBS-2 | prompts, replies and tool results never stored → `TranscriptRecord` per loop run (messages, tool I/O, usage, prompt hash, outcome); workers store them in `agent_transcripts` | D-81 | `d1a1d80` |
+| OBS-3 | failed/retried/dead-lettered jobs left no record; `earnings-failures` read a dead collection → run record per terminal job state in `pipeline_runs` (shared run id); CLI reads it | D-82 | (this commit) |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK), in progress

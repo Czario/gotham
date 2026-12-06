@@ -61,6 +61,7 @@
     "src/gotham/application/normalization/restatements/revision_tracker.py": 84.8,
     "src/gotham/application/normalization/service.py": 50.8,
     "src/gotham/application/ports.py": 100.0,
+    "src/gotham/application/reporting/run_records.py": 100.0,
     "src/gotham/application/reporting/run_report.py": 85.8,
     "src/gotham/application/xbrl_ingest/q4.py": 80.1,
     "src/gotham/domain/concepts/aliases.py": 100.0,
@@ -142,6 +143,7 @@
     "src/gotham/infrastructure/observability/normalization_progress.py": 19.0,
     "src/gotham/infrastructure/observability/run_log_file.py": 85.2,
     "src/gotham/infrastructure/observability/run_logger.py": 89.2,
+    "src/gotham/infrastructure/observability/run_store.py": 100.0,
     "src/gotham/infrastructure/observability/session_ledger.py": 87.2,
     "src/gotham/infrastructure/observability/usage_store.py": 100.0,
     "src/gotham/infrastructure/sec/edgar.py": 82.9,
@@ -175,7 +177,7 @@
     "src/gotham/infrastructure/xbrl/transformers.py": 70.6,
     "src/gotham/interface/cli/earnings.py": 20.7,
     "src/gotham/interface/cli/earnings_backfill.py": 8.5,
-    "src/gotham/interface/cli/earnings_failures.py": 18.3,
+    "src/gotham/interface/cli/earnings_failures.py": 95.1,
     "src/gotham/interface/cli/earnings_ui.py": 34.3,
     "src/gotham/interface/cli/filings_cli.py": 51.1,
     "src/gotham/interface/cli/filings_presenter.py": 71.2,
@@ -183,12 +185,12 @@
     "src/gotham/interface/cli/sec_scraper.py": 47.2,
     "src/gotham/interface/composition.py": 100.0,
     "src/gotham/interface/scripts/backfill_guidance_period_type.py": 96.2,
-    "src/gotham/interface/workers/base.py": 96.6,
+    "src/gotham/interface/workers/base.py": 96.8,
     "src/gotham/interface/workers/earnings_progress.py": 85.7,
-    "src/gotham/interface/workers/earnings_worker.py": 85.5,
+    "src/gotham/interface/workers/earnings_worker.py": 86.0,
     "src/gotham/interface/workers/run_all.py": 37.1,
-    "src/gotham/interface/workers/xbrl_worker.py": 77.9,
+    "src/gotham/interface/workers/xbrl_worker.py": 78.7,
     "worker_10kq.py": 77.8
   },
-  "total": 65.1
+  "total": 65.4
 }

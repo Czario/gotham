@@ -159,3 +159,28 @@ def consume(
 
         if once:
             break
+
+
+def record_run(
+    payload: dict[str, Any],
+    *,
+    pipeline: str,
+    outcome: str,
+    run_id: Optional[str],
+    started: Any = None,
+    error: Optional[str] = None,
+) -> None:
+    """Store the job's run record (OBS-3, D-82); never raises."""
+    from gotham.application.reporting.run_records import build_run_record
+    from gotham.interface import composition
+
+    composition.store_run(
+        build_run_record(
+            payload,
+            pipeline=pipeline,
+            outcome=outcome,
+            run_id=run_id,
+            started=started,
+            error=error,
+        )
+    )

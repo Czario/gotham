@@ -25,6 +25,8 @@ import os
 import re
 import signal
 import time
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from time import perf_counter
 from typing import Any
@@ -39,8 +41,10 @@ from gotham.interface.workers.base import (
     add_queue_arguments,
     blocking_redis_client,
     consume,
+    record_run,
     update_load_request_status,
 )
+from gotham.harness.tracing.usage import run_context
 from gotham.domain.forms import EARNINGS_RELEASE_FORMS
 from gotham.harness.orchestration.failure_rules import job_is_retryable
 from gotham.infrastructure.config.earnings import REDIS_URL, TARGET_STATEMENTS
@@ -664,17 +668,37 @@ def main(argv: list[str] | None = None) -> None:
                 "Unexpected form_type %r on earnings queue — skipping", form_type
             )
             jobs.ack(raw_message)
+            record_run(
+                payload,
+                pipeline="earnings",
+                outcome="rejected",
+                run_id=None,
+                error=f"unsupported form_type {form_type!r}",
+            )
             return
 
         # ── Process the filing ────────────────────────────────────────────────
         attempts = int(payload.get("attempts") or 0)
         success = False
         _update_load_request_status(payload, "processing")
+        # OBS-3: one run id for this attempt's usage, transcripts and run record
+        run_id, started = uuid.uuid4().hex, datetime.now(timezone.utc)
+
+        def finish(outcome: str, error: str | None = None) -> None:
+            record_run(
+                payload,
+                pipeline="earnings",
+                outcome=outcome,
+                run_id=run_id,
+                started=started,
+                error=error,
+            )
 
         try:
-            success = _process_payload(
-                graph, payload, default_statements=default_statements
-            )
+            with run_context(run_id):
+                success = _process_payload(
+                    graph, payload, default_statements=default_statements
+                )
         except (KeyboardInterrupt, SystemExit):
             # Worker is shutting down (Ctrl-C or docker stop) mid-job.
             # _process_payload already published the ✗ summary event; requeue
@@ -704,6 +728,7 @@ def main(argv: list[str] | None = None) -> None:
             _update_load_request_status(payload, "completed", period_of_report=_period)
             jobs.ack(raw_message)
             _cleanup_temporary_filing(payload)
+            finish("completed", error="")
         else:
             # _process_payload already set payload["last_error"] from the
             # graph's final state. Copy it into the retry payload before
@@ -727,6 +752,7 @@ def main(argv: list[str] | None = None) -> None:
                 _update_load_request_status(payload, "failed")
                 _cleanup_temporary_filing(payload)
                 jobs.move_to(raw_message, dead_letter_queue, serialize_message(payload))
+                finish("dead_lettered")
             elif payload["attempts"] < args.max_attempts:
                 logger.warning(
                     "8-K job failed; retrying attempt %d/%d for %s",
@@ -736,6 +762,7 @@ def main(argv: list[str] | None = None) -> None:
                 )
                 time.sleep(max(0, args.retry_delay))
                 jobs.move_to(raw_message, queue_name, serialize_message(payload))
+                finish("retrying")
             else:
                 logger.error(
                     "8-K job exhausted %d retries; moving to dead-letter queue '%s' for %s",
@@ -746,6 +773,7 @@ def main(argv: list[str] | None = None) -> None:
                 _update_load_request_status(payload, "failed")
                 _cleanup_temporary_filing(payload)
                 jobs.move_to(raw_message, dead_letter_queue, serialize_message(payload))
+                finish("dead_lettered")
 
     try:
         consume(
