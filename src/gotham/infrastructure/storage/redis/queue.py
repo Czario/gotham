@@ -73,6 +73,7 @@ class ReliableQueue:
         self.processing = f"{queue_name}:processing:{worker_id}"
         self._next_recovery = 0.0
         self._stop = threading.Event()
+        self._hold_until: float | None = None  # HAR-6: current job's deadline
         self._beat()
         self._thread = threading.Thread(target=self._heartbeat, daemon=True)
         self._thread.start()
@@ -83,8 +84,25 @@ class ReliableQueue:
     def _beat(self) -> None:
         self.client.set(self._alive_key(self.processing), "1", ex=self.HEARTBEAT_TTL_S)
 
+    def hold_until(self, deadline: float | None) -> None:
+        """The held job's deadline (``time.monotonic()``), or None when idle.
+
+        Past the deadline plus one heartbeat TTL the heartbeat stops, so a
+        worker stuck in a job lets another worker recover it (HAR-6, D-86).
+        """
+        self._hold_until = deadline
+
+    def _should_beat(self) -> bool:
+        hold = self._hold_until
+        return hold is None or time.monotonic() < hold + self.HEARTBEAT_TTL_S
+
     def _heartbeat(self) -> None:
         while not self._stop.wait(self.HEARTBEAT_INTERVAL_S):
+            if not self._should_beat():
+                logger.error(
+                    "job past its deadline; heartbeat stopped so it can be recovered"
+                )
+                continue
             try:
                 self._beat()
             except Exception as exc:  # noqa: BLE001

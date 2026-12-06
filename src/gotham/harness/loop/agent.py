@@ -44,6 +44,7 @@ from gotham.harness.adk_runtime import CallerThread, run_on_adk
 from gotham.domain.errors import AgentContextOverflowError, ContextOverflowError
 from gotham.harness.context.compaction import compact
 from gotham.harness.loop.policies import LoopPolicy, LoopState
+from gotham.harness.orchestration import deadline
 from gotham.harness.tracing import transcripts
 from gotham.harness.tracing import usage as usage_records
 
@@ -139,6 +140,7 @@ class _Run:
         self.absorb(contents)
         state.step += 1
         state.transcript = self.policy.prepare_messages(state, state.transcript)
+        deadline.check_budget()  # HAR-6: job deadline / token / cost budget
         if self.context_tokens:
             self._fit_context(state)
         response = self._timed_call(state)
@@ -194,6 +196,7 @@ class _Run:
 
     def _record_usage(self, record: usage_records.UsageRecord) -> None:
         self.usage.append(record.to_doc())
+        deadline.charge(record)
         usage_records.emit(record)
 
     def after_invocation(self) -> Optional[str]:

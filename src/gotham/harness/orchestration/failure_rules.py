@@ -66,6 +66,9 @@ JOB_NON_RETRYABLE_MARKERS = (
     "context window exceeded",  # AgentContextOverflowError text
     "maximum context length",
     "context_length_exceeded",
+    # HAR-6: a job out of time or budget would be again (JobBudgetExceededError)
+    "job deadline exceeded",
+    "job budget exceeded",
 )
 
 

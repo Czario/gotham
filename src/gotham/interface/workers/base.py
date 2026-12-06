@@ -17,10 +17,11 @@ between them lives here:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import logging
 import os
 import time
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterator, Optional
 
 from bson import ObjectId
 
@@ -184,3 +185,41 @@ def record_run(
             error=error,
         )
     )
+
+
+@contextlib.contextmanager
+def job_scope(jobs: Any, run_id: str) -> Iterator[None]:
+    """Run one job attempt under its run id and per-job limits (HAR-6, D-86).
+
+    Limits come from ``JOB_DEADLINE_S`` (default 3600), ``JOB_MAX_TOKENS`` and
+    ``JOB_MAX_COST_USD`` (0 = off; cost needs ``LLM_PRICES``). The queue's
+    heartbeat is told the deadline, so a job stuck past it is recovered.
+    """
+    from gotham.harness.orchestration.deadline import job_budget
+    from gotham.harness.tracing.usage import run_context
+    from gotham.infrastructure.config.settings import Settings, llm_prices
+    from gotham.infrastructure.observability.usage_store import price_record
+
+    settings = Settings.from_env()
+    prices = llm_prices()
+
+    def price(record: Any) -> Optional[float]:
+        return price_record(record, prices).cost_usd
+
+    hold = getattr(jobs, "hold_until", None)
+    with (
+        run_context(run_id),
+        job_budget(
+            deadline_s=settings.job_deadline_s,
+            max_tokens=settings.job_max_tokens,
+            max_cost_usd=settings.job_max_cost_usd,
+            price=price if prices else None,
+        ),
+    ):
+        if hold is not None and settings.job_deadline_s:
+            hold(time.monotonic() + settings.job_deadline_s)
+        try:
+            yield
+        finally:
+            if hold is not None:
+                hold(None)

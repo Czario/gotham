@@ -24,10 +24,10 @@ from gotham.interface.workers.base import (
     add_queue_arguments,
     blocking_redis_client,
     consume,
+    job_scope,
     record_run,
     update_load_request_status,
 )
-from gotham.harness.tracing.usage import run_context
 from gotham.infrastructure.storage.redis.queue import (
     ReliableQueue,
     decode_message,
@@ -551,7 +551,7 @@ def main(argv: list[str] | None = None) -> None:
             )
 
         try:
-            with run_context(run_id):
+            with job_scope(jobs, run_id):
                 success = _process_payload(app, payload)
         except (KeyboardInterrupt, SystemExit):
             jobs.release(raw_message)

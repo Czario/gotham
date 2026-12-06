@@ -5,6 +5,7 @@
     "methods": {
       "ack": "(self, raw: 'str') -> 'None'",
       "close": "(self) -> 'None'",
+      "hold_until": "(self, deadline: 'float | None') -> 'None'",
       "move_to": "(self, raw: 'str', destination: 'str', message: 'str') -> 'None'",
       "pop": "(self, timeout: 'int') -> 'str | None'",
       "recover": "(self) -> 'None'",
