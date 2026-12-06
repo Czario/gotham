@@ -37,6 +37,7 @@ FIXED = [
     "Service Temporarily Unavailable",
     "HTTP 402 Payment Required",
     "Unauthorized",
+    "extract raised: agent loop unavailable for AAPL: LLM_PROVIDER=deepseek but DEEPSEEK_API_KEY is not set",
 ]
 
 

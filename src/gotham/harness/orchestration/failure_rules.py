@@ -110,6 +110,9 @@ JOB_NON_RETRYABLE_MARKERS = (
     # HAR-6: a job out of time or budget would be again (JobBudgetExceededError)
     "job deadline exceeded",
     "job budget exceeded",
+    # HAR-16: no usable model (ConfigError from the agent loops)
+    "agent loop unavailable",
+    "cannot run the agent loops",
 )
 
 

@@ -364,6 +364,24 @@ def build_llm(
     return _wrap_cache(llm, tag=f"ollama:{spec.model_id}", profile=profile)
 
 
+#: Providers with a tool-calling chat client (HAR-16). Any other name falls
+#: through to Ollama in ``build_chat_llm`` except Gemini, which has none.
+AGENT_LOOP_PROVIDERS = ("deepseek", "groq", "ollama")
+_GEMINI_AGENT_ERROR = (
+    "LLM_PROVIDER=gemini cannot run the agent loops (gotham has no Gemini "
+    "tool-calling client); use deepseek, groq or ollama"
+)
+
+
+def require_agent_provider(profile: ProfileName = "filings") -> str:
+    """Raise ``ConfigError`` at startup when the profile's provider cannot run
+    the agent loops (HAR-16, D-93); returns the provider name."""
+    provider = str(_profile_cfg(profile).LLM_PROVIDER or "").strip().lower()
+    if provider == "gemini":
+        raise ConfigError(_GEMINI_AGENT_ERROR)
+    return provider
+
+
 def build_chat_llm(
     *,
     profile: ProfileName = "filings",
@@ -377,10 +395,7 @@ def build_chat_llm(
     cfg = _profile_cfg(profile)
     raw_provider = (provider or cfg.LLM_PROVIDER).strip().lower()
     if raw_provider == "gemini":
-        raise ValueError(
-            "Agent pipeline is not available with the Gemini provider. "
-            "Switch to groq, deepseek, or ollama."
-        )
+        raise ConfigError(_GEMINI_AGENT_ERROR)
 
     spec = resolve_model_spec(
         profile=profile,
@@ -518,7 +533,9 @@ def build_earnings_chat_llm(
 __all__ = [
     "ProfileName",
     "build_adk_llm",
+    "AGENT_LOOP_PROVIDERS",
     "build_chat_llm",
+    "require_agent_provider",
     "build_earnings_chat_llm",
     "build_earnings_llm",
     "build_filings_chat_llm",

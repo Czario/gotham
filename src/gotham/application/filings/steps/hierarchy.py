@@ -22,6 +22,7 @@ from gotham.application.filings.agents.hierarchy.prompts import (
     AGENTIC_HIERARCHY_SYSTEM_PROMPT,
 )
 from gotham.application.filings.tools.hierarchy import build_unified_hierarchy_tools
+from gotham.domain.errors import ConfigError
 from gotham.harness.loop.filings_loop import run_agent_loop
 from gotham.harness.orchestration.background import BackgroundCancelledError
 from gotham.harness.orchestration.deadline import JobBudgetExceededError
@@ -30,8 +31,9 @@ from gotham.harness.tracing.hooks import report_call, report_detail
 
 logger = logging.getLogger(__name__)
 
-#: Errors that end the job; a degrading handler re-raises them (HAR-10).
-FATAL_ERRORS = (JobBudgetExceededError, BackgroundCancelledError)
+#: Errors that end the job; a degrading handler re-raises them (HAR-10;
+#: ConfigError since HAR-16).
+FATAL_ERRORS = (JobBudgetExceededError, BackgroundCancelledError, ConfigError)
 
 _ORDER_CHARS = "abcdefghijklmnopqrstuvwxyz"
 

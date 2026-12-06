@@ -20,6 +20,7 @@ from gotham.harness.tools.schema import JsonObject
 from gotham.domain.errors import (
     AgentContextOverflowError,
     AgentProviderError,
+    ConfigError,
     ContextOverflowError,
     is_retryable,
 )
@@ -435,8 +436,8 @@ def run_agent_loop(
     try:
         chat_llm = build_chat_llm()
     except ValueError as exc:
-        logger.warning("Agent loop unavailable for %s: %s", ticker, exc)
-        return None
+        # HAR-16 (D-93): fail loudly; "no result" hid a missing/unsupported model
+        raise ConfigError(f"agent loop unavailable for {ticker}: {exc}") from exc
 
     return run_loop(
         EarningsLoopPolicy(

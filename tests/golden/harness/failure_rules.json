@@ -76,6 +76,10 @@
     "text": "Unauthorized"
   },
   {
+    "job_retryable": false,
+    "text": "extract raised: agent loop unavailable for AAPL: LLM_PROVIDER=deepseek but DEEPSEEK_API_KEY is not set"
+  },
+  {
     "job_retryable": true,
     "text": "extract raised: LLM provider failed at agent call: ResponseError: ollama says 404 (status code: 404)"
   },

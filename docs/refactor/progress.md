@@ -33,7 +33,8 @@ Owner OK for Stage 5 ("continue"). Order from `02-plan.md` §5; one
 | HAR-9 | orphan guidance thread (cancelled on one route only, no join timeout, no run context) → BackgroundTask: context copy, stop event, cancel on every END, 600 s join | D-89 | `831e945` |
 | HAR-10 (KB-22) | hierarchy swallowed errors (deadline included) and identity check failed open → `agent_failures` records, fatal errors re-raised, agent error in plan/finding, identity fails closed (retryable) | D-90 | `e3e6868` |
 | HAR-15a | no output cap on any request → `LLM_MAX_OUTPUT_TOKENS` (8192) on every provider path; Ollama budget reserves it | D-91 | `5ee6897` |
-| HAR-15b | finalize/hierarchy/extract tools took JSON in a string → typed array/object schemas, validated before the tool runs; strings still parsed | D-92 | (this commit) |
+| HAR-15b | finalize/hierarchy/extract tools took JSON in a string → typed array/object schemas, validated before the tool runs; strings still parsed | D-92 | `ed13ece` |
+| HAR-16 | Gemini/missing model → every agent silently "no result" → ConfigError, workers refuse to start, job dead-lettered | D-93 | (this commit) |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK), in progress
