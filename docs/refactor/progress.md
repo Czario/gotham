@@ -34,7 +34,8 @@ Owner OK for Stage 5 ("continue"). Order from `02-plan.md` §5; one
 | HAR-10 (KB-22) | hierarchy swallowed errors (deadline included) and identity check failed open → `agent_failures` records, fatal errors re-raised, agent error in plan/finding, identity fails closed (retryable) | D-90 | `e3e6868` |
 | HAR-15a | no output cap on any request → `LLM_MAX_OUTPUT_TOKENS` (8192) on every provider path; Ollama budget reserves it | D-91 | `5ee6897` |
 | HAR-15b | finalize/hierarchy/extract tools took JSON in a string → typed array/object schemas, validated before the tool runs; strings still parsed | D-92 | `ed13ece` |
-| HAR-16 | Gemini/missing model → every agent silently "no result" → ConfigError, workers refuse to start, job dead-lettered | D-93 | (this commit) |
+| HAR-16 | Gemini/missing model → every agent silently "no result" → ConfigError, workers refuse to start, job dead-lettered | D-93 | `0e885cb` |
+| HAR-17 | DeepSeek reasoning_content dropped in thinking-mode tool loops → kept and sent back with the tool-calling turn | D-94 | (this commit) |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK), in progress

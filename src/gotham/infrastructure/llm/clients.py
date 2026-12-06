@@ -213,6 +213,10 @@ def _openai_message(m: Any) -> dict[str, Any]:
                 for c in m.invalid_tool_calls
             ]
             out["content"] = out["content"] or None
+            # HAR-17 (D-94): DeepSeek thinking mode needs a tool-calling
+            # turn's reasoning back while the loop answers its tool calls.
+            if m.reasoning_content:
+                out["reasoning_content"] = m.reasoning_content
     else:
         raise TypeError(f"Got unknown type {m}")
     return out
@@ -391,6 +395,7 @@ class OpenAIChat:
             invalid_tool_calls=invalid,
             usage_metadata=_openai_usage(usage, service_tier) if usage else None,
             response_metadata=metadata,
+            reasoning_content=message.get("reasoning_content") or None,
         )
 
 

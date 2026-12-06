@@ -538,3 +538,63 @@ def test_one_shot_error(provider):
     provider.replies = [(401, {"error": {"message": "Invalid API key"}})]
     err = _error(lambda: build_llm(profile="earnings", provider="deepseek").invoke("x"))
     assert_golden_json("providers/error_one_shot_deepseek_401.json", err)
+
+
+def test_deepseek_thinking_reasoning_is_sent_back_with_tool_calls(
+    provider, monkeypatch
+):
+    """HAR-17 (D-94): in thinking mode DeepSeek needs the reasoning of a
+    tool-calling turn sent back on the next request; plain turns stay as they
+    were."""
+    from gotham.infrastructure.config import filings as fcfg
+
+    monkeypatch.setattr(fcfg, "DEEPSEEK_THINKING", "enabled")
+    provider.replies = [
+        _openai(
+            {
+                "role": "assistant",
+                "content": None,
+                "reasoning_content": "I should search for revenue first.",
+                "tool_calls": [
+                    _openai_call("search", '{"query": "revenue"}', "call_a")
+                ],
+            },
+            1,
+        ),
+        _openai(
+            {
+                "role": "assistant",
+                "content": None,
+                "reasoning_content": "Done.",
+                "tool_calls": [
+                    _openai_call(
+                        "finalize_review",
+                        json.dumps({"result_json": {"ok": 1}}),
+                        "call_b",
+                    )
+                ],
+            },
+            2,
+        ),
+    ]
+    result = _run_filings("deepseek")
+    assert result == {"ok": 1}
+    second = provider.requests[1]["body"]
+    assert second["thinking"] == {"type": "enabled"}
+    assistant = [m for m in second["messages"] if m["role"] == "assistant"]
+    assert assistant[0]["reasoning_content"] == "I should search for revenue first."
+    assert assistant[0]["tool_calls"][0]["id"] == "call_a"
+    first_user = [
+        m for m in provider.requests[0]["body"]["messages"] if m["role"] != "system"
+    ]
+    assert all("reasoning_content" not in m for m in first_user)
+
+
+def test_reasoning_content_is_kept_on_the_reply(provider):
+    from gotham.infrastructure.llm.factory import build_filings_chat_llm
+
+    provider.replies = [
+        _openai({"role": "assistant", "content": "x", "reasoning_content": "why"}, 1)
+    ]
+    reply = build_filings_chat_llm(provider="deepseek").invoke("hi")
+    assert reply.reasoning_content == "why"
