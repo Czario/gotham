@@ -3,9 +3,17 @@
     "kind": "function",
     "signature": "(stmt: 'Optional[str]') -> 'Optional[str]'"
   },
+  "cik_variants": {
+    "kind": "function",
+    "signature": "(cik: 'Any') -> 'list[str]'"
+  },
   "normalize_quarter": {
     "kind": "function",
     "signature": "(q: 'Optional[Any]') -> 'Optional[str]'"
+  },
+  "pad_cik": {
+    "kind": "function",
+    "signature": "(cik: 'Any') -> 'str'"
   },
   "parse_form_selection": {
     "kind": "function",

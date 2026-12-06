@@ -110,6 +110,29 @@ DEFAULT_XBRL_FORMS = ["10-K", "10-K/A", "10-Q", "10-Q/A", "20-F", "20-F/A"]
 ALL_EARNINGS_FORMS = ["8-K", "6-K"]
 
 
+def pad_cik(cik: Any) -> str:
+    """A numeric CIK zero-padded to 10 digits; anything else stripped, as given."""
+    s = str(cik or "").strip()
+    return s.zfill(10) if s.isdigit() else s
+
+
+def cik_variants(cik: Any) -> list[str]:
+    """Padded, unpadded and as-given forms of a numeric CIK, for lookups that
+    must also match legacy unpadded rows; ``[cik]`` when it is not numeric."""
+    s = str(cik or "").strip()
+    if not s:
+        return []
+    if s.isdigit():
+        return list(dict.fromkeys([s.zfill(10), s.lstrip("0") or "0", s]))
+    return [s]
+
+
+#: Periodic reports filed with XBRL financial statements (originals and amendments).
+XBRL_REPORT_FORMS = frozenset(DEFAULT_XBRL_FORMS)
+#: Earnings releases: 8-K (US issuers) and 6-K (foreign private issuers), with amendments.
+EARNINGS_RELEASE_FORMS = frozenset({"8-K", "8-K/A", "6-K", "6-K/A"})
+
+
 def parse_form_selection(raw_form: Optional[str]) -> Dict[str, Any]:
     """Parse ``--form`` into XBRL forms and earnings (8-K/6-K) forms.
 
