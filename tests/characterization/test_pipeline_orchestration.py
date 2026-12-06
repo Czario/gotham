@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import time
 from typing import Any, Callable
 
 import pytest
@@ -262,11 +263,13 @@ FILINGS_ORDER = [
 ]
 
 
-def _filings(monkeypatch, updates: dict[str, Update] | None = None):
+def _filings(
+    monkeypatch, updates: dict[str, Update] | None = None, guidance=None, **kw
+):
     from gotham.application.filings import pipeline
     from gotham.infrastructure.config import filings as config
 
-    monkeypatch.setattr(config, "GUIDANCE_ENABLED", False)
+    monkeypatch.setattr(config, "GUIDANCE_ENABLED", guidance is not None)
     rec = Recorder()
     updates = updates or {}
     factories = {
@@ -290,7 +293,11 @@ def _filings(monkeypatch, updates: dict[str, Update] | None = None):
         return rec.node(name, updates.get(name))
 
     monkeypatch.setattr(pipeline, "make_validate_node", make_validate)
-    return pipeline.build_filing_graph(object()), rec
+    if guidance is not None:
+        monkeypatch.setattr(
+            pipeline, "make_guidance_extract_node", lambda **k: guidance
+        )
+    return pipeline.build_filing_graph(object(), **kw), rec
 
 
 def test_filings_happy_path_follows_the_routing_table(monkeypatch):
@@ -431,3 +438,72 @@ def test_transient_failures_of_other_steps_are_still_retried(monkeypatch):
     graph, rec = _filings(monkeypatch, {"decide": flaky})
     graph.invoke({"cik": "1"})
     assert rec.order.count("decide") == 2
+
+
+def _filings_with_guidance(monkeypatch, updates, guidance_fn, **kw):
+    return _filings(monkeypatch, updates, guidance=guidance_fn, **kw)
+
+
+def _blocking_guidance():
+    from gotham.harness.orchestration import deadline
+
+    started, stopped = threading.Event(), threading.Event()
+
+    def guidance(state):
+        started.set()
+        try:
+            while True:
+                deadline.check_budget()
+                time.sleep(0.01)
+        finally:
+            stopped.set()
+
+    return guidance, started, stopped
+
+
+@pytest.mark.parametrize("failing", ["validate", "decide"])
+def test_guidance_thread_is_cancelled_when_the_run_ends_early(monkeypatch, failing):
+    """HAR-9 (D-89): every END route cancels the background guidance task."""
+    guidance, started, stopped = _blocking_guidance()
+    graph, _ = _filings_with_guidance(
+        monkeypatch,
+        {
+            "normalize_bundle": lambda s: {**s, "status": "normalized"},
+            failing: lambda s: {**s, "status": "failed"},
+        },
+        guidance,
+    )
+    graph.invoke({"cik": "1"})
+    assert started.wait(5) and stopped.wait(5)
+
+
+def test_guidance_join_times_out_and_cancels(monkeypatch):
+    guidance, started, stopped = _blocking_guidance()
+    graph, rec = _filings_with_guidance(
+        monkeypatch,
+        {
+            "normalize_bundle": lambda s: {**s, "status": "normalized"},
+            "persist": lambda s: {**s, "status": "saved"},
+        },
+        guidance,
+        guidance_timeout_s=0.1,
+    )
+    graph.invoke({"cik": "1"})
+    assert stopped.wait(5)
+    saved = rec.seen("save_guidance")
+    assert saved["guidance_records"] == []
+    assert "timed out" in saved["guidance_extract"]["error"]
+    assert "_guidance_future" not in saved
+
+
+def test_guidance_result_is_joined_when_ready(monkeypatch):
+    graph, rec = _filings_with_guidance(
+        monkeypatch,
+        {
+            "normalize_bundle": lambda s: {**s, "status": "normalized"},
+            "persist": lambda s: {**s, "status": "saved"},
+        },
+        lambda s: {**s, "guidance_records": [{"g": 1}], "guidance_extract": {"n": 1}},
+    )
+    graph.invoke({"cik": "1"})
+    assert rec.seen("save_guidance")["guidance_records"] == [{"g": 1}]
