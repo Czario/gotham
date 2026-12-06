@@ -1,0 +1,63 @@
+[
+  [
+    "connect",
+    "mongodb://localhost:27017/",
+    {
+      "serverSelectionTimeoutMS": 5000
+    }
+  ],
+  [
+    "db",
+    "normalize_data"
+  ],
+  [
+    "update",
+    "313233343536373839303132",
+    {
+      "$set": {
+        "status": "processing"
+      }
+    }
+  ],
+  [
+    "closed"
+  ],
+  [
+    "connect",
+    "mongodb://m:1/",
+    {
+      "serverSelectionTimeoutMS": 5000
+    }
+  ],
+  [
+    "db",
+    "dbx"
+  ],
+  [
+    "update",
+    "313233343536373839303132",
+    {
+      "$set": {
+        "sec_period_of_report": "FY24",
+        "status": "completed"
+      }
+    }
+  ],
+  [
+    "closed"
+  ],
+  [
+    "connect",
+    "mongodb://m:1/",
+    {
+      "serverSelectionTimeoutMS": 5000
+    }
+  ],
+  [
+    "db",
+    "dbx"
+  ],
+  [
+    "closed"
+  ]
+]

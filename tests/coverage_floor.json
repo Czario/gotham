@@ -1,7 +1,6 @@
 {
   "files": {
     "earnings_agents/nodes/detect.py": 50.0,
-    "earnings_agents/progress.py": 64.4,
     "normalization/src/data_normalization_service/__init__.py": 100.0,
     "normalization/src/data_normalization_service/database/__init__.py": 100.0,
     "normalization/src/data_normalization_service/database/tracker.py": 22.1,
@@ -155,8 +154,8 @@
     "src/gotham/infrastructure/storage/mongo/guidance_store.py": 87.1,
     "src/gotham/infrastructure/storage/mongo/normalization_repos.py": 45.3,
     "src/gotham/infrastructure/storage/mongo/validation_reports.py": 56.7,
-    "src/gotham/infrastructure/storage/redis/client.py": 86.7,
-    "src/gotham/infrastructure/storage/redis/progress.py": 82.7,
+    "src/gotham/infrastructure/storage/redis/client.py": 94.1,
+    "src/gotham/infrastructure/storage/redis/progress.py": 89.4,
     "src/gotham/infrastructure/storage/redis/queue.py": 93.5,
     "src/gotham/infrastructure/verification/sec_html_gate.py": 72.2,
     "src/gotham/infrastructure/xbrl/arelle_logging.py": 100.0,
@@ -172,17 +171,19 @@
     "src/gotham/interface/cli/earnings.py": 20.7,
     "src/gotham/interface/cli/earnings_backfill.py": 8.5,
     "src/gotham/interface/cli/earnings_failures.py": 18.3,
-    "src/gotham/interface/cli/earnings_ui.py": 31.0,
+    "src/gotham/interface/cli/earnings_ui.py": 34.3,
     "src/gotham/interface/cli/filings_cli.py": 51.1,
     "src/gotham/interface/cli/filings_presenter.py": 71.2,
     "src/gotham/interface/cli/progress_ui.py": 33.9,
     "src/gotham/interface/cli/sec_scraper.py": 46.3,
     "src/gotham/interface/composition.py": 100.0,
     "src/gotham/interface/scripts/backfill_guidance_period_type.py": 96.2,
-    "src/gotham/interface/workers/earnings_worker.py": 55.1,
+    "src/gotham/interface/workers/base.py": 96.6,
+    "src/gotham/interface/workers/earnings_progress.py": 85.7,
+    "src/gotham/interface/workers/earnings_worker.py": 84.6,
     "src/gotham/interface/workers/run_all.py": 37.1,
-    "src/gotham/interface/workers/xbrl_worker.py": 48.6,
+    "src/gotham/interface/workers/xbrl_worker.py": 77.7,
     "worker_10kq.py": 77.8
   },
-  "total": 63.4
+  "total": 64.1
 }

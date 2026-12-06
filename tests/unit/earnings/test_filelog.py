@@ -11,7 +11,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from gotham.infrastructure.observability.run_log_file import RunLogFile
-from earnings_agents.progress import WorkerProgressPublisher
+from gotham.interface.workers.earnings_progress import (
+    EarningsProgressPublisher as WorkerProgressPublisher,
+)
 
 
 class TestRunLogFile(unittest.TestCase):

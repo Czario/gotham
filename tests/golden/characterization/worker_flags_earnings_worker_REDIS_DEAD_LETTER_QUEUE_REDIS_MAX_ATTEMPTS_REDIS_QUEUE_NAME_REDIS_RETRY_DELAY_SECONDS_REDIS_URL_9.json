@@ -1,0 +1,10 @@
+{
+  "dead_letter_queue": "envdlq",
+  "max_attempts": 9,
+  "once": false,
+  "poll_timeout": 5,
+  "queue_name": "envq",
+  "redis_url": "redis://env:1/2",
+  "retry_delay": 11,
+  "statements": null
+}

@@ -1,0 +1,83 @@
+{
+  "events": [
+    [
+      "sec:worker:events",
+      {
+        "elapsed_ms": null,
+        "event": "worker_progress",
+        "kind": "step_start",
+        "load_request_id": null,
+        "message": "\u25ba load concepts",
+        "node": "load_concepts_node",
+        "ticker": "AAPL",
+        "timestamp": "<ts>"
+      }
+    ],
+    [
+      "sec:worker:events",
+      {
+        "elapsed_ms": null,
+        "event": "worker_progress",
+        "kind": "step_start",
+        "load_request_id": null,
+        "message": "\u25ba custom thing",
+        "node": "custom_thing_node",
+        "ticker": "AAPL",
+        "timestamp": "<ts>"
+      }
+    ],
+    [
+      "sec:worker:events",
+      {
+        "elapsed_ms": null,
+        "event": "worker_progress",
+        "kind": "call_llm",
+        "load_request_id": null,
+        "message": "[llm]  chunk 1/1  \u2192 calling llm  (deepseek)",
+        "node": "call",
+        "ticker": "AAPL",
+        "timestamp": "<ts>"
+      }
+    ],
+    [
+      "sec:worker:events",
+      {
+        "elapsed_ms": null,
+        "event": "worker_progress",
+        "kind": "call_industry",
+        "load_request_id": null,
+        "message": "[industry]  context injected",
+        "node": "call",
+        "ticker": "AAPL",
+        "timestamp": "<ts>"
+      }
+    ],
+    [
+      "sec:worker:events",
+      {
+        "elapsed_ms": null,
+        "event": "worker_progress",
+        "kind": "call",
+        "load_request_id": null,
+        "message": "[db]  query normalized_concepts",
+        "node": "call",
+        "ticker": "AAPL",
+        "timestamp": "<ts>"
+      }
+    ],
+    [
+      "sec:worker:events",
+      {
+        "elapsed_ms": null,
+        "event": "worker_progress",
+        "kind": "call_llm",
+        "load_request_id": null,
+        "message": "LLM step \u2192 done",
+        "node": "call",
+        "ticker": "AAPL",
+        "timestamp": "<ts>"
+      }
+    ]
+  ],
+  "llm_calls": 1
+}

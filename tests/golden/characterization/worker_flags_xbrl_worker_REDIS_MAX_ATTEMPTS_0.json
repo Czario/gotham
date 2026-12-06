@@ -1,0 +1,10 @@
+{
+  "dead_letter_queue": "sec:filings:dlq:10kq",
+  "max_attempts": 1,
+  "once": false,
+  "poll_timeout": 5,
+  "queue_name": "sec:filings:10kq",
+  "redis_url": "redis://localhost:6379/0",
+  "retry_delay": 5,
+  "verbose": false
+}
