@@ -8,6 +8,30 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-81. OBS-2: one replayable transcript per agent loop run. Behavior change (new output only).**
+Before: prompts, model replies and tool results were never stored (the
+filings audit log had tool args only); no correlation id outside
+`session.jsonl`.
+After: `harness/tracing/transcripts.py` defines `TranscriptRecord`: run_id
+(the OBS-1 run context), agent, ticker, `prompt_hash` (sha256 of the system
+prompt), model (as the provider reported it, else the configured one), the
+full message transcript (type, content, tool calls with args and ids, tool
+call ids, usage), `tool_io` (every tool call: step, name, args, id, valid,
+reply, including the final step's replies, which the transcript alone
+lacks), that loop's usage records, steps, outcome (`finalized` /
+`no_result` / `error`), result, error, start/end times. The engine emits one
+at the end of every `run_loop`, also when the loop raises (then re-raises).
+Each text is capped at `MAX_CONTENT_CHARS = 200_000` and the record flagged
+`truncated`, keeping documents far below MongoDB's 16 MB limit. Sinks as in
+OBS-1; without one a one-line summary goes to `gotham.transcripts` at DEBUG.
+The workers' installer is now `install_run_records` (renamed from D-80's
+`install_usage_store`): it registers `MongoUsageSink` and
+`MongoTranscriptSink` (`agent_transcripts`), replacing earlier ones. These
+transcripts are the input EVAL-1 needs for new cassettes/golden cases.
+Tests: `tests/harness/test_transcripts.py` (filings run with tool I/O and
+usage, earnings no-result run, provider error, capping),
+`test_install_run_records_*`.
+
 **D-80. OBS-1: one usage record per model call, stored by the workers. Behavior change (new output only).**
 Before: no token, latency, cost or model id was recorded for any agent call;
 `usage_metadata` was ignored (only passed to ADK's own telemetry).

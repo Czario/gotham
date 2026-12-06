@@ -42,6 +42,7 @@ from gotham.harness.context.assembly import (
 )
 from gotham.harness.adk_runtime import CallerThread, run_on_adk
 from gotham.harness.loop.policies import LoopPolicy, LoopState
+from gotham.harness.tracing import transcripts
 from gotham.harness.tracing import usage as usage_records
 
 _APP = "gotham"
@@ -60,6 +61,8 @@ class _Run:
         self.bound_llm = bound_llm
         self.system_prompt = system_prompt
         self.calls: dict[str, tuple[str, dict]] = {}  # adk id -> (kind, call)
+        self.usage: list[dict[str, Any]] = []  # this loop's usage records (OBS-2)
+        self.tool_io: list[dict[str, Any]] = []  # every tool call and reply
         self.consumed = (
             1  # ADK contents already in the transcript (the first user turn)
         )
@@ -150,18 +153,22 @@ class _Run:
         try:
             response = policy.call_model(state, self.bound_llm, state.transcript)
         except Exception as exc:
-            usage_records.emit(
+            self._record_usage(
                 usage_records.failed_record(
                     exc, latency_ms=(time.perf_counter() - t0) * 1000, **who
                 )
             )
             raise
-        usage_records.emit(
+        self._record_usage(
             usage_records.record_from_response(
                 response, latency_ms=(time.perf_counter() - t0) * 1000, **who
             )
         )
         return response
+
+    def _record_usage(self, record: usage_records.UsageRecord) -> None:
+        self.usage.append(record.to_doc())
+        usage_records.emit(record)
 
     def after_invocation(self) -> Optional[str]:
         """An ADK invocation ended: the next user message, or None to stop."""
@@ -183,8 +190,20 @@ class _Run:
         if self.policy.stop_after_finalize and self.state.final_result is not None:
             return ""  # the legacy loop stopped reading the turn here
         if kind == "invalid":
-            return self.policy.invalid_call_reply(self.state, call)
-        return self.policy.run_tool_call(self.state, call)
+            reply = self.policy.invalid_call_reply(self.state, call)
+        else:
+            reply = self.policy.run_tool_call(self.state, call)
+        self.tool_io.append(
+            {
+                "step": self.state.step,
+                "name": call.get("name"),
+                "args": call.get("args"),
+                "id": call.get("id"),
+                "valid": kind != "invalid",
+                "result": reply,
+            }
+        )
+        return reply
 
     # ── callbacks ────────────────────────────────────────────────────────
     async def before_model(
@@ -343,5 +362,44 @@ def run_loop(
                 pass
             message = await caller.call(run.after_invocation)
 
-    run_on_adk(drive)
-    return policy.finish(state)
+    started = transcripts._now()
+    try:
+        run_on_adk(drive)
+        result = policy.finish(state)
+    except Exception as exc:
+        _emit_transcript(
+            run, started, outcome="error", error=f"{type(exc).__name__}: {exc}"
+        )
+        raise
+    _emit_transcript(
+        run,
+        started,
+        outcome="no_result" if result is None else "finalized",
+        result=result,
+    )
+    return result
+
+
+def _emit_transcript(run: _Run, started: Any, *, outcome: str, **extra: Any) -> None:
+    """One replayable transcript per loop run (OBS-2, D-81); never raises."""
+    try:
+        policy, state = run.policy, run.state
+        transcripts.emit(
+            transcripts.build_record(
+                run_id=usage_records.current_run_id(),
+                agent=str(getattr(policy, "finalize_name", type(policy).__name__)),
+                ticker=getattr(policy, "ticker", None),
+                system_prompt=run.system_prompt,
+                model=next((u["model"] for u in run.usage if u.get("model")), None)
+                or _model_name(run.bound_llm),
+                messages=list(state.transcript),
+                tool_io=run.tool_io,
+                usage=run.usage,
+                outcome=outcome,
+                steps=state.step,
+                started=started,
+                **extra,
+            )
+        )
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger(__name__).warning("transcript not recorded: %s", exc)

@@ -92,7 +92,7 @@ def _setup(monkeypatch, w, script, outcomes):
     monkeypatch.setattr(gate, "log_chromium_sandbox_status", lambda *a, **k: None)
     import gotham.interface.composition as composition
 
-    monkeypatch.setattr(composition, "install_usage_store", lambda *a, **k: None)
+    monkeypatch.setattr(composition, "install_run_records", lambda *a, **k: None)
     return log
 
 

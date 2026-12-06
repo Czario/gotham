@@ -83,21 +83,41 @@ def test_mongo_sink_errors_propagate_to_emit_which_logs_them():
         sink(_rec())
 
 
-def test_install_usage_store_registers_one_sink(monkeypatch):
-    from gotham.harness.tracing import usage
+def test_install_run_records_registers_one_set_of_sinks(monkeypatch):
+    from gotham.harness.tracing import transcripts, usage
     from gotham.interface import composition
+    from gotham.infrastructure.observability.usage_store import TRANSCRIPT_COLLECTION
 
     monkeypatch.setenv("LLM_PRICES", "deepseek-chat=1:2")
-    first, second = _Coll(), _Coll()
-    composition.install_usage_store({USAGE_COLLECTION: first})
-    composition.install_usage_store({USAGE_COLLECTION: second})  # replaces
+    first = {USAGE_COLLECTION: _Coll(), TRANSCRIPT_COLLECTION: _Coll()}
+    second = {USAGE_COLLECTION: _Coll(), TRANSCRIPT_COLLECTION: _Coll()}
+    composition.install_run_records(first)
+    composition.install_run_records(second)  # replaces
     try:
         usage.emit(_rec())
+        transcripts.emit(
+            transcripts.build_record(
+                run_id="r",
+                agent="a",
+                ticker=None,
+                system_prompt="S",
+                model=None,
+                messages=[],
+                tool_io=[],
+                usage=[],
+                outcome="no_result",
+                steps=0,
+            )
+        )
     finally:
-        composition._USAGE_SINK_REMOVE()
-        composition._USAGE_SINK_REMOVE = None
-    assert first.docs == [] and len(second.docs) == 1
-    assert second.docs[0]["cost_usd"] == pytest.approx(0.6 + 0.4 + 1.0)
+        composition.remove_run_records()
+    assert (
+        first[USAGE_COLLECTION].docs == [] and first[TRANSCRIPT_COLLECTION].docs == []
+    )
+    assert second[USAGE_COLLECTION].docs[0]["cost_usd"] == pytest.approx(
+        0.6 + 0.4 + 1.0
+    )
+    assert second[TRANSCRIPT_COLLECTION].docs[0]["outcome"] == "no_result"
 
 
 def test_llm_prices_reads_the_environment_and_rejects_bad_arity(monkeypatch):
@@ -130,18 +150,19 @@ def test_require_chromium_sandbox_switch(monkeypatch):
     assert settings.env_bool("SOME_STRICT_FLAG", default=True, strict=True) is True
 
 
-def test_install_usage_store_defaults_to_the_configured_database(monkeypatch):
+def test_install_run_records_defaults_to_the_configured_database(monkeypatch):
     from gotham.interface import composition
     from gotham.infrastructure.storage.mongo import client
 
     coll = _Coll()
     monkeypatch.setattr(
-        client, "get_database", lambda *a, **k: {USAGE_COLLECTION: coll}
+        client,
+        "get_database",
+        lambda *a, **k: {USAGE_COLLECTION: coll, "agent_transcripts": _Coll()},
     )
-    sink = composition.install_usage_store()
+    usage_sink, _ = composition.install_run_records()
     try:
-        sink(_rec())
+        usage_sink(_rec())
     finally:
-        composition._USAGE_SINK_REMOVE()
-        composition._USAGE_SINK_REMOVE = None
+        composition.remove_run_records()
     assert len(coll.docs) == 1

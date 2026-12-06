@@ -118,6 +118,7 @@
     "src/gotham/harness/tools/sandbox.py": 100.0,
     "src/gotham/harness/tools/schema.py": 97.3,
     "src/gotham/harness/tracing/hooks.py": 93.1,
+    "src/gotham/harness/tracing/transcripts.py": 96.4,
     "src/gotham/harness/tracing/usage.py": 100.0,
     "src/gotham/infrastructure/config/earnings.py": 100.0,
     "src/gotham/infrastructure/config/filings.py": 96.4,
@@ -189,5 +190,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 77.9,
     "worker_10kq.py": 77.8
   },
-  "total": 65.0
+  "total": 65.1
 }

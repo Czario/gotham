@@ -1,4 +1,4 @@
-"""Usage records priced and stored in MongoDB (OBS-1, D-80).
+"""Usage records and agent transcripts stored in MongoDB (OBS-1 D-80, OBS-2 D-81).
 
 ``MongoUsageSink`` is registered by the interface layer with
 ``harness.tracing.usage.add_usage_sink``; it inserts one document per model
@@ -11,9 +11,11 @@ from __future__ import annotations
 import dataclasses
 from typing import Any, Mapping
 
+from gotham.harness.tracing.transcripts import TranscriptRecord
 from gotham.harness.tracing.usage import UsageRecord
 
 USAGE_COLLECTION = "llm_usage"
+TRANSCRIPT_COLLECTION = "agent_transcripts"
 
 Prices = Mapping[str, tuple[float, float, float]]
 
@@ -45,4 +47,24 @@ class MongoUsageSink:
         self._collection.insert_one(price_record(record, self._prices).to_doc())
 
 
-__all__ = ["USAGE_COLLECTION", "MongoUsageSink", "price_record"]
+class MongoTranscriptSink:
+    """Insert each agent transcript into ``db[agent_transcripts]``.
+
+    Message and tool texts are already capped (``transcripts.MAX_CONTENT_CHARS``)
+    so a document stays well under MongoDB's 16 MB limit for normal runs.
+    """
+
+    def __init__(self, db: Any) -> None:
+        self._collection = db[TRANSCRIPT_COLLECTION]
+
+    def __call__(self, record: TranscriptRecord) -> None:
+        self._collection.insert_one(record.to_doc())
+
+
+__all__ = [
+    "TRANSCRIPT_COLLECTION",
+    "USAGE_COLLECTION",
+    "MongoTranscriptSink",
+    "MongoUsageSink",
+    "price_record",
+]
