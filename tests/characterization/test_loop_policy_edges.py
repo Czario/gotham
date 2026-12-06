@@ -41,15 +41,21 @@ def progress():
 # ── filings ──────────────────────────────────────────────────────────────────
 
 
-def test_filings_returns_none_when_no_model_can_be_built(monkeypatch, caplog):
+def test_filings_fails_loudly_when_no_model_can_be_built(monkeypatch):
+    """HAR-16 (D-93): no model is a ConfigError, not a silent "no result"."""
+    import pytest
+
+    from gotham.domain.errors import ConfigError
     from gotham.harness.loop import filings_loop
 
     def broken(role=None):
         raise ValueError("no provider configured")
 
     monkeypatch.setattr(filings_loop, "build_chat_llm", broken)
-    assert filings_loop.run_agent_loop("S", "M", [search], ticker="AAPL") is None
-    assert "Agent loop unavailable for AAPL: no provider configured" in caplog.text
+    with pytest.raises(
+        ConfigError, match="agent loop unavailable for AAPL: no provider"
+    ):
+        filings_loop.run_agent_loop("S", "M", [search], ticker="AAPL")
 
 
 def test_filings_after_tool_callback_replaces_the_result():
@@ -177,15 +183,19 @@ def _earnings(monkeypatch, llm, **kw):
     return earnings_loop.run_agent_loop("S", "M", [search], **kw)
 
 
-def test_earnings_returns_none_when_no_model_can_be_built(monkeypatch, caplog):
+def test_earnings_fails_loudly_when_no_model_can_be_built(monkeypatch):
+    """HAR-16 (D-93)."""
+    import pytest
+
+    from gotham.domain.errors import ConfigError
     from gotham.harness.loop import earnings_loop
 
     def broken():
         raise ValueError("no provider configured")
 
     monkeypatch.setattr(earnings_loop, "build_chat_llm", broken)
-    assert earnings_loop.run_agent_loop("S", "M", [search], ticker="AAPL") is None
-    assert "Agent loop unavailable for AAPL: no provider configured" in caplog.text
+    with pytest.raises(ConfigError, match="agent loop unavailable for AAPL"):
+        earnings_loop.run_agent_loop("S", "M", [search], ticker="AAPL")
 
 
 def test_earnings_long_tool_args_are_shortened_in_progress(monkeypatch, progress):

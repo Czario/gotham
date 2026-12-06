@@ -633,8 +633,9 @@ def main(argv: list[str] | None = None) -> None:
     )
 
     log_chromium_sandbox_status("worker-8k", keep_warm=False)
-    from gotham.interface.composition import install_run_records
+    from gotham.interface.composition import check_agent_provider, install_run_records
 
+    check_agent_provider("earnings")  # HAR-16: fail at startup, not per job
     install_run_records()  # OBS-1/OBS-2: llm_usage + agent_transcripts in Mongo
     logger.info(
         "Gotham earnings worker (8-K, 8-K/A, 6-K, 6-K/A, IR PDFs) listening on Redis queue '%s'",

@@ -148,9 +148,11 @@ def test_missing_deepseek_key_fails_at_build_time(profile, monkeypatch):
 
 @pytest.mark.parametrize("profile", ["filings", "earnings"])
 def test_gemini_provider_cannot_build_an_agent_model(profile, monkeypatch):
+    """A ConfigError since HAR-16 (D-93): never retried, never "no result"."""
+    from gotham.domain.errors import ConfigError
     from gotham.infrastructure.llm.factory import build_chat_llm
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ConfigError, match="gemini"):
         build_chat_llm(profile=profile, provider="gemini")
 
 

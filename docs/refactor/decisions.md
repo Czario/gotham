@@ -8,6 +8,24 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-93. HAR-16: a provider that cannot run the agent loops fails loudly. Behavior change.**
+Before: `build_chat_llm` raised `ValueError` for Gemini (and for a missing
+API key), and both agent loops turned that into `None`, i.e. "no result"
+from every agent; in filings that also blocked new concepts. Workers
+started normally.
+After: `build_chat_llm` raises `ConfigError` for Gemini; both loops re-raise
+any model-build `ValueError` as `ConfigError("agent loop unavailable for
+<ticker>: ...")` instead of returning `None`; the filings hierarchy step
+does not degrade a `ConfigError` (`FATAL_ERRORS`); the worker's text rule
+dead-letters "agent loop unavailable" / "cannot run the agent loops"; and
+both workers call `composition.check_agent_provider(profile)`
+(`factory.require_agent_provider`) at startup, so `LLM_PROVIDER=gemini`
+stops the worker before it takes a job. One-shot (non-agent) Gemini calls
+are unchanged.
+Tests: `tests/unit/infrastructure/test_agent_provider_check.py`; loop edge
+tests flipped (`*_fails_loudly_when_no_model_can_be_built`); the Gemini
+integration test expects `ConfigError`; one new failure-rules row.
+
 **D-92. HAR-15b: structured tool arguments are typed JSON. Behavior change.**
 Before: every finalize tool (`result_json`) and the hierarchy, fix-hierarchy,
 HTML-extract and breakdown tools (`rows_json`, `dims_json`, `concept_json`,

@@ -47,6 +47,14 @@ def company_profile_kwargs(html_dir: Any = None) -> dict[str, Any]:
 _RUN_RECORD_SINKS_REMOVE: list[Any] = []
 
 
+def check_agent_provider(profile: str) -> str:
+    """Refuse to start a worker whose provider cannot run the agent loops
+    (HAR-16, D-93)."""
+    from gotham.infrastructure.llm.factory import require_agent_provider
+
+    return require_agent_provider(profile)  # type: ignore[arg-type]
+
+
 def install_run_records(db: Any = None) -> tuple[Any, Any]:
     """Store run records in Mongo: one ``llm_usage`` document per model call
     (OBS-1, D-80), one ``agent_transcripts`` document per agent loop run

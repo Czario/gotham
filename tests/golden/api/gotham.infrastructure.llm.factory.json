@@ -27,6 +27,10 @@
     "kind": "function",
     "signature": "(*, profile: 'ProfileName' = 'filings', format_json: 'bool' = False, json_schema: 'dict[str, Any] | None' = None, request_timeout: 'float | None' = None, max_retries: 'int' = 2, provider: 'str | None' = None, model: 'str | None' = None, settings: 'Settings | None' = None) -> 'Any'"
   },
+  "require_agent_provider": {
+    "kind": "function",
+    "signature": "(profile: 'ProfileName' = 'filings') -> 'str'"
+  },
   "resolve_model_spec": {
     "kind": "function",
     "signature": "(*, profile: 'ProfileName' = 'filings', provider: 'str | None' = None, model: 'str | None' = None, role: 'str | None' = None, request_timeout: 'float | None' = None, max_retries: 'int | None' = None, registry: 'ModelRegistry | None' = None) -> 'ModelSpec'"
