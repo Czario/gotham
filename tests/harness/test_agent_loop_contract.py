@@ -131,16 +131,68 @@ def test_finalize_tool_is_bound_after_user_tools(loop):
     assert llm.calls[0].tool_names == ["echo", loop.finalize_name]
 
 
-def test_text_reply_with_json_ends_loop_and_is_recovered(loop):
-    llm = ScriptedChatModel([text('Here: {"k": 2}')])
-    assert loop.run(llm, []) == {"k": 2}
-    assert llm.call_count == 1
+def test_har4_text_reply_with_json_is_nudged_to_finalize(loop):
+    """HAR-4 (D-85): a plain-text answer does not end the loop; the model is
+    asked to call the finalize tool, and a finalize call ends it."""
+    llm = ScriptedChatModel(
+        [text('Here: {"k": 2}'), finalize({"k": 3}, loop.finalize_name)]
+    )
+    assert loop.run(llm, []) == {"k": 3}
+    assert llm.call_count == 2
+    nudge = llm.calls[1].messages[-1]
+    assert isinstance(nudge, HumanMessage) and loop.finalize_name in nudge.content
 
 
-def test_text_reply_mentioning_finalize_ends_loop_without_result(loop):
-    llm = ScriptedChatModel([text("I will finalize now.")])
-    assert loop.run(llm, []) is None
-    assert llm.call_count == 1
+def test_har4_text_reply_mentioning_finalize_is_nudged(loop):
+    llm = ScriptedChatModel(
+        [text("I will finalize now."), finalize({"k": 1}, loop.finalize_name)]
+    )
+    assert loop.run(llm, []) == {"k": 1}
+    assert llm.call_count == 2
+
+
+def test_har4_text_json_is_still_recovered_when_the_model_never_finalizes(loop):
+    llm = ScriptedChatModel([text('Here: {"k": 2}')], repeat_last=True)
+    assert loop.run(llm, [], max_steps=3) == {"k": 2}
+
+
+def test_har4_filings_recovered_json_must_pass_the_validator():
+    from gotham.harness.loop.filings_loop import run_agent_loop
+
+    seen = []
+
+    def validator(parsed):
+        seen.append(parsed)
+        return None if parsed.get("ok") else "missing ok"
+
+    bad = ScriptedChatModel([text('{"ok": false}')], repeat_last=True)
+    assert (
+        run_agent_loop("S", "M", [], chat_llm=bad, finalize_validator=validator) is None
+    )
+    good = ScriptedChatModel([text('{"ok": true}')], repeat_last=True)
+    assert run_agent_loop(
+        "S", "M", [], chat_llm=good, finalize_validator=validator
+    ) == {"ok": True}
+    assert seen == [{"ok": False}, {"ok": True}]
+
+
+def test_har4_earnings_default_recovery_handles_nested_evidence(monkeypatch):
+    from gotham.harness.loop import earnings_loop as ea
+
+    reply = text(
+        'Final: {"revenue": 1300, "__scale__": "millions", '
+        '"__evidence__": {"revenue": "Revenue 1,300"}}'
+    )
+    llm = ScriptedChatModel([reply], repeat_last=True)
+    monkeypatch.setattr(ea, "build_chat_llm", lambda: llm)
+    out = ea.run_agent_loop(
+        "S", "M", [], max_steps=2, parse_final_result=__import__("json").loads
+    )
+    assert out == {
+        "revenue": 1300,
+        "__scale__": "millions",
+        "__evidence__": {"revenue": "Revenue 1,300"},
+    }
 
 
 def test_unparseable_finalize_is_reported_and_loop_continues(loop):
@@ -486,3 +538,19 @@ def test_har3_other_provider_errors_keep_their_type(loop):
     with pytest.raises(AgentProviderError) as info:
         loop.run(llm, [])
     assert not isinstance(info.value, AgentContextOverflowError)
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        ("no json here", None),
+        ('{broken then {"a": 1}', '{"a": 1}'),
+        ('{"a": 1} and later {"b": {"c": 2}}', '{"b": {"c": 2}}'),
+        ("only {", None),
+    ],
+)
+def test_har4_last_json_object(reply, expected):
+    from gotham.harness.models.llm_json import LastJsonObject
+
+    match = LastJsonObject().search(reply)
+    assert (match.group() if match else None) == expected

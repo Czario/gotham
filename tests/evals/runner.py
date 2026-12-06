@@ -115,7 +115,16 @@ def run_task(task: dict, *, live: bool | None = None) -> EvalResult:
 
     live = live_mode() if live is None else live
     mode = "live" if live else "replay"
-    model = None if live else ScriptedChatModel([_turn(t) for t in task["transcript"]])
+    model = (
+        None
+        if live
+        else ScriptedChatModel(
+            [_turn(t) for t in task["transcript"]],
+            # the model keeps giving its last reply (e.g. a text answer nudged
+            # until the step cap, HAR-4 D-85)
+            repeat_last=bool(task.get("repeat_last", False)),
+        )
+    )
     if live and task["agent"] == "filings_loop":
         from gotham.infrastructure.llm.factory import (
             build_filings_chat_llm as build_chat_llm,

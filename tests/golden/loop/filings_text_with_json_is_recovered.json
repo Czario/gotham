@@ -15,6 +15,36 @@
         "tool_calls": null,
         "type": "HumanMessage"
       }
+    ],
+    [
+      {
+        "content": "SYSTEM {x}",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "SystemMessage"
+      },
+      {
+        "content": "START",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      },
+      {
+        "content": "done: {\"r\": 5}",
+        "invalid_tool_calls": [],
+        "tool_call_id": null,
+        "tool_calls": [],
+        "type": "AIMessage"
+      },
+      {
+        "content": "Call finalize_review with your result as JSON; a plain-text answer is not accepted.",
+        "invalid_tool_calls": null,
+        "tool_call_id": null,
+        "tool_calls": null,
+        "type": "HumanMessage"
+      }
     ]
   ],
   "events": [
@@ -22,17 +52,47 @@
       "event": "llm_step",
       "provider": "deepseek",
       "step": 1
+    },
+    {
+      "event": "llm_step",
+      "provider": "deepseek",
+      "step": 2
+    },
+    {
+      "args": {
+        "result_json": "{\"r\": 5}"
+      },
+      "event": "tool_call",
+      "step": 2,
+      "tool": "finalize_review"
+    },
+    {
+      "event": "finalize",
+      "keys": [
+        "r"
+      ],
+      "step": 2,
+      "tool": "finalize_review"
     }
   ],
   "report_call": [],
   "report_detail": [
-    "calling deepseek..."
+    "calling deepseek...",
+    "calling deepseek...",
+    "finalizing..."
   ],
   "result": {
     "r": 5
   },
   "side_effects": [],
   "tool_names": [
+    [
+      "search",
+      "read_lines",
+      "explode",
+      "propose_hierarchy",
+      "finalize_review"
+    ],
     [
       "search",
       "read_lines",

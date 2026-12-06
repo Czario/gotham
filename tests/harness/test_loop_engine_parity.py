@@ -102,8 +102,13 @@ SCENARIOS: dict[str, dict[str, Any]] = {
         "repeat_last": True,
         "max_steps": 4,
     },
-    "text_with_json_is_recovered": {"script": lambda f: [text('done: {"r": 5}')]},
-    "text_mentions_finalize": {"script": lambda f: [text("I will finalize now")]},
+    # HAR-4 (D-85): a text answer is nudged to the finalize call (golden updated)
+    "text_with_json_is_recovered": {
+        "script": lambda f: [text('done: {"r": 5}'), finalize({"r": 5}, f)]
+    },
+    "text_mentions_finalize": {
+        "script": lambda f: [text("I will finalize now"), finalize({"r": 6}, f)]
+    },
     "unknown_and_failing_tools": {
         "script": lambda f: [
             tool_calls(("nope", {"x": 1}), ("explode", {"reason": "r"})),

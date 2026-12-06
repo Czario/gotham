@@ -25,7 +25,8 @@ Owner OK for Stage 5 ("continue"). Order from `02-plan.md` §5; one
 | OBS-3 | failed/retried/dead-lettered jobs left no record; `earnings-failures` read a dead collection → run record per terminal job state in `pipeline_runs` (shared run id); CLI reads it | D-82 | `65471c2` |
 | EVAL-1 | held: needs ≈50 real documents run live (`make eval-live`, keys, cost) and owner-labelled expected outputs; cannot be produced offline without inventing expectations. OBS-2 transcripts (`agent_transcripts`) now capture each run's inputs/replies for building cases | — | — |
 | HAR-1 | history only grew until the provider refused → token estimate + `LLM_CONTEXT_TOKENS` budget; consumed tool results stubbed oldest first; typed overflow before sending | D-83 | `d70fe76` |
-| HAR-2 | Ollama window 4096 < prompts (silent truncation) → default 32768, refused below 16384, agent budget capped to the window | D-84 | (this commit) |
+| HAR-2 | Ollama window 4096 < prompts (silent truncation) → default 32768, refused below 16384, agent budget capped to the window | D-84 | `0d6fff1` |
+| HAR-4 (KB-12) | a text reply with `{`/"finalize" ended the loop and skipped the validator; earnings recovery missed `__evidence__` → nudged to finalize; recovered JSON validated; nested-object recovery | D-85 | `93336cc` |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK), in progress
