@@ -19,11 +19,11 @@ class GroqRateLimiter:
         Maximum requests per 60-second sliding window.
     tpm:
         Maximum tokens (input + output) per 60-second sliding window.
-    admit_oversize:
-        When ``True`` (filings behavior), clamps a single request's reservation
-        to ``tpm`` and admits after at most 3 wait cycles so an oversize prompt
-        cannot deadlock the worker.  When ``False`` (legacy earnings behavior,
-        KB-9 — fixed in Stage 5 EA-3), loops until ``estimated_tokens <= tpm``.
+
+    A single request's reservation is clamped to ``tpm`` and a waiting request
+    is admitted after at most 3 wait cycles, so an oversize prompt cannot
+    deadlock the worker (KB-9 fixed in EA-3, D-75: the earnings limiter used to
+    loop until ``estimated_tokens <= tpm``, i.e. forever).
     """
 
     _WINDOW: float = 60.0
@@ -32,12 +32,9 @@ class GroqRateLimiter:
         self,
         rpm: int,
         tpm: int,
-        *,
-        admit_oversize: bool = True,
     ) -> None:
         self._rpm = rpm
         self._tpm = tpm
-        self._admit_oversize = admit_oversize
         self._lock = threading.Lock()
         self._req_times: deque[float] = deque()
         self._tok_log: list[list[float | int]] = []
@@ -51,9 +48,7 @@ class GroqRateLimiter:
     def acquire(self, estimated_tokens: int) -> list[float | int]:
         """Block until the RPM and TPM budgets allow a new request."""
         effective_tokens = (
-            min(estimated_tokens, self._tpm)
-            if (self._admit_oversize and self._tpm > 0)
-            else estimated_tokens
+            min(estimated_tokens, self._tpm) if self._tpm > 0 else estimated_tokens
         )
         entry: list[float | int] = [0.0, effective_tokens]
         attempts = 0
@@ -92,7 +87,7 @@ class GroqRateLimiter:
                 )
             time.sleep(wait)
             attempts += 1
-            if self._admit_oversize and attempts >= 3:
+            if attempts >= 3:
                 with self._lock:
                     now = time.monotonic()
                     self._expire(now)

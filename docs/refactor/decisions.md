@@ -8,6 +8,23 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-75. EA-3 / EA-4: the earnings Groq limiter and dev cache work like the filings ones (KB-9, KB-10 fixed). Behavior change.**
+EA-3, before: the earnings limiter (`admit_oversize=False`) waited until the
+estimated tokens fit the TPM budget, so one request estimated above the
+budget (e.g. the 15.8k-token indexer prompt vs `GROQ_TPM=12000`) waited
+forever and hung the worker. After: one behaviour, no flag: a reservation is
+clamped to the budget and a waiting request is admitted after at most 3 wait
+cycles. This second part also applies to ordinary waits in earnings now (as
+in filings since before the refactor): under sustained load a request may go
+out early and Groq may answer 429, which the client's retry handles.
+EA-4, before: with `LLM_CACHE=1` the earnings chat model was wrapped in
+`BasicCachedLLM`, which has no `bind_tools`, so every agent loop raised
+`AttributeError`. After: both profiles use `CachedLLM` (binds tools behind
+the cache); `BasicCachedLLM` is deleted. Cache keys are unchanged
+(model tag + prompt); adding tools and model settings to the key is HAR-14.
+Tests: `test_kb9_fixed_*` and `test_kb10_fixed_*` (flipped), limiter and
+cache unit tests updated; KB-9 and KB-10 moved to Fixed.
+
 **D-74. FA-2: the hierarchy step never deletes; persist does, behind the gate. Behavior change.**
 Before: before the agent ran, the hierarchy step deleted stored concept rows
 that were leaked stockholders'-equity roll-forward members (`delete_many`),

@@ -60,27 +60,4 @@ class CachedLLM:
         return response
 
 
-class BasicCachedLLM:
-    """Legacy earnings cache wrapper without ``bind_tools`` (pins KB-10 until Stage 5)."""
-
-    def __init__(self, llm: Any, model_tag: str, cache_dir: str) -> None:
-        self._llm = llm
-        self._model_tag = model_tag
-        self._cache = get_disk_cache(cache_dir)
-
-    def _cache_key(self, prompt: Any) -> str:
-        payload = f"{self._model_tag}\n{prompt}"
-        return hashlib.sha256(payload.encode()).hexdigest()
-
-    def invoke(self, prompt: Any) -> Any:
-        key = self._cache_key(prompt)
-        if key in self._cache:
-            logger.debug("LLM cache HIT  [%s] key=%s", self._model_tag, key[:12])
-            return self._cache[key]
-        logger.debug("LLM cache MISS [%s] key=%s", self._model_tag, key[:12])
-        response = self._llm.invoke(prompt)
-        self._cache[key] = response
-        return response
-
-
-__all__ = ["BasicCachedLLM", "CachedLLM", "get_disk_cache"]
+__all__ = ["CachedLLM", "get_disk_cache"]

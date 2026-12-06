@@ -19,7 +19,7 @@ from gotham.harness.models.registry import (
 from gotham.infrastructure.config import earnings as earnings_cfg
 from gotham.infrastructure.config import filings as filings_cfg
 from gotham.infrastructure.config.settings import Settings
-from gotham.infrastructure.llm.cache import BasicCachedLLM, CachedLLM
+from gotham.infrastructure.llm.cache import CachedLLM
 from gotham.infrastructure.llm.factory import (
     build_adk_llm,
     build_chat_llm,
@@ -174,7 +174,7 @@ def test_build_adk_llm_gemini_and_missing_key_errors(
 def test_groq_rate_limiter_admit_oversize_and_update_actual(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    limiter = GroqRateLimiter(rpm=30, tpm=100, admit_oversize=True)
+    limiter = GroqRateLimiter(rpm=30, tpm=100)
     monkeypatch.setattr(
         "gotham.infrastructure.llm.rate_limit.time.sleep", lambda s: None
     )
@@ -204,11 +204,6 @@ def test_cached_llm_and_basic_cached_llm(tmp_path: Path) -> None:
     bound_cached = cached.bind_tools(["t1"])
     assert isinstance(bound_cached, CachedLLM)
     assert bound_cached.invoke("call-tool") == "tool-answer"
-
-    basic = BasicCachedLLM(inner, "deepseek:basic", cache_dir)
-    assert not hasattr(basic, "bind_tools")
-    assert basic.invoke("basic-q") == "answer-1"
-    assert basic.invoke("basic-q") == "answer-1"
 
 
 def test_one_shot_and_chat_builders_preserve_request_kwargs(
@@ -360,3 +355,18 @@ def test_filings_cache_keeps_bind_tools(monkeypatch, tmp_path):
     monkeypatch.setattr(filings_cfg, "DEEPSEEK_API_KEY", "k")
     chat = build_chat_llm(profile="filings", provider="deepseek")
     assert isinstance(chat, CachedLLM) and isinstance(chat._llm, OpenAIChat)
+
+
+@pytest.mark.parametrize(
+    ("value", "cap", "expected"),
+    [(2, 3, 2), (9, 3, 3), (-4, 3, 0), ("x", 3, 1), (None, 3, 1), (2, "y", 1)],
+)
+def test_filings_chat_retries_are_clamped_and_fall_back_to_one(
+    monkeypatch: pytest.MonkeyPatch, value: Any, cap: Any, expected: int
+) -> None:
+    from gotham.infrastructure.config import filings as filings_cfg
+    from gotham.infrastructure.llm import factory
+
+    monkeypatch.setattr(filings_cfg, "LLM_CHAT_MAX_RETRIES", value, raising=False)
+    monkeypatch.setattr(filings_cfg, "MAX_RETRY_LIMIT", cap, raising=False)
+    assert factory._configured_filings_chat_retries() == expected
