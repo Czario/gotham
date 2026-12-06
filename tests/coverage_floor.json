@@ -90,10 +90,10 @@
     "src/gotham/domain/filings/validation/validator.py": 100.0,
     "src/gotham/domain/forms.py": 93.1,
     "src/gotham/domain/periods/filing_period.py": 81.7,
-    "src/gotham/domain/periods/fiscal.py": 78.1,
+    "src/gotham/domain/periods/fiscal.py": 81.3,
     "src/gotham/domain/periods/fiscal_year_extractor.py": 41.6,
     "src/gotham/domain/periods/normalizer.py": 20.0,
-    "src/gotham/domain/periods/selectors.py": 46.6,
+    "src/gotham/domain/periods/selectors.py": 69.4,
     "src/gotham/domain/statements/models.py": 89.8,
     "src/gotham/domain/statements/statement_type.py": 100.0,
     "src/gotham/harness/adk_runtime.py": 100.0,
@@ -182,5 +182,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 48.5,
     "worker_10kq.py": 77.8
   },
-  "total": 63.0
+  "total": 63.1
 }

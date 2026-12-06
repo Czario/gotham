@@ -3,10 +3,9 @@
 Improved period selection utilities to ensure primary periods are selected
 """
 
-import re
 import pandas as pd
 from typing import List, Optional
-from gotham.domain.periods.fiscal import is_annual_form
+from gotham.domain.periods.fiscal import PeriodClassifier, is_annual_form
 
 
 def select_primary_period_for_filing(
@@ -76,65 +75,12 @@ def select_primary_period_for_filing(
     return date_columns[0]
 
 
-def _is_quarterly_period(col_lower: str) -> bool:
-    """Check if a column represents a quarterly period (3 months)"""
-    quarterly_indicators = [
-        "three months",
-        "3 months",
-        "three-months",
-        "quarter",
-        "quarterly",
-        "q1",
-        "q2",
-        "q3",
-        "q4",
-    ]
-    return any(indicator in col_lower for indicator in quarterly_indicators)
-
-
-def _is_cumulative_period(col_lower: str) -> bool:
-    """Check if a column represents a cumulative period (6, 9, or 12 months)"""
-    cumulative_indicators = [
-        "six months",
-        "6 months",
-        "six-months",
-        "nine months",
-        "9 months",
-        "nine-months",
-        "twelve months",
-        "12 months",
-        "twelve-months",
-        "year to date",
-        "ytd",
-        "cumulative",
-    ]
-    return any(indicator in col_lower for indicator in cumulative_indicators)
-
-
-def _is_annual_period(col_lower: str) -> bool:
-    """Check if a column represents an annual period (12 months/year)"""
-    annual_indicators = [
-        "twelve months",
-        "12 months",
-        "twelve-months",
-        "year ended",
-        "annual",
-        "yearly",
-    ]
-    return any(indicator in col_lower for indicator in annual_indicators)
-
-
-def _get_cumulative_penalty(col_lower: str) -> int:
-    """Get penalty score for cumulative periods based on duration"""
-    if "six months" in col_lower or "6 months" in col_lower:
-        return 75  # 6 months is moderately bad for quarterly
-    elif "nine months" in col_lower or "9 months" in col_lower:
-        return 100  # 9 months is worse
-    elif (
-        "twelve months" in col_lower or "12 months" in col_lower or "year" in col_lower
-    ):
-        return 150  # 12 months is worst for quarterly
-    return 50  # Default penalty for other cumulative periods
+# Label classification is PeriodClassifier's (C11d, D-65); these names stay
+# for the callers below and take an already-lowercased label.
+_is_quarterly_period = PeriodClassifier.is_quarterly_period
+_is_cumulative_period = PeriodClassifier.is_cumulative_period
+_is_annual_period = PeriodClassifier.is_annual_period
+_get_cumulative_penalty = PeriodClassifier.get_cumulative_penalty
 
 
 def _assess_data_quality(col: str, df: pd.DataFrame) -> int:
@@ -158,23 +104,7 @@ def _assess_data_quality(col: str, df: pd.DataFrame) -> int:
 
 def get_period_type_description(col_name: str) -> str:
     """Get a human-readable description of what period type a column represents"""
-    col_lower = col_name.lower()
-
-    if _is_quarterly_period(col_lower):
-        return "3-month quarterly period ✅"
-    elif "six months" in col_lower or "6 months" in col_lower:
-        return "6-month cumulative period ⚠️"
-    elif "nine months" in col_lower or "9 months" in col_lower:
-        return "9-month cumulative period ⚠️"
-    elif _is_annual_period(col_lower):
-        return "12-month annual period"
-
-    # Try to extract date for period identification
-    date_match = re.search(r"(\d{4}-\d{2}-\d{2})", col_name)
-    if date_match:
-        return f"Period ending {date_match.group(1)}"
-
-    return "Unknown period type"
+    return PeriodClassifier.get_period_type_description(col_name)
 
 
 def validate_period_selection(selected_period: str, form_type: str) -> tuple[bool, str]:

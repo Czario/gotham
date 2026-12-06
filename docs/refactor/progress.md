@@ -20,6 +20,7 @@ Owner OK for C8 ("continue with C8").
 - C10: provider and loop errors carry domain types; text retry rules in `harness/orchestration/failure_rules.py`, KB-16/18 kept (D-62).
 - C11a–b: form-type sets in `domain/forms.py` (annual set stays in `domain/periods/fiscal.py`); CIK helpers recorded (4 different rules), guidance-store pair moved to `domain/forms` (D-63).
 - C11c: `earnings_agents/registry.py` merged into `infrastructure/sec/ticker_resolver.py`, behaviour kept (D-64).
+- C11d: period-label helpers in `selectors.py` delegate to `PeriodClassifier`; differing validator kept (D-65).
 - C8c (ledger as an ADK SessionService): held for the owner, see the C8 STOP notes.
 
 ## 2026-12-05: Refactor Stage 4 C7 (agent loop on ADK), done; STOP

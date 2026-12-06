@@ -6,6 +6,21 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK; LangChain out)
 
+**D-65. C11d: period-label helpers (DUP-14).**
+`domain/periods/selectors.py` had its own copies of the quarterly,
+cumulative and annual label checks, the cumulative penalty and the
+description; compared over 25 labels they equal `PeriodClassifier`'s, so
+they are now that class's methods (`get_period_type_description` keeps
+its signature). `validate_period_selection` is not merged: for a 10-Q it
+also rejects labels that are both quarterly and cumulative ("Q3 YTD",
+"Three months and nine months"), which `PeriodMatcher` accepts; both stay.
+The XBRL transformer's period methods already delegate to `domain/periods`.
+The normalization service's own period helpers (`_parse_period_key`,
+`_get_quarter_end_date`, ...) assume a December fiscal year (audit DUP-14);
+replacing them with `FiscalYearCalculator` changes results for other
+fiscal years, so that is a Stage 5 fix, not a move. Proof:
+`tests/golden/characterization/period_selectors_table.json`, recorded first.
+
 **D-64. C11c: the earnings company registry merges into `ticker_resolver` (DUP-15).**
 `earnings_agents/registry.py` (held back since S3.6) is now the second half
 of `infrastructure/sec/ticker_resolver.py`, unchanged: its own 24-hour disk
