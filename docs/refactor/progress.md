@@ -17,6 +17,7 @@ Owner OK for C8 ("continue with C8").
 - C8f1: own message types in `harness/models/messages.py` (D-59).
 - C8f2: SDK clients in `infrastructure/llm/clients.py`; `langchain*` and `langgraph` dependencies dropped (D-60).
 - C9: one `parse_llm_json` in `harness/models/llm_json.py`, per-caller options, KB-15 kept (D-61).
+- C10: provider and loop errors carry domain types; text retry rules in `harness/orchestration/failure_rules.py`, KB-16/18 kept (D-62).
 - C8c (ledger as an ADK SessionService): held for the owner, see the C8 STOP notes.
 
 ## 2026-12-05: Refactor Stage 4 C7 (agent loop on ADK), done; STOP

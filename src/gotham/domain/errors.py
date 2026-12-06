@@ -4,8 +4,10 @@ Code decides what to do with a failure from its TYPE (retry, escalate, stop),
 never from its message text (audit HAR-7, KB-16). Every error raised by gotham
 code on purpose is a ``GothamError``.
 
-Stage 3 only adds the hierarchy; legacy code still raises its own exceptions.
-Stage 4 (C10) maps today's retry/escalate outcomes onto these types.
+Since C10 the provider clients and the agent loops raise these types (D-62).
+The retry/escalate decisions still read message text
+(``harness/orchestration/failure_rules.py``, KB-16/KB-18) until Stage 5
+switches them to ``is_retryable``.
 """
 
 from __future__ import annotations
@@ -23,19 +25,33 @@ class ProviderError(GothamError):
     """A model provider call failed.
 
     ``retryable`` says whether the same call may succeed later (timeouts, rate
-    limits, 5xx) or never will (bad request, unsupported feature).
+    limits, 5xx) or never will (bad request, unsupported feature). A subclass
+    may set it on the class; passing it to the constructor overrides that.
     """
 
-    def __init__(self, message: str, *, retryable: bool = True) -> None:
+    retryable: bool = True
+
+    def __init__(self, message: str, *, retryable: bool | None = None) -> None:
         super().__init__(message)
-        self.retryable = retryable
+        if retryable is not None:
+            self.retryable = retryable
 
 
 class ContextOverflowError(ProviderError):
     """The request does not fit the model's context window. Never retryable."""
 
+    retryable = False
+
     def __init__(self, message: str) -> None:
-        super().__init__(message, retryable=False)
+        super().__init__(message)
+
+
+class AgentProviderError(ProviderError, RuntimeError):
+    """An agent loop's model call failed; callers see the provider's message.
+
+    Raised by both agent loops ``from`` the provider error; ``retryable``
+    comes from that error's type.
+    """
 
 
 class ToolError(GothamError):

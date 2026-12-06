@@ -1,9 +1,4 @@
 {
-  "AgentProviderError": {
-    "init": "<no signature>",
-    "kind": "class",
-    "methods": {}
-  },
   "EarningsLoopPolicy": {
     "init": "(*, ticker: 'str', finalize_name: 'str', finalize_description: 'str', parse_final_result: 'Callable[[str], dict[str, Any] | None]', recovery_regex: 're.Pattern') -> 'None'",
     "kind": "class",
