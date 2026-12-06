@@ -44,26 +44,37 @@ def company_profile_kwargs(html_dir: Any = None) -> dict[str, Any]:
     }
 
 
-_USAGE_SINK_REMOVE: Any = None
+_RUN_RECORD_SINKS_REMOVE: list[Any] = []
 
 
-def install_usage_store(db: Any = None) -> Any:
-    """Store one usage record per model call in Mongo ``llm_usage`` (OBS-1, D-80).
-
-    Called once by each worker at startup; a second call replaces the first
-    sink. *db* defaults to the configured database. Returns the sink.
+def install_run_records(db: Any = None) -> tuple[Any, Any]:
+    """Store run records in Mongo: one ``llm_usage`` document per model call
+    (OBS-1, D-80) and one ``agent_transcripts`` document per agent loop run
+    (OBS-2, D-81). Called once by each worker at startup; a second call
+    replaces the first sinks. *db* defaults to the configured database.
     """
-    global _USAGE_SINK_REMOVE
+    from gotham.harness.tracing.transcripts import add_transcript_sink
     from gotham.harness.tracing.usage import add_usage_sink
     from gotham.infrastructure.config.settings import llm_prices
-    from gotham.infrastructure.observability.usage_store import MongoUsageSink
+    from gotham.infrastructure.observability.usage_store import (
+        MongoTranscriptSink,
+        MongoUsageSink,
+    )
 
     if db is None:
         from gotham.infrastructure.storage.mongo.client import get_database
 
         db = get_database()
-    sink = MongoUsageSink(db, prices=llm_prices())
-    if _USAGE_SINK_REMOVE is not None:
-        _USAGE_SINK_REMOVE()
-    _USAGE_SINK_REMOVE = add_usage_sink(sink)
-    return sink
+    remove_run_records()
+    usage_sink = MongoUsageSink(db, prices=llm_prices())
+    transcript_sink = MongoTranscriptSink(db)
+    _RUN_RECORD_SINKS_REMOVE.extend(
+        [add_usage_sink(usage_sink), add_transcript_sink(transcript_sink)]
+    )
+    return usage_sink, transcript_sink
+
+
+def remove_run_records() -> None:
+    """Unregister the sinks ``install_run_records`` added."""
+    while _RUN_RECORD_SINKS_REMOVE:
+        _RUN_RECORD_SINKS_REMOVE.pop()()
