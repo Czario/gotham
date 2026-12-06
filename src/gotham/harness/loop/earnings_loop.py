@@ -29,6 +29,11 @@ from gotham.harness.models.messages import AIMessage, ToolMessage
 from gotham.infrastructure.config import earnings as config
 from gotham.application.earnings.prompts import FINALIZE_DESCRIPTION
 from gotham.infrastructure.config.earnings import LLM_PROVIDER
+from gotham.harness.context.untrusted import (
+    frame_untrusted,
+    is_untrusted_tool,
+    with_untrusted_rule,
+)
 from gotham.harness.tools.caps import cap_tool_result
 from gotham.harness.tools.registry import ToolRegistry
 from gotham.harness.context.budget import agent_context_tokens
@@ -447,7 +452,7 @@ def run_agent_loop(
             parse_final_result=parse_final_result,
             recovery_regex=recovery,
         ),
-        system_prompt=system_prompt,
+        system_prompt=with_untrusted_rule(system_prompt, tools),  # SEC-1a
         initial_message=initial_message,
         tools=tools,
         chat_llm=chat_llm,
@@ -552,6 +557,18 @@ class EarningsLoopPolicy(LoopPolicy):
     def invalid_tool_calls(self, response: Any) -> list[dict]:
         return list(getattr(response, "invalid_tool_calls", None) or [])
 
+    def _frame(self, tool_name: str, result: Any) -> str:
+        """SEC-1a (D-97): document text goes back framed as untrusted data."""
+        text = str(result)
+        tool = self.registry.get(tool_name) if self.registry is not None else None
+        if (
+            tool is None
+            or not is_untrusted_tool(tool)
+            or text.startswith(("Tool error", "Unknown tool"))
+        ):
+            return text
+        return frame_untrusted(text, source=tool_name)
+
     def run_tool_call(self, state: LoopState, call: dict) -> str:
         step, ticker, finalize_name = state.step, self.ticker, self.finalize_name
         tool_name = call.get("name", "")
@@ -616,7 +633,7 @@ class EarningsLoopPolicy(LoopPolicy):
         ):
             report_call(f"  [tool]  ✗ {result[:120]}")
         result = cap_tool_result(tool_name, result, _TOOL_RESULT_CAPS)
-        return str(result)
+        return self._frame(tool_name, result)
 
     def invalid_call_reply(self, state: LoopState, call: dict) -> str:
         err = call.get("error") or "Invalid tool call arguments"

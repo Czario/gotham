@@ -491,6 +491,11 @@ def test_tool_results_are_truncated_per_tool_cap(loop, tool_name, size, cap):
     )
     loop.run(llm, [big, read_lines])
     content = _tool_messages(llm.calls[1])[0].content
+    if tool_name == "read_lines":  # document text is framed after the cap (SEC-1a)
+        from gotham.harness.context.untrusted import END_MARKER
+
+        assert content.endswith(END_MARKER)
+        content = content.split("\n", 1)[1].rsplit("\n", 1)[0]
     assert content.endswith("\n... (truncated)")
     assert len(content) == cap + len("\n... (truncated)")
 

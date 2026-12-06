@@ -102,6 +102,7 @@
     "src/gotham/harness/context/assembly.py": 100.0,
     "src/gotham/harness/context/budget.py": 100.0,
     "src/gotham/harness/context/compaction.py": 100.0,
+    "src/gotham/harness/context/untrusted.py": 100.0,
     "src/gotham/harness/loop/agent.py": 100.0,
     "src/gotham/harness/loop/earnings_loop.py": 98.7,
     "src/gotham/harness/loop/filings_loop.py": 100.0,

@@ -70,7 +70,12 @@ def test_filings_after_tool_callback_replaces_the_result():
         after_tool_callback=lambda name, args, result: f"checked: {result}",
     )
     assert out == {"a": 1}
-    assert llm.calls[1].messages[-1].content == "checked: hit for q"
+    from gotham.harness.context.untrusted import frame_untrusted
+
+    # the callback's result is what is framed (SEC-1a)
+    assert llm.calls[1].messages[-1].content == frame_untrusted(
+        "checked: hit for q", source="search"
+    )
 
 
 def test_filings_hierarchy_tool_past_retry_limit_ends_the_run():
