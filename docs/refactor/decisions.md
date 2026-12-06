@@ -8,6 +8,20 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-77. FA-3: filings workflows drop their ADK session after each run (KB-21 fixed). Behavior change.**
+Before: the filing, guidance-only and company workflows were built with
+`keep_sessions=True` (the old `ADKGraphRunner` behaviour, pinned as KB-21), so
+the long-lived XBRL worker kept one session per filing for its lifetime.
+After: `Workflow.invoke` always deletes its session in a `finally`, and the
+`keep_sessions` option is gone. The audit's second half ("no raw HTML in
+session state") already holds since C8a: workflow state lives on the run
+object, not in ADK session state or events, and no artifact service is
+attached to workflow sessions (the stock audit's artifact store is local to
+one call). Nothing read the kept sessions.
+Tests: `test_kb21_fixed_*` (flipped: 5 runs leave 0 sessions; no
+`keep_sessions` parameter), `test_sessions_are_dropped_unless_kept` keeps its
+first half; workflow API snapshot updated.
+
 **D-76. HAR-3: context overflow is a typed, non-retryable error (KB-18 fixed). Behavior change.**
 Before: the provider clients already raised `ContextOverflowError` (C10),
 but both agent loops wrapped it in a plain `AgentProviderError`, and the

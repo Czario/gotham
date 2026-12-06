@@ -14,9 +14,8 @@ runs the chain as an ADK ``SequentialAgent`` of step agents under a
   ``DeclaredKeys`` (merge only the declared keys, ``None`` = no update; what
   LangGraph did for the earnings pipeline, KB-4 included).
 - **Threads:** steps run on the caller's thread (``harness/adk_runtime.py``).
-- Sessions: with ``keep_sessions=True`` each ``invoke`` leaves its session in
-  the workflow's ADK session service (the filings runner's KB-21 leak, pinned
-  until Stage 5); otherwise the session is deleted when the run ends.
+- Sessions: each ``invoke`` deletes its ADK session when the run ends, success
+  or not (KB-21 fixed in FA-3, D-77: the filings runner used to keep them).
 """
 
 from __future__ import annotations
@@ -111,7 +110,6 @@ class Workflow:
         routes: Mapping[str, str | Route | None],
         state: StateRule,
         app_name: str,
-        keep_sessions: bool = False,
     ) -> None:
         self.name = name
         self.steps = {s.name: s for s in steps}
@@ -119,7 +117,6 @@ class Workflow:
         self.routes = dict(routes)
         self.state_rule = state
         self.app_name = app_name
-        self.keep_sessions = keep_sessions
         self.session_service = InMemorySessionService()
         self.chain = self._chain()
 
@@ -192,10 +189,9 @@ class Workflow:
                 ):
                     pass
             finally:
-                if not self.keep_sessions:
-                    await self.session_service.delete_session(
-                        app_name=self.app_name, user_id=user_id, session_id=session.id
-                    )
+                await self.session_service.delete_session(
+                    app_name=self.app_name, user_id=user_id, session_id=session.id
+                )
 
         run_on_adk(drive)
         return dict(run.state)

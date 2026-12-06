@@ -44,7 +44,7 @@
     "methods": {}
   },
   "Workflow": {
-    "init": "(name: 'str', steps: 'Sequence[Step]', *, entry: 'str', routes: 'Mapping[str, str | Route | None]', state: 'StateRule', app_name: 'str', keep_sessions: 'bool' = False) -> 'None'",
+    "init": "(name: 'str', steps: 'Sequence[Step]', *, entry: 'str', routes: 'Mapping[str, str | Route | None]', state: 'StateRule', app_name: 'str') -> 'None'",
     "kind": "class",
     "methods": {
       "get_graph": "(self) -> 'GraphView'",
