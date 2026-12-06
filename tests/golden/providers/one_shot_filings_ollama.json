@@ -7,6 +7,7 @@
         "model": "filings-model",
         "options": {
           "num_ctx": 32768,
+          "num_predict": 8192,
           "temperature": 0.0
         },
         "prompt": "Summarize: revenue 10.",

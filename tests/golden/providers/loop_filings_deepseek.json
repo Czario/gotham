@@ -2,6 +2,7 @@
   "requests": [
     {
       "body": {
+        "max_tokens": 8192,
         "messages": [
           {
             "content": "You are a filings agent. Return JSON like {\"a\": 1}.",
@@ -100,6 +101,7 @@
     },
     {
       "body": {
+        "max_tokens": 8192,
         "messages": [
           {
             "content": "You are a filings agent. Return JSON like {\"a\": 1}.",

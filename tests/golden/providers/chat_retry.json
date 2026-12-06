@@ -1,6 +1,7 @@
 [
   {
     "body": {
+      "max_tokens": 8192,
       "messages": [
         {
           "content": "hi",
@@ -31,6 +32,7 @@
   },
   {
     "body": {
+      "max_tokens": 8192,
       "messages": [
         {
           "content": "hi",

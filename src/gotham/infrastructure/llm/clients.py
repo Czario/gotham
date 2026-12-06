@@ -535,11 +535,16 @@ class OllamaChat:
         base_url: Optional[str],
         temperature: float = 0.0,
         num_ctx: Optional[int] = None,
+        num_predict: Optional[int] = None,
     ) -> None:
         self.model = model
         self.options = {
             k: v
-            for k, v in {"num_ctx": num_ctx, "temperature": temperature}.items()
+            for k, v in {
+                "num_ctx": num_ctx,
+                "temperature": temperature,
+                "num_predict": num_predict,
+            }.items()
             if v is not None
         }
         self.tools: Optional[list[Any]] = None
@@ -640,10 +645,12 @@ class OllamaText:
         num_ctx: Optional[int] = None,
         format: Any = "",
         timeout: Optional[float] = None,
+        num_predict: Optional[int] = None,
     ) -> None:
         self.model = model
         self.temperature = temperature
         self.num_ctx = num_ctx
+        self.num_predict = num_predict
         # Only '' or 'json' (a JSON schema is rejected: KB-29, as before).
         self.format = _OllamaTextFormat(format=format).format
         self.client = _ollama_client(
@@ -659,7 +666,11 @@ class OllamaText:
             model=self.model,
             think=None,
             format=self.format,
-            options=Options(num_ctx=self.num_ctx, temperature=self.temperature),
+            options=Options(
+                num_ctx=self.num_ctx,
+                temperature=self.temperature,
+                num_predict=self.num_predict,
+            ),
             keep_alive=None,
         )
         text, got_any = "", False

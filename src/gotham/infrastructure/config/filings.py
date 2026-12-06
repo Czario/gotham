@@ -25,6 +25,7 @@ LLM_PROVIDER: str = _S.llm_provider
 OLLAMA_BASE_URL: str = _S.ollama_base_url
 OLLAMA_NUM_CTX: int = _S.ollama_num_ctx
 LLM_CONTEXT_TOKENS: int = _S.llm_context_tokens
+LLM_MAX_OUTPUT_TOKENS: int = _S.llm_max_output_tokens
 
 # ── DeepSeek ───────────────────────────────────────────────────────────────
 DEEPSEEK_API_KEY: str = _S.deepseek_api_key.get_secret_value()
@@ -135,6 +136,7 @@ __all__ = [
     "OLLAMA_BASE_URL",
     "OLLAMA_NUM_CTX",
     "LLM_CONTEXT_TOKENS",
+    "LLM_MAX_OUTPUT_TOKENS",
     "PROMPT_HISTORY_PERIODS",
     "STRICT_ACCURACY",
     "get_model_name",

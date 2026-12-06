@@ -80,6 +80,8 @@ def build_gemini_text_llm(
         http_options=types.HttpOptions(timeout=int(spec.timeout_s * 1000)),
     )
     config_kwargs: dict[str, Any] = {"temperature": spec.temperature}
+    if spec.max_output_tokens:
+        config_kwargs["max_output_tokens"] = spec.max_output_tokens  # HAR-15a
     if json_schema is not None or format_json:
         config_kwargs["response_mime_type"] = "application/json"
     gen_config = types.GenerateContentConfig(**config_kwargs)
