@@ -8,6 +8,24 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-95. HAR-14: the dev LLM cache key covers the bound tools; HAR-11/12/13 held. Behavior change (dev cache only).**
+Before: `CachedLLM` keyed on `provider:model_id` and the prompt; the same
+prompt with another toolset (or a changed tool schema) replayed a reply
+whose tool calls named tools that were not bound.
+After: `bind_tools` stores a sha256 of the tools' provider schemas and the
+key is model tag + tools digest + prompt. The model tag already held the
+resolved model id (overrides included), so the "model override" half of the
+audit item was already true. Every existing `LLM_CACHE` entry for a bound
+(agent) model misses once (the cache-key question is already open for the
+owner).
+Held: HAR-11 (per-exhibit indexing, paged concept list, blobs out of state),
+HAR-12 (deduplicating contradictory prompt rules) and HAR-13 (static-first
+prompt layout, cache markers) change what the models read. The plan says
+"eval-checked", and the replay evals cannot show whether a prompt change
+helps or hurts, so they wait with EVAL-1 for live runs and owner-labelled
+cases.
+Tests: `tests/unit/infrastructure/test_llm_cache_key.py`.
+
 **D-94. HAR-17: DeepSeek thinking-mode reasoning goes back with tool calls. Behavior change (thinking mode only).**
 Before: the OpenAI-compatible client dropped a reply's `reasoning_content`,
 so with `DEEPSEEK_THINKING=enabled` (or a reasoner model) the next request

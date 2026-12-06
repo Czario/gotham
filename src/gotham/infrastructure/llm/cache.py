@@ -1,8 +1,14 @@
-"""Development disk-cache wrappers for LLM clients (Stage 4 C5)."""
+"""Development disk-cache wrappers for LLM clients (Stage 4 C5).
+
+The key is the model tag (``provider:model_id``, after overrides), the
+bound tools' schemas (HAR-14, D-95: the same prompt with another toolset is
+another call) and the prompt.
+"""
 
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import threading
 from typing import Any
@@ -25,13 +31,25 @@ def get_disk_cache(cache_dir: str) -> Any:
         return cache
 
 
+def _tools_key(tools: Any) -> str:
+    """A stable digest of the bound tools' provider schemas."""
+    from gotham.harness.tools.schema import to_openai_tools
+
+    schemas = to_openai_tools(list(tools or []))
+    raw = json.dumps(schemas, sort_keys=True, default=str)
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
 class CachedLLM:
     """Transparent disk-cache wrapper supporting both text and tool-calling LLMs."""
 
-    def __init__(self, llm: Any, model_tag: str, cache_dir: str) -> None:
+    def __init__(
+        self, llm: Any, model_tag: str, cache_dir: str, *, tools_key: str = ""
+    ) -> None:
         self._llm = llm
         self._model_tag = model_tag
         self._cache_dir = cache_dir
+        self._tools_key = tools_key
         self._cache = get_disk_cache(cache_dir)
 
     def __getattr__(self, name: str) -> Any:
@@ -42,11 +60,14 @@ class CachedLLM:
     def bind_tools(self, tools: Any, **kwargs: Any) -> CachedLLM:
         """Bind a toolset, keeping the cache in front of the bound model."""
         return CachedLLM(
-            self._llm.bind_tools(tools, **kwargs), self._model_tag, self._cache_dir
+            self._llm.bind_tools(tools, **kwargs),
+            self._model_tag,
+            self._cache_dir,
+            tools_key=_tools_key(tools),
         )
 
     def _cache_key(self, prompt: Any) -> str:
-        payload = f"{self._model_tag}\n{prompt}"
+        payload = f"{self._model_tag}\n{self._tools_key}\n{prompt}"
         return hashlib.sha256(payload.encode()).hexdigest()
 
     def invoke(self, prompt: Any) -> Any:
