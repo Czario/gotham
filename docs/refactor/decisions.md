@@ -6,6 +6,22 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK; LangChain out)
 
+**D-64. C11c: the earnings company registry merges into `ticker_resolver` (DUP-15).**
+`earnings_agents/registry.py` (held back since S3.6) is now the second half
+of `infrastructure/sec/ticker_resolver.py`, unchanged: its own 24-hour disk
+cache, still at `<repo>/data/reference/sec_company_tickers.json`, its own
+User-Agent, last-entry-wins for shared tickers, and no MongoDB overrides. Its
+`normalize_cik` copy is gone; it uses `edgar.normalize_cik`, the same code.
+The two lookups are not merged into one index: the resolver lets MongoDB
+`companies` override SEC, the registry does not, so one index would change
+which CIK a ticker resolves to. That, `statement_processor._get_ticker_for_cik`
+(a hard-coded 10-entry map with lowercase tickers) and the XBRL worker's
+env-reading Mongo fallback are Stage 5 items. Proof:
+`tests/characterization/test_company_registry.py`, written and passing on
+the old module first (lookups, cache read/refetch/write, cache path, the
+request sent). `interface.cli.earnings -> earnings_agents` stays in the
+import-linter ignore list for `earnings_agents.nodes.detect` (to be deleted, DEAD-11).
+
 **D-63. C11a–b: form constants and CIK helpers (DUP-13, DUP-18).**
 Form sets: `domain/forms.py` gains `XBRL_REPORT_FORMS` and
 `EARNINGS_RELEASE_FORMS`; the annual set stays `ANNUAL_REPORT_FORMS` /

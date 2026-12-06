@@ -2,7 +2,6 @@
   "files": {
     "earnings_agents/nodes/detect.py": 50.0,
     "earnings_agents/progress.py": 64.4,
-    "earnings_agents/registry.py": 26.5,
     "normalization/src/data_normalization_service/__init__.py": 100.0,
     "normalization/src/data_normalization_service/database/__init__.py": 100.0,
     "normalization/src/data_normalization_service/database/tracker.py": 22.1,
@@ -183,5 +182,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 48.5,
     "worker_10kq.py": 77.8
   },
-  "total": 62.8
+  "total": 63.0
 }
