@@ -52,6 +52,9 @@ class AIMessage:
     usage_metadata: Optional[dict[str, Any]] = None
     response_metadata: dict[str, Any] = field(default_factory=dict)
     id: Optional[str] = None
+    #: A thinking model's reasoning (DeepSeek ``reasoning_content``); sent back
+    #: with this turn's tool calls (HAR-17, D-94).
+    reasoning_content: Optional[str] = None
     type: ClassVar[str] = "ai"
 
     def __post_init__(self) -> None:

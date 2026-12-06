@@ -8,6 +8,21 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-94. HAR-17: DeepSeek thinking-mode reasoning goes back with tool calls. Behavior change (thinking mode only).**
+Before: the OpenAI-compatible client dropped a reply's `reasoning_content`,
+so with `DEEPSEEK_THINKING=enabled` (or a reasoner model) the next request
+of a tool-calling loop lacked the reasoning DeepSeek expects for the turn
+whose tool calls it answers (audit: speculative; not testable live here).
+After: `AIMessage.reasoning_content` keeps it, and `_openai_message` sends
+it back on assistant messages that carry tool calls (only those, and only
+when the reply had it, so non-thinking runs send exactly what they did; the
+provider request goldens did not change). Chosen over disabling thinking in
+tool loops because it keeps the owner's `DEEPSEEK_THINKING` choice working.
+A live check against DeepSeek remains for the owner (EVAL-1 needs live runs
+anyway).
+Tests: `test_provider_requests.py::test_deepseek_thinking_reasoning_is_sent_back_with_tool_calls`,
+`::test_reasoning_content_is_kept_on_the_reply`.
+
 **D-93. HAR-16: a provider that cannot run the agent loops fails loudly. Behavior change.**
 Before: `build_chat_llm` raised `ValueError` for Gemini (and for a missing
 API key), and both agent loops turned that into `None`, i.e. "no result"
