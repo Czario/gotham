@@ -804,7 +804,7 @@ def extract_profile_with_agent(
     )
     finalize_desc = (
         "Call this once you have verified all profile sections in the document. "
-        "Pass `result_json` as a valid JSON string matching the required company profile schema."
+        "Pass `result_json` as a JSON object matching the required company profile schema."
     )
 
     nudge_state = {"count": 0}
@@ -928,7 +928,7 @@ def extract_8k_profile_delta(
         ticker=ticker,
         max_steps=8,
         finalize_name="finalize_8k_delta",
-        finalize_description="Call with JSON string containing `auditor` and `leadership_changes`.",
+        finalize_description="Call with a JSON object containing `auditor` and `leadership_changes`.",
         chat_llm=chat_llm,
     )
     return parsed if isinstance(parsed, dict) else {}
@@ -987,7 +987,7 @@ def extract_proxy_profile_with_agent(
         ticker=ticker,
         max_steps=max_steps,
         finalize_name="finalize_proxy_profile",
-        finalize_description="Call with JSON string containing `leadership`, `board_of_directors`, and `auditor`.",
+        finalize_description="Call with a JSON object containing `leadership`, `board_of_directors`, and `auditor`.",
         chat_llm=chat_llm,
     )
     return parsed if isinstance(parsed, dict) else {}

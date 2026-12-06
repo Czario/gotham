@@ -344,7 +344,7 @@ WORKFLOW:
 
 
 HIERARCHY_FINALIZE_DESCRIPTION = (
-    "Call this when the proposal is valid. Pass a JSON string like "
+    "Call this when the proposal is valid. Pass a JSON object like "
     '{"confirmed": true} once validate_hierarchy() reports OK.'
 )
 
@@ -391,7 +391,7 @@ the NEWEST reporting period and moves the older tag's values onto it.  So a
 
 
 CONCEPT_FINALIZE_DESCRIPTION = (
-    "Call this when every new concept has been decided. Pass a JSON string like "
+    "Call this when every new concept has been decided. Pass a JSON object like "
     '{"confirmed": true}.'
 )
 

@@ -20,6 +20,7 @@ import re
 import time
 from typing import Any, Callable
 
+from gotham.harness.tools.schema import JsonObject
 from gotham.domain.errors import (
     AgentContextOverflowError,
     AgentProviderError,
@@ -145,9 +146,9 @@ def _build_finalize_tool(name: str, description: str | None):
     from gotham.harness.tools.schema import tool as _as_tool
 
     @_as_tool
-    def finalize_tool(result_json: str) -> str:
-        """Call this when done. Pass a JSON string with all results."""
-        return result_json
+    def finalize_tool(result_json: JsonObject) -> str:
+        """Call this when done. Pass all results as one JSON object."""
+        return json.dumps(result_json)
 
     finalize_tool.name = name
     finalize_tool.description = description  # None for the stock audit
@@ -223,7 +224,7 @@ def run_agent_loop(
         max_retries: Max consecutive non-resolving turns before exiting (capped at 3).
         finalize_name: Name of the terminal tool.
         finalize_description: Docstring for the terminal tool.
-        parse_final_result: Parser for the terminal tool's JSON string.
+        parse_final_result: Parser for the terminal tool's JSON result (sent as text).
             Defaults to :func:`parse_json_object`.
         recovery_regex: Pattern used to recover a final JSON blob from the last
             AI message when the agent never called the terminal tool.

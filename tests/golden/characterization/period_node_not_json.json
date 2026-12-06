@@ -3,7 +3,7 @@
   "detected_period": null,
   "error": "period agent produced no result for AAPL; see the preceding [llm] provider error for the exact failure",
   "loop": {
-    "system_prompt_tail": "Fiscal Year Ended July 25, 2026\").\n  \u2022 If the fiscal year or quarter cannot be established from the filing and\n    the fiscal-year-end context, do not guess; the run must be rejected.\n\nCall finalize_period with a JSON string:\n  {\"period_type\": \"quarterly\" | \"annual\",\n    \"period_end\": \"YYYY-MM-DD\",\n    \"quarter\": 1|2|3|null,\n    \"fiscal_year\": 2026,\n    \"period_label\": \"exact column header text\"}\n",
+    "system_prompt_tail": "Fiscal Year Ended July 25, 2026\").\n  \u2022 If the fiscal year or quarter cannot be established from the filing and\n    the fiscal-year-end context, do not guess; the run must be rejected.\n\nCall finalize_period with a JSON object:\n  {\"period_type\": \"quarterly\" | \"annual\",\n    \"period_end\": \"YYYY-MM-DD\",\n    \"quarter\": 1|2|3|null,\n    \"fiscal_year\": 2026,\n    \"period_label\": \"exact column header text\"}\n",
     "tools": [
       "get_document_info",
       "read_lines",

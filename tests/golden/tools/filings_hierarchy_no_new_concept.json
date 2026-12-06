@@ -2,7 +2,7 @@
   "decide_mapping": {
     "args": {
       "concept_json": {
-        "type": "string"
+        "type": "object"
       }
     },
     "description_first_line": "Record an equivalence decision; choose the winner by latest period.",

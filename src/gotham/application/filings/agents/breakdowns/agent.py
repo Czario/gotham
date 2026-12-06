@@ -30,7 +30,7 @@ import math
 import re
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from gotham.harness.tools.schema import Tool
+from gotham.harness.tools.schema import JsonArray, Tool, loads_if_str
 
 from gotham.harness.loop.filings_loop import run_agent_loop
 from gotham.harness.tracing.hooks import report_call
@@ -421,7 +421,7 @@ def make_revenue_cost_breakdown_node(
             parent_role: str,
             segment_type: str = "product_service",
             unit_multiplier: float = 1.0,
-            rows_json: str = "[]",
+            rows_json: JsonArray | None = None,
         ) -> str:
             """Submit recovered Revenue or Cost-of-Revenue dimensional breakdown rows."""
             role_key = re.sub(r"[\s\-]+", "_", str(parent_role or "").strip().lower())
@@ -464,7 +464,7 @@ def make_revenue_cost_breakdown_node(
             )
 
             try:
-                rows = json.loads(rows_json)
+                rows = loads_if_str(rows_json or [])
             except json.JSONDecodeError as exc:
                 return f"Invalid rows_json: {exc}"
             if not isinstance(rows, list) or not rows:

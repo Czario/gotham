@@ -14,7 +14,7 @@ import json
 import logging
 from typing import Any, Optional
 
-from gotham.harness.tools.schema import Tool
+from gotham.harness.tools.schema import JsonArray, Tool, loads_if_str
 
 from gotham.harness.loop.filings_loop import run_agent_loop
 from gotham.application.filings.tools.html_table import build_html_table_tools
@@ -201,7 +201,7 @@ def extract_statements_from_html_agent(
         statement_type: str,
         unit_multiplier: float = 1.0,
         period_date: str = "",
-        items_json: str = "[]",
+        items_json: JsonArray | None = None,
     ) -> str:
         """Record an extracted financial statement from the SEC .htm table."""
         st = _normalize_stmt_type(statement_type)
@@ -209,7 +209,7 @@ def extract_statements_from_html_agent(
             return f"Error: statement_type must be 'income', 'balancesheet', or 'cashflow' (got {statement_type!r})."
 
         try:
-            raw_items = json.loads(items_json)
+            raw_items = loads_if_str(items_json or [])
         except json.JSONDecodeError as exc:
             return f"Invalid items_json: {exc}"
         if not isinstance(raw_items, list) or not raw_items:

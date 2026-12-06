@@ -23,7 +23,7 @@ from typing import Any, Optional
 
 from bson import ObjectId
 
-from gotham.harness.tools.schema import Tool
+from gotham.harness.tools.schema import JsonArray, JsonObject, Tool, loads_if_str
 
 from gotham.application.filings.agents.hierarchy.prompts import (
     AGENTIC_HIERARCHY_SYSTEM_PROMPT,
@@ -178,11 +178,13 @@ def fix_company_statement_hierarchy(
 
     proposal: dict[str, Any] = {"rows": None, "dims": None, "merges": {}}
 
-    def propose_hierarchy(rows_json: str, dims_json: str = "[]") -> str:
+    def propose_hierarchy(
+        rows_json: JsonArray, dims_json: JsonArray | None = None
+    ) -> str:
         """Record the full corrected hierarchy for all stored main rows and dims."""
         try:
-            rows = json.loads(rows_json)
-            dims = json.loads(dims_json) if dims_json else []
+            rows = loads_if_str(rows_json or [])
+            dims = loads_if_str(dims_json or [])
         except json.JSONDecodeError as exc:
             return f"Invalid JSON: {exc}"
         if not isinstance(rows, list) or not rows:
@@ -191,10 +193,10 @@ def fix_company_statement_hierarchy(
         proposal["dims"] = dims if isinstance(dims, list) else []
         return f"OK — recorded {len(rows)} row(s) and {len(proposal['dims'])} dim(s). Call finalize_hierarchy() now."
 
-    def decide_mapping(concept_json: str) -> str:
+    def decide_mapping(concept_json: JsonObject) -> str:
         """Merge a duplicate stored concept into another stored concept."""
         try:
-            parsed = json.loads(concept_json)
+            parsed = loads_if_str(concept_json)
         except json.JSONDecodeError as exc:
             return f"Invalid JSON: {exc}"
         src = parsed.get("concept")

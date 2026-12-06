@@ -163,20 +163,28 @@ def test_out_of_range_read_is_reported_not_raised():
     assert isinstance(out, str) and out  # message, no exception
 
 
-def test_json_string_arguments_bypass_schema_validation():
-    """Hierarchy tools take JSON-in-a-string; the schema only says 'string'
-    (audit HAR-15), so malformed payloads are caught by hand-parsing."""
+def test_structured_arguments_are_validated_before_the_tool_runs():
+    """HAR-15b fixed (D-92): hierarchy tools declare arrays/objects; a
+    malformed payload is a validation error (the model sees "Tool error: ...")
+    and never reaches the tool; a JSON string is still accepted."""
+    from pydantic import ValidationError
+
     from gotham.application.filings.tools.hierarchy import build_unified_hierarchy_tools
 
     tools = build_unified_hierarchy_tools(
         [], [{"concept": "a", "label": "A"}], {}, statement_type="income"
     )
     propose = _tool("propose_hierarchy", tools)
-    out = propose.invoke({"rows_json": "{not json", "dims_json": "[]"})
-    assert isinstance(out, str)
-    assert_golden_json(
-        "tools/propose_hierarchy_bad_json_reply.json", {"reply": out[:500]}
+    params = propose.openai_schema()["function"]["parameters"]["properties"]
+    assert params["rows_json"]["type"] == "array"
+    with pytest.raises(ValidationError, match="invalid JSON"):
+        propose.invoke({"rows_json": "{not json", "dims_json": []})
+    with pytest.raises(ValidationError):
+        propose.invoke({"rows_json": {"concept": "a"}, "dims_json": []})
+    ok = propose.invoke(
+        {"rows_json": '[{"concept": "a", "parent": null}]', "dims_json": "[]"}
     )
+    assert isinstance(ok, str)
 
 
 @pytest.mark.parametrize(

@@ -12,7 +12,7 @@
   "move_row": {
     "args": {
       "row_json": {
-        "type": "string"
+        "type": "object"
       }
     },
     "description_first_line": "Re-parent / re-position ONE row or member \u2014 a MOVE, not an add.",
@@ -23,10 +23,10 @@
   "propose_hierarchy": {
     "args": {
       "dims_json": {
-        "type": "string"
+        "type": "array"
       },
       "rows_json": {
-        "type": "string"
+        "type": "array"
       }
     },
     "description_first_line": "Submit (or revise) the tree proposal.",
@@ -38,7 +38,7 @@
   "remove_row": {
     "args": {
       "row_json": {
-        "type": "string"
+        "type": "object"
       }
     },
     "description_first_line": "Remove ONE row or member from the tree (e.g. a spurious wrapper header).",

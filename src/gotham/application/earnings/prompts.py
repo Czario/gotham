@@ -246,7 +246,7 @@ to every source: EDGAR HTML, PDF shareholder letters, presentations):
 
 
 FINALIZE_DESCRIPTION = (
-    "Call this when you have extracted ALL metrics.  Pass a JSON string with:\n"
+    "Call this when you have extracted ALL metrics.  Pass a JSON object with:\n"
     '  - __scale__: "millions", "thousands", "billions", or "as-is"\n'
     '  - __currency__: the currency you extracted — "USD" when the filing\'s\n'
     "    USD presentation was used, otherwise the reported ISO code (EUR, TWD,\n"
