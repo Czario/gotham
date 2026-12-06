@@ -76,7 +76,6 @@ ignore_imports =
     gotham.application.earnings.agents.extraction -> gotham.infrastructure.llm.factory
     gotham.application.earnings.agents.indexer -> gotham.infrastructure.config.earnings
     gotham.application.earnings.agents.indexer -> gotham.infrastructure.llm.factory
-    gotham.application.earnings.agents.period -> gotham.infrastructure.config.earnings
     gotham.application.earnings.agents.period -> gotham.infrastructure.storage.mongo.earnings_values
     gotham.application.earnings.backfill -> gotham.infrastructure.storage.mongo.earnings_values
     gotham.application.earnings.deaccumulate -> gotham.infrastructure.storage.mongo.earnings_values
@@ -223,7 +222,6 @@ ignore_imports =
     gotham.application.earnings.agents.extraction -> gotham.infrastructure.llm.factory
     gotham.application.earnings.agents.indexer -> gotham.infrastructure.config.earnings
     gotham.application.earnings.agents.indexer -> gotham.infrastructure.llm.factory
-    gotham.application.earnings.agents.period -> gotham.infrastructure.config.earnings
     gotham.application.earnings.agents.period -> gotham.infrastructure.storage.mongo.earnings_values
     gotham.application.earnings.backfill -> gotham.infrastructure.storage.mongo.earnings_values
     gotham.application.earnings.deaccumulate -> gotham.infrastructure.storage.mongo.earnings_values

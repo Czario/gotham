@@ -107,6 +107,9 @@ class EarningsAgentState(TypedDict):
     # ── Agentic long-term memory ────────────────────────────────────────────
     # Advisory memory text injected into the extraction prompt (informational).
     memory_block: NotRequired[Optional[str]]
+    # Learnings the memory tools staged this run; committed by the save step
+    # only after the values were written (EA-6, D-96).
+    pending_memory: NotRequired[Optional[list]]
     # LLM-built section map (agent/indexer.py): {coverage, summary, sections:
     # [{name, label, lines, scale, currency, note}]}.  Formerly persisted from
     # the period pass's find_sections call; the period agent no longer runs

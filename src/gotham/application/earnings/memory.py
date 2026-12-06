@@ -21,7 +21,14 @@ future filing), and never override the filing.
 
 Store:
 * ``agent_memory_company`` — one doc per CIK: ``{cik, learnings, updated_at}``,
-  each learning ``{id, type, text}``.
+  each learning ``{id, type, text, learned_at, expires_at, source}``.
+
+EA-6 (D-96): the tools STAGE learnings in the run's ``MemoryDraft``; nothing
+is written while the agent runs. The save step commits the draft only after
+the filing's values were written (``commit_learnings``), with provenance
+(run id, accession, period) and an expiry; ``$push``/``$slice`` keeps the
+NEWEST ``_MAX_LEARNINGS`` atomically. The period agent no longer reads or
+writes memory (it decides which collection values go into).
 """
 
 from __future__ import annotations
@@ -29,8 +36,9 @@ from __future__ import annotations
 import hashlib
 import logging
 import re
-from datetime import datetime, timezone
-from typing import Any
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from typing import Any, Optional
 
 from gotham.harness.tools.permissions import ToolPermission, mark
 from gotham.infrastructure.config.earnings import NORMALIZE_DB_NAME
@@ -40,6 +48,8 @@ logger = logging.getLogger(__name__)
 _MEMORY_DB = NORMALIZE_DB_NAME
 _COMPANY_COL = "agent_memory_company"
 _MAX_LEARNINGS = 30
+#: How long a learning is recalled after it was learned (EA-6).
+_LEARNING_TTL = timedelta(days=365)
 
 _NOSKIP_WARNING = (
     "  ⚠ Use memory only to locate/map concepts FASTER and MORE ACCURATELY.  "
@@ -62,13 +72,6 @@ _LAYOUT_LINE_RX = re.compile(
     r"\blines?\s*[~≈-]?\s*\d+"
     r"|\bline\s*\d+"
     r"|\bat\s+line\s*\d+",
-    re.IGNORECASE,
-)
-# Trailing date in a period label ("Three Months Ended June 30, 2026" →
-# stable prefix "Three Months Ended").
-_PERIOD_DATE_RX = re.compile(
-    r"\s+(January|February|March|April|May|June|July|August|September|"
-    r"October|November|December)\s+\d{1,2},?\s*(?:\d{4})?\s*$",
     re.IGNORECASE,
 )
 
@@ -109,11 +112,14 @@ def recall_memory(
     """
     db = _get_db()
     local_doc = db[_COMPANY_COL].find_one({"cik": str(cik)}) or {}
+    now = _now()
     learnings = [
         l
         for l in (local_doc.get("learnings") or [])
         if (types is None or l.get("type") in types)
+        and not (l.get("expires_at") and str(l["expires_at"]) <= now)  # EA-6
     ]
+    learnings.reverse()  # newest first (they are stored oldest → newest)
     local_lines = [line for line in (_learning_to_line(l) for l in learnings) if line]
     local_block = ""
     if local_lines:
@@ -184,37 +190,77 @@ _LAYOUT_SIMILARITY = 0.5
 _LAYOUT_MAX_CHARS = 220
 
 
-def _persist(cik: str, kind: str, text: str) -> str:
-    """Dedupe (exact hash + near-duplicate) + upsert one learning."""
-    learning = {"type": kind, "text": text}
-    key = _learning_key(learning)
+@dataclass
+class MemoryDraft:
+    """Learnings staged during one run; committed only after a successful
+    save (EA-6, D-96)."""
 
+    cik: str
+    stored: list[dict] = field(default_factory=list)
+    items: list[dict] = field(default_factory=list)
+
+    @classmethod
+    def for_cik(cls, cik: str) -> "MemoryDraft":
+        doc = _get_db()[_COMPANY_COL].find_one({"cik": str(cik)}) or {}
+        return cls(cik=str(cik), stored=list(doc.get("learnings") or []))
+
+    def stage(self, kind: str, text: str) -> str:
+        learning = {"type": kind, "text": text}
+        key = _learning_key(learning)
+        known = self.stored + self.items
+        if any(x.get("id") == key for x in known):
+            return "Already remembered"
+        # Layout notes are free-form: reject near-duplicates of an existing
+        # same-type learning (label_alias is structured: the exact hash is enough).
+        if kind == "layout" and _layout_is_duplicate(text, known):
+            return "Already remembered (similar)"
+        self.items.append({"id": key, "type": kind, "text": text})
+        return "Noted — kept for future runs once this filing is saved"
+
+
+def commit_learnings(
+    cik: str, items: list[dict], *, source: Optional[dict] = None
+) -> int:
+    """Write staged learnings for *cik*; returns how many were new.
+
+    Each push is conditional on the id being absent and keeps the newest
+    ``_MAX_LEARNINGS`` (``$slice``), so concurrent runs cannot drop each
+    other's updates and a full memory evicts its OLDEST entry (KB-14).
+    """
+    if not items:
+        return 0
     cik = str(cik)
-    db = _get_db()
-    current = db[_COMPANY_COL].find_one({"cik": cik}) or {}
-    learnings = list(current.get("learnings") or [])
-    if any(x.get("id") == key for x in learnings):
-        return "Already remembered"
-    # Layout notes are free-form: reject near-duplicates of an existing same-
-    # type learning (label_alias is structured, so its exact hash is enough).
-    if kind == "layout" and _layout_is_duplicate(text, learnings):
-        return "Already remembered (similar)"
-    learnings.append({"id": key, "type": kind, "text": text})
-    db[_COMPANY_COL].update_one(
+    col = _get_db()[_COMPANY_COL]
+    now = datetime.now(timezone.utc)
+    col.update_one(
         {"cik": cik},
-        {
-            "$set": {
-                "cik": cik,
-                "updated_at": _now(),
-                "learnings": learnings[:_MAX_LEARNINGS],
-            }
-        },
+        {"$setOnInsert": {"cik": cik, "learnings": []}},
         upsert=True,
     )
-    return "Remembered"
+    added = 0
+    for item in items:
+        learning = {
+            "id": item["id"],
+            "type": item["type"],
+            "text": item["text"],
+            "learned_at": now.isoformat(),
+            "expires_at": (now + _LEARNING_TTL).isoformat(),
+            "source": dict(source or {}),
+        }
+        result = col.update_one(
+            {"cik": cik, "learnings.id": {"$ne": learning["id"]}},
+            {
+                "$push": {
+                    "learnings": {"$each": [learning], "$slice": -_MAX_LEARNINGS}
+                },
+                "$set": {"updated_at": now.isoformat()},
+            },
+        )
+        added += int(getattr(result, "modified_count", 0) or 0)
+    return added
 
 
-def _remember_alias(cik: str, filing_label: str, canonical: str) -> str:
+def _remember_alias(draft: MemoryDraft, filing_label: str, canonical: str) -> str:
     """Validate + persist one filing-label → canonical mapping."""
     filing_label = str(filing_label or "").strip()
     canonical = str(canonical or "").strip()
@@ -224,10 +270,10 @@ def _remember_alias(cik: str, filing_label: str, canonical: str) -> str:
         return "Skipped: filing_label and canonical are identical"
     if _ALIAS_NOISE_RX.search(filing_label) or _ALIAS_NOISE_RX.search(canonical):
         return "Skipped: dimension member / taxonomy metadata is not a label alias"
-    return _persist(cik, "label_alias", f'"{canonical}" is labeled "{filing_label}"')
+    return draft.stage("label_alias", f'"{canonical}" is labeled "{filing_label}"')
 
 
-def _remember_layout(cik: str, note: str) -> str:
+def _remember_layout(draft: MemoryDraft, note: str) -> str:
     """Validate + persist one stable navigational layout fact."""
     note = str(note or "").strip()
     if not note:
@@ -244,10 +290,10 @@ def _remember_layout(cik: str, note: str) -> str:
             "time; record stable structure instead (exhibit / section / "
             "relative position)"
         )
-    return _persist(cik, "layout", note)
+    return draft.stage("layout", note)
 
 
-def build_remember_alias_tool(cik: str):
+def build_remember_alias_tool(draft: MemoryDraft):
     """Return the ``remember_alias`` tool the extraction agent calls."""
     from gotham.harness.tools.schema import tool as _as_tool
 
@@ -269,12 +315,12 @@ def build_remember_alias_tool(cik: str):
         identical labels, dimension members/segments (handled by taxonomy
         keys), or absences.
         """
-        return _remember_alias(cik, filing_label, canonical)
+        return _remember_alias(draft, filing_label, canonical)
 
     return mark(remember_alias, ToolPermission.WRITE)
 
 
-def build_remember_layout_tool(cik: str):
+def build_remember_layout_tool(draft: MemoryDraft):
     """Return the ``remember_layout`` tool the extraction agent calls."""
     from gotham.harness.tools.schema import tool as _as_tool
 
@@ -294,7 +340,7 @@ def build_remember_layout_tool(cik: str):
         NOT describe filing content (e.g. how revenue is disaggregated), and
         do NOT record absences.
         """
-        return _remember_layout(cik, note)
+        return _remember_layout(draft, note)
 
     return mark(remember_layout, ToolPermission.WRITE)
 
@@ -304,7 +350,7 @@ def build_remember_layout_tool(cik: str):
 _CODE_RX = re.compile(r"^[A-Z]{3}$")
 
 
-def _remember_currency(cik: str, currency: Any, other_codes: Any = "") -> str:
+def _remember_currency(draft: MemoryDraft, currency: Any, other_codes: Any = "") -> str:
     """Validate + persist the reporting currency situation (called by the
     extraction agent after ``detect_currency`` confirms it).
 
@@ -321,33 +367,14 @@ def _remember_currency(cik: str, currency: Any, other_codes: Any = "") -> str:
         if c and c != currency and _CODE_RX.match(c) and c not in others:
             others.append(c)
     if others:
-        return _persist(
-            cik,
+        return draft.stage(
             "currency",
             f"Reports in {currency}; filing may also contain {', '.join(others)}.",
         )
-    return _persist(cik, "currency", f"Reports in {currency}.")
+    return draft.stage("currency", f"Reports in {currency}.")
 
 
-def _remember_period(cik: str, period_type: Any, period_label: Any) -> str:
-    """Validate + persist filing cadence + period-label format (called by the
-    period agent after it determines the period).  The date varies every
-    filing, so only the stable parts are remembered; the period agent still
-    reads the actual dates from the filing."""
-    period_type = str(period_type or "").strip().lower()
-    if period_type not in ("quarterly", "annual"):
-        return "Skipped: period_type must be 'quarterly' or 'annual'"
-    cadence = "quarterly" if period_type == "quarterly" else "annually"
-    label = str(period_label or "").strip()
-    prefix = _PERIOD_DATE_RX.sub("", label).strip() if label else ""
-    if not prefix:
-        prefix = (
-            "Three Months Ended" if period_type == "quarterly" else "Fiscal Year Ended"
-        )
-    return _persist(cik, "period", f"Files {cadence}; period labels like '{prefix}'.")
-
-
-def build_remember_currency_tool(cik: str):
+def build_remember_currency_tool(draft: MemoryDraft):
     """Return the ``remember_currency`` tool the extraction agent calls."""
     from gotham.harness.tools.schema import tool as _as_tool
 
@@ -368,28 +395,6 @@ def build_remember_currency_tool(cik: str):
         Call this only after you have detected the currency(s) via
         detect_currency().
         """
-        return _remember_currency(cik, currency, other_codes)
+        return _remember_currency(draft, currency, other_codes)
 
     return mark(remember_currency, ToolPermission.WRITE)
-
-
-def build_remember_period_tool(cik: str):
-    """Return the ``remember_period`` tool the period agent calls."""
-    from gotham.harness.tools.schema import tool as _as_tool
-
-    @_as_tool
-    def remember_period(period_type: str, period_label: str) -> str:
-        """Record this company's filing cadence + period-label format.
-
-        GOAL: make future period detection FASTER — future runs know the
-        cadence and label format up front (they still read the actual dates
-        from the filing).
-
-        Args:
-            period_type: "quarterly" or "annual" (what you determined).
-            period_label: the exact period header, e.g. "Three Months Ended
-                June 30, 2026" (only the stable prefix is stored).
-        """
-        return _remember_period(cik, period_type, period_label)
-
-    return mark(remember_period, ToolPermission.WRITE)

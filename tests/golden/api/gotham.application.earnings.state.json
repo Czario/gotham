@@ -33,6 +33,7 @@
       "missing_concept_labels",
       "missing_segment_labels",
       "missing_toplevel_labels",
+      "pending_memory",
       "q4_calculation",
       "quarterly_only",
       "raw_text",

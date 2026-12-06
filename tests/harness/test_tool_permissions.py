@@ -65,9 +65,9 @@ def test_memory_tools_are_the_write_tools():
         memory.build_remember_alias_tool,
         memory.build_remember_layout_tool,
         memory.build_remember_currency_tool,
-        memory.build_remember_period_tool,
     ]
-    assert {permission_of(b("0000320193")) for b in builders} == {ToolPermission.WRITE}
+    draft = memory.MemoryDraft(cik="0000320193")
+    assert {permission_of(b(draft)) for b in builders} == {ToolPermission.WRITE}
 
     from gotham.application.earnings.tools import build_pi_tools
     from gotham.application.filings.tools.review import build_review_tools

@@ -29,6 +29,34 @@ _ABSENCE_ONLY_FINDING_TYPES = frozenset(
 )
 
 
+def _commit_memory(state: EarningsAgentState, cik: str, period_label: str) -> None:
+    """EA-6 (D-96): the run's staged learnings become memory only now that
+    its values were written. A failure is recorded, never fails the save."""
+    pending = state.get("pending_memory") or []
+    if not pending:
+        return
+    from gotham.harness.tracing.failures import record_failure
+    from gotham.harness.tracing.hooks import report_call
+    from gotham.harness.tracing.usage import current_run_id
+
+    try:
+        from gotham.application.earnings.memory import commit_learnings
+
+        added = commit_learnings(
+            cik,
+            pending,
+            source={
+                "run_id": current_run_id(),
+                "ticker": state.get("ticker"),
+                "accession_number": state.get("accession_number"),
+                "period": period_label,
+            },
+        )
+        report_call(f"  [memory]  {added} learning(s) committed after save")
+    except Exception as exc:  # noqa: BLE001 — memory is advisory
+        record_failure("memory_commit", exc, degraded=True, ticker=state.get("ticker"))
+
+
 def mongodb_save_node(state: EarningsAgentState) -> EarningsAgentState:
     """Upsert extracted concept metrics into normalize_data."""
     from gotham.harness.tracing.hooks import report_call
@@ -175,6 +203,7 @@ def mongodb_save_node(state: EarningsAgentState) -> EarningsAgentState:
                 "status": "failed",
                 "error": f"normalize_data upsert failed: {exc}",
             }
+        _commit_memory(state, cik, period_str or sec_rd.isoformat())
     else:
         reason_parts = []
         if not concept_metrics:

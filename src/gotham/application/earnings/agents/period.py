@@ -287,35 +287,7 @@ def run_period_detection(
     fy_end = fy_end_code or (f"{fy_end_month:02d}00" if fy_end_month else "unknown")
     system_prompt = PERIOD_SYSTEM_PROMPT.format(fy_end=fy_end)
 
-    # ── Long-term memory — advisory period-cadence hint + write tool ──
-    remember_period_tool = None
-    if cik:
-        try:
-            from gotham.infrastructure.config.earnings import MEMORY_ENABLED
-
-            if MEMORY_ENABLED:
-                from gotham.application.earnings.memory import (
-                    build_remember_period_tool,
-                    recall_memory,
-                )
-
-                mem = recall_memory(cik, types={"period"})
-                if mem["local_block"]:
-                    system_prompt += "\n\n" + mem["local_block"]
-                remember_period_tool = build_remember_period_tool(cik)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("memory setup failed for %s: %s", ticker, exc)
-
-    if remember_period_tool is not None:
-        system_prompt += (
-            "\n\nMEMORY GOAL — make future period detection FASTER and MORE "
-            "ACCURATE.  Once you have determined the period, call "
-            "remember_period(period_type=..., period_label=...) with the "
-            "exact header you read so future runs know the cadence and label "
-            "format up front (they still read the actual dates from the "
-            "filing).  Skip the call if the COMPANY MEMORY block above already "
-            "records this cadence/label format — do not re-record it."
-        )
+    # EA-6 (D-96): no memory here; the period decides where values go.
 
     initial_message = (
         f"This is a {len(raw_text):,}-character earnings document. It may be an "
@@ -333,8 +305,6 @@ def run_period_detection(
         include_find_sections=False,
         include_cashflow_tools=False,
     )
-    if remember_period_tool is not None:
-        tools.append(remember_period_tool)
 
     result = run_agent_loop(
         system_prompt=system_prompt,
