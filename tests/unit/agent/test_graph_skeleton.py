@@ -114,6 +114,7 @@ def test_graph_runs_normalize_then_persist():
         "blocking_findings": 0,
         "dropped_concepts": {},
         "promotions": [],
+        "concept_deletions": [],
         "write_errors": [],
         "restatements_recorded": [],
         "action": "write",
