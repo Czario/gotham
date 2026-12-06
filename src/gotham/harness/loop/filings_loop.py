@@ -20,7 +20,12 @@ import re
 import time
 from typing import Any, Callable
 
-from gotham.domain.errors import AgentProviderError, is_retryable
+from gotham.domain.errors import (
+    AgentContextOverflowError,
+    AgentProviderError,
+    ContextOverflowError,
+    is_retryable,
+)
 from gotham.harness.models.messages import AIMessage
 
 from gotham.application.filings.agents.guidance.prompts import FINALIZE_DESCRIPTION
@@ -365,6 +370,10 @@ class FilingsLoopPolicy(LoopPolicy):
                 self.on_event,
                 {"event": "provider_error", "step": step, "detail": detail[:800]},
             )
+            if isinstance(exc, ContextOverflowError):
+                raise AgentContextOverflowError(
+                    f"LLM context window exceeded at agent call: {detail}"
+                ) from exc
             raise AgentProviderError(
                 f"LLM provider failed at agent call: {detail}",
                 retryable=is_retryable(exc),

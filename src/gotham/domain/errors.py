@@ -54,6 +54,20 @@ class AgentProviderError(ProviderError, RuntimeError):
     """
 
 
+class AgentContextOverflowError(AgentProviderError, ContextOverflowError):
+    """An agent loop's request did not fit the model's context window.
+
+    Never retryable: re-running the same input overflows again (HAR-3, D-76).
+    Its text always contains "context window exceeded" so the earnings worker,
+    which sees only the error text, dead-letters the job (KB-18).
+    """
+
+    retryable = False
+
+    def __init__(self, message: str) -> None:
+        AgentProviderError.__init__(self, message, retryable=False)
+
+
 class ToolError(GothamError):
     """A tool was called with invalid arguments or failed. Reported to the model."""
 

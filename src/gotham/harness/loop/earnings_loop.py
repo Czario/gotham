@@ -16,7 +16,12 @@ import re
 import time
 from typing import Any, Callable
 
-from gotham.domain.errors import AgentProviderError, is_retryable
+from gotham.domain.errors import (
+    AgentContextOverflowError,
+    AgentProviderError,
+    ContextOverflowError,
+    is_retryable,
+)
 from gotham.harness.models.messages import AIMessage, ToolMessage
 
 from gotham.infrastructure.config import earnings as config
@@ -518,6 +523,10 @@ class EarningsLoopPolicy(LoopPolicy):
                 exc_info=True,
             )
             report_call(f"  [llm]  ✗ provider error at step {step}: {detail[:800]}")
+            if isinstance(exc, ContextOverflowError):
+                raise AgentContextOverflowError(
+                    f"LLM context window exceeded at extraction step {step}: {detail}"
+                ) from exc
             raise AgentProviderError(
                 f"LLM provider failed at extraction step {step}: {detail}",
                 retryable=is_retryable(exc),

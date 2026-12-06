@@ -363,15 +363,20 @@ def test_kb17_calculator_raises_attribute_error_for_unsupported_nodes():
     assert "ParenExpr" in out
 
 
-def test_kb18_context_overflow_errors_are_retryable_in_earnings_worker():
-    """KB-18: a context-length provider error is not in the non-retryable list,
-    so the worker re-queues a job that can never succeed."""
+@pytest.mark.parametrize(
+    "err",
+    [
+        "llm provider failed: badrequesterror: maximum context length is 131072 tokens",
+        "AgentContextOverflowError: LLM context window exceeded at agent call: ...",
+        "Error code: 400 - {'error': {'code': 'context_length_exceeded'}}",
+    ],
+)
+def test_kb18_fixed_context_overflow_is_not_retried(err):
+    """KB-18 fixed (HAR-3, D-76): a context overflow can never succeed on a
+    re-run, so the earnings worker dead-letters it at once."""
     from gotham.harness.orchestration.failure_rules import job_is_retryable
 
-    err = (
-        "llm provider failed: badrequesterror: maximum context length is 131072 tokens"
-    )
-    assert job_is_retryable(err)
+    assert job_is_retryable(err) is False
 
 
 def test_kb20_hierarchy_agent_enabled_flag_is_not_read_anywhere():
