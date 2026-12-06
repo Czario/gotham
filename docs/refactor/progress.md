@@ -22,6 +22,7 @@ Owner OK for C8 ("continue with C8").
 - C11c: `earnings_agents/registry.py` merged into `infrastructure/sec/ticker_resolver.py`, behaviour kept (D-64).
 - C11d: period-label helpers in `selectors.py` delegate to `PeriodClassifier`; differing validator kept (D-65).
 - C11e–f: `domain/concepts/aliases.py` (exact-copy alias groups), polluted-path rules in `row_identity`, `labels.label_match_key`, `infrastructure/xbrl/arelle_logging.py` (D-66). C9–C11 done: STOP for review.
+- C12a: `mda.resolve_html_dir` replaces 5 copies; 3 application modules off the env exception list (D-67).
 - C8c (ledger as an ADK SessionService): held for the owner, see the C8 STOP notes.
 
 ## 2026-12-05: Refactor Stage 4 C7 (agent loop on ADK), done; STOP

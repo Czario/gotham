@@ -77,25 +77,16 @@ def make_xbrl_extract_node(
             html_text = state.get("html_text")
             if not html_text:
                 try:
-                    import os
-                    from pathlib import Path
                     from gotham.infrastructure.documents.mda import (
                         find_local_html,
                         read_html_file,
+                        resolve_html_dir,
                     )
 
                     local_html = find_local_html(
                         str(accession_number or ""),
                         ticker=str(state.get("ticker") or ""),
-                        html_dir=(
-                            state.get("html_dir")
-                            or os.getenv("SEC_HTML_DOWNLOAD_PATH")
-                            or (
-                                None
-                                if os.getenv("SEC_NO_DOWNLOAD_HTML", "")
-                                else str(Path.home() / "sec_html_filings")
-                            )
-                        ),
+                        html_dir=resolve_html_dir(state.get("html_dir")),
                     )
                     if local_html:
                         html_text = read_html_file(local_html, max_bytes=None)
