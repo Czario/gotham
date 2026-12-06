@@ -20,6 +20,8 @@ from bs4 import BeautifulSoup
 from soupsieve import SelectorSyntaxError
 from playwright.sync_api import Error as PlaywrightError, sync_playwright
 
+from gotham.domain.periods.fiscal import ANNUAL_REPORT_FORMS
+
 logger = logging.getLogger(__name__)
 
 
@@ -1132,7 +1134,7 @@ class SecHtmlSignVerifier:
                 )
             days = (context_end - context_start).days
             form = str(form_type or "").upper()
-            if form in {"10-K", "10-K/A", "20-F", "20-F/A"} and not 340 <= days <= 380:
+            if form in ANNUAL_REPORT_FORMS and not 340 <= days <= 380:
                 raise SignVerificationError("context is not an annual duration")
             if form in {"10-Q", "10-Q/A"} and not 75 <= days <= 116:
                 raise SignVerificationError("context is not a quarterly duration")

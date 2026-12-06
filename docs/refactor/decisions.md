@@ -6,6 +6,26 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK; LangChain out)
 
+**D-63. C11a–b: form constants and CIK helpers (DUP-13, DUP-18).**
+Form sets: `domain/forms.py` gains `XBRL_REPORT_FORMS` and
+`EARNINGS_RELEASE_FORMS`; the annual set stays `ANNUAL_REPORT_FORMS` /
+`is_annual_form` in `domain/periods/fiscal.py`, which about 15 modules
+already import. The copies in normalization `service`/`quarterly` (both
+`_is_annual_form_type`), `run_report`, `revision_tracker`, the earnings
+worker, `submissions.DEFAULT_FINANCIAL_FORMS` and the SEC HTML gate's inline
+annual set now name these; the private module names are kept as aliases.
+Callers only test membership, so equal sets are equal behaviour;
+`tests/characterization/test_form_constants.py` pins every value (it passes
+on the old code too). Left alone: CLI `choices` lists and the XBRL worker's
+form-expansion lists, which are ordered inputs, not membership sets.
+CIK: recorded side by side (`tests/golden/characterization/cik_helpers.json`)
+the five helpers the audit named follow four different rules (digit
+extraction in company profile, `int()` in EDGAR which raises on non-digits,
+pad-if-numeric, and two variant lists in different orders). Only the
+guidance store's pair moves, unchanged, to `domain/forms.pad_cik` and
+`cik_variants`; merging the others would change outputs, so that is listed
+for Stage 5. Inline `.zfill(10)` expressions are not touched.
+
 **D-62. C10: typed errors at the source; one home for the text rules.**
 Errors now carry gotham's types where they start. `ProviderError.retryable`
 can be set per class. The provider clients' `OpenAI*Error` classes gain a

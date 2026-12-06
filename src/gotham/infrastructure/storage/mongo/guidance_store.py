@@ -32,6 +32,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
+from gotham.domain.forms import cik_variants, pad_cik
 from gotham.domain.earnings.currency import is_currency_code
 from gotham.application.guidance.extraction import (
     _period_type_binary,
@@ -217,22 +218,9 @@ def _find_actual(
     }
 
 
-def _canonical_cik(cik: str) -> str:
-    """Canonical 10-digit zero-padded CIK when numeric."""
-    s = str(cik or "").strip()
-    return s.zfill(10) if s.isdigit() else s
-
-
-def _cik_variants(cik: str) -> list[str]:
-    """Return padded + unpadded CIK variants so legacy unpadded rows never duplicate."""
-    s = str(cik or "").strip()
-    if not s:
-        return []
-    if s.isdigit():
-        padded = s.zfill(10)
-        unpadded = s.lstrip("0") or "0"
-        return list(dict.fromkeys([padded, unpadded, s]))
-    return [s]
+# CIK helpers live in domain/forms.py (C11b, D-63).
+_canonical_cik = pad_cik
+_cik_variants = cik_variants
 
 
 def _canonical_accession(accession_number: str | None) -> str | None:

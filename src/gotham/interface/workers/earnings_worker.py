@@ -32,6 +32,7 @@ from bson import ObjectId
 from pymongo import MongoClient
 from redis import Redis
 
+from gotham.domain.forms import EARNINGS_RELEASE_FORMS
 from gotham.harness.orchestration.failure_rules import job_is_retryable
 from gotham.infrastructure.config.earnings import REDIS_URL, TARGET_STATEMENTS
 from gotham.harness.tracing.hooks import (
@@ -67,7 +68,7 @@ _DEFAULT_QUEUE = "sec:filings:8k"
 # Source SEC forms this worker accepts: 8-K/8-K/A (US issuers) and 6-K/6-K/A
 # (foreign private issuers such as ASML / TSM).  Any other form is skipped,
 # never re-queued.
-_SUPPORTED_FORMS: frozenset[str] = frozenset({"8-K", "8-K/A", "6-K", "6-K/A"})
+_SUPPORTED_FORMS: frozenset[str] = EARNINGS_RELEASE_FORMS
 
 # Which failures skip the retry queue: harness/orchestration/failure_rules.py
 # (job_is_retryable; text-based, KB-18).

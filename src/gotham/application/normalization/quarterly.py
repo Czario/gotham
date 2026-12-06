@@ -23,6 +23,7 @@ from collections import defaultdict
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 
+from gotham.domain.periods.fiscal import ANNUAL_REPORT_FORMS, is_annual_form
 from gotham.infrastructure.config.normalization import AppConfig
 from gotham.infrastructure.observability.logging import get_status_logger
 from gotham.infrastructure.storage.mongo.normalization_repos import (
@@ -39,11 +40,8 @@ from gotham.infrastructure.observability.normalization_progress import (
 
 logger = logging.getLogger(__name__)
 
-_ANNUAL_FORM_TYPES = frozenset({"10-K", "10-K/A", "20-F", "20-F/A"})
-
-
-def _is_annual_form_type(form_type: Optional[str]) -> bool:
-    return str(form_type or "").strip().upper() in _ANNUAL_FORM_TYPES
+_ANNUAL_FORM_TYPES = ANNUAL_REPORT_FORMS
+_is_annual_form_type = is_annual_form
 
 
 @dataclass

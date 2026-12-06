@@ -13,13 +13,14 @@ import zlib
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 from pathlib import Path
+from gotham.domain.forms import DEFAULT_XBRL_FORMS
 from gotham.domain.periods.fiscal import FiscalYearCalculator
 from gotham.infrastructure.sec.url_detector import SECURLDetector
 from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_FINANCIAL_FORMS = ("10-K", "10-K/A", "10-Q", "10-Q/A", "20-F", "20-F/A")
+DEFAULT_FINANCIAL_FORMS = tuple(DEFAULT_XBRL_FORMS)
 FOREIGN_ANNUAL_FORMS = frozenset({"20-F", "20-F/A"})
 
 

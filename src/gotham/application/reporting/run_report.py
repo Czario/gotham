@@ -24,10 +24,12 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Optional, Sequence
 
+from gotham.domain.forms import EARNINGS_RELEASE_FORMS, XBRL_REPORT_FORMS
+
 logger = logging.getLogger(__name__)
 
-_OFFICIAL_XBRL_FORMS = {"10-K", "10-Q", "20-F", "10-K/A", "10-Q/A", "20-F/A"}
-_EARNINGS_FORMS = {"8-K", "6-K", "8-K/A", "6-K/A"}
+_OFFICIAL_XBRL_FORMS = XBRL_REPORT_FORMS
+_EARNINGS_FORMS = EARNINGS_RELEASE_FORMS
 
 
 def _cik_variants(cik: str) -> list[str]:

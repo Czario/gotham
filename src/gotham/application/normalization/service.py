@@ -8,6 +8,7 @@ from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 import logging
 
+from gotham.domain.periods.fiscal import ANNUAL_REPORT_FORMS, is_annual_form
 from gotham.domain.statements.models import (
     ConceptKey,
     ConceptDocument,
@@ -61,11 +62,8 @@ logger = logging.getLogger(__name__)
 # (NetIncomeLoss, ComprehensiveIncomeNetOfTax) are already captured from the
 # income_statement.
 _ALLOWED_STATEMENT_TYPES = {"income", "balancesheet", "cashflow"}
-_ANNUAL_FORM_TYPES = frozenset({"10-K", "10-K/A", "20-F", "20-F/A"})
-
-
-def _is_annual_form_type(form_type: Optional[str]) -> bool:
-    return str(form_type or "").strip().upper() in _ANNUAL_FORM_TYPES
+_ANNUAL_FORM_TYPES = ANNUAL_REPORT_FORMS
+_is_annual_form_type = is_annual_form
 
 
 # Structural / namespace guards used to reduce a statement hierarchy down to
