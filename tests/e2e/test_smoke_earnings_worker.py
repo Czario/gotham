@@ -18,7 +18,7 @@ CIK = "0000000001"
 
 @pytest.fixture
 def worker_env(monkeypatch, fake_redis):
-    from earnings_agents import progress
+    from gotham.infrastructure.storage.redis import progress
     from gotham.interface.workers import earnings_worker as worker
     from gotham.infrastructure.storage.mongo import earnings_values as normalize
 

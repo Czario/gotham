@@ -1,0 +1,10 @@
+{
+  "dead_letter_queue": "sec:filings:dlq:8k",
+  "max_attempts": 0,
+  "once": false,
+  "poll_timeout": 5,
+  "queue_name": "sec:filings:8k",
+  "redis_url": "<config REDIS_URL>",
+  "retry_delay": 5,
+  "statements": null
+}

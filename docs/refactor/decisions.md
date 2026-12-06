@@ -6,6 +6,32 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK; LangChain out)
 
+**D-69. C13: one progress publisher, a worker base (DUP-11).**
+`earnings_agents/progress.py` is deleted. Its publisher was the XBRL worker's
+(`infrastructure/storage/redis/progress.py`) plus a run-log mirror and a
+`close(summary=...)`; both now live in the shared class (`run_log=` is
+optional, so the XBRL worker publishes exactly as before). The earnings-only
+parts (`EarningsProgressPublisher`, which builds the `RunLogFile` when
+`RUN_LOGS_ENABLED`, and the node/call callbacks that format CLI lines) moved
+to `interface/workers/earnings_progress.py`, since they import the earnings
+CLI. New `interface/workers/base.py` holds what the two workers copied:
+`update_load_request_status` (each worker keeps a one-line wrapper passing
+its own `MongoClient`, which tests patch), `add_queue_arguments` (the common
+flags), and `consume` (pop, reconnect after 5 s, empty poll, undecodable
+message acked, `--once`). Each worker still owns its payload handling: they
+differ on purpose and are pinned, not merged: XBRL strips the queue names,
+accepts bytes, caps `--max-attempts` at 3, writes compact sorted JSON and
+records `str(exc)`; earnings keeps names as given, writes `json.dumps`,
+records `Type: msg`, sends non-retryable failures straight to the DLQ and
+cleans up temporary filings. Redis clients for blocking pops and pub/sub
+come from `client.blocking_redis_client` (workers, publisher, supervisor);
+the URL is used as given, as before. The import-linter ignore entry for
+`earnings_worker -> earnings_agents` went with it.
+Proof, recorded on the old code first: `test_worker_progress_events.py`
+(published events for both publishers, callbacks, LLM-call count) and
+`test_worker_queue_loop.py` (both loops over a scripted queue, `--once`,
+shutdown mid-job, CLI defaults per environment, `--help`, the status write).
+
 **D-68. C12b: credentials and the SEC User-Agent only through Settings.**
 The last two application modules that read the environment now take the
 values from their callers, so `TEMPORARY_EXCEPTIONS` in the layer rules is

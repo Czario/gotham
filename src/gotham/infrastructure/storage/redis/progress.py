@@ -1,4 +1,8 @@
-"""Shared real-time progress publishing for the 10-K/10-Q worker process.
+"""Real-time progress publishing for the worker processes (XBRL and earnings).
+
+One publisher for both workers since C13 (D-69); the earnings worker adds a
+run-log mirror (``run_log``) and its node/call callbacks in
+``interface/workers/earnings_progress.py``.
 
 Publishes events to the Redis ``sec:worker:events`` pub/sub channel so
 admin_backend can stream them to the frontend via SSE — the same channel used
@@ -30,13 +34,23 @@ import json
 import logging
 import threading
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Optional, Protocol
 
 from redis import Redis
+
+from gotham.infrastructure.storage.redis.client import blocking_redis_client
 
 logger = logging.getLogger(__name__)
 
 EVENTS_CHANNEL = "sec:worker:events"
+
+
+class RunLog(Protocol):
+    """A file mirror of the published lines (``observability.RunLogFile``)."""
+
+    def write(self, message: str, kind: str) -> None: ...
+
+    def close(self, summary: Optional[str] = None) -> None: ...
 
 
 class WorkerProgressPublisher:
@@ -52,17 +66,16 @@ class WorkerProgressPublisher:
         redis_url: str,
         ticker: str,
         load_request_id: str | None,
+        *,
+        run_log: RunLog | None = None,
     ) -> None:
         self._ticker = ticker
         self._load_request_id = load_request_id
+        # Mirror of every published line (written even if Redis is down).
+        self._runlog = run_log
         self._client: Redis | None = None
         try:
-            self._client = Redis.from_url(
-                redis_url,
-                decode_responses=True,
-                socket_connect_timeout=5,
-                socket_timeout=None,
-            )
+            self._client = blocking_redis_client(redis_url, connect_timeout=5)
         except Exception as exc:  # noqa: BLE001
             logger.warning("WorkerProgressPublisher: Redis connect failed: %s", exc)
 
@@ -73,7 +86,14 @@ class WorkerProgressPublisher:
         elapsed_ms: float | None = None,
         kind: str = "step_end",
     ) -> None:
-        """Publish one log line to ``sec:worker:events``."""
+        """Publish one log line to ``sec:worker:events``.
+
+        ``kind`` controls frontend styling: ``step_start`` | ``step_end`` |
+        ``call_llm`` | ``call_industry`` | ``call`` | ``summary`` | ``skip`` |
+        ``heartbeat``.
+        """
+        if self._runlog is not None:
+            self._runlog.write(message, kind)
         if not self._client:
             return
         event: dict[str, Any] = {
@@ -91,7 +111,29 @@ class WorkerProgressPublisher:
         except Exception as exc:  # noqa: BLE001
             logger.warning("WorkerProgressPublisher: publish failed: %s", exc)
 
-    def close(self) -> None:
+    def close(self, summary: str | None = None) -> None:
+        """Close the publisher; with *summary*, publish it as the final
+        ``summary`` event and end the run log with it."""
+        if summary and self._client is not None:
+            event: dict[str, Any] = {
+                "event": "worker_progress",
+                "ticker": self._ticker,
+                "load_request_id": self._load_request_id,
+                "node": "summary",
+                "message": summary,
+                "kind": "summary",
+                "elapsed_ms": None,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+            try:
+                self._client.publish(EVENTS_CHANNEL, json.dumps(event))
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "WorkerProgressPublisher: summary publish failed: %s", exc
+                )
+        if self._runlog is not None:
+            self._runlog.close(summary)
+            self._runlog = None
         try:
             if self._client:
                 self._client.close()

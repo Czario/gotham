@@ -1,0 +1,50 @@
+{
+  "closed": true,
+  "connect": {
+    "decode_responses": true,
+    "socket_connect_timeout": 5,
+    "socket_timeout": null,
+    "url": "redis://fake:6379/0"
+  },
+  "events": [
+    [
+      "sec:worker:events",
+      {
+        "elapsed_ms": null,
+        "event": "worker_progress",
+        "kind": "step_start",
+        "load_request_id": "lr-1",
+        "message": "\u25ba fetching",
+        "node": "fetch",
+        "ticker": "AAPL",
+        "timestamp": "<ts>"
+      }
+    ],
+    [
+      "sec:worker:events",
+      {
+        "elapsed_ms": 1234.6,
+        "event": "worker_progress",
+        "kind": "step_end",
+        "load_request_id": "lr-1",
+        "message": "[fetch]  Apple  (8-K)",
+        "node": "fetch",
+        "ticker": "AAPL",
+        "timestamp": "<ts>"
+      }
+    ],
+    [
+      "sec:worker:events",
+      {
+        "elapsed_ms": null,
+        "event": "worker_progress",
+        "kind": "skip",
+        "load_request_id": "lr-1",
+        "message": "nothing new",
+        "node": "skip",
+        "ticker": "AAPL",
+        "timestamp": "<ts>"
+      }
+    ]
+  ]
+}

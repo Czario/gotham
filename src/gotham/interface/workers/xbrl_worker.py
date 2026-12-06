@@ -14,11 +14,16 @@ import time
 from time import perf_counter
 from typing import Any
 
-from bson import ObjectId
 from pymongo import MongoClient
 from redis import Redis
 
 from gotham.interface.composition import company_profile_kwargs
+from gotham.interface.workers.base import (
+    add_queue_arguments,
+    blocking_redis_client,
+    consume,
+    update_load_request_status,
+)
 from gotham.infrastructure.storage.redis.queue import (
     ReliableQueue,
     decode_message,
@@ -122,23 +127,10 @@ def _update_load_request_status(
     status: str,
     period_of_report: str | None = None,
 ) -> None:
-    """Update StockLoadRequest.status (and optionally sec_period_of_report) in MongoDB."""
-    load_request_id = payload.get("load_request_id")
-    if not load_request_id:
-        return
-    try:
-        uri = os.getenv("MONGODB_URI", "mongodb://localhost:27017/")
-        db_name = os.getenv("DATABASE_NAME", "normalize_data")
-        fields: dict[str, Any] = {"status": status}
-        if period_of_report:
-            fields["sec_period_of_report"] = period_of_report
-        with MongoClient(uri, serverSelectionTimeoutMS=5000) as mongo:
-            mongo[db_name]["stock_load_requests"].update_one(
-                {"_id": ObjectId(load_request_id)},
-                {"$set": fields},
-            )
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Failed to update load_request status → %s: %s", status, exc)
+    """Update StockLoadRequest.status (shared: ``workers.base``, D-69)."""
+    update_load_request_status(
+        payload, status, period_of_report, mongo_client=MongoClient, log=logger
+    )
 
 
 def _build_app() -> SECDataScraperApp:
@@ -434,43 +426,26 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     return success
 
 
+def _decode(raw_message: Any) -> dict[str, Any]:
+    return decode_message(
+        raw_message.decode("utf-8")
+        if isinstance(raw_message, bytes)
+        else str(raw_message)
+    )
+
+
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="sec-scraper-worker",
         description="Consume annual/quarterly filing jobs from Redis and run the XBRL pipeline.",
     )
-    parser.add_argument(
-        "--redis-url", default=os.getenv("REDIS_URL", "redis://localhost:6379/0")
-    )
-    parser.add_argument(
-        "--queue-name", default=os.getenv("REDIS_QUEUE_NAME", _DEFAULT_QUEUE)
-    )
-    parser.add_argument(
-        "--dead-letter-queue",
-        default=os.getenv("REDIS_DEAD_LETTER_QUEUE", "sec:filings:dlq:10kq"),
-    )
-    parser.add_argument(
-        "--poll-timeout",
-        type=int,
-        default=5,
-        help="Seconds to block-wait for a Redis message.",
-    )
-    parser.add_argument(
-        "--max-attempts",
-        type=int,
-        default=min(3, max(1, int(os.getenv("REDIS_MAX_ATTEMPTS", "3")))),
-        help="Retry limit before moving a job to the dead-letter queue (max 3).",
-    )
-    parser.add_argument(
-        "--retry-delay",
-        type=int,
-        default=int(os.getenv("REDIS_RETRY_DELAY_SECONDS", "5")),
-        help="Seconds to wait between retries.",
-    )
-    parser.add_argument(
-        "--once",
-        action="store_true",
-        help="Process one message then exit (useful for testing).",
+    add_queue_arguments(
+        parser,
+        redis_url_default="redis://localhost:6379/0",
+        default_queue=_DEFAULT_QUEUE,
+        default_dead_letter_queue="sec:filings:dlq:10kq",
+        max_attempts_default=min(3, max(1, int(os.getenv("REDIS_MAX_ATTEMPTS", "3")))),
+        max_attempts_help="Retry limit before moving a job to the dead-letter queue (max 3).",
     )
     parser.add_argument(
         "--verbose", action="store_true", help="Enable info-level logging."
@@ -479,12 +454,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def _make_client(redis_url: str, poll_timeout: int) -> Redis:
-    return Redis.from_url(
-        redis_url,
-        decode_responses=True,
-        socket_connect_timeout=10,
-        socket_timeout=None,
-    )
+    return blocking_redis_client(redis_url)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -537,112 +507,87 @@ def main(argv: list[str] | None = None) -> None:
         on_dead_letter=lambda p: _update_load_request_status(p, "failed"),
     )
 
-    try:
-        while True:
-            try:
-                raw_message = jobs.pop(args.poll_timeout)
-            except Exception as exc:
-                logger.warning("Redis pop error (%s) — reconnecting in 5s", exc)
-                time.sleep(5)
-                try:
-                    client = jobs.client = _make_client(
-                        args.redis_url, args.poll_timeout
-                    )
-                except Exception:
-                    pass
-                continue
+    def _handle(raw_message: Any, payload: dict[str, Any]) -> None:
+        form_type = (
+            payload.get("filing_type") or payload.get("form_type") or ""
+        ).upper()
 
-            if raw_message is None:
-                if args.once:
-                    break
-                continue
+        if form_type not in _HANDLED_TYPES:
+            logger.warning(
+                "Unsupported form_type %r on annual/quarterly queue — skipping",
+                form_type,
+            )
+            jobs.ack(raw_message)
+            return
 
-            try:
-                payload = decode_message(
-                    raw_message.decode("utf-8")
-                    if isinstance(raw_message, bytes)
-                    else str(raw_message)
-                )
-            except (json.JSONDecodeError, ValueError):
-                logger.error("Could not decode queue message: %r", raw_message)
-                jobs.ack(raw_message)
-                if args.once:
-                    break
-                continue
+        attempts = int(payload.get("attempts") or 0)
+        success = False
+        _update_load_request_status(payload, "processing")
 
-            form_type = (
-                payload.get("filing_type") or payload.get("form_type") or ""
-            ).upper()
+        try:
+            success = _process_payload(app, payload)
+        except (KeyboardInterrupt, SystemExit):
+            jobs.release(raw_message)
+            logger.info(
+                "Worker shutdown mid-job — requeued %s",
+                payload.get("ticker"),
+            )
+            raise
+        except Exception as exc:  # noqa: BLE001
+            payload["last_error"] = str(exc)
+            logger.exception(
+                "Unhandled error processing filing for %s", payload.get("ticker")
+            )
 
-            if form_type not in _HANDLED_TYPES:
+        if success:
+            _update_load_request_status(
+                payload,
+                "completed",
+                period_of_report=getattr(app, "_last_period_label", None)
+                or getattr(app, "_last_report_date", None),
+            )
+            jobs.ack(raw_message)
+        else:
+            payload["attempts"] = attempts + 1
+            payload["failed_at"] = time.time()
+            if payload["attempts"] < args.max_attempts:
                 logger.warning(
-                    "Unsupported form_type %r on annual/quarterly queue — skipping",
-                    form_type,
-                )
-                jobs.ack(raw_message)
-                if args.once:
-                    break
-                continue
-
-            attempts = int(payload.get("attempts") or 0)
-            success = False
-            _update_load_request_status(payload, "processing")
-
-            try:
-                success = _process_payload(app, payload)
-            except (KeyboardInterrupt, SystemExit):
-                jobs.release(raw_message)
-                logger.info(
-                    "Worker shutdown mid-job — requeued %s",
+                    "Filing job failed; retrying attempt %d/%d for %s",
+                    payload["attempts"],
+                    args.max_attempts,
                     payload.get("ticker"),
                 )
-                raise
-            except Exception as exc:  # noqa: BLE001
-                payload["last_error"] = str(exc)
-                logger.exception(
-                    "Unhandled error processing filing for %s", payload.get("ticker")
+                time.sleep(max(0, args.retry_delay))
+                jobs.move_to(
+                    raw_message,
+                    queue_name,
+                    json.dumps(payload, sort_keys=True, separators=(",", ":")),
                 )
-
-            if success:
-                _update_load_request_status(
-                    payload,
-                    "completed",
-                    period_of_report=getattr(app, "_last_period_label", None)
-                    or getattr(app, "_last_report_date", None),
-                )
-                jobs.ack(raw_message)
             else:
-                payload["attempts"] = attempts + 1
-                payload["failed_at"] = time.time()
-                if payload["attempts"] < args.max_attempts:
-                    logger.warning(
-                        "Filing job failed; retrying attempt %d/%d for %s",
-                        payload["attempts"],
-                        args.max_attempts,
-                        payload.get("ticker"),
-                    )
-                    time.sleep(max(0, args.retry_delay))
-                    jobs.move_to(
-                        raw_message,
-                        queue_name,
-                        json.dumps(payload, sort_keys=True, separators=(",", ":")),
-                    )
-                else:
-                    logger.error(
-                        "Filing job exhausted %d retries; moving to dead-letter queue '%s' for %s",
-                        args.max_attempts,
-                        dead_letter_queue,
-                        payload.get("ticker"),
-                    )
-                    _update_load_request_status(payload, "failed")
-                    jobs.move_to(
-                        raw_message,
-                        dead_letter_queue,
-                        json.dumps(payload, sort_keys=True, separators=(",", ":")),
-                    )
+                logger.error(
+                    "Filing job exhausted %d retries; moving to dead-letter queue '%s' for %s",
+                    args.max_attempts,
+                    dead_letter_queue,
+                    payload.get("ticker"),
+                )
+                _update_load_request_status(payload, "failed")
+                jobs.move_to(
+                    raw_message,
+                    dead_letter_queue,
+                    json.dumps(payload, sort_keys=True, separators=(",", ":")),
+                )
 
-            if args.once:
-                break
+    try:
+        consume(
+            jobs,
+            poll_timeout=args.poll_timeout,
+            once=args.once,
+            reconnect=lambda: _make_client(args.redis_url, args.poll_timeout),
+            decode=_decode,
+            decode_errors=(json.JSONDecodeError, ValueError),
+            handle=_handle,
+            log=logger,
+        )
 
     finally:
         jobs.close()

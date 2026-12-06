@@ -53,11 +53,9 @@ def _clear_queues_on_start(queues: list[str]) -> None:
         return
     redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")
     try:
-        from redis import Redis
+        from gotham.infrastructure.storage.redis.client import blocking_redis_client
 
-        client = Redis.from_url(
-            redis_url, decode_responses=True, socket_connect_timeout=5
-        )
+        client = blocking_redis_client(redis_url, connect_timeout=5)
         try:
             held = [
                 k for q in queues for k in client.scan_iter(match=f"{q}:processing:*")

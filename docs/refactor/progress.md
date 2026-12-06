@@ -24,6 +24,7 @@ Owner OK for C8 ("continue with C8").
 - C11e–f: `domain/concepts/aliases.py` (exact-copy alias groups), polluted-path rules in `row_identity`, `labels.label_match_key`, `infrastructure/xbrl/arelle_logging.py` (D-66). C9–C11 done: STOP for review.
 - C12a: `mda.resolve_html_dir` replaces 5 copies; 3 application modules off the env exception list (D-67).
 - C12b: evidence and company profile take User-Agent/LLM gate/HTML dir from callers; env exception list empty; credential-read contract test (D-68).
+- C13: one Redis progress publisher (earnings_agents/progress.py deleted), interface/workers/base.py (status write, flags, consume loop), one blocking Redis client factory (D-69).
 - C8c (ledger as an ADK SessionService): held for the owner, see the C8 STOP notes.
 
 ## 2026-12-05: Refactor Stage 4 C7 (agent loop on ADK), done; STOP
