@@ -1,4 +1,9 @@
 {
+  "ChromiumSandboxRequiredError": {
+    "init": "<no signature>",
+    "kind": "class",
+    "methods": {}
+  },
   "SecHtmlSignVerifier": {
     "init": "(html: 'str | None', *, cik: 'str | None' = None, accession_number: 'str | None' = None)",
     "kind": "class",

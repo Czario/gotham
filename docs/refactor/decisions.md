@@ -8,6 +8,26 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-78. SH-2: no silent unsandboxed Chromium; required by default. Behavior change.**
+Before: for unscripted (static) filing HTML the verifier launched Chromium
+with its OS sandbox, but fell back to `chromium_sandbox=False` with only a
+warning when running as root or when the sandboxed launch failed; the
+startup probe only logged. (Scripted SEC pages already failed closed.)
+After: new `REQUIRE_CHROMIUM_SANDBOX` (read in
+`infrastructure/config/settings.require_chromium_sandbox()`, default on).
+On: no fallback; the launch raises `ChromiumSandboxRequiredError`
+(a `ConfigError`), and `log_chromium_sandbox_status` re-raises it, so the
+CLI, the XBRL worker and the earnings worker stop at startup. A failure
+after startup reaches persist like any other verification error (the
+statement is withheld; SH-3). Off (`0`/`false`/`no`/`off`): the old fallback.
+Default chosen ON because production (Docker) runs as non-root `gotham`
+with `docker/chrome-seccomp.json`, and local macOS runs report the sandbox
+READY in their logs; owner may flip the default (open question, like SEC-2).
+`env.example` gains the line (inserted only), README describes it.
+Tests: `tests/unit/infrastructure/test_chromium_sandbox_policy.py` (fake
+Playwright: sandbox used; required → error and never an unsandboxed launch,
+root or not; opt-out keeps the fallback; probe aborts / warns / ready).
+
 **D-77. FA-3: filings workflows drop their ADK session after each run (KB-21 fixed). Behavior change.**
 Before: the filing, guidance-only and company workflows were built with
 `keep_sessions=True` (the old `ADKGraphRunner` behaviour, pinned as KB-21), so
