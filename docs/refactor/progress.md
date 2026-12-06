@@ -12,7 +12,9 @@ Owner OK for Stage 5 ("continue"). Order from `02-plan.md` §5; one
 | Item | Before → after | Decision | Commit |
 |---|---|---|---|
 | SEC-3 (KB-8) | queue-supplied upload id joined unchecked, file read and deleted → `<uuid>.pdf` only, resolved path jailed, bad id dead-lettered | D-71 | `c47d5c6` |
-| SEC-2 | URLs fetched with no scheme/host/IP rule, redirects unchecked, no size cap, `"sec.gov" in url` → https + public addresses only (optional host allow list), every hop checked, curl pinned, browser route guard, 50 MB cap | D-72 | (this commit) |
+| SEC-2 | URLs fetched with no scheme/host/IP rule, redirects unchecked, no size cap, `"sec.gov" in url` → https + public addresses only (optional host allow list), every hop checked, curl pinned, browser route guard, 50 MB cap | D-72 | `87a99ea` |
+| FA-1 | `--fix-hierarchy` applied LLM merges (deleting values) and overwrote placements unchecked → dry run by default; `--apply` writes only a validated plan after a backup; restore function | D-73 | (this commit) |
+| EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK), in progress
 

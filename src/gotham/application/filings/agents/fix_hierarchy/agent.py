@@ -3,15 +3,25 @@
 Triggered via ``--fix-hierarchy`` / ``--fix-hi`` on the CLI. Rebuilds
 ``path``, ``order_key``, ``parent_concept``, and ``parent_concept_id`` on
 existing ``normalized_concepts_quarterly`` / ``normalized_concepts_annual``
-documents using the ADK Hierarchy Agent + SEC ``.htm`` table tools, without
-deleting or re-scraping any values in ``concept_values_*``.
+documents using the ADK Hierarchy Agent + SEC ``.htm`` table tools.
+
+FA-1 (D-73): the agent's proposal is a plan. By default nothing is written
+(dry run: the result lists every change). With ``apply=True`` the proposal
+must pass ``validate_fix_proposal`` (every stored concept placed exactly once,
+parents known, no cycles, merges only between stored concepts), the affected
+documents are copied to ``hierarchy_fix_backups`` first, and only then are
+merges (which move or delete ``concept_values_*`` rows) and placements
+written. ``restore_hierarchy_backup`` puts a backup back.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+from datetime import datetime, timezone
 from typing import Any, Optional
+
+from bson import ObjectId
 
 from gotham.harness.tools.schema import Tool
 
@@ -41,6 +51,94 @@ def _latest_accession_for(
     return doc.get("accession_number") if doc else None
 
 
+BACKUP_COLLECTION = "hierarchy_fix_backups"
+_PLACEMENT_FIELDS = (
+    "path",
+    "order_key",
+    "parent_concept",
+    "parent_concept_id",
+    "level",
+    "hierarchy_level",
+)
+
+
+def validate_fix_proposal(
+    stored_concepts: list[str], rows: Any, merges: dict[str, str]
+) -> list[str]:
+    """Problems with a proposed hierarchy; empty when it may be applied.
+
+    Every stored main concept that is not merged away is placed exactly once;
+    only stored concepts are placed; each parent is a placed concept; there is
+    no parent cycle; merge sources and targets are stored concepts and a
+    target is not itself merged away.
+    """
+    problems: list[str] = []
+    stored = list(dict.fromkeys(c for c in stored_concepts if c))
+    stored_set = set(stored)
+    for src, tgt in merges.items():
+        if src not in stored_set:
+            problems.append(f"merge source is not a stored concept: {src}")
+        if tgt not in stored_set:
+            problems.append(f"merge target is not a stored concept: {tgt}")
+        elif tgt in merges:
+            problems.append(f"merge target {tgt} is itself merged away")
+    if not isinstance(rows, list):
+        return problems + ["rows must be a list"]
+    parents: dict[str, Optional[str]] = {}
+    seen: list[str] = []
+    for r in rows:
+        if not isinstance(r, dict) or not r.get("concept"):
+            problems.append("row without a concept")
+            continue
+        c = str(r["concept"])
+        if c in parents:
+            problems.append(f"placed more than once: {c}")
+            continue
+        if c in merges:
+            problems.append(f"{c} is placed but merged away")
+        elif c not in stored_set:
+            problems.append(f"not a stored concept: {c}")
+        parents[c] = r.get("parent") or None
+        seen.append(c)
+    for c in seen:
+        p = parents[c]
+        if p is None:
+            continue
+        if p in merges:
+            problems.append(f"parent {p} of {c} was merged away")
+        elif p not in parents:
+            problems.append(f"unknown parent {p} of {c}")
+    for c in stored:
+        if c not in merges and c not in parents:
+            problems.append(f"not placed: {c}")
+    for start in seen:
+        chain, cur = [start], parents.get(start)
+        while cur is not None and cur in parents:
+            if cur in chain:
+                loop = chain[chain.index(cur) :] + [cur]
+                if min(loop[:-1]) == start:  # report each cycle once
+                    problems.append("cycle: " + " -> ".join(loop))
+                break
+            chain.append(cur)
+            cur = parents.get(cur)
+    return problems
+
+
+def restore_hierarchy_backup(db: Any, backup_id: Any) -> dict[str, int]:
+    """Put back the concept and value documents saved before an apply."""
+    backup = db[BACKUP_COLLECTION].find_one({"_id": backup_id})
+    if not backup:
+        raise KeyError(f"no hierarchy backup {backup_id}")
+    cadence = backup["cadence"]
+    ccol = db[f"normalized_concepts_{cadence}"]
+    vcol = db[f"concept_values_{cadence}"]
+    for doc in backup["concepts"]:
+        ccol.replace_one({"_id": doc["_id"]}, doc, upsert=True)
+    for doc in backup["values"]:
+        vcol.replace_one({"_id": doc["_id"]}, doc, upsert=True)
+    return {"concepts": len(backup["concepts"]), "values": len(backup["values"])}
+
+
 def fix_company_statement_hierarchy(
     db: Any,
     cik: str,
@@ -50,14 +148,26 @@ def fix_company_statement_hierarchy(
     *,
     html_dir: Optional[str] = None,
     chat_llm: Any = None,
+    apply: bool = False,
 ) -> dict[str, Any]:
-    """Re-run the ADK Hierarchy Agent in place for ``(cik, cadence, statement_type)``."""
+    """Re-run the ADK Hierarchy Agent for ``(cik, cadence, statement_type)``.
+
+    Dry run unless *apply*: the result's ``changes`` lists every placement and
+    merge either way; ``applied`` says whether anything was written.
+    """
     ccol = db[f"normalized_concepts_{cadence}"]
     vcol = db[f"concept_values_{cadence}"]
 
     stored = list(ccol.find({"cik": cik, "statement_type": statement_type}))
     if not stored:
-        return {"updated": 0, "merged": 0, "skipped": True}
+        return {
+            "updated": 0,
+            "merged": 0,
+            "skipped": True,
+            "dry_run": not apply,
+            "applied": False,
+            "changes": [],
+        }
 
     stored.sort(
         key=lambda r: (str(r.get("order_key") or "z"), str(r.get("path") or ""))
@@ -97,6 +207,22 @@ def fix_company_statement_hierarchy(
             return f"Error: '{tgt}' is not in stored main concepts."
         proposal["merges"][src] = tgt
         return f"OK — will merge '{src}' into '{tgt}'."
+
+    stored_main = [d.get("concept") for d in main_docs if d.get("concept")]
+
+    def _finalize_check(_parsed: dict) -> Optional[str]:
+        if not proposal["rows"]:
+            return "Call propose_hierarchy(rows_json, dims_json) before finalizing."
+        problems = validate_fix_proposal(
+            stored_main, proposal["rows"], proposal["merges"]
+        )
+        if problems:
+            return (
+                "Invalid proposal, nothing was written: "
+                + "; ".join(problems[:12])
+                + ". Call propose_hierarchy again with every stored concept placed once."
+            )
+        return None
 
     accession = _latest_accession_for(db, cadence, cik, statement_type)
     html_tools = build_html_table_tools(
@@ -153,19 +279,41 @@ def fix_company_statement_hierarchy(
         chat_llm=chat_llm,
         max_steps=6,
         role="hierarchy",
+        finalize_validator=_finalize_check,
     )
 
+    result: dict[str, Any] = {
+        "updated": 0,
+        "merged": 0,
+        "skipped": False,
+        "dry_run": not apply,
+        "applied": False,
+        "changes": [],
+    }
     if not proposal["rows"]:
-        return {"updated": 0, "merged": 0, "skipped": False, "error": "no proposal"}
+        return {**result, "error": "no proposal"}
+    problems = validate_fix_proposal(stored_main, proposal["rows"], proposal["merges"])
+    if problems:
+        logger.warning(
+            "fix-hierarchy %s %s/%s: proposal rejected: %s",
+            ticker,
+            cadence,
+            statement_type,
+            "; ".join(problems),
+        )
+        return {**result, "error": "invalid proposal: " + "; ".join(problems)}
 
-    # Apply merges first if any
-    merged_count = 0
+    # ── Plan every change (read only) ───────────────────────────────────
+    merge_plan: list[dict[str, Any]] = []
+    touched_values: list[dict[str, Any]] = []
     for src_c, tgt_c in proposal["merges"].items():
         src_doc = by_concept_main.get(src_c)
         tgt_doc = by_concept_main.get(tgt_c)
         if not src_doc or not tgt_doc:
             continue
+        moves, deletes = [], []
         for sv in vcol.find({"cik": cik, "concept_id": src_doc["_id"]}):
+            touched_values.append(sv)
             rp = sv.get("reporting_period") or {}
             dup_q: dict[str, Any] = {
                 "cik": cik,
@@ -175,16 +323,15 @@ def fix_company_statement_hierarchy(
             }
             if rp.get("quarter") is not None:
                 dup_q["reporting_period.quarter"] = rp.get("quarter")
-            if vcol.find_one(dup_q):
-                vcol.delete_one({"_id": sv["_id"]})
-            else:
-                vcol.update_one(
-                    {"_id": sv["_id"]}, {"$set": {"concept_id": tgt_doc["_id"]}}
-                )
-        aliases = list(dict.fromkeys((tgt_doc.get("aliases") or []) + [src_c]))
-        ccol.update_one({"_id": tgt_doc["_id"]}, {"$set": {"aliases": aliases}})
-        ccol.delete_one({"_id": src_doc["_id"]})
-        merged_count += 1
+            (deletes if vcol.find_one(dup_q) else moves).append(sv["_id"])
+        merge_plan.append(
+            {
+                "source": src_doc,
+                "target": tgt_doc,
+                "move_values": moves,
+                "delete_values": deletes,
+            }
+        )
 
     mat_rows, mat_dims = _materialize(proposal["rows"], proposal["dims"] or [], {})
     id_by_concept = {
@@ -192,31 +339,29 @@ def fix_company_statement_hierarchy(
         for d in main_docs
         if d.get("concept") not in proposal["merges"]
     }
+    doc_by_id = {d["_id"]: d for d in stored}
 
-    updated_count = 0
+    updates: list[tuple[Any, dict[str, Any]]] = []
     for mr in mat_rows:
         c_name = mr.get("concept")
         cid = id_by_concept.get(c_name)
         if not cid:
             continue
         p_name = mr.get("parent")
-        p_id = id_by_concept.get(p_name) if p_name else None
-        ccol.update_one(
-            {"_id": cid},
-            {
-                "$set": {
+        updates.append(
+            (
+                cid,
+                {
                     "path": mr.get("path"),
                     "order_key": mr.get("order_key"),
                     "parent_concept": p_name,
-                    "parent_concept_id": p_id,
+                    "parent_concept_id": id_by_concept.get(p_name) if p_name else None,
                     "level": mr.get("level", 0),
                     "hierarchy_level": mr.get("level", 0),
-                }
-            },
+                },
+            )
         )
-        updated_count += 1
 
-    # Also update dimensional member paths/parents in place
     dim_by_key = {(d.get("parent_concept"), d.get("concept")): d for d in dim_docs}
     for md in mat_dims:
         c_name = md.get("concept")
@@ -224,10 +369,10 @@ def fix_company_statement_hierarchy(
         d_doc = dim_by_key.get((p_name, c_name))
         if not d_doc:
             continue
-        ccol.update_one(
-            {"_id": d_doc["_id"]},
-            {
-                "$set": {
+        updates.append(
+            (
+                d_doc["_id"],
+                {
                     "path": md.get("path"),
                     "order_key": md.get("order_key"),
                     "parent_concept": p_name,
@@ -235,9 +380,57 @@ def fix_company_statement_hierarchy(
                     "parent_header": md.get("parent_header"),
                     "level": md.get("level", 1),
                     "hierarchy_level": md.get("level", 1),
-                }
-            },
+                },
+            )
         )
-        updated_count += 1
 
-    return {"updated": updated_count, "merged": merged_count, "skipped": False}
+    changes: list[dict[str, Any]] = [
+        {
+            "merge": m["source"].get("concept"),
+            "into": m["target"].get("concept"),
+            "values_moved": len(m["move_values"]),
+            "values_deleted": len(m["delete_values"]),
+        }
+        for m in merge_plan
+    ]
+    for cid, new in updates:
+        old = doc_by_id.get(cid) or {}
+        changes.append(
+            {
+                "concept": old.get("concept"),
+                "before": {k: old.get(k) for k in new},
+                "after": new,
+            }
+        )
+    result.update(updated=len(updates), merged=len(merge_plan), changes=changes)
+    if not apply:
+        return result
+
+    # ── Back up, then write ─────────────────────────────────────────────
+    backup_id = ObjectId()
+    db[BACKUP_COLLECTION].insert_one(
+        {
+            "_id": backup_id,
+            "created_at": datetime.now(timezone.utc),
+            "cik": cik,
+            "cadence": cadence,
+            "statement_type": statement_type,
+            "concepts": stored,
+            "values": touched_values,
+        }
+    )
+    for m in merge_plan:
+        src_doc, tgt_doc = m["source"], m["target"]
+        for vid in m["delete_values"]:
+            vcol.delete_one({"_id": vid})
+        for vid in m["move_values"]:
+            vcol.update_one({"_id": vid}, {"$set": {"concept_id": tgt_doc["_id"]}})
+        aliases = list(
+            dict.fromkeys((tgt_doc.get("aliases") or []) + [src_doc.get("concept")])
+        )
+        ccol.update_one({"_id": tgt_doc["_id"]}, {"$set": {"aliases": aliases}})
+        ccol.delete_one({"_id": src_doc["_id"]})
+    for cid, new in updates:
+        ccol.update_one({"_id": cid}, {"$set": new})
+    result.update(applied=True, backup_id=backup_id)
+    return result

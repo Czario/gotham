@@ -1,7 +1,7 @@
 usage: main [-h] [--companies CIK_OR_TICKER [CIK_OR_TICKER ...]] [--file FILE] [--url URL]
             [--pdf PATH] [--year YEAR] [--end-year YEAR] [--fiscal-year YEAR]
             [--fiscal-quarter FISCAL_QUARTER] [--statement STATEMENT] [--upsert] [--replace]
-            [--latest] [--no-dimensions] [--no-reconciliation] [--fix-hierarchy]
+            [--latest] [--no-dimensions] [--no-reconciliation] [--fix-hierarchy] [--apply]
             [--no-new-concept] [--fill-restated] [--no-restated] [--guidance-only]
             [--profile-only] [--no-download-html-filings] [--only-download-files] [--form FORM]
             [--earnings] [--accession ACCESSION [ACCESSION ...]] [--quarterly-only] [--dry-run]
@@ -59,8 +59,11 @@ Processing behaviour:
   --no-reconciliation   Disable the post-processing gap-fill step that back-fills missing periods
                         from SEC companyfacts (enabled by default).
   --fix-hierarchy, --fix-hi
-                        Fix stored hierarchy in place for the selected companies/statement using
-                        the ADK Hierarchy Agent + SEC .htm tables without re-scraping values.
+                        Propose a fixed stored hierarchy for the selected companies/statement
+                        using the ADK Hierarchy Agent + SEC .htm tables, and print the changes
+                        (dry run). Add --apply to write them (validated, backed up first).
+  --apply               With --fix-hierarchy: write the validated changes (a backup is saved to
+                        hierarchy_fix_backups first). Without it nothing is written.
   --no-new-concept      Keep the stored hierarchy untouched: allow mapping incoming tags to
                         existing stored concepts, and skip genuinely new concepts so values are
                         only inserted into existing hierarchy concepts.

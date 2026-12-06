@@ -8,6 +8,30 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-73. FA-1: `--fix-hierarchy` is a dry run; `--apply` writes a validated, backed-up plan. Behavior change.**
+Before: `--fix-hierarchy` ran the hierarchy agent and immediately applied
+its output: LLM `merges` moved or **deleted** `concept_values_*` rows and
+deleted concept rows, then every proposed row's path/parent/order was
+overwritten. No dry run, no check that every stored concept was placed, no
+backup or transaction, finalize accepted anything.
+After (`application/filings/agents/fix_hierarchy/agent.py`):
+plan first (merges with the values each would move or delete, every
+placement with before/after), returned as `changes`. Dry run is the default;
+the CLI prints the diff and says "would update". `--apply` (new flag) writes
+only if `validate_fix_proposal` passes: every stored main concept placed
+exactly once (unless merged away), only stored concepts placed, parents are
+placed concepts, no cycles, merge source and target are stored and the
+target is not merged away. The same validator runs at `finalize_hierarchy`,
+so the model is told what is wrong and can propose again. Before writing,
+every concept doc of the statement and every value doc a merge touches are
+saved to `hierarchy_fix_backups` (`backup_id` in the result);
+`restore_hierarchy_backup(db, backup_id)` puts them back. No Mongo
+transaction: the deployment is not known to be a replica set and mongomock
+has none; the backup plus write ordering (backup first) is the recovery path.
+Tests: `tests/unit/agent/test_fix_hierarchy.py` (dry run writes nothing,
+apply backs up then writes, seven invalid proposals never applied and the
+model told, validator, restore, CLI `--apply` wiring); CLI help golden.
+
 **D-72. SEC-2: one URL policy for every document fetch. Behavior change.**
 Before: filing and IR URLs (queue `filing_url`, CLI `--url`, SEC indexes,
 company websites) were fetched by `requests` (following redirects), `curl
