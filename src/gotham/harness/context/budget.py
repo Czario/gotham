@@ -37,4 +37,25 @@ def estimate_tokens(messages: Iterable[Any]) -> int:
     return total
 
 
-__all__ = ["CHARS_PER_TOKEN", "estimate_tokens", "message_chars"]
+#: Tokens kept free for the model's reply when the window is the limit.
+OUTPUT_RESERVE_TOKENS = 4096
+
+
+def agent_context_tokens(
+    provider: str, context_tokens: int, ollama_num_ctx: int
+) -> int:
+    """The agent loops' request budget (HAR-1/HAR-2): ``LLM_CONTEXT_TOKENS``,
+    and for Ollama never more than its window minus the reply reserve, so a
+    prompt is compacted or refused instead of silently truncated by Ollama."""
+    if str(provider or "").lower() == "ollama":
+        return min(context_tokens, ollama_num_ctx - OUTPUT_RESERVE_TOKENS)
+    return context_tokens
+
+
+__all__ = [
+    "CHARS_PER_TOKEN",
+    "OUTPUT_RESERVE_TOKENS",
+    "agent_context_tokens",
+    "estimate_tokens",
+    "message_chars",
+]

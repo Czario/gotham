@@ -29,6 +29,7 @@ from gotham.application.earnings.prompts import FINALIZE_DESCRIPTION
 from gotham.infrastructure.config.earnings import LLM_PROVIDER
 from gotham.harness.tools.caps import cap_tool_result
 from gotham.harness.tools.registry import ToolRegistry
+from gotham.harness.context.budget import agent_context_tokens
 from gotham.harness.loop.agent import run_loop
 from gotham.harness.loop.policies import LoopPolicy, LoopState
 from gotham.harness.tracing.hooks import report_call
@@ -446,7 +447,9 @@ def run_agent_loop(
         tools=tools,
         chat_llm=chat_llm,
         max_steps=max(1, max_steps or config.AGENT_MAX_STEPS),
-        context_tokens=config.LLM_CONTEXT_TOKENS,
+        context_tokens=agent_context_tokens(
+            LLM_PROVIDER, config.LLM_CONTEXT_TOKENS, config.OLLAMA_NUM_CTX
+        ),
     )
 
 

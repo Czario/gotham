@@ -8,6 +8,21 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-84. HAR-2: Ollama's window fits the prompts, or Ollama is refused. Behavior change.**
+Before: `OLLAMA_NUM_CTX` defaulted to 4096 tokens while the filings hierarchy
+prompt alone is about 4k and the earnings fixed text about 7k; Ollama
+truncates an oversize prompt silently.
+After: default 32768 (`Settings.ollama_num_ctx`); `resolve_model_spec` (every
+Ollama model, chat and one-shot, both profiles) raises `ConfigError` when it
+is below `factory.OLLAMA_MIN_NUM_CTX = 16384`. The agent loops' budget is
+`harness.context.budget.agent_context_tokens`: `LLM_CONTEXT_TOKENS`, and for
+Ollama at most `OLLAMA_NUM_CTX - 4096` (reply reserve), so with HAR-1 an
+over-long request is compacted or refused (typed) instead of truncated.
+Other providers are unchanged. Provider-request goldens for Ollama change
+only `num_ctx` 4096 → 32768 (7 lines; the tests now pin the new default).
+`env.example` gains a documented `OLLAMA_NUM_CTX` line (it had none).
+Tests: `tests/unit/infrastructure/test_ollama_context.py`.
+
 **D-83. HAR-1: token budget and deterministic compaction before every model call. Behavior change (only over budget).**
 Before: neither loop counted tokens; history only grew (per-tool caps but no
 total cap: an earnings run at 30 steps can reach about 1.8M chars), so long
