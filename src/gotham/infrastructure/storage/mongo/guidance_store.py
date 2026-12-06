@@ -32,6 +32,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any
 
+from gotham.domain.concepts.labels import label_match_key
 from gotham.domain.forms import cik_variants, pad_cik
 from gotham.domain.earnings.currency import is_currency_code
 from gotham.application.guidance.extraction import (
@@ -75,7 +76,7 @@ def _label_variants(label: str) -> list[str]:
 
 def _norm_label(s: str) -> str:
     """Whitespace/case-normalized label for deterministic matching."""
-    return " ".join((s or "").strip().lower().split())
+    return label_match_key(s or "")
 
 
 def _resolve_concept(db: Any, guidance_doc: dict[str, Any]) -> dict[str, Any] | None:

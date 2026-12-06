@@ -9,21 +9,13 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from gotham.domain.concepts.aliases import INCOME_STATEMENT_MARKERS
 from gotham.harness.tools.schema import tool
 
 logger = logging.getLogger(__name__)
 
 # Known revenue markers to detect misclassified income statements
-REVENUE_MARKERS = {
-    "Revenues",
-    "SalesRevenueNet",
-    "SalesRevenueGoodsNet",
-    "RevenueFromContractWithCustomer",
-    "GrossProfit",
-    "OperatingIncomeLoss",
-    "CostOfRevenue",
-    "CostOfGoodsAndServicesSold",
-}
+REVENUE_MARKERS = INCOME_STATEMENT_MARKERS
 
 BALANCE_SHEET_MARKERS = {
     "Assets",

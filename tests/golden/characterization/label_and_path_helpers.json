@@ -1,0 +1,136 @@
+{
+  "earnings_is_polluted": {
+    "''": {
+      "value": false
+    },
+    "'001.002.003'": {
+      "value": false
+    },
+    "'001.404.002'": {
+      "value": true
+    },
+    "'001.555.002'": {
+      "value": true
+    },
+    "'1404.2'": {
+      "value": false
+    },
+    "'404'": {
+      "value": true
+    },
+    "'404.001'": {
+      "value": true
+    },
+    "'4040'": {
+      "value": false
+    },
+    "'555'": {
+      "value": true
+    },
+    "'a.555'": {
+      "value": true
+    },
+    "404": {
+      "raises": "AttributeError"
+    },
+    "None": {
+      "value": false
+    }
+  },
+  "earnings_label_key": {
+    "'  Net  Sales '": {
+      "value": "net sales"
+    },
+    "''": {
+      "value": ""
+    },
+    "'A\\tB\\nC'": {
+      "value": "a b c"
+    },
+    "'Net sales\\n\\nus-gaap:X'": {
+      "value": "net sales us-gaap:x"
+    },
+    "'\\xa0x\\u2003y'": {
+      "value": "x y"
+    },
+    "'\u0130stanbul'": {
+      "value": "i\u0307stanbul"
+    },
+    "None": {
+      "raises": "TypeError"
+    }
+  },
+  "guidance_label_key": {
+    "'  Net  Sales '": {
+      "value": "net sales"
+    },
+    "''": {
+      "value": ""
+    },
+    "'A\\tB\\nC'": {
+      "value": "a b c"
+    },
+    "'Net sales\\n\\nus-gaap:X'": {
+      "value": "net sales us-gaap:x"
+    },
+    "'\\xa0x\\u2003y'": {
+      "value": "x y"
+    },
+    "'\u0130stanbul'": {
+      "value": "i\u0307stanbul"
+    },
+    "None": {
+      "value": ""
+    }
+  },
+  "regex_matches": {
+    "''": false,
+    "'001.002.003'": false,
+    "'001.404.002'": true,
+    "'001.555.002'": true,
+    "'1404.2'": false,
+    "'404'": true,
+    "'404.001'": true,
+    "'4040'": false,
+    "'555'": true,
+    "'a.555'": true
+  },
+  "repos_is_polluted": {
+    "''": {
+      "value": false
+    },
+    "'001.002.003'": {
+      "value": false
+    },
+    "'001.404.002'": {
+      "value": true
+    },
+    "'001.555.002'": {
+      "value": true
+    },
+    "'1404.2'": {
+      "value": false
+    },
+    "'404'": {
+      "value": true
+    },
+    "'404.001'": {
+      "value": true
+    },
+    "'4040'": {
+      "value": false
+    },
+    "'555'": {
+      "value": true
+    },
+    "'a.555'": {
+      "value": true
+    },
+    "404": {
+      "value": true
+    },
+    "None": {
+      "value": false
+    }
+  }
+}

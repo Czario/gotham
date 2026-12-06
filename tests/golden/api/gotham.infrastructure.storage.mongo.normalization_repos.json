@@ -61,9 +61,5 @@
       "find_existing_value": "(self, concept_id: bson.objectid.ObjectId, reporting_period: Dict[str, Any], dimension_value: bool = False, dimensional_concept_id: Optional[bson.objectid.ObjectId] = None, company_cik: Optional[str] = None) -> Optional[Dict[str, Any]]",
       "insert": "(self, value_doc: gotham.domain.statements.models.ValueDocument) -> bson.objectid.ObjectId"
     }
-  },
-  "is_polluted_path": {
-    "kind": "function",
-    "signature": "(path: Any) -> bool"
   }
 }

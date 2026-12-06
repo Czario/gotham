@@ -462,7 +462,7 @@ STOP after every 3, and after C5, C6, C7, C8 (provider/loop/context).
 | **STOP** | | | |
 | [x] C9 | Validation/parsing: one `parse_llm_json` (per-caller quirks as options, KB-15 kept). Done: `H/models/llm_json.py`, 8 callers (D-61) | unit table of every caller's old outputs | ∥ C10, C11 |
 | [x] C10 | Error handling: typed errors; classification mapping reproduces today's retry/escalate outcomes (KB-16/18 kept). Done: typed at source, rules in `H/orchestration/failure_rules.py`; type-based decisions wait for Stage 5 (D-62) | KB-16/18, worker tests | ∥ |
-| [ ] C11 | Constants, periods, tickers, concept aliases, CIK/label helpers (DUP-13–18) | FP goldens, UNIT | ∥ |
+| [x] C11 | Constants, periods, tickers, concept aliases, CIK/label helpers (DUP-13–18). Done: exact copies merged, differing rules pinned and listed for Stage 5 (D-63–D-66) | FP goldens, UNIT | ∥ |
 | **STOP** | | | |
 | [ ] C12 | Credentials ("auth"): keys/UA only via Settings; no other reads of `*_API_KEY` | creds integration tests; grep contract | — |
 | [ ] C13 | Redis progress publishers + worker base (DUP-11) | E2E workers, pubsub event goldens | ∥ C14 |

@@ -6,6 +6,42 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK; LangChain out)
 
+**D-66. C11e–f: concept aliases, polluted paths, label keys, Arelle logging (DUP-17, DUP-18).**
+Aliases: of 15 literal concept lists holding `SalesRevenueNet`, two pairs
+were exact copies: the gross-profit revenue and cost operands (ordered,
+first present wins) in `domain/concepts/derived.py` and the SEC HTML gate,
+and the income-statement marker set in the filings XBRL tool and the
+scraper CLI. They are now `GROSS_PROFIT_REVENUE_LOCALS`,
+`GROSS_PROFIT_COST_LOCALS` and `INCOME_STATEMENT_MARKERS` in the new
+`domain/concepts/aliases.py`. The other 11 lists have different members
+because they do different jobs (mandatory-coverage, hierarchy roots,
+plausibility signs, revenue siblings, canonical equivalence), so merging
+them would change results; they stay with their users.
+Polluted paths: segments, Mongo regex and `is_polluted_path` (accepts any
+value) move to `domain/concepts/row_identity.py`; the normalization repos
+re-export them. The earnings copy keeps its own function because it raises
+on a non-string path where the other returns a result (recorded); it now
+uses the shared segments and regex.
+Label keys: of five label "cleaners" only the earnings mapping key and the
+guidance-store key are the same rule (equal on 12,000+ strings); the shared
+`domain/concepts/labels.label_match_key` is the earnings one (raises
+`TypeError` on `None`), and the guidance store calls it with `s or ""`, so
+both keep their `None` behaviour. The run report (first line, 90 chars),
+breakdowns (alphanumerics only) and earnings-values (member split) rules
+differ and stay.
+Arelle: the identical log filter class and logger-silencing loop in the
+XBRL parser and the SEC URL detector are now
+`infrastructure/xbrl/arelle_logging.py` (no Arelle import, so the URL
+detector still loads Arelle lazily); each caller silences at the same point
+as before.
+Proof, all recorded on the old code first: `test_concept_alias_values.py`,
+`golden/characterization/label_and_path_helpers.json`,
+`test_arelle_log_filter.py`. The `normalization_repos` API snapshot no
+longer lists `is_polluted_path` (defined in the domain now, still exported).
+Stage 5 list from C11: CIK helper rules (D-63), one ticker index and
+`statement_processor._get_ticker_for_cik` (D-64), the normalization
+service's December-only period helpers (D-65).
+
 **D-65. C11d: period-label helpers (DUP-14).**
 `domain/periods/selectors.py` had its own copies of the quarterly,
 cumulative and annual label checks, the cumulative penalty and the

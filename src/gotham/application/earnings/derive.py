@@ -7,14 +7,13 @@ import logging
 import re
 from typing import Any
 
+from gotham.domain.concepts.labels import label_match_key
 from gotham.harness.models.llm_json import parse_llm_json
 
 logger = logging.getLogger(__name__)
 
 
-def _norm_label(s: str) -> str:
-    """Whitespace-normalized lowercase form of *s* (shared by mapping code)."""
-    return re.sub(r"\s+", " ", s).strip().lower()
+_norm_label = label_match_key
 
 
 def format_value_for_llm(val: float) -> str:

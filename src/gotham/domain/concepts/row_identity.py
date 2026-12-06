@@ -27,6 +27,7 @@ normalization service can import it.
 
 from __future__ import annotations
 
+import re
 from typing import Any, Iterable, Mapping, Optional
 
 # Axes that only flag structural membership (which statement/segment a row
@@ -257,3 +258,19 @@ def parent_scoped_concept(row: Mapping[str, Any]) -> tuple[Optional[str], str]:
     """
     _, parent_concept = parent_anchor(row)
     return parent_concept, str(row.get("concept") or "")
+
+
+# ── Polluted hierarchy paths (C11f, D-66) ─────────────────────────────────────
+# Upstream normalizer pollution: page numbers / HTTP status numbers (404, 555)
+# leak into a row's hierarchy path. No real row has such a bare segment.
+
+POLLUTED_PATH_SEGMENTS = ("404", "555")
+#: The same test as a regex, for MongoDB ``{"path": {"$not": ...}}`` filters.
+POLLUTED_PATH_RX = re.compile(r"(^|\.)(404|555)(\.|$)")
+
+
+def is_polluted_path(path: Any) -> bool:
+    """True when *path* has a ``404`` or ``555`` segment; any value is accepted."""
+    if not path:
+        return False
+    return any(seg in POLLUTED_PATH_SEGMENTS for seg in str(path).split("."))

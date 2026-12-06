@@ -18,6 +18,10 @@ from typing import Any, Optional
 from bson import ObjectId
 from pymongo import MongoClient, UpdateOne
 
+from gotham.domain.concepts.row_identity import (
+    POLLUTED_PATH_RX,
+    POLLUTED_PATH_SEGMENTS,
+)
 from gotham.domain.earnings.currency import is_currency_code
 from gotham.domain.earnings.period import DetectedPeriod, format_period_label
 from gotham.infrastructure.config.earnings import MONGODB_URI, NORMALIZE_DB_NAME
@@ -230,8 +234,8 @@ _CAMEL_SPLIT_RX = re.compile(r"(?<!^)(?=[A-Z])")
 # or HTTP status number (404/555) is not a real income-statement row.
 # Such rows are excluded at fetch time (and re-checked in the load loop) so
 # they never reach the extraction target.
-_POLLUTED_PATH_SEGMENTS = ("404", "555")
-_POLLUTED_PATH_RX = re.compile(r"(^|\.)(404|555)(\.|$)")
+_POLLUTED_PATH_SEGMENTS = POLLUTED_PATH_SEGMENTS
+_POLLUTED_PATH_RX = POLLUTED_PATH_RX
 
 
 def _is_polluted_path(path: str) -> bool:
@@ -241,6 +245,9 @@ def _is_polluted_path(path: str) -> bool:
     path (observed live on PDD).  No real income-statement row has a path
     segment that is a bare page/status number, so such rows are skipped at
     fetch time and never enter the extraction target.
+
+    Unlike ``row_identity.is_polluted_path`` it requires a string (anything
+    else raises), as it always has (D-66).
     """
     if not path:
         return False
