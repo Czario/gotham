@@ -50,6 +50,8 @@ REDIS_URL: str = _S.redis_url
 REDIS_QUEUE_NAME: str = _S.redis_queue_name
 
 HTTP_TIMEOUT: int = _S.http_timeout
+DOCUMENT_FETCH_ALLOWED_HOSTS: tuple[str, ...] = _S.document_fetch_allowed_hosts
+DOCUMENT_FETCH_MAX_BYTES: int = _S.document_fetch_max_bytes
 EXTRACTION_MAX_CHARS: int = _S.extraction_max_chars
 TARGET_STATEMENTS_RAW: str = _S.target_statements_raw
 TARGET_STATEMENTS: list[str] = list(_S.target_statements)
