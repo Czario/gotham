@@ -42,13 +42,20 @@ OUTPUT_RESERVE_TOKENS = 4096
 
 
 def agent_context_tokens(
-    provider: str, context_tokens: int, ollama_num_ctx: int
+    provider: str,
+    context_tokens: int,
+    ollama_num_ctx: int,
+    *,
+    output_reserve: int = OUTPUT_RESERVE_TOKENS,
 ) -> int:
     """The agent loops' request budget (HAR-1/HAR-2): ``LLM_CONTEXT_TOKENS``,
     and for Ollama never more than its window minus the reply reserve, so a
-    prompt is compacted or refused instead of silently truncated by Ollama."""
+    prompt is compacted or refused instead of silently truncated by Ollama.
+    *output_reserve* is the reply cap (``LLM_MAX_OUTPUT_TOKENS``, HAR-15a)."""
     if str(provider or "").lower() == "ollama":
-        return min(context_tokens, ollama_num_ctx - OUTPUT_RESERVE_TOKENS)
+        return min(
+            context_tokens, ollama_num_ctx - (output_reserve or OUTPUT_RESERVE_TOKENS)
+        )
     return context_tokens
 
 

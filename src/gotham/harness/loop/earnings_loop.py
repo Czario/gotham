@@ -451,7 +451,10 @@ def run_agent_loop(
         chat_llm=chat_llm,
         max_steps=max(1, max_steps or config.AGENT_MAX_STEPS),
         context_tokens=agent_context_tokens(
-            LLM_PROVIDER, config.LLM_CONTEXT_TOKENS, config.OLLAMA_NUM_CTX
+            LLM_PROVIDER,
+            config.LLM_CONTEXT_TOKENS,
+            config.OLLAMA_NUM_CTX,
+            output_reserve=config.LLM_MAX_OUTPUT_TOKENS,
         ),
     )
 

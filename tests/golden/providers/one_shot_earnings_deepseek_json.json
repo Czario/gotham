@@ -3,6 +3,7 @@
   "requests": [
     {
       "body": {
+        "max_tokens": 8192,
         "messages": [
           {
             "content": "Summarize: revenue 10.",

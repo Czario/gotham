@@ -102,6 +102,7 @@ def test_build_adk_llm_request_parameters_for_litellm_providers(
         "api_key": "test-ds-key",
         "api_base": filings_cfg.DEEPSEEK_BASE_URL,
         "extra_body": {"thinking": {"type": "disabled"}},
+        "max_tokens": filings_cfg.LLM_MAX_OUTPUT_TOKENS,  # HAR-15a
         "response_format": {"type": "json_object"},
     }
 
@@ -121,6 +122,7 @@ def test_build_adk_llm_request_parameters_for_litellm_providers(
         "num_retries": 0,
         "api_key": "test-groq-key",
         "api_base": earnings_cfg.GROQ_BASE_URL,
+        "max_tokens": earnings_cfg.LLM_MAX_OUTPUT_TOKENS,
         "response_format": {"type": "json_object"},
     }
 
@@ -250,7 +252,10 @@ def test_one_shot_and_chat_builders_preserve_request_kwargs(
     )
     assert isinstance(ds_one_shot, OpenAIInvokeAdapter)
     assert ds_one_shot.invoke("hi") == "echo:hi"
-    assert captured_openai[-1]["params"] == {"response_format": {"type": "json_object"}}
+    assert captured_openai[-1]["params"] == {
+        "max_tokens": earnings_cfg.LLM_MAX_OUTPUT_TOKENS,
+        "response_format": {"type": "json_object"},
+    }
     assert captured_openai[-1]["max_retries"] == 0
 
     groq_one_shot = build_earnings_llm(provider="groq", format_json=True)
@@ -317,6 +322,7 @@ def test_unknown_earnings_chat_provider_falls_back_to_a_configured_ollama(
             "model": earnings_cfg.OLLAMA_MODEL,
             "temperature": 0.0,
             "num_ctx": earnings_cfg.OLLAMA_NUM_CTX,
+            "num_predict": earnings_cfg.LLM_MAX_OUTPUT_TOKENS,
         }
     ]
     assert captured[0]["base_url"] and captured[0]["num_ctx"]

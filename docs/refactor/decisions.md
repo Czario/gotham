@@ -8,6 +8,21 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-91. HAR-15a: every model request caps its reply. Behavior change.**
+Before: no request set an output limit (the audit found no `max_tokens`
+anywhere); a runaway reply ran to the provider's own maximum, and the
+Ollama prompt budget reserved a fixed 4096 tokens for a reply nobody capped.
+After: `LLM_MAX_OUTPUT_TOKENS` (default 8192; 0 = provider default) →
+`ModelSpec.max_output_tokens` (set by `resolve_model_spec`) → `max_tokens`
+for OpenAI-compatible requests (DeepSeek, Groq; one-shot and chat) and
+LiteLLM, `options.num_predict` for Ollama chat and generate,
+`max_output_tokens` in Gemini's `GenerateContentConfig`. The agent loops
+reserve the same number when they budget an Ollama prompt
+(`agent_context_tokens(..., output_reserve=)`). Provider request goldens
+changed only by those keys (16 `max_tokens`, 7 `num_predict`).
+Tests: `tests/unit/infrastructure/test_max_output_tokens.py`; provider
+request goldens; `test_llm_providers.py` expectations.
+
 **D-90. HAR-10: degraded failures are recorded; the earnings identity check fails closed (KB-22 fixed). Behavior change.**
 Before: the filings hierarchy step caught every exception twice (per
 statement around the agent loop, and the whole node) and only logged it,

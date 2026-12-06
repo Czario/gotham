@@ -42,6 +42,8 @@ def build_litellm_request_kwargs(
             kwargs["reasoning_effort"] = spec.reasoning_effort
     if spec.provider == "ollama" and spec.num_ctx is not None:
         kwargs["num_ctx"] = spec.num_ctx
+    if spec.max_output_tokens:
+        kwargs["max_tokens"] = spec.max_output_tokens  # HAR-15a
     if json_schema is not None:
         if spec.provider == "ollama":
             kwargs["format"] = json_schema

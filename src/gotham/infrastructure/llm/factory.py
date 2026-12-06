@@ -148,6 +148,11 @@ def _resolve_base_url(provider: str, *, profile: ProfileName) -> str | None:
     return None
 
 
+def _max_tokens_kwargs(spec: ModelSpec) -> dict[str, Any]:
+    """OpenAI-compatible reply cap (HAR-15a)."""
+    return {"max_tokens": spec.max_output_tokens} if spec.max_output_tokens else {}
+
+
 def resolve_model_spec(
     *,
     profile: ProfileName = "filings",
@@ -202,6 +207,7 @@ def resolve_model_spec(
         thinking=thinking,
         reasoning_effort=reasoning_effort,
         role=role,
+        max_output_tokens=int(getattr(cfg, "LLM_MAX_OUTPUT_TOKENS", 0) or 0),
     )
 
 
@@ -299,6 +305,7 @@ def build_llm(
         if json_schema is not None or format_json
         else {}
     )
+    json_mode = {**_max_tokens_kwargs(spec), **json_mode}
     if spec.provider == "groq":
         if not api_key:
             raise ValueError("LLM_PROVIDER=groq but GROQ_API_KEY is not set")
@@ -346,6 +353,7 @@ def build_llm(
         model=spec.model_id,
         temperature=spec.temperature,
         num_ctx=spec.num_ctx,
+        num_predict=spec.max_output_tokens,
         format=json_schema
         if json_schema is not None
         else "json"
@@ -400,9 +408,15 @@ def build_chat_llm(
                 if profile == "filings" or max_retries is not None
                 else None
             ),
-            params=(
-                _deepseek_thinking_kwargs(spec) if spec.provider == "deepseek" else None
-            ),
+            params={
+                **(
+                    _deepseek_thinking_kwargs(spec)
+                    if spec.provider == "deepseek"
+                    else {}
+                ),
+                **_max_tokens_kwargs(spec),
+            }
+            or None,
         )
         return _wrap_cache(
             chat, tag=f"{spec.provider}:{spec.model_id}", profile=profile
@@ -426,6 +440,7 @@ def build_chat_llm(
         model=spec.model_id,
         temperature=spec.temperature,
         num_ctx=ollama.num_ctx,
+        num_predict=spec.max_output_tokens,
     )
     return _wrap_cache(chat, tag=f"ollama:{spec.model_id}", profile=profile)
 

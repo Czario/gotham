@@ -60,6 +60,7 @@ class ModelSpec(BaseModel):
     max_retries: int = 1
     base_url: str | None = None
     num_ctx: int | None = None
+    max_output_tokens: int | None = None  # HAR-15a: reply cap, None = provider default
     thinking: str | None = None
     reasoning_effort: str | None = None
     role: str | None = None
@@ -171,6 +172,7 @@ class ModelRegistry:
         thinking: str | None = None,
         reasoning_effort: str | None = None,
         role: str | None = None,
+        max_output_tokens: int | None = None,
     ) -> ModelSpec:
         """Build a :class:`ModelSpec` with resolved capabilities."""
         if role:
@@ -187,6 +189,7 @@ class ModelRegistry:
             max_retries=max_retries,
             base_url=base_url,
             num_ctx=num_ctx if norm_provider == "ollama" else None,
+            max_output_tokens=max_output_tokens or None,
             thinking=thinking if norm_provider == "deepseek" else None,
             reasoning_effort=reasoning_effort if norm_provider == "deepseek" else None,
             role=role,
