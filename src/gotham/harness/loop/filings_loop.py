@@ -30,6 +30,7 @@ from gotham.harness.tools.registry import ToolRegistry
 from gotham.harness.loop.agent import run_loop
 from gotham.harness.loop.policies import LoopPolicy, LoopState
 from gotham.infrastructure.llm.factory import build_filings_chat_llm as build_chat_llm
+from gotham.harness.models.llm_json import parse_llm_json
 
 logger = logging.getLogger(__name__)
 
@@ -128,21 +129,8 @@ def parse_json_object(raw: str) -> dict[str, Any] | None:
     """
     if not isinstance(raw, str) or not raw.strip():
         return None
-    cleaned = (
-        raw.strip()
-        .removeprefix("```json")
-        .removeprefix("```")
-        .removesuffix("```")
-        .strip()
-    )
-    brace = cleaned.find("{")
-    if brace > 0:
-        cleaned = cleaned[brace:]
-    end_brace = cleaned.rfind("}")
-    if end_brace >= 0:
-        cleaned = cleaned[: end_brace + 1]
     try:
-        parsed = json.loads(cleaned)
+        parsed = parse_llm_json(raw)
     except json.JSONDecodeError:
         return None
     return parsed if isinstance(parsed, dict) else None

@@ -36,6 +36,7 @@ from gotham.domain.earnings.period import (  # moved (S3.3); same objects
     parse_iso_period_end,  # noqa: F401
     parse_detected_period_end,  # noqa: F401
 )
+from gotham.harness.models.llm_json import parse_llm_json
 
 logger = logging.getLogger(__name__)
 
@@ -141,21 +142,8 @@ def _parse_period_result(result_str: str) -> dict[str, Any] | None:
 
     Returns ``None`` when the JSON is malformed or fields are invalid.
     """
-    cleaned = (
-        result_str.strip()
-        .removeprefix("```json")
-        .removeprefix("```")
-        .removesuffix("```")
-        .strip()
-    )
-    brace = cleaned.find("{")
-    if brace > 0:
-        cleaned = cleaned[brace:]
-    end_brace = cleaned.rfind("}")
-    if end_brace >= 0:
-        cleaned = cleaned[: end_brace + 1]
     try:
-        parsed: dict[str, Any] = json.loads(cleaned)
+        parsed: dict[str, Any] = parse_llm_json(result_str)
     except json.JSONDecodeError:
         return None
     if not isinstance(parsed, dict):

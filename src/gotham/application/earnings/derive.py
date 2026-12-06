@@ -7,6 +7,8 @@ import logging
 import re
 from typing import Any
 
+from gotham.harness.models.llm_json import parse_llm_json
+
 logger = logging.getLogger(__name__)
 
 
@@ -903,16 +905,10 @@ Return strict JSON only:
         response = build_llm(format_json=True, max_retries=0).invoke(prompt)
         if not isinstance(response, str):
             response = str(response)
-        cleaned = response.strip()
-        if cleaned.startswith("```"):
-            cleaned = re.sub(r"^```(?:json)?\\s*|\\s*```$", "", cleaned).strip()
         # JSON mode normally returns the object directly, but tolerate a
         # short explanatory prefix/suffix without accepting arbitrary text.
-        start = cleaned.find("{")
-        end = cleaned.rfind("}")
-        if start >= 0 and end >= start:
-            cleaned = cleaned[start : end + 1]
-        parsed = json.loads(cleaned)
+        # (fences="kb15": the old fence regex never matches; KB-15.)
+        parsed = parse_llm_json(response, fences="kb15", object_slice="outer")
         mappings = parsed.get("mappings", []) if isinstance(parsed, dict) else []
     except Exception as exc:  # noqa: BLE001 — semantic repair is best effort
         logger.warning("semantic concept mapping unavailable: %s", exc)

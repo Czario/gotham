@@ -345,3 +345,20 @@ def test_8k_delta_without_changes_leaves_leadership(delta):
     incoming = {"leadership": {"as_of": "x", "executives": []}}
     cp._apply_8k_delta_to_incoming(incoming, None, delta)
     assert incoming == {"leadership": {"as_of": "x", "executives": []}}
+
+
+@pytest.mark.parametrize(
+    "fn,raw,out",
+    [
+        ("_format_fy_end", "0930", "September 30"),
+        ("_format_fy_end", "1331", "1331"),  # month 13: left as given
+        ("_format_fy_end", None, ""),
+        ("_format_ein", "123456789", "12-3456789"),
+        ("_format_ein", " 12-34 ", "12-34"),  # not 9 digits: left as given
+        ("_is_meaningful", 0, True),  # any other value counts, even 0
+        ("_is_meaningful", "  ", False),
+        ("_is_meaningful", [], False),
+    ],
+)
+def test_profile_field_formatting(fn, raw, out):
+    assert getattr(cp, fn)(raw) == out

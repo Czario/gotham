@@ -49,6 +49,7 @@ from gotham.infrastructure.config.earnings import (
     DEACCUMULATE_YTD_CASHFLOW,
 )
 from gotham.application.earnings.state import EarningsAgentState
+from gotham.harness.models.llm_json import NoJSONObjectError, parse_llm_json
 
 logger = logging.getLogger(__name__)
 
@@ -174,9 +175,6 @@ def _semantically_verify_same_company(
     returns False ONLY when the LLM confirms with high confidence that the two
     names are completely different, unrelated companies.
     """
-    import json as _json
-    import re as _re
-
     prompt = (
         "You are a corporate-entity resolver. Determine whether the two company "
         "names below refer to the SAME company (including abbreviations, legal "
@@ -197,19 +195,16 @@ def _semantically_verify_same_company(
         response = build_llm(format_json=True, max_retries=0).invoke(prompt)
         if not isinstance(response, str):
             response = str(getattr(response, "content", response))
-        cleaned = response.strip()
-        if cleaned.startswith("```"):
-            cleaned = _re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned).strip()
-        start = cleaned.find("{")
-        end = cleaned.rfind("}")
-        if start >= 0 and end > start:
-            data = _json.loads(cleaned[start : end + 1])
-            if (
-                isinstance(data, dict)
-                and data.get("same_company") is False
-                and str(data.get("confidence") or "").strip().lower() == "high"
-            ):
-                return False
+        try:
+            data = parse_llm_json(response, fences="regex", object_slice="outer_strict")
+        except NoJSONObjectError:
+            data = None
+        if (
+            isinstance(data, dict)
+            and data.get("same_company") is False
+            and str(data.get("confidence") or "").strip().lower() == "high"
+        ):
+            return False
     except Exception as exc:  # noqa: BLE001
         logger.debug("Semantic company check fallback (treating as match): %s", exc)
     return True
