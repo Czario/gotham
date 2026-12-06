@@ -15,30 +15,11 @@ from bs4 import BeautifulSoup
 from gotham.domain.periods.fiscal import is_annual_form
 
 
-# Custom filter to suppress Arelle transformation namespace warnings
-class ArelleTransformationWarningFilter(logging.Filter):
-    """Filter out noisy Arelle warnings that don't affect extraction"""
-
-    def filter(self, record):
-        message = record.getMessage()
-
-        # Suppress invalidTransformation warnings - they're harmless and clutter output
-        if "invalidTransformation" in message:
-            return False
-        # Suppress messages about unrecognized transformation namespace
-        if "unrecognized transformation namespace" in message:
-            return False
-        # Suppress resourceIdDuplication warnings - duplicate IDs in inline XBRL (common, harmless)
-        if "resourceIdDuplication" in message:
-            return False
-        # Suppress xmlSchema:syntax warnings - malformed HTML in old filings (doesn't prevent extraction)
-        if "xmlSchema:syntax" in message:
-            return False
-        # Suppress "Opening and ending tag mismatch" - old filing HTML issues
-        if "Opening and ending tag mismatch" in message:
-            return False
-
-        return True
+# The Arelle log filter is shared (C11f, D-66).
+from gotham.infrastructure.xbrl.arelle_logging import (  # noqa: E402
+    ArelleTransformationWarningFilter,
+    silence_arelle_loggers,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -152,20 +133,7 @@ class FlexibleXBRLExtractor:
         self.model_manager = ModelManager.ModelManager(self.ctrl)
 
         # Suppress noisy Arelle warnings - apply comprehensive filtering
-        for logger_name in [
-            "arelle",
-            "arelle.ModelXbrl",
-            "arelle.ModelDocument",
-            "arelle.ValidateInlineXBRL",
-        ]:
-            arelle_logger = logging.getLogger(logger_name)
-            arelle_logger.addFilter(ArelleTransformationWarningFilter())
-            arelle_logger.setLevel(
-                logging.CRITICAL
-            )  # Only show critical errors, suppress all warnings
-            # Remove all handlers to prevent output
-            arelle_logger.handlers = []
-            arelle_logger.propagate = False  # Prevent propagation to parent loggers
+        silence_arelle_loggers()
 
         # Initialize SEC URL Detector for intelligent XBRL file discovery
         self.url_detector = SECURLDetector()

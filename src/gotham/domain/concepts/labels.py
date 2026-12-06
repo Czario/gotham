@@ -159,3 +159,12 @@ def clean_labels_in_item(item: dict) -> dict:
                 detail["member_label"] = clean_label(detail["member_label"])
 
     return item
+
+
+def label_match_key(s: str) -> str:
+    """Whitespace-collapsed, stripped, lowercase *s*, for matching labels.
+
+    Shared by the earnings concept mapping and the guidance store (C11f,
+    D-66). *s* must be a string (``None`` raises ``TypeError``).
+    """
+    return re.sub(r"\s+", " ", s).strip().lower()

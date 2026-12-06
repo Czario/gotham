@@ -20,6 +20,10 @@ from bs4 import BeautifulSoup
 from soupsieve import SelectorSyntaxError
 from playwright.sync_api import Error as PlaywrightError, sync_playwright
 
+from gotham.domain.concepts.aliases import (
+    GROSS_PROFIT_COST_LOCALS,
+    GROSS_PROFIT_REVENUE_LOCALS,
+)
 from gotham.domain.periods.fiscal import ANNUAL_REPORT_FORMS
 
 logger = logging.getLogger(__name__)
@@ -1429,23 +1433,8 @@ _DERIVED_IDENTITY_OPERANDS: dict[str, tuple[tuple[str, ...], tuple[str, ...], st
         "sub",
     ),
     "GrossProfit": (
-        (
-            "RevenueFromContractWithCustomerExcludingAssessedTax",
-            "RevenueFromContractWithCustomerIncludingAssessedTax",
-            "Revenues",
-            "SalesRevenueNet",
-            "SalesRevenueGoodsNet",
-            "SalesRevenueServicesNet",
-            "RevenueFromSaleOfGoods",
-            "Revenue",
-        ),
-        (
-            "CostOfGoodsAndServicesSold",
-            "CostOfRevenue",
-            "CostOfGoodsSold",
-            "CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization",
-            "CostOfSales",
-        ),
+        GROSS_PROFIT_REVENUE_LOCALS,
+        GROSS_PROFIT_COST_LOCALS,
         "sub_abs_rhs",
     ),
 }

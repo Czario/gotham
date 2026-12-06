@@ -11,25 +11,14 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-
-_REVENUE_LOCALS = (
-    "RevenueFromContractWithCustomerExcludingAssessedTax",
-    "RevenueFromContractWithCustomerIncludingAssessedTax",
-    "Revenues",
-    "SalesRevenueNet",
-    "SalesRevenueGoodsNet",
-    "SalesRevenueServicesNet",
-    "RevenueFromSaleOfGoods",
-    "Revenue",
+from gotham.domain.concepts.aliases import (
+    GROSS_PROFIT_COST_LOCALS,
+    GROSS_PROFIT_REVENUE_LOCALS,
 )
 
-_COST_OF_REVENUE_LOCALS = (
-    "CostOfGoodsAndServicesSold",
-    "CostOfRevenue",
-    "CostOfGoodsSold",
-    "CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization",
-    "CostOfSales",
-)
+
+_REVENUE_LOCALS = GROSS_PROFIT_REVENUE_LOCALS
+_COST_OF_REVENUE_LOCALS = GROSS_PROFIT_COST_LOCALS
 
 _OPEX_CHILD_LOCALS = frozenset(
     {

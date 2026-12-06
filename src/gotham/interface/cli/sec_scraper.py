@@ -20,6 +20,7 @@ if _PROJECT_ROOT not in sys.path:
 load_dotenv()
 
 # Setup logging first
+from gotham.domain.concepts.aliases import INCOME_STATEMENT_MARKERS
 from gotham.infrastructure.observability.logging import LoggerConfig, get_module_logger
 
 # Initialize loggers - only main logger, no separate error/performance logs
@@ -2703,16 +2704,7 @@ class SECDataScraperApp:
                     # Content quality check for income_statement: warn if no revenue/profit concepts found.
                     # This indicates a classification error (e.g., CI statement used as income_statement).
                     if statement_type == "income":
-                        _revenue_markers = {
-                            "Revenues",
-                            "SalesRevenueNet",
-                            "SalesRevenueGoodsNet",
-                            "RevenueFromContractWithCustomer",
-                            "GrossProfit",
-                            "OperatingIncomeLoss",
-                            "CostOfRevenue",
-                            "CostOfGoodsAndServicesSold",
-                        }
+                        _revenue_markers = INCOME_STATEMENT_MARKERS
                         concepts_in_stmt = {
                             item.get("concept", "")
                             for item in line_items

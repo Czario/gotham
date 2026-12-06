@@ -10,6 +10,11 @@ from typing import Optional, Dict, Any, Iterator
 import logging
 import re as _re
 
+from gotham.domain.concepts.row_identity import (
+    POLLUTED_PATH_RX,
+    POLLUTED_PATH_SEGMENTS,
+    is_polluted_path,
+)
 from gotham.domain.statements.models import (
     ConceptDocument,
     ValueDocument,
@@ -24,15 +29,9 @@ from gotham.domain.concepts.row_identity import (
 
 logger = logging.getLogger(__name__)
 
-_POLLUTED_PATH_SEGMENTS = ("404", "555")
-_POLLUTED_PATH_RX = _re.compile(r"(^|\.)(404|555)(\.|$)")
-
-
-def is_polluted_path(path: Any) -> bool:
-    """True when path carries a page-number/pollution segment (404/555)."""
-    if not path:
-        return False
-    return any(seg in _POLLUTED_PATH_SEGMENTS for seg in str(path).split("."))
+# Polluted-path rules live in domain/concepts/row_identity.py (C11f, D-66).
+_POLLUTED_PATH_SEGMENTS = POLLUTED_PATH_SEGMENTS
+_POLLUTED_PATH_RX = POLLUTED_PATH_RX
 
 
 class DatabaseConnection:
@@ -365,7 +364,6 @@ class ConceptRepository:
         ``label`` provides fallback semantic matching when a company changes or
         refines its XBRL taxonomy tag for the same line item.
         """
-        import re as _re
 
         query = {
             "cik": company_cik,
@@ -484,7 +482,6 @@ class ConceptRepository:
         semantic parent name, dimension signature, and grouping header.
         Legacy signatures are recomputed from the stored dimension payload.
         """
-        import re as _re
 
         query: Dict[str, Any] = {
             "cik": company_cik,
