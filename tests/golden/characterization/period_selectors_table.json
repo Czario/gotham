@@ -1,0 +1,727 @@
+{
+  "": {
+    "annual": false,
+    "cumulative": false,
+    "description": "Unknown period type",
+    "penalty": 50,
+    "quarterly": false,
+    "validate": {
+      "": [
+        false,
+        "No period selected"
+      ],
+      "10-K": [
+        false,
+        "No period selected"
+      ],
+      "10-Q": [
+        false,
+        "No period selected"
+      ],
+      "20-F/A": [
+        false,
+        "No period selected"
+      ],
+      "8-K": [
+        false,
+        "No period selected"
+      ]
+    }
+  },
+  "12 months": {
+    "annual": true,
+    "cumulative": true,
+    "description": "12-month annual period",
+    "penalty": 150,
+    "quarterly": false,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: 12-month annual period for quarterly filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "13 weeks ended": {
+    "annual": false,
+    "cumulative": false,
+    "description": "Unknown period type",
+    "penalty": 50,
+    "quarterly": false,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: Non-quarterly period for 10-Q filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "2024-09-28": {
+    "annual": false,
+    "cumulative": false,
+    "description": "Period ending 2024-09-28",
+    "penalty": 50,
+    "quarterly": false,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: Non-quarterly period for 10-Q filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "3 months": {
+    "annual": false,
+    "cumulative": false,
+    "description": "3-month quarterly period \u2705",
+    "penalty": 50,
+    "quarterly": true,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        false,
+        "WARNING: Selected quarterly period for annual filing - should use 12-month period"
+      ],
+      "10-Q": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "20-F/A": [
+        false,
+        "WARNING: Selected quarterly period for annual filing - should use 12-month period"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "6 months": {
+    "annual": false,
+    "cumulative": true,
+    "description": "6-month cumulative period \u26a0\ufe0f",
+    "penalty": 75,
+    "quarterly": false,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: 6-month cumulative period \u26a0\ufe0f for quarterly filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "9 months": {
+    "annual": false,
+    "cumulative": true,
+    "description": "9-month cumulative period \u26a0\ufe0f",
+    "penalty": 100,
+    "quarterly": false,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: 9-month cumulative period \u26a0\ufe0f for quarterly filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "Fiscal Year 2024": {
+    "annual": false,
+    "cumulative": false,
+    "description": "Unknown period type",
+    "penalty": 150,
+    "quarterly": false,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: Non-quarterly period for 10-Q filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "Nine Months Ended": {
+    "annual": false,
+    "cumulative": true,
+    "description": "9-month cumulative period \u26a0\ufe0f",
+    "penalty": 100,
+    "quarterly": false,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: 9-month cumulative period \u26a0\ufe0f for quarterly filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "Q3 YTD": {
+    "annual": false,
+    "cumulative": true,
+    "description": "3-month quarterly period \u2705",
+    "penalty": 50,
+    "quarterly": true,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        false,
+        "WARNING: Selected quarterly period for annual filing - should use 12-month period"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: 3-month quarterly period \u2705 for quarterly filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        false,
+        "WARNING: Selected quarterly period for annual filing - should use 12-month period"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "Q4 2024": {
+    "annual": false,
+    "cumulative": false,
+    "description": "3-month quarterly period \u2705",
+    "penalty": 50,
+    "quarterly": true,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        false,
+        "WARNING: Selected quarterly period for annual filing - should use 12-month period"
+      ],
+      "10-Q": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "20-F/A": [
+        false,
+        "WARNING: Selected quarterly period for annual filing - should use 12-month period"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "Quarter": {
+    "annual": false,
+    "cumulative": false,
+    "description": "3-month quarterly period \u2705",
+    "penalty": 50,
+    "quarterly": true,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        false,
+        "WARNING: Selected quarterly period for annual filing - should use 12-month period"
+      ],
+      "10-Q": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "20-F/A": [
+        false,
+        "WARNING: Selected quarterly period for annual filing - should use 12-month period"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "Quarterly": {
+    "annual": false,
+    "cumulative": false,
+    "description": "3-month quarterly period \u2705",
+    "penalty": 50,
+    "quarterly": true,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        false,
+        "WARNING: Selected quarterly period for annual filing - should use 12-month period"
+      ],
+      "10-Q": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "20-F/A": [
+        false,
+        "WARNING: Selected quarterly period for annual filing - should use 12-month period"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "Six Months Ended": {
+    "annual": false,
+    "cumulative": true,
+    "description": "6-month cumulative period \u26a0\ufe0f",
+    "penalty": 75,
+    "quarterly": false,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: 6-month cumulative period \u26a0\ufe0f for quarterly filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "Three Months Ended Sep 28, 2024": {
+    "annual": false,
+    "cumulative": false,
+    "description": "3-month quarterly period \u2705",
+    "penalty": 50,
+    "quarterly": true,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        false,
+        "WARNING: Selected quarterly period for annual filing - should use 12-month period"
+      ],
+      "10-Q": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "20-F/A": [
+        false,
+        "WARNING: Selected quarterly period for annual filing - should use 12-month period"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "Three months and nine months": {
+    "annual": false,
+    "cumulative": true,
+    "description": "3-month quarterly period \u2705",
+    "penalty": 100,
+    "quarterly": true,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        false,
+        "WARNING: Selected quarterly period for annual filing - should use 12-month period"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: 3-month quarterly period \u2705 for quarterly filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        false,
+        "WARNING: Selected quarterly period for annual filing - should use 12-month period"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "Twelve Months Ended": {
+    "annual": true,
+    "cumulative": true,
+    "description": "12-month annual period",
+    "penalty": 150,
+    "quarterly": false,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: 12-month annual period for quarterly filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "Twelve months quarter": {
+    "annual": true,
+    "cumulative": true,
+    "description": "3-month quarterly period \u2705",
+    "penalty": 150,
+    "quarterly": true,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: 3-month quarterly period \u2705 for quarterly filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "YTD": {
+    "annual": false,
+    "cumulative": true,
+    "description": "Unknown period type",
+    "penalty": 50,
+    "quarterly": false,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: Unknown period type for quarterly filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "Year Ended Dec 31": {
+    "annual": true,
+    "cumulative": false,
+    "description": "12-month annual period",
+    "penalty": 150,
+    "quarterly": false,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: Non-quarterly period for 10-Q filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "annual": {
+    "annual": true,
+    "cumulative": false,
+    "description": "12-month annual period",
+    "penalty": 50,
+    "quarterly": false,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: Non-quarterly period for 10-Q filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "cumulative": {
+    "annual": false,
+    "cumulative": true,
+    "description": "Unknown period type",
+    "penalty": 50,
+    "quarterly": false,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: Unknown period type for quarterly filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "cumulative quarter": {
+    "annual": false,
+    "cumulative": true,
+    "description": "3-month quarterly period \u2705",
+    "penalty": 50,
+    "quarterly": true,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        false,
+        "WARNING: Selected quarterly period for annual filing - should use 12-month period"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: 3-month quarterly period \u2705 for quarterly filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        false,
+        "WARNING: Selected quarterly period for annual filing - should use 12-month period"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "year to date": {
+    "annual": false,
+    "cumulative": true,
+    "description": "Unknown period type",
+    "penalty": 150,
+    "quarterly": false,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: Unknown period type for quarterly filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  },
+  "yearly": {
+    "annual": true,
+    "cumulative": false,
+    "description": "12-month annual period",
+    "penalty": 150,
+    "quarterly": false,
+    "validate": {
+      "": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-K": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "10-Q": [
+        false,
+        "STRICT REJECTION: Non-quarterly period for 10-Q filing - MUST use exactly 3-month period"
+      ],
+      "20-F/A": [
+        true,
+        "Period selection is appropriate"
+      ],
+      "8-K": [
+        true,
+        "Period selection is appropriate"
+      ]
+    }
+  }
+}
