@@ -8,6 +8,31 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-82. OBS-3: a run record for every terminal job state; `earnings-failures` reads them. Behavior change.**
+Before: the workers wrote no record of a job's outcome (only the load
+request's status), so failed, retried and dead-lettered runs were visible
+only in logs; `earnings-failures` queried the old earnings documents
+collection, which nothing writes since the refactor's earnings path
+(DEAD-11), so it always reported nothing.
+After: `application/reporting/run_records.build_run_record` (pure) builds
+`{run_id, pipeline, outcome, ticker, cik, form_type, accession_number,
+load_request_id, attempts, error, started, ended, duration_s}` with
+outcome `completed` / `retrying` / `dead_lettered` / `rejected` (unsupported
+form). Both workers call `workers.base.record_run` at each terminal point
+(every job gets exactly one; characterization goldens gain only these rows)
+and run each attempt inside `run_context(run_id)`, so its `llm_usage` and
+`agent_transcripts` documents share the run id. `install_run_records` adds
+`MongoRunStore` (`pipeline_runs`); `composition.store_run` never raises
+(failure logged at WARNING; without a store, DEBUG log). `earnings-failures`
+now reads `pipeline_runs`: `--status` takes the failed outcomes, new
+`--pipeline earnings|filings|all` (default earnings), `--days` filters on
+`ended`, the summary groups by error kind (the error's type name); help
+golden updated. A filing's `no_result` agent outcomes and the gate's
+`withheld_ratio` are in the transcripts (D-81) and persist receipts (D-79);
+an alerting system is out of scope (none exists; Stage 6 skipped).
+Tests: `tests/unit/application/test_run_records.py`,
+`tests/unit/interface/test_earnings_failures_cli.py`, worker loop goldens.
+
 **D-81. OBS-2: one replayable transcript per agent loop run. Behavior change (new output only).**
 Before: prompts, model replies and tool results were never stored (the
 filings audit log had tool args only); no correlation id outside

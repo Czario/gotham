@@ -1,29 +1,31 @@
-"""``uv run earnings-failures`` — query MongoDB for degraded/failed runs.
+"""``uv run earnings-failures``: failed runs from the run records (OBS-3, D-82).
 
-Aggregates findings by ticker and finding type so you can spot recurring
-extraction problems.
+Reads ``pipeline_runs``, which both workers write for every job's terminal
+state (before D-82 this read a collection nothing wrote, DEAD-11), and groups
+the failures by error kind so recurring problems stand out.
 
 Usage examples::
 
-    uv run earnings-failures                    # all degraded/failed docs
-    uv run earnings-failures --ticker MSFT AAPL # filter to specific tickers
-    uv run earnings-failures --days 30          # only last 30 days
-    uv run earnings-failures --status degraded  # degraded only (excludes failed)
-    uv run earnings-failures --status failed    # pipeline errors only
+    uv run earnings-failures                          # failed earnings runs
+    uv run earnings-failures --ticker MSFT AAPL       # specific tickers
+    uv run earnings-failures --days 30                # last 30 days only
+    uv run earnings-failures --status dead_lettered   # one outcome only
+    uv run earnings-failures --pipeline all           # earnings and filings
 """
 
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Optional
 
 from rich.console import Console
 from rich.table import Table
 
-from gotham.infrastructure.storage.mongo.earnings_docs import get_collection
+from gotham.application.reporting.run_records import FAILED_OUTCOMES
 
 console = Console()
 
@@ -31,7 +33,7 @@ console = Console()
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="earnings-failures",
-        description="Report degraded/failed earnings runs from MongoDB.",
+        description="Report failed worker runs (pipeline_runs in MongoDB).",
     )
     parser.add_argument(
         "--ticker",
@@ -44,137 +46,109 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         type=int,
         default=None,
         metavar="N",
-        help="Only include docs scraped in the last N days.",
+        help="Only include runs that ended in the last N days.",
     )
     parser.add_argument(
         "--status",
-        choices=["degraded", "failed"],
+        choices=list(FAILED_OUTCOMES),
         default=None,
-        help="Filter by document status. Omit to show both.",
+        help="Filter by run outcome. Omit to show every failed outcome.",
+    )
+    parser.add_argument(
+        "--pipeline",
+        choices=["earnings", "filings", "all"],
+        default="earnings",
+        help="Which worker's runs to report (default: earnings).",
     )
     parser.add_argument(
         "--detail",
         action="store_true",
-        help="Show individual finding messages, not just counts.",
+        help="Show full error texts, not just their kind.",
     )
     return parser.parse_args(argv)
 
 
 def _build_query(args: argparse.Namespace) -> dict[str, Any]:
     query: dict[str, Any] = {}
-
-    # Status filter
-    if args.status:
-        query["status"] = args.status
-    else:
-        query["status"] = {"$in": ["degraded", "failed"]}
-
-    # Ticker filter
+    if args.pipeline != "all":
+        query["pipeline"] = args.pipeline
+    query["outcome"] = args.status or {"$in": list(FAILED_OUTCOMES)}
     if args.ticker:
         tickers = [t.upper() for t in args.ticker]
         query["ticker"] = {"$in": tickers} if len(tickers) > 1 else tickers[0]
-
-    # Date filter
     if args.days:
-        cutoff = datetime.now(timezone.utc) - timedelta(days=args.days)
-        query["scraped_at"] = {"$gte": cutoff}
-
+        query["ended"] = {
+            "$gte": datetime.now(timezone.utc) - timedelta(days=args.days)
+        }
     return query
 
 
-def _finding_type_summary(findings: list[dict]) -> dict[str, int]:
-    """Count findings by type, considering only high/medium severity."""
-    counts: dict[str, int] = defaultdict(int)
-    for f in findings:
-        if isinstance(f, dict) and f.get("severity") in ("high", "medium"):
-            counts[f.get("type", "unknown")] += 1
-    return dict(counts)
+def _error_kind(error: Optional[str]) -> str:
+    """The error's type name (``Name: ...``), else its text up to a colon."""
+    if not error:
+        return "unknown"
+    head = str(error).split(":", 1)[0].strip()
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", head) and head[:1].isupper():
+        return head
+    return head[:60] or "unknown"
 
 
-def _format_finding_types(counts: dict[str, int]) -> str:
-    if not counts:
-        return "—"
-    return "  ".join(f"{t}×{n}" for t, n in sorted(counts.items()))
+def _default_store() -> Any:
+    from gotham.infrastructure.observability.run_store import MongoRunStore
+    from gotham.infrastructure.storage.mongo.client import get_database
+
+    return MongoRunStore(get_database())
 
 
-def _format_messages(findings: list[dict]) -> str:
-    msgs = [
-        f.get("message", "")
-        for f in findings
-        if isinstance(f, dict) and f.get("severity") in ("high", "medium")
-    ]
-    return "\n".join(f"  • {m}" for m in msgs) if msgs else "—"
-
-
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None, *, store: Any = None) -> None:
     args = _parse_args(argv)
     query = _build_query(args)
 
     try:
-        col = get_collection()
-        docs = list(col.find(query, sort=[("scraped_at", -1)]))
+        docs = list((store or _default_store()).find(query))
     except Exception as exc:  # noqa: BLE001
         console.print(f"[red]MongoDB error:[/red] {exc}")
         sys.exit(1)
 
     if not docs:
-        console.print("[green]No degraded or failed runs found.[/green]")
+        console.print("[green]No failed runs found.[/green]")
         return
 
-    # ── Summary table ────────────────────────────────────────────────────────
-    table = Table(
-        title=f"Degraded/Failed Runs ({len(docs)} docs)",
-        show_lines=args.detail,
-    )
+    table = Table(title=f"Failed runs ({len(docs)})", show_lines=args.detail)
     table.add_column("Ticker", style="bold cyan", no_wrap=True)
-    table.add_column("Status", no_wrap=True)
-    table.add_column("Scraped At (UTC)", no_wrap=True)
-    table.add_column("Findings (high/medium)", overflow="fold")
-
+    table.add_column("Pipeline", no_wrap=True)
+    table.add_column("Outcome", no_wrap=True)
+    table.add_column("Ended (UTC)", no_wrap=True)
+    table.add_column("Attempts", justify="right")
+    table.add_column("Error", overflow="fold")
+    totals: dict[str, int] = defaultdict(int)
+    tickers_by_kind: dict[str, set[str]] = defaultdict(set)
     for doc in docs:
-        ticker = doc.get("ticker", "?")
-        status = doc.get("status", "?")
-        scraped_at = doc.get("scraped_at")
-        scraped_str = scraped_at.strftime("%Y-%m-%d %H:%M") if scraped_at else "?"
-
-        findings: list[dict] = doc.get("findings") or []
-
-        status_style = "red" if status == "failed" else "yellow"
-        status_cell = f"[{status_style}]{status}[/{status_style}]"
-
-        if args.detail:
-            finding_cell = _format_messages(findings)
-        else:
-            finding_cell = _format_finding_types(_finding_type_summary(findings))
-
-        table.add_row(ticker, status_cell, scraped_str, finding_cell)
-
+        ticker = str(doc.get("ticker") or "?")
+        outcome = str(doc.get("outcome") or "?")
+        ended = doc.get("ended")
+        kind = _error_kind(doc.get("error"))
+        totals[kind] += 1
+        tickers_by_kind[kind].add(ticker)
+        style = "red" if outcome == "dead_lettered" else "yellow"
+        table.add_row(
+            ticker,
+            str(doc.get("pipeline") or "?"),
+            f"[{style}]{outcome}[/{style}]",
+            ended.strftime("%Y-%m-%d %H:%M") if ended else "?",
+            str(doc.get("attempts") or 0),
+            str(doc.get("error") or "—") if args.detail else kind,
+        )
     console.print(table)
 
-    # ── Aggregate finding-type counts across all docs ────────────────────────
-    aggregate: dict[str, int] = defaultdict(int)
-    ticker_finding_map: dict[str, dict[str, int]] = defaultdict(
-        lambda: defaultdict(int)
-    )
-
-    for doc in docs:
-        ticker = doc.get("ticker", "?")
-        for f in doc.get("findings") or []:
-            if isinstance(f, dict) and f.get("severity") in ("high", "medium"):
-                ftype = f.get("type", "unknown")
-                aggregate[ftype] += 1
-                ticker_finding_map[ticker][ftype] += 1
-
-    if aggregate:
-        console.print()
-        agg_table = Table(title="Finding Type Totals (all docs above)")
-        agg_table.add_column("Finding Type", style="bold")
-        agg_table.add_column("Occurrences", justify="right")
-        agg_table.add_column("Tickers Affected")
-        for ftype, count in sorted(aggregate.items(), key=lambda x: -x[1]):
-            affected = ", ".join(t for t, m in ticker_finding_map.items() if ftype in m)
-            agg_table.add_row(ftype, str(count), affected)
-        console.print(agg_table)
+    console.print()
+    agg = Table(title="Error kinds (all runs above)")
+    agg.add_column("Error kind", style="bold")
+    agg.add_column("Runs", justify="right")
+    agg.add_column("Tickers")
+    for kind, count in sorted(totals.items(), key=lambda kv: (-kv[1], kv[0])):
+        agg.add_row(kind, str(count), ", ".join(sorted(tickers_by_kind[kind])))
+    console.print(agg)
 
 
 if __name__ == "__main__":

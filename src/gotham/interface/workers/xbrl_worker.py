@@ -11,6 +11,8 @@ import logging
 import os
 import signal
 import time
+import uuid
+from datetime import datetime, timezone
 from time import perf_counter
 from typing import Any
 
@@ -22,8 +24,10 @@ from gotham.interface.workers.base import (
     add_queue_arguments,
     blocking_redis_client,
     consume,
+    record_run,
     update_load_request_status,
 )
+from gotham.harness.tracing.usage import run_context
 from gotham.infrastructure.storage.redis.queue import (
     ReliableQueue,
     decode_message,
@@ -521,14 +525,34 @@ def main(argv: list[str] | None = None) -> None:
                 form_type,
             )
             jobs.ack(raw_message)
+            record_run(
+                payload,
+                pipeline="filings",
+                outcome="rejected",
+                run_id=None,
+                error=f"unsupported form_type {form_type!r}",
+            )
             return
 
         attempts = int(payload.get("attempts") or 0)
         success = False
         _update_load_request_status(payload, "processing")
+        # OBS-3: one run id for this attempt's usage, transcripts and run record
+        run_id, started = uuid.uuid4().hex, datetime.now(timezone.utc)
+
+        def finish(outcome: str, error: str | None = None) -> None:
+            record_run(
+                payload,
+                pipeline="filings",
+                outcome=outcome,
+                run_id=run_id,
+                started=started,
+                error=error,
+            )
 
         try:
-            success = _process_payload(app, payload)
+            with run_context(run_id):
+                success = _process_payload(app, payload)
         except (KeyboardInterrupt, SystemExit):
             jobs.release(raw_message)
             logger.info(
@@ -550,6 +574,7 @@ def main(argv: list[str] | None = None) -> None:
                 or getattr(app, "_last_report_date", None),
             )
             jobs.ack(raw_message)
+            finish("completed", error="")
         else:
             payload["attempts"] = attempts + 1
             payload["failed_at"] = time.time()
@@ -566,6 +591,7 @@ def main(argv: list[str] | None = None) -> None:
                     queue_name,
                     json.dumps(payload, sort_keys=True, separators=(",", ":")),
                 )
+                finish("retrying")
             else:
                 logger.error(
                     "Filing job exhausted %d retries; moving to dead-letter queue '%s' for %s",
@@ -579,6 +605,7 @@ def main(argv: list[str] | None = None) -> None:
                     dead_letter_queue,
                     json.dumps(payload, sort_keys=True, separators=(",", ":")),
                 )
+                finish("dead_lettered")
 
     try:
         consume(

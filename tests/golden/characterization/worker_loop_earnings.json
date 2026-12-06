@@ -57,6 +57,14 @@
     "{\"ticker\": \"BAD\", \"form_type\": \"10-K\"}"
   ],
   [
+    "run",
+    "earnings",
+    "BAD",
+    "rejected",
+    null,
+    false
+  ],
+  [
     "pop",
     5
   ],
@@ -88,6 +96,14 @@
     "OK"
   ],
   [
+    "run",
+    "earnings",
+    "OK",
+    "completed",
+    null,
+    true
+  ],
+  [
     "pop",
     5
   ],
@@ -113,6 +129,14 @@
     "{\"ticker\": \"RETRY\", \"filing_type\": \"6-k\", \"attempts\": 0}",
     " q ",
     "{\"ticker\": \"RETRY\", \"filing_type\": \"6-k\", \"attempts\": 1, \"last_error\": \"timeout\", \"failed_at\": 1700000000.0}"
+  ],
+  [
+    "run",
+    "earnings",
+    "RETRY",
+    "retrying",
+    1,
+    true
   ],
   [
     "pop",
@@ -148,6 +172,14 @@
     "{\"ticker\": \"DONE\", \"form_type\": \"8-K\", \"attempts\": 2, \"last_error\": \"timeout\", \"failed_at\": 1700000000.0}"
   ],
   [
+    "run",
+    "earnings",
+    "DONE",
+    "dead_lettered",
+    2,
+    true
+  ],
+  [
     "pop",
     5
   ],
@@ -181,6 +213,14 @@
     "{\"ticker\": \"AUTH\", \"form_type\": \"8-K\", \"last_error\": \"Error code: 401 invalid api key\", \"attempts\": 1, \"failed_at\": 1700000000.0}"
   ],
   [
+    "run",
+    "earnings",
+    "AUTH",
+    "dead_lettered",
+    1,
+    true
+  ],
+  [
     "pop",
     5
   ],
@@ -206,6 +246,14 @@
     "{\"ticker\": \"BOOM\", \"form_type\": \"8-K\"}",
     " q ",
     "{\"ticker\": \"BOOM\", \"form_type\": \"8-K\", \"last_error\": \"RuntimeError: kaput\", \"attempts\": 1, \"failed_at\": 1700000000.0}"
+  ],
+  [
+    "run",
+    "earnings",
+    "BOOM",
+    "retrying",
+    1,
+    true
   ],
   [
     "pop",
