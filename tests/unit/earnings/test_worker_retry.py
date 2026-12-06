@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import unittest
 
-from gotham.interface.workers.earnings_worker import _NON_RETRYABLE_MARKERS
+from gotham.harness.orchestration.failure_rules import job_is_retryable
 
 
 def _is_non_retryable(error: str) -> bool:
-    return any(marker in error.lower() for marker in _NON_RETRYABLE_MARKERS)
+    return not job_is_retryable(error)
 
 
 class TestWorkerRetryClassification(unittest.TestCase):

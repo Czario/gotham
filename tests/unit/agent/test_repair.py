@@ -2,10 +2,10 @@
 
 
 def test_recovery_classifies_transient_and_permanent_errors_deterministically():
-    from gotham.harness.orchestration.recovery import (
-        _classify_error_deterministically,
-        with_recovery,
+    from gotham.harness.orchestration.failure_rules import (
+        classify_node_error as _classify_error_deterministically,
     )
+    from gotham.harness.orchestration.recovery import with_recovery
 
     assert (
         _classify_error_deterministically("TimeoutError: request timed out")["action"]

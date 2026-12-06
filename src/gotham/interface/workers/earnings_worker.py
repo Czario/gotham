@@ -32,6 +32,7 @@ from bson import ObjectId
 from pymongo import MongoClient
 from redis import Redis
 
+from gotham.harness.orchestration.failure_rules import job_is_retryable
 from gotham.infrastructure.config.earnings import REDIS_URL, TARGET_STATEMENTS
 from gotham.harness.tracing.hooks import (
     set_call_callback,
@@ -68,20 +69,8 @@ _DEFAULT_QUEUE = "sec:filings:8k"
 # never re-queued.
 _SUPPORTED_FORMS: frozenset[str] = frozenset({"8-K", "8-K/A", "6-K", "6-K/A"})
 
-# Error substrings that make a job non-retryable: deterministic failures that
-# re-running the same filing will reproduce identically (provider billing/auth
-# and DB write conflicts).  Everything else (timeouts, connection resets, 5xx)
-# stays retryable at the job level.
-_NON_RETRYABLE_MARKERS = (
-    "402",
-    "insufficient balance",
-    "payment required",
-    "invalid api key",
-    "authentication",
-    "unauthorized",
-    "duplicate key",
-    "e11000",
-)
+# Which failures skip the retry queue: harness/orchestration/failure_rules.py
+# (job_is_retryable; text-based, KB-18).
 
 
 # ── MongoDB helper ─────────────────────────────────────────────────────────────
@@ -753,10 +742,7 @@ def main(argv: list[str] | None = None) -> None:
                 # re-queuing the same PDF only repeats the provider error and can
                 # exhaust retries while the temporary upload is already gone.
                 # Leave the payload in the DLQ immediately for operator action.
-                last_error = str(payload.get("last_error") or "").lower()
-                non_retryable = any(
-                    marker in last_error for marker in _NON_RETRYABLE_MARKERS
-                )
+                non_retryable = not job_is_retryable(payload["last_error"])
                 payload["attempts"] = attempts + 1
                 payload["failed_at"] = time.time()
                 if non_retryable:

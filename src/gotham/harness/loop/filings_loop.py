@@ -20,6 +20,7 @@ import re
 import time
 from typing import Any, Callable
 
+from gotham.domain.errors import AgentProviderError, is_retryable
 from gotham.harness.models.messages import AIMessage
 
 from gotham.application.filings.agents.guidance.prompts import FINALIZE_DESCRIPTION
@@ -50,10 +51,6 @@ _TOOL_RESULT_CAPS: dict[str, int] = {
     "preview_hierarchy": 60_000,
     "lint_hierarchy": 16_000,
 }
-
-
-class AgentProviderError(RuntimeError):
-    """A provider/API failure that must remain visible to callers."""
 
 
 class _NetworkDiagnosticHandler(logging.Handler):
@@ -369,7 +366,8 @@ class FilingsLoopPolicy(LoopPolicy):
                 {"event": "provider_error", "step": step, "detail": detail[:800]},
             )
             raise AgentProviderError(
-                f"LLM provider failed at agent call: {detail}"
+                f"LLM provider failed at agent call: {detail}",
+                retryable=is_retryable(exc),
             ) from exc
         return response
 

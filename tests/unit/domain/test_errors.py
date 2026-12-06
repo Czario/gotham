@@ -68,3 +68,19 @@ def test_message_is_kept():
         str(errors.VerificationError("no SEC cell for Revenues"))
         == "no SEC cell for Revenues"
     )
+
+
+def test_a_provider_error_subclass_can_set_retryable_on_the_class():
+    class Denied(errors.ProviderError):
+        retryable = False
+
+    assert Denied("no").retryable is False
+    assert Denied("no", retryable=True).retryable is True
+
+
+def test_agent_provider_error_is_a_runtime_provider_error():
+    exc = errors.AgentProviderError("LLM provider failed at agent call: X: y")
+    assert isinstance(exc, errors.ProviderError) and isinstance(exc, RuntimeError)
+    assert exc.retryable is True
+    assert errors.AgentProviderError("m", retryable=False).retryable is False
+    assert str(exc) == "LLM provider failed at agent call: X: y"

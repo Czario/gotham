@@ -6,6 +6,30 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK; LangChain out)
 
+**D-62. C10: typed errors at the source; one home for the text rules.**
+Errors now carry gotham's types where they start. `ProviderError.retryable`
+can be set per class. The provider clients' `OpenAI*Error` classes gain a
+domain base, added last so the class names, messages and recorded OpenAI
+bases are unchanged: rate limit, 5xx, timeout and connection errors are
+retryable; auth, permission, model-not-found and bad request are not;
+context overflow is `ContextOverflowError`. The two `AgentProviderError`
+copies are now one class in `domain/errors.py` (`ProviderError` and
+`RuntimeError`, `retryable` taken from the provider error); both loops still
+export the name, and the API snapshots of the two loop modules no longer
+list it because it is defined elsewhere. No code catches the domain types
+yet, so no handler changes.
+The retry/escalate decisions still read text, because reading types would
+change outcomes (KB-16, KB-18 are Stage 5 fixes). Their two rule sets, the
+recovery wrapper's patterns and the earnings worker's non-retryable markers,
+moved unchanged to `harness/orchestration/failure_rules.py`. Proof:
+`tests/golden/harness/failure_rules.json`, recorded on the old code: 52 texts
+(the real provider error texts from the provider goldens wrapped as the
+loops, hooks and worker wrap them, plus KB-16/KB-18, Mongo and network
+cases), each with the recovery action and whether the worker re-queues; the
+new code reproduces it. `safe_processing_operation` (one CLI user, catches
+everything and returns `False`) is unchanged: replacing it changes which
+failures the scraper CLI survives, a Stage 5 decision.
+
 **D-61. C9: one parser for JSON in model replies (DUP-4).**
 `harness/models/llm_json.py` replaces eight copies: the filings and earnings
 loops, the earnings period and indexer agents, earnings derive, the earnings

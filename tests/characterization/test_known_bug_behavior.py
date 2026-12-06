@@ -270,9 +270,9 @@ def test_kb15_derive_fence_regex_does_not_strip_fences():
 )
 def test_kb16_recovery_classification_is_substring_based(error, expected):
     """KB-16: retry/escalate is decided by substring match on the message."""
-    from gotham.harness.orchestration.recovery import _classify_error_deterministically
+    from gotham.harness.orchestration.failure_rules import classify_node_error
 
-    result = _classify_error_deterministically(error)
+    result = classify_node_error(error)
     assert (result or {}).get("action") == expected, result
 
 
@@ -289,12 +289,12 @@ def test_kb17_calculator_raises_attribute_error_for_unsupported_nodes():
 def test_kb18_context_overflow_errors_are_retryable_in_earnings_worker():
     """KB-18: a context-length provider error is not in the non-retryable list,
     so the worker re-queues a job that can never succeed."""
-    from gotham.interface.workers.earnings_worker import _NON_RETRYABLE_MARKERS
+    from gotham.harness.orchestration.failure_rules import job_is_retryable
 
     err = (
         "llm provider failed: badrequesterror: maximum context length is 131072 tokens"
     )
-    assert not any(m in err for m in _NON_RETRYABLE_MARKERS)
+    assert job_is_retryable(err)
 
 
 def test_kb20_hierarchy_agent_enabled_flag_is_not_read_anywhere():

@@ -1,9 +1,4 @@
 {
-  "AgentProviderError": {
-    "init": "<no signature>",
-    "kind": "class",
-    "methods": {}
-  },
   "FilingsLoopPolicy": {
     "init": "(*, ticker: 'str', max_retries: 'int', finalize_name: 'str', finalize_description: 'str | None', parse_final_result: 'Callable[[str], dict[str, Any] | None]', recovery_regex: 're.Pattern', on_event: 'Callable[[dict], None] | None', before_tool_callback: 'Callable[[str, dict[str, Any]], Any] | None', after_tool_callback: 'Callable[[str, dict[str, Any], Any], Any] | None', finalize_validator: 'Callable[[dict[str, Any]], str | None] | None') -> 'None'",
     "kind": "class",

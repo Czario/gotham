@@ -35,9 +35,9 @@ latent.
 | KB-13 | L | Earnings loop: `max_steps=0` means "use the default" (`AGENT_MAX_STEPS`), not "no steps". | `earnings_agents/agent/loop.py` | `test_kb13_*` |
 | KB-14 | M | Company memory keeps the **oldest** 30 learnings: new ones are silently dropped while the tool still answers "Remembered". | `earnings_agents/agent/memory.py:40,200` | `test_kb14_*` |
 | KB-15 | L | The code-fence regex in derive does not strip ```` ```json ```` fences. | `earnings_agents/agent/derive.py` | `test_kb15_*` |
-| KB-16 | M | Error recovery classifies by substring: `429` inside an accession number means "retry"; messages without a type return `None`. | `filings_agent/recovery.py:72` | `test_kb16_*` |
+| KB-16 | M | Error recovery classifies by substring: `429` inside an accession number means "retry"; messages without a type return `None`. | `harness/orchestration/failure_rules.py` (was `filings_agent/recovery.py:72`) | `test_kb16_*`, `tests/harness/test_failure_rules.py` |
 | KB-17 | M | Calculator: `ast.ParenExpr` does not exist, so any unsupported expression returns an `AttributeError` text instead of "Unsupported expression". | `earnings_agents/agent/tools.py:564` | `test_kb17_*` |
-| KB-18 | M | Context-length provider errors are not in `_NON_RETRYABLE_MARKERS`, so the worker re-queues jobs that can never succeed. | `earnings_agents/cli/worker.py:61` | `test_kb18_*` |
+| KB-18 | M | Context-length provider errors are not in `_NON_RETRYABLE_MARKERS` (now `JOB_NON_RETRYABLE_MARKERS`), so the worker re-queues jobs that can never succeed. | `harness/orchestration/failure_rules.py` (was `earnings_agents/cli/worker.py:61`) | `test_kb18_*`, `tests/harness/test_failure_rules.py` |
 | KB-19 | M | XBRL worker: an invalid `statement` in a message raises **after** the shared app was changed and **before** the try/restore block. The next job inherits this job's progress manager and replace flag. | `workers/queue_worker.py:220` | `tests/e2e/test_smoke_xbrl_worker.py::test_kb19_*` |
 | KB-20 | L | `HIERARCHY_AGENT_ENABLED` is set in env files but read by no code (a dead flag that suggests a kill switch exists). | n/a | `test_kb20_*` |
 | KB-21 | M | `ADKGraphRunner` keeps every session forever, so memory grows in long-lived workers. | `filings_agent/adk/harness.py:110` | `test_kb21_*` |

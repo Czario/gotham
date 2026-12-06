@@ -37,9 +37,12 @@ from gotham.harness.models.messages import (
     SystemMessage,
     ToolMessage,
 )
+from gotham.domain.errors import ContextOverflowError, ProviderError
 from gotham.harness.tools.schema import to_openai_tools
 
 # ── errors (same names the operator saw before) ──────────────────────────────
+# Each also carries gotham's domain type, added as the LAST base so the OpenAI
+# bases and the messages are unchanged (C10, D-62).
 
 _TROUBLESHOOTING = (
     "For troubleshooting, visit: https://docs.langchain.com/oss/python/langchain"
@@ -54,43 +57,43 @@ class OutputParserException(ValueError):
         super().__init__(f"{message}\n{_TROUBLESHOOTING}")
 
 
-class OpenAIContextOverflowError(openai.BadRequestError):
+class OpenAIContextOverflowError(openai.BadRequestError, ContextOverflowError):
     pass
 
 
-class OpenAIInvalidRequestError(openai.BadRequestError):
+class OpenAIInvalidRequestError(openai.BadRequestError, ProviderError):
+    retryable = False
+
+
+class OpenAIAPIContextOverflowError(openai.APIError, ContextOverflowError):
     pass
 
 
-class OpenAIAPIContextOverflowError(openai.APIError):
+class OpenAIAuthenticationError(openai.AuthenticationError, ProviderError):
+    retryable = False
+
+
+class OpenAIPermissionDeniedError(openai.PermissionDeniedError, ProviderError):
+    retryable = False
+
+
+class OpenAIModelNotFoundError(openai.NotFoundError, ProviderError):
+    retryable = False
+
+
+class OpenAIRateLimitError(openai.RateLimitError, ProviderError):
     pass
 
 
-class OpenAIAuthenticationError(openai.AuthenticationError):
+class OpenAIAPIError(openai.InternalServerError, ProviderError):
     pass
 
 
-class OpenAIPermissionDeniedError(openai.PermissionDeniedError):
+class OpenAITimeoutError(openai.APITimeoutError, ProviderError):
     pass
 
 
-class OpenAIModelNotFoundError(openai.NotFoundError):
-    pass
-
-
-class OpenAIRateLimitError(openai.RateLimitError):
-    pass
-
-
-class OpenAIAPIError(openai.InternalServerError):
-    pass
-
-
-class OpenAITimeoutError(openai.APITimeoutError):
-    pass
-
-
-class OpenAIConnectionError(openai.APIConnectionError):
+class OpenAIConnectionError(openai.APIConnectionError, ProviderError):
     pass
 
 

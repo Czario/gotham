@@ -30,6 +30,7 @@ from functools import wraps
 from typing import Any, Callable, Optional
 
 from gotham.harness.loop.filings_loop import parse_json_object
+from gotham.harness.orchestration.failure_rules import classify_node_error
 from gotham.harness.tracing.hooks import report_call
 
 logger = logging.getLogger(__name__)
@@ -39,53 +40,6 @@ DEFAULT_MAX_ATTEMPTS = 2
 # Node failures that are NOT retried (deterministic / data errors) — escalating
 # straight away avoids burning an LLM call on something a retry cannot fix.
 _NON_RETRYABLE = frozenset({})
-
-_TRANSIENT_PATTERNS = (
-    "timeout",
-    "timed out",
-    "connectionerror",
-    "connection reset",
-    "connection refused",
-    "rate limit",
-    "ratelimit",
-    "429",
-    "502",
-    "503",
-    "504",
-    "temporarily unavailable",
-    "autoreconnect",
-    "networktimeout",
-    "serverselectiontimeouterror",
-)
-
-_PERMANENT_PATTERNS = (
-    "typeerror:",
-    "keyerror:",
-    "attributeerror:",
-    "syntaxerror:",
-    "nameerror:",
-    "zerodivisionerror:",
-    "importerror:",
-    "modulenotfounderror:",
-)
-
-
-def _classify_error_deterministically(error: str) -> Optional[dict]:
-    """Classify well-known transient vs permanent exceptions without an LLM call."""
-    low = (error or "").lower()
-    for pat in _PERMANENT_PATTERNS:
-        if pat in low:
-            return {
-                "action": "escalate",
-                "reason": f"deterministic classification: permanent error ({pat.rstrip(':')})",
-            }
-    for pat in _TRANSIENT_PATTERNS:
-        if pat in low:
-            return {
-                "action": "retry",
-                "reason": f"deterministic classification: transient error ({pat})",
-            }
-    return None
 
 
 def _summarize(state: dict, node: str, error: str) -> dict:
@@ -210,7 +164,7 @@ def with_recovery(
             # ── Decide retry vs escalate (deterministic first, LLM judge on ambiguity) ──
             decision = None
             if node_name not in _NON_RETRYABLE:
-                decision = _classify_error_deterministically(error)
+                decision = classify_node_error(error)
                 if decision is None:
                     decision = _ask_recover_agent(
                         _summarize(result, node_name, error), chat_llm

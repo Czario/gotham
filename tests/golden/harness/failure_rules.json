@@ -1,0 +1,319 @@
+[
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": ""
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "unknown error"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "persist raised: unsupported operand type(s) for +: 'int' and 'str'"
+  },
+  {
+    "job_retryable": true,
+    "recovery": {
+      "action": "escalate",
+      "reason": "deterministic classification: permanent error (typeerror)"
+    },
+    "text": "persist raised: TypeError: bad operand"
+  },
+  {
+    "job_retryable": true,
+    "recovery": {
+      "action": "retry",
+      "reason": "deterministic classification: transient error (429)"
+    },
+    "text": "persist raised: duplicate accession 0000320193-24-000429"
+  },
+  {
+    "job_retryable": true,
+    "recovery": {
+      "action": "retry",
+      "reason": "deterministic classification: transient error (timed out)"
+    },
+    "text": "fetch raised: Read timed out"
+  },
+  {
+    "job_retryable": true,
+    "recovery": {
+      "action": "retry",
+      "reason": "deterministic classification: transient error (timeout)"
+    },
+    "text": "fetch raised: HTTPSConnectionPool(host='www.sec.gov', port=443): Read timed out. (read timeout=30)"
+  },
+  {
+    "job_retryable": true,
+    "recovery": {
+      "action": "retry",
+      "reason": "deterministic classification: transient error (connection reset)"
+    },
+    "text": "fetch raised: ('Connection aborted.', ConnectionResetError(54, 'Connection reset by peer'))"
+  },
+  {
+    "job_retryable": true,
+    "recovery": {
+      "action": "retry",
+      "reason": "deterministic classification: transient error (timeout)"
+    },
+    "text": "persist raised: localhost:27017: [Errno 61] Connection refused, Timeout: 30s, Topology Description: ..."
+  },
+  {
+    "job_retryable": false,
+    "recovery": null,
+    "text": "persist raised: E11000 duplicate key error collection: gotham.values index: _id_"
+  },
+  {
+    "job_retryable": true,
+    "recovery": {
+      "action": "retry",
+      "reason": "deterministic classification: transient error (autoreconnect)"
+    },
+    "text": "AutoReconnect: connection pool paused"
+  },
+  {
+    "job_retryable": true,
+    "recovery": {
+      "action": "retry",
+      "reason": "deterministic classification: transient error (timeout)"
+    },
+    "text": "ServerSelectionTimeoutError: No servers found yet"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "llm provider failed: badrequesterror: maximum context length is 131072 tokens"
+  },
+  {
+    "job_retryable": true,
+    "recovery": {
+      "action": "escalate",
+      "reason": "deterministic classification: permanent error (keyerror)"
+    },
+    "text": "extract raised: KeyError: 'income_statement'"
+  },
+  {
+    "job_retryable": true,
+    "recovery": {
+      "action": "escalate",
+      "reason": "deterministic classification: permanent error (modulenotfounderror)"
+    },
+    "text": "decide raised: ModuleNotFoundError: No module named 'x'"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "Nothing to write for AAPL"
+  },
+  {
+    "job_retryable": true,
+    "recovery": {
+      "action": "retry",
+      "reason": "deterministic classification: transient error (temporarily unavailable)"
+    },
+    "text": "Service Temporarily Unavailable"
+  },
+  {
+    "job_retryable": false,
+    "recovery": null,
+    "text": "HTTP 402 Payment Required"
+  },
+  {
+    "job_retryable": false,
+    "recovery": null,
+    "text": "Unauthorized"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "extract raised: LLM provider failed at agent call: ResponseError: ollama says 404 (status code: 404)"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "AgentProviderError: LLM provider failed at extraction step 1: ResponseError: ollama says 404 (status code: 404)"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "ResponseError: ollama says 404 (status code: 404)"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "extract raised: LLM provider failed at agent call: ResponseError: ollama says 500 (status code: 500)"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "AgentProviderError: LLM provider failed at extraction step 1: ResponseError: ollama says 500 (status code: 500)"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "ResponseError: ollama says 500 (status code: 500)"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "extract raised: LLM provider failed at agent call: ResponseError: ollama says 404 (status code: 404)"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "AgentProviderError: LLM provider failed at extraction step 1: ResponseError: ollama says 404 (status code: 404)"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "ResponseError: ollama says 404 (status code: 404)"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "extract raised: LLM provider failed at agent call: ResponseError: ollama says 500 (status code: 500)"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "AgentProviderError: LLM provider failed at extraction step 1: ResponseError: ollama says 500 (status code: 500)"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "ResponseError: ollama says 500 (status code: 500)"
+  },
+  {
+    "job_retryable": false,
+    "recovery": null,
+    "text": "extract raised: LLM provider failed at agent call: OpenAIAuthenticationError: Error code: 401 - {'error': {'message': 'Invalid API key'}}"
+  },
+  {
+    "job_retryable": false,
+    "recovery": null,
+    "text": "AgentProviderError: LLM provider failed at extraction step 1: OpenAIAuthenticationError: Error code: 401 - {'error': {'message': 'Invalid API key'}}"
+  },
+  {
+    "job_retryable": false,
+    "recovery": null,
+    "text": "OpenAIAuthenticationError: Error code: 401 - {'error': {'message': 'Invalid API key'}}"
+  },
+  {
+    "job_retryable": false,
+    "recovery": null,
+    "text": "extract raised: LLM provider failed at agent call: OpenAIAuthenticationError: Error code: 401 - {'error': {'message': 'Invalid API key', 'code': 'x'}}"
+  },
+  {
+    "job_retryable": false,
+    "recovery": null,
+    "text": "AgentProviderError: LLM provider failed at extraction step 1: OpenAIAuthenticationError: Error code: 401 - {'error': {'message': 'Invalid API key', 'code': 'x'}}"
+  },
+  {
+    "job_retryable": false,
+    "recovery": null,
+    "text": "OpenAIAuthenticationError: Error code: 401 - {'error': {'message': 'Invalid API key', 'code': 'x'}}"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "extract raised: LLM provider failed at agent call: OpenAIInvalidRequestError: Error code: 400 - {'error': {'message': 'bad field'}}"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "AgentProviderError: LLM provider failed at extraction step 1: OpenAIInvalidRequestError: Error code: 400 - {'error': {'message': 'bad field'}}"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "OpenAIInvalidRequestError: Error code: 400 - {'error': {'message': 'bad field'}}"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "extract raised: LLM provider failed at agent call: OpenAIContextOverflowError: Error code: 400 - {'error': {'message': 'too long', 'code': 'context_length_exceeded'}}"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "AgentProviderError: LLM provider failed at extraction step 1: OpenAIContextOverflowError: Error code: 400 - {'error': {'message': 'too long', 'code': 'context_length_exceeded'}}"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "OpenAIContextOverflowError: Error code: 400 - {'error': {'message': 'too long', 'code': 'context_length_exceeded'}}"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "extract raised: LLM provider failed at agent call: OpenAIModelNotFoundError: Error code: 404 - {'error': {'message': 'no such model'}}"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "AgentProviderError: LLM provider failed at extraction step 1: OpenAIModelNotFoundError: Error code: 404 - {'error': {'message': 'no such model'}}"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "OpenAIModelNotFoundError: Error code: 404 - {'error': {'message': 'no such model'}}"
+  },
+  {
+    "job_retryable": false,
+    "recovery": null,
+    "text": "extract raised: LLM provider failed at agent call: APIStatusError: Error code: 402 - {'error': {'message': 'Insufficient Balance'}}"
+  },
+  {
+    "job_retryable": false,
+    "recovery": null,
+    "text": "AgentProviderError: LLM provider failed at extraction step 1: APIStatusError: Error code: 402 - {'error': {'message': 'Insufficient Balance'}}"
+  },
+  {
+    "job_retryable": false,
+    "recovery": null,
+    "text": "APIStatusError: Error code: 402 - {'error': {'message': 'Insufficient Balance'}}"
+  },
+  {
+    "job_retryable": true,
+    "recovery": {
+      "action": "retry",
+      "reason": "deterministic classification: transient error (ratelimit)"
+    },
+    "text": "extract raised: LLM provider failed at agent call: OpenAIRateLimitError: Error code: 429 - {'error': {'message': 'slow down'}}"
+  },
+  {
+    "job_retryable": true,
+    "recovery": {
+      "action": "retry",
+      "reason": "deterministic classification: transient error (ratelimit)"
+    },
+    "text": "AgentProviderError: LLM provider failed at extraction step 1: OpenAIRateLimitError: Error code: 429 - {'error': {'message': 'slow down'}}"
+  },
+  {
+    "job_retryable": true,
+    "recovery": {
+      "action": "retry",
+      "reason": "deterministic classification: transient error (ratelimit)"
+    },
+    "text": "OpenAIRateLimitError: Error code: 429 - {'error': {'message': 'slow down'}}"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "extract raised: LLM provider failed at agent call: OpenAIAPIError: Error code: 500 - {'error': {'message': 'boom'}}"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "AgentProviderError: LLM provider failed at extraction step 1: OpenAIAPIError: Error code: 500 - {'error': {'message': 'boom'}}"
+  },
+  {
+    "job_retryable": true,
+    "recovery": null,
+    "text": "OpenAIAPIError: Error code: 500 - {'error': {'message': 'boom'}}"
+  }
+]

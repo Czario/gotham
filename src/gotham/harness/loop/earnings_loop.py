@@ -16,6 +16,7 @@ import re
 import time
 from typing import Any, Callable
 
+from gotham.domain.errors import AgentProviderError, is_retryable
 from gotham.harness.models.messages import AIMessage, ToolMessage
 
 from gotham.infrastructure.config import earnings as config
@@ -40,10 +41,6 @@ _TOOL_RESULT_CAPS: dict[str, int] = {
     "read_lines": 60_000,
     "search": 16_000,
 }
-
-
-class AgentProviderError(RuntimeError):
-    """A provider/API failure that must remain visible to worker callers."""
 
 
 # ── Response parsing ────────────────────────────────────────────────────────
@@ -522,7 +519,8 @@ class EarningsLoopPolicy(LoopPolicy):
             )
             report_call(f"  [llm]  ✗ provider error at step {step}: {detail[:800]}")
             raise AgentProviderError(
-                f"LLM provider failed at extraction step {step}: {detail}"
+                f"LLM provider failed at extraction step {step}: {detail}",
+                retryable=is_retryable(exc),
             ) from exc
         report_call(
             f"  [timing]  llm step {step} took {_step_elapsed:.1f}s  "
