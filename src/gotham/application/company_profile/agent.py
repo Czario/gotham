@@ -23,7 +23,6 @@ import gzip
 import json
 from gotham.harness.models.llm_json import strip_json_fences
 import logging
-import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -34,12 +33,18 @@ from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
 
-_SEC_HEADERS = {
-    "User-Agent": os.getenv(
-        "SEC_USER_AGENT", "TrueGridsGotham/1.0 admin@truegrids.com"
-    ),
-    "Accept-Encoding": "gzip, deflate",
-}
+_DEFAULT_SEC_USER_AGENT = "TrueGridsGotham/1.0 admin@truegrids.com"
+
+
+def _sec_headers(user_agent: Optional[str] = None) -> dict[str, str]:
+    """Headers for SEC requests. *user_agent* is the configured
+    ``SEC_USER_AGENT`` passed in by the caller; ``None`` (unset) means the
+    default, an empty value is sent as it is (C12b, D-68)."""
+    return {
+        "User-Agent": _DEFAULT_SEC_USER_AGENT if user_agent is None else user_agent,
+        "Accept-Encoding": "gzip, deflate",
+    }
+
 
 _STATE_NAMES: dict[str, str] = {
     "AL": "Alabama",
@@ -291,13 +296,15 @@ def extract_deterministic_profile(
     return out
 
 
-def extract_latest_dei_from_companyfacts(cik: str) -> dict[str, Any]:
+def extract_latest_dei_from_companyfacts(
+    cik: str, *, user_agent: Optional[str] = None
+) -> dict[str, Any]:
     """Fetch latest ``EntityCommonStockSharesOutstanding`` & ``EntityPublicFloat`` from SEC companyfacts."""
     cik_padded = _pad_cik(cik)
     url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik_padded}.json"
     out: dict[str, Any] = {}
     try:
-        resp = requests.get(url, headers=_SEC_HEADERS, timeout=20)
+        resp = requests.get(url, headers=_sec_headers(user_agent), timeout=20)
         if resp.status_code != 200:
             return out
         dei = (resp.json().get("facts") or {}).get("dei") or {}
@@ -1257,9 +1264,13 @@ def _load_filing_html(
     primary_doc: str,
     *,
     html_dir: Optional[str] = None,
+    user_agent: Optional[str] = None,
 ) -> Optional[str]:
-    """Read cached HTML from ``SEC_HTML_DOWNLOAD_PATH`` if present, else fetch from SEC."""
-    base_dir = html_dir or os.getenv("SEC_HTML_DOWNLOAD_PATH")
+    """Read cached HTML from *html_dir* if present, else fetch from SEC.
+
+    The caller resolves *html_dir* (explicit or ``SEC_HTML_DOWNLOAD_PATH``).
+    """
+    base_dir = html_dir
     if base_dir and accession:
         root = Path(base_dir)
         for pattern in (
@@ -1278,7 +1289,7 @@ def _load_filing_html(
                     pass
     url = _sec_archive_url(cik, accession, primary_doc)
     try:
-        resp = requests.get(url, headers=_SEC_HEADERS, timeout=30)
+        resp = requests.get(url, headers=_sec_headers(user_agent), timeout=30)
         if resp.status_code == 200:
             return resp.text
     except Exception as exc:  # noqa: BLE001
@@ -1386,6 +1397,7 @@ def refresh_company_profile(
     mode: str = "upsert",
     include_llm: bool = True,
     html_dir: Optional[str] = None,
+    user_agent: Optional[str] = None,
 ) -> dict[str, Any]:
     """Atomically build/update ``company_profiles`` from ALL applicable SEC sources.
 
@@ -1400,11 +1412,11 @@ def refresh_company_profile(
     target_db = db if db is not None else get_normalize_db()
 
     sub_url = f"https://data.sec.gov/submissions/CIK{cik_padded}.json"
-    resp = requests.get(sub_url, headers=_SEC_HEADERS, timeout=20)
+    resp = requests.get(sub_url, headers=_sec_headers(user_agent), timeout=20)
     resp.raise_for_status()
     submissions = resp.json()
 
-    dei_facts = extract_latest_dei_from_companyfacts(cik_padded)
+    dei_facts = extract_latest_dei_from_companyfacts(cik_padded, user_agent=user_agent)
     incoming = extract_deterministic_profile(
         cik_padded, submissions, dei_facts=dei_facts
     )
@@ -1481,6 +1493,7 @@ def refresh_company_profile(
             latest_annual["accession"],
             latest_annual.get("primary_document", ""),
             html_dir=html_dir,
+            user_agent=user_agent,
         )
         if html:
             clean_text = _html_to_clean_text(html)
@@ -1527,6 +1540,7 @@ def refresh_company_profile(
             latest_proxy["accession"],
             latest_proxy.get("primary_document", ""),
             html_dir=html_dir,
+            user_agent=user_agent,
         )
         if proxy_html:
             proxy_text = _html_to_clean_text(proxy_html)
@@ -1569,7 +1583,11 @@ def refresh_company_profile(
             if mode == "default" and ev_acc in seen_event_accs:
                 continue
             ev_html = _load_filing_html(
-                cik_padded, ev_acc, ev.get("primary_document", ""), html_dir=html_dir
+                cik_padded,
+                ev_acc,
+                ev.get("primary_document", ""),
+                html_dir=html_dir,
+                user_agent=user_agent,
             )
             if ev_html:
                 try:

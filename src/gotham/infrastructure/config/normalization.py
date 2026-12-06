@@ -7,12 +7,21 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
+from gotham.infrastructure.config.settings import sec_user_agent  # noqa: F401  (re-export)
+
 try:
     from dotenv import load_dotenv
 
     DOTENV_AVAILABLE = True
 except ImportError:
     DOTENV_AVAILABLE = False
+
+
+def restatement_llm_verify_enabled() -> bool:
+    """``RESTATEMENT_LLM_VERIFY`` (default on): may restatement evidence ask
+    the LLM to confirm a line-item change? Read on each call (C12b, D-68)."""
+    val = os.getenv("RESTATEMENT_LLM_VERIFY", "1").strip().lower()
+    return val not in ("0", "false", "no", "off")
 
 
 def load_env_file(env_path: Optional[Path] = None) -> None:

@@ -57,6 +57,15 @@ def env_str(name: str, default: str = "") -> str:
     return os.getenv(name, default)
 
 
+def sec_user_agent() -> Optional[str]:
+    """``SEC_USER_AGENT`` as set, or ``None`` when unset (read on each call).
+
+    Callers that had their own fallback keep it: some use it only when the
+    variable is unset, others also when it is empty (C12b, D-68).
+    """
+    return os.getenv("SEC_USER_AGENT")
+
+
 class Settings(BaseModel):
     """Typed application settings loaded from process environment variables."""
 

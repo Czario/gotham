@@ -20,6 +20,7 @@ if _PROJECT_ROOT not in sys.path:
 load_dotenv()
 
 # Setup logging first
+from gotham.interface.composition import company_profile_kwargs
 from gotham.domain.concepts.aliases import INCOME_STATEMENT_MARKERS
 from gotham.infrastructure.observability.logging import LoggerConfig, get_module_logger
 
@@ -3941,7 +3942,7 @@ def _run_mixed_forms_cli(
                         cik,
                         db=report_db,
                         mode="default",
-                        html_dir=html_download_path or None,
+                        **company_profile_kwargs(html_dir=html_download_path or None),
                     )
                 except Exception as _prof_exc:  # noqa: BLE001
                     logger.debug(
@@ -4067,7 +4068,7 @@ def _run_mixed_forms_cli(
                     cik,
                     db=report_db,
                     mode="default",
-                    html_dir=html_download_path or None,
+                    **company_profile_kwargs(html_dir=html_download_path or None),
                 )
             except Exception as _prof_exc:  # noqa: BLE001
                 logger.debug(
@@ -4506,7 +4507,12 @@ def main(argv: Optional[Sequence[str]] = None):
                                 refresh_company_profile,
                             )
 
-                            refresh_company_profile(cik, db=_e_db, mode="default")
+                            refresh_company_profile(
+                                cik,
+                                db=_e_db,
+                                mode="default",
+                                **company_profile_kwargs(),
+                            )
                         except Exception as _prof_exc:  # noqa: BLE001
                             logger.debug(
                                 "Post-run company profile refresh skipped for %s: %s",
@@ -4948,7 +4954,7 @@ def main(argv: Optional[Sequence[str]] = None):
                     cik,
                     db=_prof_db,
                     mode=_prof_mode,
-                    html_dir=html_download_path or None,
+                    **company_profile_kwargs(html_dir=html_download_path or None),
                 )
                 print(
                     f"✓ {res.get('ticker') or lbl} ({res['cik']}): "
@@ -5124,7 +5130,7 @@ def main(argv: Optional[Sequence[str]] = None):
                         cik,
                         db=_report_db,
                         mode="default",
-                        html_dir=html_download_path or None,
+                        **company_profile_kwargs(html_dir=html_download_path or None),
                     )
                 except Exception as _prof_exc:  # noqa: BLE001
                     logger.debug(

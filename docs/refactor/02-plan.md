@@ -464,7 +464,7 @@ STOP after every 3, and after C5, C6, C7, C8 (provider/loop/context).
 | [x] C10 | Error handling: typed errors; classification mapping reproduces today's retry/escalate outcomes (KB-16/18 kept). Done: typed at source, rules in `H/orchestration/failure_rules.py`; type-based decisions wait for Stage 5 (D-62) | KB-16/18, worker tests | ∥ |
 | [x] C11 | Constants, periods, tickers, concept aliases, CIK/label helpers (DUP-13–18). Done: exact copies merged, differing rules pinned and listed for Stage 5 (D-63–D-66) | FP goldens, UNIT | ∥ |
 | **STOP** | | | |
-| [ ] C12 | Credentials ("auth"): keys/UA only via Settings; no other reads of `*_API_KEY` | creds integration tests; grep contract | — |
+| [x] C12 | Credentials ("auth"): keys/UA only via Settings; no other reads of `*_API_KEY`. Done: env exceptions empty, contract `tests/architecture/test_credential_reads.py` (D-67, D-68) | creds integration tests; grep contract | — |
 | [ ] C13 | Redis progress publishers + worker base (DUP-11) | E2E workers, pubsub event goldens | ∥ C14 |
 | [ ] C14 | Deaccumulation/Q4 single implementations (gate behavior kept) | KB-2/KB-7, UNIT quarterly | ∥ C13 |
 | **STOP** | | | |

@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from gotham.infrastructure.config.settings import env_str, sec_user_agent
 from gotham.infrastructure.observability.logging import configure as configure_logging
 
 
@@ -28,3 +29,16 @@ def build_container(**overrides: Any) -> AppContainer:
 
 
 __all__ = ["AppContainer", "build_container", "configure_logging"]
+
+
+def company_profile_kwargs(html_dir: Any = None) -> dict[str, Any]:
+    """Settings for ``refresh_company_profile`` (C12b, D-68).
+
+    ``user_agent``: ``SEC_USER_AGENT`` (``None`` when unset, so the profile
+    code keeps its own default); ``html_dir``: the given directory, else
+    ``SEC_HTML_DOWNLOAD_PATH``. Read on each call.
+    """
+    return {
+        "user_agent": sec_user_agent(),
+        "html_dir": html_dir or env_str("SEC_HTML_DOWNLOAD_PATH") or None,
+    }

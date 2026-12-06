@@ -18,6 +18,7 @@ from bson import ObjectId
 from pymongo import MongoClient
 from redis import Redis
 
+from gotham.interface.composition import company_profile_kwargs
 from gotham.infrastructure.storage.redis.queue import (
     ReliableQueue,
     decode_message,
@@ -397,7 +398,9 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
             from gotham.application.company_profile.agent import refresh_company_profile
 
             refresh_company_profile(
-                cik, mode="default", html_dir=app.html_download_path
+                cik,
+                mode="default",
+                **company_profile_kwargs(html_dir=app.html_download_path),
             )
         except Exception as _prof_exc:  # noqa: BLE001
             logger.debug(
