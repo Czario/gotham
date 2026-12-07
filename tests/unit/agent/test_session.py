@@ -2,7 +2,6 @@
 
 from gotham.infrastructure.observability.session_ledger import (
     RunSession,
-    build_run_session,
     build_session,
 )
 
@@ -62,10 +61,10 @@ def test_run_id_tagged_on_every_record(tmp_path):
     assert {r["run_id"] for r in session.records()} == {session.run_id}
 
 
-def test_build_session_defaults_and_opt_in(tmp_path, monkeypatch):
+def test_build_session_defaults(tmp_path, monkeypatch):
     monkeypatch.setenv("AGENT_SESSION_FILE", str(tmp_path / "s.jsonl"))
     assert build_session().path == tmp_path / "s.jsonl"
-    assert build_run_session().path == tmp_path / "s.jsonl"
 
     monkeypatch.delenv("AGENT_SESSION_FILE", raising=False)
-    assert build_run_session() is None  # opt-in variant
+    monkeypatch.setenv("AGENT_STATE_DIR", str(tmp_path / "state"))
+    assert build_session().path == tmp_path / "state" / "session.jsonl"

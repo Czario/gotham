@@ -5,14 +5,13 @@ from __future__ import annotations
 import unittest
 
 from gotham.harness.loop.earnings_loop import _parse_llm_response
-from gotham.domain.earnings.scale import detect_scale, scale_multiplier
+from gotham.domain.earnings.scale import detect_scale
 
 
 class TestDetectScale(unittest.TestCase):
     def test_millions_heading(self):
         res = detect_scale("Amounts in millions of U.S. dollars\nRevenue 1,234")
         self.assertEqual(res["scale"], "millions")
-        self.assertEqual(scale_multiplier(res["scale"]), 1_000_000)
 
     def test_parenthesized_thousands(self):
         res = detect_scale("(in thousands, except per share data)")

@@ -31,10 +31,6 @@
     "kind": "function",
     "signature": "(document_text: 'str', *, ticker: 'str', company_name: 'str', form_type: 'str' = 'DEF 14A', accession: 'str' = '', max_steps: 'int' = 14, chat_llm: 'Any' = None) -> 'dict[str, Any]'"
   },
-  "extract_sections_from_annual_html": {
-    "kind": "function",
-    "signature": "(html: 'str') -> 'dict[str, str]'"
-  },
   "refresh_company_profile": {
     "kind": "function",
     "signature": "(cik: 'str', *, db: 'Any' = None, mode: 'str' = 'upsert', include_llm: 'bool' = True, html_dir: 'Optional[str]' = None, user_agent: 'Optional[str]' = None) -> 'dict[str, Any]'"

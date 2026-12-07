@@ -21,7 +21,6 @@ from __future__ import annotations
 import copy
 import gzip
 import json
-from gotham.harness.models.llm_json import strip_json_fences
 from gotham.harness.tools.documents import MAX_SEARCH_LINE_CHARS, compile_search_pattern
 import logging
 import re
@@ -364,41 +363,6 @@ def _html_to_clean_text(html: str) -> str:
     text = soup.get_text("\n")
     lines = [re.sub(r"[\u00a0\s]+", " ", ln).strip() for ln in text.splitlines()]
     return "\n".join(ln for ln in lines if ln)
-
-
-def extract_sections_from_annual_html(html: str) -> dict[str, str]:
-    """Legacy helper retained for compatibility; slices compact windows from annual HTML."""
-    text = _html_to_clean_text(html)
-    sections: dict[str, str] = {"cover": text[:8000]}
-
-    def _find_window(pattern: str, length: int, start_after: int = 2000) -> str:
-        matches = list(re.finditer(pattern, text[start_after:], flags=re.IGNORECASE))
-        if not matches:
-            return ""
-        m = matches[1] if len(matches) >= 2 else matches[0]
-        pos = start_after + m.start()
-        return text[pos : pos + length]
-
-    sections["item1_business"] = _find_window(
-        r"(?:ITEM\s+1\.?\s+BUSINESS|ITEM\s+4\.?\s+INFORMATION\s+ON\s+THE\s+COMPANY)",
-        22000,
-    )
-    sections["human_capital"] = _find_window(r"HUMAN\s+CAPITAL|EMPLOYEES", 6000)
-    sections["item2_properties"] = _find_window(
-        r"(?:ITEM\s+2\.?\s+PROPERTIES|PROPERTY,\s+PLANTS\s+AND\s+EQUIPMENT)", 7000
-    )
-    sections["executive_officers"] = _find_window(
-        r"(?:INFORMATION\s+ABOUT\s+OUR\s+EXECUTIVE\s+OFFICERS|EXECUTIVE\s+OFFICERS\s+OF\s+THE\s+REGISTRANT|DIRECTORS,\s+SENIOR\s+MANAGEMENT)",
-        10000,
-    )
-    sections["auditor"] = _find_window(
-        r"REPORT\s+OF\s+INDEPENDENT\s+REGISTERED\s+PUBLIC\s+ACCOUNTING\s+FIRM", 4000
-    )
-    return {k: v for k, v in sections.items() if v}
-
-
-def _strip_json_fences(raw: str) -> str:
-    return strip_json_fences(str(raw or ""), style="regex")
 
 
 def _norm_person_name(name: str) -> str:

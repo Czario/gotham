@@ -8,6 +8,35 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-110. EVAL-2: dead code kept alive by tests is deleted with its tests. Behavior change (public surface only; no caller).**
+Before: the audit's example (`test_adk_and_stock_audit.py` keeping the fake
+ADK runner alive) was resolved in Stage 3/4: that file now tests live code
+(`harness.tools.builtin`, the stock audit and the presentation diff all
+have production callers). A sweep for top-level functions/classes whose
+name appears in `src/gotham` only at their definition but is used by tests
+found 25. Kept, with reasons: the `application/ports.py` Protocols (S3.14
+contracts), `ToolError`/`VerificationError` (error hierarchy),
+`get_company_lock`/`get_cik_to_name` (public accessors), `load_statement_cli`
+(console script `load-statement`), and `SecHttpClient` (Stage 4 finding F8,
+to be wired by KB-23).
+After: deleted, each with no caller in src, scripts, tools, Makefile or
+docker: `company_profile.extract_sections_from_annual_html` and
+`_strip_json_fences`, `filings.tools.filing.check_filing_exists`,
+`domain.earnings.currency.is_usd_safe` and `validate_currency_metadata`,
+`domain.earnings.scale.scale_multiplier` (plus `validate_scale_metadata` and
+`_SCALE_MULTIPLIERS`, dead with no test at all), `domain.periods.selectors.
+select_primary_period_for_filing`, `session_ledger.build_run_session`,
+`storage.mongo.earnings_docs.upsert_earnings`. Tests that only covered them
+were deleted; mixed tests lost only the dead assertions (the live
+`build_session`, `detect_scale`, `validate_period_selection` checks stay).
+API golden: only `extract_sections_from_annual_html` removed.
+Coverage: the deleted code was fully covered by its tests, so removing it
+lowered TOTAL (66.7 -> 66.6), `company_profile/agent.py` (60.5 -> 58.0) and
+`scale.py` (83.7 -> 83.0). Floors were not lowered: new tests for live code
+(`tests/unit/agent/test_company_profile_parsers.py`: the companyfacts DEI
+lookup and the HTML cleaner, 6) and the dead validator's deletion bring all
+three back to or above their floors.
+
 **D-109. FA-5 / KB-20: the phantom kill switches are deleted. Behavior change (configuration surface).**
 Before: these were defined, exported or documented but read by nothing, so
 operators believed they had controls they did not have:

@@ -203,15 +203,3 @@ def build_session(path: Optional[str] = None) -> RunSession:
     """
     target = path or env_str("AGENT_SESSION_FILE") or default_session_path()
     return RunSession(target)
-
-
-def build_run_session(path: Optional[str] = None) -> Optional[RunSession]:
-    """Opt-in variant: ``None`` when no session path is configured."""
-    target = path or env_str("AGENT_SESSION_FILE") or None
-    if not target:
-        return None
-    try:
-        return RunSession(target)
-    except OSError as exc:
-        logger.warning("could not create run session %s: %s", target, exc)
-        return None

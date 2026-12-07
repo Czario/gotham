@@ -7,7 +7,6 @@ from typing import Any
 from gotham.application.company_profile.agent import (
     build_profile_document_tools,
     extract_deterministic_profile,
-    extract_sections_from_annual_html,
     upsert_company_profile,
 )
 
@@ -123,34 +122,6 @@ def test_upsert_company_profile_updates_without_locking_and_logs_history():
     assert saved["workforce"]["total_employees"] == 223000
     assert saved["shares"]["shares_outstanding"] == 7426194552
     assert len(db["company_profile_history"].docs) == 2
-
-
-def test_extract_sections_from_annual_html():
-    html = (
-        """
-    <html><body>
-      <p>UNITED STATES SECURITIES AND EXCHANGE COMMISSION Form 10-K Microsoft Corporation</p>
-      <p>Table of Contents: Item 1. Business ... Item 2. Properties</p>
-      """
-        + (" filler " * 400)
-        + """
-      <h2>ITEM 1. BUSINESS</h2>
-      <p>Microsoft builds software and cloud services.</p>
-      <h3>HUMAN CAPITAL</h3>
-      <p>As of June 30, 2026 we employed 223,000 people.</p>
-      <h2>ITEM 2. PROPERTIES</h2>
-      <p>Total 112M sq ft across owned and leased facilities.</p>
-      <h2>REPORT OF INDEPENDENT REGISTERED PUBLIC ACCOUNTING FIRM</h2>
-      <p>Deloitte &amp; Touche LLP</p>
-    </body></html>
-    """
-    )
-    sections = extract_sections_from_annual_html(html)
-    assert "cover" in sections
-    assert "item1_business" in sections
-    assert "item2_properties" in sections
-    assert "auditor" in sections
-    assert "Deloitte" in sections["auditor"]
 
 
 def test_build_profile_document_tools_grep_and_read():

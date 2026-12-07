@@ -22,11 +22,6 @@ _SCALE_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bin\s+billions?\b", re.I), "billions"),
 ]
 
-_SCALE_MULTIPLIERS: dict[str, int] = {
-    "millions": 1_000_000,
-    "thousands": 1_000,
-    "billions": 1_000_000_000,
-}
 
 # Declarations that are NOT a scale statement but contain "in ..." wording
 # that would otherwise match (e.g. "in millions" inside a sentence about a
@@ -118,24 +113,3 @@ def detect_scale(text: str) -> dict[str, Any]:
         "evidence": evidence,
         "requires_review": len(detected) > 1,
     }
-
-
-def scale_multiplier(scale: str | None) -> int:
-    """Return the numeric multiplier for *scale* (1 when unknown)."""
-    return _SCALE_MULTIPLIERS.get(scale or "", 1)
-
-
-def validate_scale_metadata(metadata: dict[str, Any] | None) -> tuple[bool, str | None]:
-    """Validate a scale metadata record for persistence safety.
-
-    Returns ``(ok, error_message)``.  ``error_message`` is None when the
-    record carries a single unambiguous scale.
-    """
-    if not metadata:
-        return False, "missing scale metadata"
-    scale = metadata.get("scale")
-    if scale in (None, "mixed"):
-        return False, f"scale {scale!r} cannot be applied without resolution"
-    if scale not in _SCALE_MULTIPLIERS:
-        return False, f"unknown scale {scale!r}"
-    return True, None

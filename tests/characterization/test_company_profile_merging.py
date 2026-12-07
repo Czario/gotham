@@ -36,19 +36,6 @@ def test_sec_archive_url(cik, acc, doc, url):
 
 
 @pytest.mark.parametrize(
-    ("raw", "out"),
-    [
-        ('```json\n{"a": 1}\n```', '{"a": 1}'),
-        ("```\n[1]\n```", "[1]"),
-        ('  {"a": 1}  ', '{"a": 1}'),
-        (None, ""),
-    ],
-)
-def test_strip_json_fences(raw, out):
-    assert cp._strip_json_fences(raw) == out
-
-
-@pytest.mark.parametrize(
     ("name", "out"),
     [
         ("Timothy D. Cook", "timothy cook"),
