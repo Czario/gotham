@@ -36,11 +36,16 @@ def company_profile_kwargs(html_dir: Any = None) -> dict[str, Any]:
 
     ``user_agent``: ``SEC_USER_AGENT`` (``None`` when unset, so the profile
     code keeps its own default); ``html_dir``: the given directory, else
-    ``SEC_HTML_DOWNLOAD_PATH``. Read on each call.
+    ``SEC_HTML_DOWNLOAD_PATH``; ``http``: the ``HttpGateway`` adapter. Read
+    on each call.
     """
+    from gotham.infrastructure.documents.http_gateway import RequestsHttpGateway
+
     return {
         "user_agent": sec_user_agent(),
         "html_dir": html_dir or env_str("SEC_HTML_DOWNLOAD_PATH") or None,
+        # F2 (D-137): the profile code reaches HTTP through this port
+        "http": RequestsHttpGateway(),
     }
 
 

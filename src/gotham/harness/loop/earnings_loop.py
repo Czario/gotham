@@ -158,7 +158,7 @@ def _parse_llm_response(
     carries the "per share" signal).  The pipeline builds this set from the
     concept labels.
     """
-    from gotham.application.earnings.derive import SCALE_MULTIPLIERS
+    from gotham.domain.earnings.scale import SCALE_MULTIPLIERS
 
     try:
         parsed: dict[str, Any] = parse_llm_json(response)

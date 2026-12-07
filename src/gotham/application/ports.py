@@ -100,6 +100,27 @@ class SecGateway(Protocol):
 
 
 @runtime_checkable
+class HttpGateway(Protocol):
+    """Plain HTTP GET and JS page rendering (F2, D-137).
+
+    ``get`` returns a response with ``status_code``, ``text``, ``content`` and
+    ``json()``; extra keyword arguments (e.g. ``allow_redirects``) pass
+    through. SEC URLs share the process-wide SEC rate limit (KB-27).
+    """
+
+    def get(
+        self,
+        url: str,
+        *,
+        headers: Optional[Mapping[str, str]] = None,
+        timeout: float = 30,
+        **kwargs: Any,
+    ) -> Any: ...
+
+    def render_page(self, url: str) -> str: ...
+
+
+@runtime_checkable
 class DocumentGateway(Protocol):
     """External gateway for fetching and parsing HTML/PDF IR documents."""
 

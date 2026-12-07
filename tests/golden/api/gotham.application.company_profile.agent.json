@@ -9,7 +9,7 @@
   },
   "extract_company_social_media_from_website": {
     "kind": "function",
-    "signature": "(website: 'Optional[str]') -> 'dict[str, str]'"
+    "signature": "(website: 'Optional[str]', *, http: 'HttpGateway') -> 'dict[str, str]'"
   },
   "extract_deterministic_profile": {
     "kind": "function",
@@ -17,7 +17,7 @@
   },
   "extract_latest_dei_from_companyfacts": {
     "kind": "function",
-    "signature": "(cik: 'str', *, user_agent: 'Optional[str]' = None) -> 'dict[str, Any]'"
+    "signature": "(cik: 'str', *, http: 'HttpGateway', user_agent: 'Optional[str]' = None) -> 'dict[str, Any]'"
   },
   "extract_profile_with_agent": {
     "kind": "function",
@@ -29,7 +29,7 @@
   },
   "refresh_company_profile": {
     "kind": "function",
-    "signature": "(cik: 'str', *, db: 'Any' = None, mode: 'str' = 'upsert', include_llm: 'bool' = True, html_dir: 'Optional[str]' = None, user_agent: 'Optional[str]' = None) -> 'dict[str, Any]'"
+    "signature": "(cik: 'str', *, db: 'Any', http: 'HttpGateway', mode: 'str' = 'upsert', include_llm: 'bool' = True, html_dir: 'Optional[str]' = None, user_agent: 'Optional[str]' = None) -> 'dict[str, Any]'"
   },
   "upsert_company_profile": {
     "kind": "function",

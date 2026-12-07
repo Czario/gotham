@@ -611,11 +611,7 @@ def build_extraction_summary(
 
 # ── Scale multipliers ────────────────────────────────────────────────────────
 
-SCALE_MULTIPLIERS: dict[str, int] = {
-    "millions": 1_000_000,
-    "thousands": 1_000,
-    "billions": 1_000_000_000,
-}
+# SCALE_MULTIPLIERS lives in gotham.domain.earnings.scale (F2, D-137).
 
 
 # ── Tier 0 + Tier 1 concept mapping ─────────────────────────────────────────

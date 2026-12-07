@@ -177,7 +177,10 @@ def make_guidance_extract_node(
         if raw_records:
             try:
                 records, issues = normalize_guidance_records(
-                    raw_records, period, currency
+                    raw_records,
+                    period,
+                    currency,
+                    max_records=config.GUIDANCE_MAX_RECORDS,
                 )
             except Exception as exc:  # noqa: BLE001
                 error = f"{type(exc).__name__}: {exc}"

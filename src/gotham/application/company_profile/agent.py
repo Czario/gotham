@@ -21,6 +21,7 @@ from __future__ import annotations
 import copy
 import gzip
 import json
+from gotham.application.ports import HttpGateway
 from gotham.domain.filings.sec_identity import DEFAULT_SEC_USER_AGENT
 from gotham.harness.tools.documents import MAX_SEARCH_LINE_CHARS, compile_search_pattern
 import logging
@@ -29,7 +30,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-import requests
 from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
@@ -296,14 +296,14 @@ def extract_deterministic_profile(
 
 
 def extract_latest_dei_from_companyfacts(
-    cik: str, *, user_agent: Optional[str] = None
+    cik: str, *, http: HttpGateway, user_agent: Optional[str] = None
 ) -> dict[str, Any]:
     """Fetch latest ``EntityCommonStockSharesOutstanding`` & ``EntityPublicFloat`` from SEC companyfacts."""
     cik_padded = _pad_cik(cik)
     url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik_padded}.json"
     out: dict[str, Any] = {}
     try:
-        resp = requests.get(url, headers=_sec_headers(user_agent), timeout=20)
+        resp = http.get(url, headers=_sec_headers(user_agent), timeout=20)
         if resp.status_code != 200:
             return out
         dei = (resp.json().get("facts") or {}).get("dei") or {}
@@ -448,7 +448,9 @@ _SOCIAL_BLOCKLIST = {
 }
 
 
-def extract_company_social_media_from_website(website: Optional[str]) -> dict[str, str]:
+def extract_company_social_media_from_website(
+    website: Optional[str], *, http: HttpGateway
+) -> dict[str, str]:
     """Best-effort deterministic scrape of official company homepage for social media links (JSON-LD sameAs + anchor tags)."""
     raw = str(website or "").strip()
     if not raw:
@@ -456,7 +458,7 @@ def extract_company_social_media_from_website(website: Optional[str]) -> dict[st
     url = raw if raw.startswith(("http://", "https://")) else f"https://{raw}"
     found: dict[str, str] = {}
     try:
-        resp = requests.get(
+        resp = http.get(
             url,
             headers={
                 "User-Agent": "Mozilla/5.0 (compatible; TrueGridsBot/1.0; +https://truegrids.com)",
@@ -476,9 +478,7 @@ def extract_company_social_media_from_website(website: Optional[str]) -> dict[st
             if len(soup.get_text(strip=True)) < 200 and not soup.find_all(
                 "a", href=True
             ):
-                from gotham.infrastructure.documents.browser_fetch import fetch_page_js
-
-                rendered_html = fetch_page_js(url)
+                rendered_html = http.render_page(url)
                 if rendered_html:
                     soup = BeautifulSoup(rendered_html[:500_000], "lxml")
 
@@ -1208,6 +1208,7 @@ def _load_filing_html(
     accession: str,
     primary_doc: str,
     *,
+    http: HttpGateway,
     html_dir: Optional[str] = None,
     user_agent: Optional[str] = None,
 ) -> Optional[str]:
@@ -1234,7 +1235,7 @@ def _load_filing_html(
                     pass
     url = _sec_archive_url(cik, accession, primary_doc)
     try:
-        resp = requests.get(url, headers=_sec_headers(user_agent), timeout=30)
+        resp = http.get(url, headers=_sec_headers(user_agent), timeout=30)
         if resp.status_code == 200:
             return resp.text
     except Exception as exc:  # noqa: BLE001
@@ -1338,7 +1339,8 @@ def _apply_8k_delta_to_incoming(
 def refresh_company_profile(
     cik: str,
     *,
-    db: Any = None,
+    db: Any,
+    http: HttpGateway,
     mode: str = "upsert",
     include_llm: bool = True,
     html_dir: Optional[str] = None,
@@ -1351,17 +1353,17 @@ def refresh_company_profile(
     deterministic metadata + DEI shares + annual 10-K/20-F sections + newer 8-K
     corporate-event deltas, and writes atomically in a single upsert.
     """
-    from gotham.application.reporting.run_report import get_normalize_db
-
     cik_padded = _pad_cik(cik)
-    target_db = db if db is not None else get_normalize_db()
+    target_db = db
 
     sub_url = f"https://data.sec.gov/submissions/CIK{cik_padded}.json"
-    resp = requests.get(sub_url, headers=_sec_headers(user_agent), timeout=20)
+    resp = http.get(sub_url, headers=_sec_headers(user_agent), timeout=20)
     resp.raise_for_status()
     submissions = resp.json()
 
-    dei_facts = extract_latest_dei_from_companyfacts(cik_padded, user_agent=user_agent)
+    dei_facts = extract_latest_dei_from_companyfacts(
+        cik_padded, http=http, user_agent=user_agent
+    )
     incoming = extract_deterministic_profile(
         cik_padded, submissions, dei_facts=dei_facts
     )
@@ -1437,6 +1439,7 @@ def refresh_company_profile(
             cik_padded,
             latest_annual["accession"],
             latest_annual.get("primary_document", ""),
+            http=http,
             html_dir=html_dir,
             user_agent=user_agent,
         )
@@ -1484,6 +1487,7 @@ def refresh_company_profile(
             cik_padded,
             latest_proxy["accession"],
             latest_proxy.get("primary_document", ""),
+            http=http,
             html_dir=html_dir,
             user_agent=user_agent,
         )
@@ -1531,6 +1535,7 @@ def refresh_company_profile(
                 cik_padded,
                 ev_acc,
                 ev.get("primary_document", ""),
+                http=http,
                 html_dir=html_dir,
                 user_agent=user_agent,
             )
@@ -1556,7 +1561,9 @@ def refresh_company_profile(
 
     # Enrich company-level social_media deterministically from official corporate website
     effective_website = incoming.get("website") or (existing or {}).get("website")
-    web_socials = extract_company_social_media_from_website(effective_website)
+    web_socials = extract_company_social_media_from_website(
+        effective_website, http=http
+    )
     if web_socials:
         sm = dict(incoming.get("social_media") or {})
         for k, v in web_socials.items():

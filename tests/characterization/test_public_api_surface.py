@@ -28,6 +28,8 @@ MODULES = [
     "gotham.domain.filings.decision",
     "gotham.domain.filings.sec_identity",
     "gotham.domain.statements.derivation",
+    "gotham.domain.earnings.scale",
+    "gotham.infrastructure.documents.http_gateway",
     "gotham.infrastructure.observability.jsonl_session_service",
     "gotham.infrastructure.sec.rate_limiter",
     "gotham.infrastructure.sec.submissions",

@@ -16,6 +16,16 @@ from __future__ import annotations
 import re
 from typing import Any
 
+#: Scale word -> multiplier. Shared by the earnings extraction, the guidance
+#: normalizer and the earnings agent loop (moved from
+#: ``application/earnings/derive.py`` in F2, D-137, so none of them imports
+#: another pipeline).
+SCALE_MULTIPLIERS: dict[str, int] = {
+    "millions": 1_000_000,
+    "thousands": 1_000,
+    "billions": 1_000_000_000,
+}
+
 _SCALE_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"\bin\s+millions?\b", re.I), "millions"),
     (re.compile(r"\bin\s+thousands?\b", re.I), "thousands"),

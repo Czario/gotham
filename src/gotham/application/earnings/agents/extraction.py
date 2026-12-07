@@ -27,8 +27,8 @@ from gotham.application.earnings.derive import (
     map_concepts,
     semantically_map_unmapped_metrics,
     prescan_document,
-    SCALE_MULTIPLIERS,
 )
+from gotham.domain.earnings.scale import SCALE_MULTIPLIERS
 from gotham.domain.earnings.currency import (
     usd_metadata,
     is_currency_code,
@@ -48,6 +48,7 @@ from gotham.application.earnings.tools import build_pi_tools
 from gotham.infrastructure.config.earnings import (
     EXTRACTION_MAX_CHARS,
     DEACCUMULATE_YTD_CASHFLOW,
+    GUIDANCE_MAX_RECORDS,
 )
 from gotham.application.earnings.state import EarningsAgentState
 from gotham.harness.models.llm_json import NoJSONObjectError, parse_llm_json
@@ -1049,6 +1050,7 @@ def _run_extraction_pass(
                 agent_guidance,
                 period,
                 currency_meta.get("currency"),
+                max_records=GUIDANCE_MAX_RECORDS,
             )
             if guidance_issues:
                 logger.info(

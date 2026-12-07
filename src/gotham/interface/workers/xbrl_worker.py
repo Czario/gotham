@@ -16,7 +16,10 @@ from datetime import datetime, timezone
 from time import perf_counter
 from typing import Any
 
-from gotham.infrastructure.storage.mongo.client import create_mongo_client
+from gotham.infrastructure.storage.mongo.client import (
+    create_mongo_client,
+    get_database,
+)
 from redis import Redis
 
 from gotham.interface.composition import company_profile_kwargs
@@ -167,7 +170,6 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
         build_run_report,
         diff_stage,
         format_run_report_text,
-        get_normalize_db,
         save_run_report,
         snapshot_company_state,
     )
@@ -286,7 +288,7 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     run_log.attach()
 
     try:
-        report_db = get_normalize_db()
+        report_db = get_database()
     except Exception:
         report_db = None
     snap_before = snapshot_company_state(
@@ -404,6 +406,7 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
 
             refresh_company_profile(
                 cik,
+                db=get_database(),
                 mode="default",
                 **company_profile_kwargs(html_dir=app.html_download_path),
             )

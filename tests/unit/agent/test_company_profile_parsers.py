@@ -6,6 +6,8 @@ HTML-to-text cleaner, both used by ``refresh_company_profile``.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from gotham.application.company_profile import agent as cp
@@ -30,19 +32,24 @@ def _facts(shares=None, floats=None):
 
 
 @pytest.fixture
-def http(monkeypatch):
+def http():
+    """A fake ``HttpGateway`` (F2, D-137): records the URLs it is asked for."""
     calls: list[str] = []
+    gateway = SimpleNamespace(calls=calls, resp=None)
+
+    def get(url, headers=None, timeout=None, **_):
+        calls.append(url)
+        if isinstance(gateway.resp, Exception):
+            raise gateway.resp
+        return gateway.resp
+
+    gateway.get = get
 
     def install(resp):
-        def get(url, headers=None, timeout=None):
-            calls.append(url)
-            if isinstance(resp, Exception):
-                raise resp
-            return resp
-
-        monkeypatch.setattr(cp.requests, "get", get)
+        gateway.resp = resp
         return calls
 
+    install.gateway = gateway
     return install
 
 
@@ -86,7 +93,9 @@ def test_latest_shares_and_float_are_picked_by_period_then_filing(http):
             ),
         )
     )
-    out = cp.extract_latest_dei_from_companyfacts("320193", user_agent="test agent")
+    out = cp.extract_latest_dei_from_companyfacts(
+        "320193", http=http.gateway, user_agent="test agent"
+    )
     assert calls == ["https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json"]
     assert out == {
         "shares_outstanding": 120,
@@ -112,7 +121,7 @@ def test_latest_shares_and_float_are_picked_by_period_then_filing(http):
 )
 def test_missing_or_failed_lookups_give_an_empty_result(http, resp):
     http(resp)
-    assert cp.extract_latest_dei_from_companyfacts("1") == {}
+    assert cp.extract_latest_dei_from_companyfacts("1", http=http.gateway) == {}
 
 
 def test_html_to_clean_text_drops_hidden_parts_and_blank_lines():
