@@ -256,7 +256,8 @@ def fetch_binary_curl(url: str, *, sec: bool = False) -> bytes:
                     kept.append(line)
             trace = "\n".join(kept).strip()
             if trace:
-                logger.info("curl PDF fetch trace for %s:\n%s", url, trace)
+                # OBS-4 (D-107): the transport trace is for debugging only
+                logger.debug("curl PDF fetch trace for %s:\n%s", url, trace)
             if result.returncode != 0:
                 logger.warning("curl binary fetch failed for %s", url)
                 return b""
