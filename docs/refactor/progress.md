@@ -4,7 +4,7 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
-## 2026-12-07: Completion pass (owner: "complete all"), in progress
+## 2026-12-07: Completion pass (owner: "complete all"), done
 
 Everything left except Stage 6. Owner decisions in D-128. Order and status:
 
@@ -18,13 +18,35 @@ Everything left except Stage 6. Owner decisions in D-128. Order and status:
 | D6 verified derivation (deaccumulated / Q4) + the 8 KB-2 tests | done; quarantine empty | `d50d0be` | D-134 |
 | C8c resume ledger behind ADK session service | done | `bfa02f2` | D-135 |
 | F2 application → ports; import-linter exemptions down | part 1: reporting, guidance, company_profile (137 → 125) `e5ea796`; part 2: evidence, status log, progress (125 → 119); rest recorded as follow-up (owner) | `e5ea796`, `da299f4` | D-137, D-138 |
-| F10 split the god files | `xbrl/parser.py` split (4,038 → 620 lines + 4 mixins); `sec_scraper.py`, `normalization/service.py` recorded as follow-up (owner) | (this commit) | D-139 |
+| F10 split the god files | `xbrl/parser.py` split (4,038 → 620 lines + 4 mixins); `sec_scraper.py`, `normalization/service.py` recorded as follow-up (owner) | `695b12e` | D-139 |
 | Record D5 / SEC-6b as kept behavior | done | `f2e4551` | D-136 |
 
-Last gate (after `863a8b2`): `make check: OK`; hermetic 2520 passed, 3
-skipped, 8 xfailed; TOTAL 71.4% (floor 68.6%, then raised); import-linter 5
-kept (146 ignored imports); integration 54 passed, 2 skipped; e2e 19 passed;
-`make eval` 5 passed. Nothing pushed (DeepSeek key rotation still pending).
+Exemption counts: the "137 → 125 → 119" in D-137/D-138 count `.importlinter`
+lines. Import-linter's own count is **146 → 126 ignored imports**
+(layers 64, ports 60, pipelines 2).
+
+Last gate (after `695b12e`): `make check: OK`; hermetic 2598 passed, 3
+skipped, 0 xfailed (quarantine empty); TOTAL 72.4% (floor 72.4%);
+import-linter 5 kept (126 ignored imports); integration 54 passed, 2
+skipped; e2e 19 passed; pip-audit clean; `make eval` 5 passed. Nothing
+pushed.
+
+**Next (owner follow-ups):**
+- F2 remainder: 64 distinct application/harness → infrastructure imports,
+  in the earnings, filings and normalization pipelines and the harness loops
+  (D-138).
+- F10 remainder: `interface/cli/sec_scraper.py` (5,228 lines) and
+  `application/normalization/service.py` (4,530 lines), together with the
+  F2 remainder (D-139).
+- Owner actions:
+  - Rotate the DeepSeek key committed in `env.example` (`1819290`) before
+    any push.
+  - Push or merge `refactor/architecture`.
+  - The stray untracked file under `tests/fixtures/xbrl/tiny/` is
+    deliberately not committed.
+  - Check `REDIS_URL` in `.env` if it points away from localhost.
+- Stage 6 (cloud) was skipped by the owner. Live evals stay for
+  `make eval-live`.
 
 ## 2026-12-07: Refactor Stage 7 fixes: STOP, approved findings done
 
