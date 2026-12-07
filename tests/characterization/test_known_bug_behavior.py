@@ -361,14 +361,21 @@ def test_kb16_fixed_recovery_classifies_by_exception_type(exc, expected):
     assert (classify_exception(exc) or {}).get("action") == expected
 
 
-def test_kb17_calculator_raises_attribute_error_for_unsupported_nodes():
-    """KB-17: ast.ParenExpr does not exist, so any unsupported expression yields
-    an AttributeError message instead of 'Unsupported expression'."""
+@pytest.mark.parametrize(
+    ("expression", "node"),
+    [("revenue", "Name"), ("f(2)", "Call"), ("1 if 2 else 3", "IfExp")],
+)
+def test_kb17_fixed_calculator_reports_the_unsupported_expression(expression, node):
+    """KB-17 fixed (D-113): an unsupported expression used to yield an
+    AttributeError about the nonexistent ``ast.ParenExpr``; it now says
+    which expression is unsupported, as the filings calculator does."""
     from gotham.application.earnings.tools import build_pi_tools
 
     calc = next(t for t in build_pi_tools("doc") if t.name == "calculate")
-    out = calc.invoke({"expression": "revenue"})
-    assert "ParenExpr" in out
+    out = calc.invoke({"expression": expression})
+    assert f"unsupported expression: {node}" in out
+    assert "ParenExpr" not in out
+    assert calc.invoke({"expression": "(2 + 3) * 4"}) == "20"
 
 
 @pytest.mark.parametrize(

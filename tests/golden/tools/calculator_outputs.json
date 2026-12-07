@@ -10,8 +10,8 @@
     "verify_math": "Error: invalid syntax (<unknown>, line 1)"
   },
   "'a'": {
-    "calculate": "Error evaluating ''a'': module 'ast' has no attribute 'ParenExpr'",
-    "compute": "Error evaluating ''a'': module 'ast' has no attribute 'ParenExpr'",
+    "calculate": "Error evaluating ''a'': unsupported expression: Constant",
+    "compute": "Error evaluating ''a'': unsupported expression: Constant",
     "verify_math": "Error: unsupported arithmetic expression"
   },
   "(1,234.5) + 1": {
@@ -105,8 +105,8 @@
     "verify_math": "2.0"
   },
   "__import__('os')": {
-    "calculate": "Error evaluating '__import__('os')': module 'ast' has no attribute 'ParenExpr'",
-    "compute": "Error evaluating '__import__('os')': module 'ast' has no attribute 'ParenExpr'",
+    "calculate": "Error evaluating '__import__('os')': unsupported expression: Call",
+    "compute": "Error evaluating '__import__('os')': unsupported expression: Call",
     "verify_math": "Error: unsupported arithmetic expression"
   },
   "not 1": {
@@ -115,8 +115,8 @@
     "verify_math": "Error: unsupported arithmetic expression"
   },
   "x + 1": {
-    "calculate": "Error evaluating 'x + 1': module 'ast' has no attribute 'ParenExpr'",
-    "compute": "Error evaluating 'x + 1': module 'ast' has no attribute 'ParenExpr'",
+    "calculate": "Error evaluating 'x + 1': unsupported expression: Name",
+    "compute": "Error evaluating 'x + 1': unsupported expression: Name",
     "verify_math": "Error: unsupported arithmetic expression"
   },
   "~1": {

@@ -153,3 +153,51 @@ class TestGetPriorValue(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDocumentInfoAndPrescanRouting(unittest.TestCase):
+    """Exhibit status labels and the prescan routing hint (no LLM indexer)."""
+
+    def test_document_info_labels_skipped_error_and_truncated_exhibits(self):
+        doc_map = [
+            {"exhibit": "EX-99.1", "line_start": 1, "line_end": 2, "truncated": True},
+            {"exhibit": "EX-99.2", "skipped": True, "reason": "too large"},
+            {"url": "https://example.test/ex3.htm", "error": "HTTP 404"},
+            {"exhibit": "EX-99.4", "skipped": True},
+        ]
+        tools = build_pi_tools(
+            "Press release headline\nRevenue grew", {}, document_map=doc_map
+        )
+        out = _tool(tools, "get_document_info").invoke({})
+        self.assertIn("1. EX-99.1: lines 1-2  [TRUNCATED]", out)
+        self.assertIn("2. EX-99.2: not loaded  [SKIPPED — too large]", out)
+        self.assertIn(
+            "3. https://example.test/ex3.htm: not loaded  [ERROR: HTTP 404]", out
+        )
+        self.assertIn("4. EX-99.4: not loaded  [SKIPPED — unavailable]", out)
+
+    def test_find_sections_returns_prescan_hint_without_the_indexer(self):
+        def _no_indexer(*_a, **_k):  # pragma: no cover - must not be called
+            raise AssertionError("indexer called")
+
+        hints = [
+            {
+                "exhibit": "EX-99.1",
+                "lines": [10, 80],
+                "primary_count": 5,
+                "secondary_count": 2,
+                "bs_count": 3,
+                "cf_count": 1,
+            },
+            {"exhibit": "EX-99.2", "lines": [81, 120]},
+        ]
+        tools = build_pi_tools(
+            "x\n" * 120, {}, prescan_is_hints=hints, section_builder=_no_indexer
+        )
+        out = _tool(tools, "find_sections").invoke({})
+        self.assertEqual(
+            out,
+            "Financial-statement exhibit (prescan): EX-99.1\n"
+            "  lines 10-80 (IS 5+2 ctx, BS 3, CF 1)\n"
+            "  Also: EX-99.2 lines 81-120 (IS 0+0 ctx, BS 0, CF 0)",
+        )
