@@ -24,11 +24,12 @@ import logging
 
 from gotham.domain.earnings.period import format_period_label, require_detected_period
 from gotham.application.earnings.state import EarningsAgentState
+from gotham.application.company_lock import run_locked
 
 logger = logging.getLogger(__name__)
 
 
-def calculate_q4_node(state: EarningsAgentState) -> EarningsAgentState:
+def _q4_unlocked(state: EarningsAgentState) -> EarningsAgentState:
     from gotham.infrastructure.config import earnings as _config
     from gotham.harness.tracing.hooks import report_call
     from gotham.application.earnings.q4 import calculate_q4_for_period
@@ -121,3 +122,11 @@ def calculate_q4_node(state: EarningsAgentState) -> EarningsAgentState:
         "; ".join(f"{k}={v}" for k, v in sorted(result["skipped_reasons"].items())),
     )
     return {**state, "q4_calculation": result}
+
+
+def calculate_q4_node(state: EarningsAgentState) -> EarningsAgentState:
+    """
+
+    Runs under the company lock (CONC-1a, D-102).
+    """
+    return run_locked(state, _q4_unlocked, label="q4")  # type: ignore[arg-type,return-value]

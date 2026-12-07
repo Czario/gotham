@@ -80,6 +80,20 @@ class DataIntegrityError(GothamError):
     """Stored data is inconsistent with what a write expects."""
 
 
+class LockUnavailableError(GothamError):
+    """Another job holds this company's write lock; retry the job later.
+
+    Its text always says "company lock busy" so workers, which see only the
+    error text, retry the job (CONC-1a, D-102).
+    """
+
+    retryable = True
+
+    def __init__(self, key: str) -> None:
+        super().__init__(f"company lock busy: {key} is held by another job")
+        self.key = key
+
+
 def is_retryable(exc: BaseException) -> bool:
     """True only for a ``ProviderError`` that says it is retryable."""
     return isinstance(exc, ProviderError) and exc.retryable

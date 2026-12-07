@@ -12,6 +12,7 @@ from gotham.domain.earnings.period import (
     format_period_label,
     require_detected_period,
 )
+from gotham.application.company_lock import run_locked
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +58,7 @@ def _commit_memory(state: EarningsAgentState, cik: str, period_label: str) -> No
         record_failure("memory_commit", exc, degraded=True, ticker=state.get("ticker"))
 
 
-def mongodb_save_node(state: EarningsAgentState) -> EarningsAgentState:
+def _save_unlocked(state: EarningsAgentState) -> EarningsAgentState:
     """Upsert extracted concept metrics into normalize_data."""
     from gotham.harness.tracing.hooks import report_call
 
@@ -227,3 +228,11 @@ def mongodb_save_node(state: EarningsAgentState) -> EarningsAgentState:
         "concept_metrics": concept_metrics,
         "value_metadata_by_id": value_metadata_by_id,
     }
+
+
+def mongodb_save_node(state: EarningsAgentState) -> EarningsAgentState:
+    """Upsert extracted concept metrics into normalize_data.
+
+    Runs under the company lock (CONC-1a, D-102).
+    """
+    return run_locked(state, _save_unlocked, label="save")  # type: ignore[arg-type,return-value]

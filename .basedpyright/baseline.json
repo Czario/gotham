@@ -380,24 +380,24 @@
             {
                 "code": "reportArgumentType",
                 "range": {
-                    "startColumn": 42,
-                    "endColumn": 49,
+                    "startColumn": 38,
+                    "endColumn": 45,
                     "lineCount": 1
                 }
             },
             {
                 "code": "reportAttributeAccessIssue",
                 "range": {
-                    "startColumn": 32,
-                    "endColumn": 35,
+                    "startColumn": 28,
+                    "endColumn": 31,
                     "lineCount": 1
                 }
             },
             {
                 "code": "reportAttributeAccessIssue",
                 "range": {
-                    "startColumn": 47,
-                    "endColumn": 50,
+                    "startColumn": 43,
+                    "endColumn": 46,
                     "lineCount": 1
                 }
             }

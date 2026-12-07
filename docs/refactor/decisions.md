@@ -8,6 +8,41 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-102. CONC-1a: one company's write phases never overlap (per-company lease lock). Behavior change (write concurrency, worker startup).**
+Before: nothing serialized writes for one company. Two xbrl workers on two
+filings of the same CIK, or an xbrl and an earnings worker on the same
+company, ran filings persist (deletes, then writes), the earnings save and
+earnings Q4 at the same time over the same rows; the last writer won and a
+sweep could remove rows the other job had just written.
+After: those three steps run under one lock per company,
+`company:<10-digit CIK>` (`application/company_lock.run_locked`, port
+`CompanyLock` in `application/ports.py`). Both workers install a Redis lease
+at startup (`interface/composition.install_company_lock`,
+`infrastructure/storage/redis/locks.RedisCompanyLock`: key
+`gotham:lock:company:…`, lease 900 s so a dead worker cannot hold it forever,
+waits up to 120 s). Without a worker (CLIs, tests) an in-process lock is the
+default. A lock that cannot be had in time fails the step with
+`LockUnavailableError` ("company lock busy …", retryable, so the job is
+re-queued) and writes nothing. A state without a CIK runs unlocked, as before.
+The step bodies are unchanged (moved verbatim into `_persist_unlocked`,
+`_save_unlocked`, `_q4_unlocked`); the type baseline was re-recorded for
+the dedent (201 entries before and after, same file/rule multiset, three
+persist entries moved 4 columns).
+Coverage: the gate floor (`sec_html_gate.py`) was 77.5 from the SEC-6a floor
+update but every run since measures 76.3 (3 runs here, and a clean checkout
+of `60dda47`, same 169 lines missing). The extra lines in that one run were
+the warm-browser pool's close and exit cleanup, which run only from
+`atexit`, so coverage saw them only when the worker happened to exit in the
+right order. They now have direct tests
+(`tests/unit/infrastructure/test_warm_browser_pool.py`, 9) and are covered on
+every run; the floor was not lowered.
+Not in this commit (CONC-1b): an optimistic version on the stored hierarchy,
+checked under the lock in persist.
+Tests: `tests/unit/application/test_company_lock.py` (14),
+`tests/integration/test_redis_company_lock.py` (real Redis: waits then gives
+up, lease expiry, only the holder releases, key prefix). Before the fix they
+fail at import (no `company_lock` module); after: all pass.
+
 **D-101. SEC-6a: tool permissions are enforced; the dead AGENT_MODE flag is deleted. Behavior change (tool dispatch, config).**
 Before: tools were marked `read`/`write`/`destructive` (C6) but nothing
 checked the marks; any bound tool ran. `AGENT_MODE="strict"` ("corrections
