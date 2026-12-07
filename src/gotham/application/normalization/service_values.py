@@ -15,6 +15,7 @@ from gotham.application.normalization.service_base import (
     _is_annual_form_type,
     logger,
 )
+from gotham.domain.periods.fiscal import cumulative_cashflow_quarter
 from gotham.domain.concepts.row_identity import (
     is_polluted_path,
 )
@@ -45,6 +46,10 @@ class ValueWriteMixin(ServiceMixinBase):
         Preserves immutable ``as_reported`` provenance and chronological ``revisions[]``
         while keeping ``value`` at the latest authoritative (restated) figure.
         """
+        if not is_comparative and cumulative_cashflow_quarter(
+            statement.statement_type, filing.form_type, statement.reporting_period
+        ):
+            return None  # year-to-date: the quarterly step stores the quarter
         from gotham.application.normalization.restatements.revision_tracker import (
             merge_value_observation,
         )
@@ -419,6 +424,10 @@ class ValueWriteMixin(ServiceMixinBase):
         Create or revision-merge a dimensional value record with duplicate prevention
         and Original vs. Restated tracking.
         """
+        if not is_comparative and cumulative_cashflow_quarter(
+            statement.statement_type, filing.form_type, statement.reporting_period
+        ):
+            return None
         from gotham.application.normalization.restatements.revision_tracker import (
             merge_value_observation,
         )

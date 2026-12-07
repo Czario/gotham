@@ -21,6 +21,7 @@ import logging
 from typing import Any, Callable
 
 from gotham.application.company_lock import run_locked
+from gotham.domain.periods.fiscal import cumulative_cashflow_quarter
 from gotham.domain.concepts.hierarchy_version import fingerprint_rows, statement_key
 from gotham.domain.errors import StoredHierarchyChangedError
 from gotham.harness.tracing.hooks import report_call
@@ -162,8 +163,19 @@ def _persist_unlocked(
                 "withheld_ratio": withheld_ratio,
             },
         }
+    # a destructive replace cannot rely on year-to-date totals: the quarter may
+    # not be derivable once the stored values are gone
+    year_to_date = any(
+        cumulative_cashflow_quarter(
+            getattr(b, "statement_type", None),
+            getattr(b, "form_type", None),
+            getattr(b, "reporting_period", None),
+        )
+        for b in bundles
+        if _allows(plan, getattr(b, "statement_type", None))
+    )
     if (
-        primary_withheld
+        (primary_withheld or year_to_date)
         and callable(state.get("pre_write_hook"))
         and state.get("pre_write_is_destructive", True)
     ):

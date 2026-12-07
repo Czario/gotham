@@ -756,3 +756,19 @@ class FiscalYearCalculator:
 
         # For other form types, return None
         return None
+
+
+def cumulative_cashflow_quarter(
+    statement_type: object, form_type: object, reporting_period: object
+) -> int | None:
+    """2 or 3 when a statement reports year-to-date cash flow, else None.
+
+    A Q2/Q3 10-Q states cash flow for six or nine months. Those totals are
+    inputs of the standalone quarter, never the quarter's own value.
+    """
+    if str(statement_type or "").lower() not in {"cashflow", "cash_flow"}:
+        return None
+    if str(form_type or "").upper() != "10-Q" or not isinstance(reporting_period, dict):
+        return None
+    quarter = reporting_period.get("quarter")
+    return quarter if quarter in (2, 3) else None

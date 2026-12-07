@@ -50,6 +50,10 @@
       "extract_start_date_from_period_string": "(period_string: str) -> Optional[datetime.datetime]"
     }
   },
+  "cumulative_cashflow_quarter": {
+    "kind": "function",
+    "signature": "(statement_type: object, form_type: object, reporting_period: object) -> int | None"
+  },
   "is_annual_form": {
     "kind": "function",
     "signature": "(form_type: Optional[str]) -> bool"

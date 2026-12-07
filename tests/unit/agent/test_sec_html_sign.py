@@ -674,3 +674,43 @@ def test_html_recovered_breakdown_verified_against_rendered_table_and_fails_clos
     assert kept_dims[0]["label"] == "iPhone"
     assert kept_dims[0]["value"] == 60_000_000.0
     assert kept_dims[0]["sec_html_sign"]["fact_id"].startswith("html-cell:")
+
+
+@pytest.mark.parametrize(
+    "quarter, start, end, accepted",
+    [
+        (2, "2025-09-28", "2026-03-28", True),  # six months
+        (3, "2025-09-28", "2026-06-27", True),  # nine months
+        (2, "2025-09-28", "2026-06-27", False),  # wrong length for Q2
+        (1, "2025-09-28", "2026-03-28", False),  # Q1 is never year-to-date
+    ],
+)
+def test_year_to_date_cash_flow_is_verified_for_its_own_quarter(
+    quarter, start, end, accepted
+):
+    html = (
+        f'<xbrli:context id="ytd"><xbrli:period><xbrli:startDate>{start}'
+        f"</xbrli:startDate><xbrli:endDate>{end}</xbrli:endDate></xbrli:period>"
+        "</xbrli:context><table><tr><td>Operating cash flow</td><td><ix:nonFraction "
+        'id="y1" name="us-gaap:CashFlow" contextRef="ytd" scale="3">1,234'
+        "</ix:nonFraction></td></tr></table>"
+    )
+    bundle = SimpleNamespace(
+        statement_type="cashflow",
+        form_type="10-Q",
+        reporting_period={"end_date": end, "quarter": quarter},
+        concepts=[
+            {
+                "concept": "us-gaap:CashFlow",
+                "fact_id": "y1",
+                "context_id": "ytd",
+                "value": 1_234_000.0,
+            }
+        ],
+        comparative_periods=[],
+        values=[],
+    )
+
+    result = verify_statement_bundle(bundle, SecHtmlSignVerifier(html))
+
+    assert result["verified"] == int(accepted)

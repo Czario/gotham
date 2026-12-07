@@ -24,7 +24,10 @@ from gotham.domain.concepts.aliases import (
     GROSS_PROFIT_COST_LOCALS,
     GROSS_PROFIT_REVENUE_LOCALS,
 )
-from gotham.domain.periods.fiscal import ANNUAL_REPORT_FORMS
+from gotham.domain.periods.fiscal import (
+    ANNUAL_REPORT_FORMS,
+    cumulative_cashflow_quarter,
+)
 from gotham.domain.errors import ConfigError
 from gotham.infrastructure.config.settings import require_chromium_sandbox
 from gotham.infrastructure.config.settings import sec_user_agent_or
@@ -864,6 +867,10 @@ class VerifiedSign:
     displayed_text: str
 
 
+# length of a year-to-date cash flow period in a Q2 / Q3 10-Q
+_YTD_DAYS = {2: (165, 200), 3: (255, 295)}
+
+
 class SecHtmlSignVerifier:
     """Match the selected XBRL fact, not a concept or a neighboring period."""
 
@@ -1147,7 +1154,9 @@ class SecHtmlSignVerifier:
             if form in ANNUAL_REPORT_FORMS and not 340 <= days <= 380:
                 raise SignVerificationError("context is not an annual duration")
             if form in {"10-Q", "10-Q/A"} and not 75 <= days <= 116:
-                raise SignVerificationError("context is not a quarterly duration")
+                low, high = _YTD_DAYS.get(period.get("ytd_quarter") or 0, (1, 0))
+                if not low <= days <= high:
+                    raise SignVerificationError("context is not a quarterly duration")
         elif statement_type in {"income", "cashflow"}:
             raise SignVerificationError(
                 "instant context does not match a duration statement"
@@ -1604,6 +1613,12 @@ def verify_statement_bundle(
 
     primary_period = getattr(bundle, "reporting_period", None) or {}
     primary_form = getattr(bundle, "form_type", None)
+    ytd_quarter = cumulative_cashflow_quarter(
+        getattr(bundle, "statement_type", None), primary_form, primary_period
+    )
+    if ytd_quarter:
+        # this period only: comparative periods keep the quarterly rule
+        primary_period = {**primary_period, "ytd_quarter": ytd_quarter}
     deferred_calculated: list[tuple[dict[str, Any], str]] = []
     for item in getattr(bundle, "concepts", None) or []:
         if not isinstance(item, dict):
