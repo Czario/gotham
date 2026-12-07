@@ -51,15 +51,15 @@
     "src/gotham/application/normalization/companyfacts.py": 54.7,
     "src/gotham/application/normalization/comparative.py": 67.4,
     "src/gotham/application/normalization/duplicate_prevention.py": 87.0,
-    "src/gotham/application/normalization/quarterly.py": 45.1,
+    "src/gotham/application/normalization/quarterly.py": 63.5,
     "src/gotham/application/normalization/restatements/backfill.py": 22.2,
     "src/gotham/application/normalization/restatements/evidence.py": 85.9,
     "src/gotham/application/normalization/restatements/revision_tracker.py": 88.7,
-    "src/gotham/application/normalization/service.py": 56.2,
+    "src/gotham/application/normalization/service.py": 56.3,
     "src/gotham/application/ports.py": 100.0,
     "src/gotham/application/reporting/run_records.py": 100.0,
     "src/gotham/application/reporting/run_report.py": 85.8,
-    "src/gotham/application/xbrl_ingest/q4.py": 80.1,
+    "src/gotham/application/xbrl_ingest/q4.py": 81.2,
     "src/gotham/domain/concepts/aliases.py": 100.0,
     "src/gotham/domain/concepts/canonical.py": 100.0,
     "src/gotham/domain/concepts/derived.py": 89.6,
@@ -93,6 +93,7 @@
     "src/gotham/domain/periods/fiscal.py": 87.9,
     "src/gotham/domain/periods/fiscal_year_extractor.py": 46.5,
     "src/gotham/domain/periods/normalizer.py": 45.0,
+    "src/gotham/domain/statements/derivation.py": 100.0,
     "src/gotham/domain/statements/models.py": 91.5,
     "src/gotham/domain/statements/statement_type.py": 100.0,
     "src/gotham/harness/adk_runtime.py": 100.0,
@@ -188,7 +189,7 @@
     "src/gotham/interface/cli/filings_cli.py": 51.1,
     "src/gotham/interface/cli/filings_presenter.py": 71.2,
     "src/gotham/interface/cli/progress_ui.py": 43.1,
-    "src/gotham/interface/cli/sec_scraper.py": 47.7,
+    "src/gotham/interface/cli/sec_scraper.py": 47.8,
     "src/gotham/interface/composition.py": 100.0,
     "src/gotham/interface/scripts/backfill_guidance_period_type.py": 96.2,
     "src/gotham/interface/scripts/normalization/backfill_dimension_parents.py": 98.0,
@@ -202,5 +203,5 @@
     "src/gotham/interface/workers/run_all.py": 78.6,
     "src/gotham/interface/workers/xbrl_worker.py": 82.1
   },
-  "total": 71.6
+  "total": 72.1
 }

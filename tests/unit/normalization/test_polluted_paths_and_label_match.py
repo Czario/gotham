@@ -13,6 +13,7 @@ from gotham.application.normalization.service import (
     FinancialNormalizationService,
 )
 from gotham.domain.statements.models import Filing, FinancialStatement
+from tests.support.fake_verifier import VerifyEverything
 
 
 def test_is_polluted_path():
@@ -147,7 +148,9 @@ def test_persist_statement_bundle_no_new_concept_only_writes_existing():
         dimensional_concepts=[],
     )
 
-    wrote = service.persist_statement_bundle(bundle, allow_new_concepts=False)
+    wrote = service.persist_statement_bundle(
+        bundle, allow_new_concepts=False, verifier=VerifyEverything()
+    )
     assert wrote is True
     assert service.last_write_failures == []
     service._create_concept.assert_not_called()

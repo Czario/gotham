@@ -1,0 +1,68 @@
+"""Verified derivation (D6, D-134).
+
+A value this system computes rather than reads from the filing (a quarter
+de-accumulated from year-to-date figures, Q4 = annual − Q1 − Q2 − Q3) may be
+written only when every input it is computed from passed the SEC gate. It is
+stored with a ``derived`` record naming the method and every input with that
+input's own evidence, so the value can be traced back to filing cells.
+
+Evidence of one input is either
+
+* ``{"fact_id": ...}``: the input carries ``sec_html_sign`` (it matched a
+  filing cell), or
+* ``{"derived": {...}}``: the input is itself a verified derivation.
+
+Anything else, including an input with no evidence, makes the derived value
+unverified, and it is withheld.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Iterable, Mapping, Optional
+
+
+def evidence_of(doc: Mapping[str, Any] | None) -> Optional[dict[str, Any]]:
+    """The gate evidence a stored value or statement item carries, or ``None``."""
+    if not isinstance(doc, Mapping):
+        return None
+    sign = doc.get("sec_html_sign")
+    if isinstance(sign, Mapping) and sign.get("fact_id"):
+        return {"fact_id": str(sign["fact_id"])}
+    derived = doc.get("derived")
+    if is_verified_derivation(derived):
+        return {"derived": dict(derived)}  # type: ignore[arg-type]
+    return None
+
+
+def _evidence_ok(evidence: Any) -> bool:
+    if not isinstance(evidence, Mapping):
+        return False
+    if evidence.get("fact_id"):
+        return True
+    return is_verified_derivation(evidence.get("derived"))
+
+
+def is_verified_derivation(derived: Any) -> bool:
+    """True when *derived* names a method and every input has evidence."""
+    if not isinstance(derived, Mapping) or not derived.get("method"):
+        return False
+    inputs = derived.get("inputs")
+    if not isinstance(inputs, list) or not inputs:
+        return False
+    return all(
+        isinstance(i, Mapping) and _evidence_ok(i.get("evidence")) for i in inputs
+    )
+
+
+def derivation(
+    method: str, inputs: Iterable[Mapping[str, Any]]
+) -> Optional[dict[str, Any]]:
+    """The ``derived`` record for a value, or ``None`` when any input is unverified.
+
+    Each input is a mapping with at least ``evidence`` (from :func:`evidence_of`)
+    and, for tracing, the ``value`` used and where it came from (``fiscal_year``,
+    ``quarter``, ``role``).
+    """
+    listed = [dict(i) for i in inputs]
+    record = {"method": method, "inputs": listed}
+    return record if is_verified_derivation(record) else None

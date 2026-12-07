@@ -26,6 +26,8 @@ MODULES = [
     "gotham.domain.concepts.derived",
     "gotham.domain.concepts.segmentation",
     "gotham.domain.filings.decision",
+    "gotham.domain.filings.sec_identity",
+    "gotham.domain.statements.derivation",
     "gotham.infrastructure.sec.rate_limiter",
     "gotham.infrastructure.sec.submissions",
     "gotham.infrastructure.storage.redis.queue",

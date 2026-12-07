@@ -9,6 +9,46 @@ One entry per decision: date, decision, reason, alternatives considered.
 The owner asked to finish everything left except Stage 6 (cloud), and answered
 the held decisions:
 
+**D-134. D6: verified derivation; KB-2 and KB-7 fixed. Behavior change
+(derived values are written again, with evidence).** Before: every derived
+value was refused. `quarterly._save_period_data` (cash-flow de-accumulation)
+raised before doing anything, while its callers still printed "✓
+deaccumulated" (KB-7). `q4.auto_calculate_q4_for_fiscal_year` wrote only
+balance-sheet Q4 (a copy of the verified annual cell), and
+`service._create_normalized_cashflow_value_record` raised. After (owner D6:
+"verified derivation"): `domain/statements/derivation.py` holds the rule.
+
+- **Evidence of a value:** the gate's `sec_html_sign` with a `fact_id`, or a
+  verified `derived` record. A record is verified when it names a method
+  and every input has evidence (recursively).
+- **De-accumulation:** each `PeriodData` carries evidence for each value,
+  taken from the statement items (in memory) or from the stored rows (DB).
+  The evidence follows each value through `_deaccumulate_periods`: Q2 = Q2
+  YTD − Q1, and Q3 = Q3 YTD − Q1 − Q2 (or − the Q2 cumulative).
+  `_save_period_data` writes a value only with a verified record (Q1 and
+  pass-through values get `as_reported`), stores it as `derived`, and
+  withholds the rest with a warning. A missing prior-quarter value used to
+  count as 0; it now has no evidence, so the value is withheld.
+- **Q4:** for income and cash-flow concepts, Q4 = annual − Q1 − Q2 − Q3
+  is written when the annual row and all three quarters are verified,
+  with `derived` (`q4_from_annual`, four inputs) and `sec_html_sign: None`.
+  For share counts, Q4 = the annual value (`annual_share_count`). The
+  balance sheet is unchanged. If nothing can be written and an input was
+  unverified, Q4 still raises `SignVerificationError("Derived Q4 value")`.
+- **Deleted, no callers:** `service._process_cashflow_concept_normalization`
+  and `_normalize_cashflow_quarters` (an older de-accumulation that guessed
+  the quarter from the month), plus `_create_normalized_cashflow_value_record`,
+  `_get_quarter_end_date` and `_parse_period_key`, with the two tests of them.
+
+`quarterly.py` no longer imports the gate, so its two import-linter
+exemptions are removed (146 → 144).
+Not covered: the earnings pipeline's own de-accumulation
+(`application/earnings/deaccumulate.py`), which has its own gate. Tests:
+`tests/unit/normalization/test_d6_verified_derivation.py` and the six
+un-quarantined de-accumulation tests. Alternative: keep refusing every
+derived value (rejected by the owner: no 3-month cash flow and no flow Q4
+at all).
+
 **D-133. D3 / SH-1: one strict gate path for values with no iXBRL fact id.
 Behavior change (fewer values verified).** Before: an item whose
 self-declared `source` was one of three HTML-agent names went to

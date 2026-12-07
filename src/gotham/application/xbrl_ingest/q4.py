@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from gotham.domain.earnings.deaccumulate import q4_from_annual
+from gotham.domain.statements.derivation import derivation, evidence_of
 
 
 def _is_share_count_concept(concept: str) -> bool:
@@ -109,6 +110,8 @@ def auto_calculate_q4_for_fiscal_year(
         q_vals_by_cid: dict[Any, dict[int, float]] = {}
         q_orig_by_cid: dict[Any, dict[int, float]] = {}
         q_restated_by_cid: dict[Any, bool] = {}
+        # D6 (D-134): each quarter's gate evidence, for the Q4 derivation
+        q_evid_by_cid: dict[Any, dict[int, Optional[dict[str, Any]]]] = {}
         if stmt_type != "balancesheet":
             for qv in qv_col.find(
                 {
@@ -124,6 +127,7 @@ def auto_calculate_q4_for_fiscal_year(
                 val = qv.get("value")
                 if cid and q_num in (1, 2, 3) and isinstance(val, (int, float)):
                     q_vals_by_cid.setdefault(cid, {})[q_num] = float(val)
+                    q_evid_by_cid.setdefault(cid, {})[q_num] = evidence_of(qv)
                     as_rep = qv.get("as_reported")
                     orig_v = (
                         as_rep.get("value")
@@ -317,9 +321,46 @@ def auto_calculate_q4_for_fiscal_year(
                 if isinstance(av.get("sec_html_sign"), dict)
                 else None
             )
-            if stmt_type != "balancesheet" or not av_sign:
+            # D6 (D-134): a balance-sheet Q4 is the annual cell itself; any
+            # other Q4 is derived and written only when every input passed
+            # the SEC gate, with a ``derived`` record of those inputs.
+            derived: Optional[dict[str, Any]] = None
+            a_input = {
+                "role": "annual",
+                "fiscal_year": fiscal_year,
+                "value": float(a_val),
+                "evidence": evidence_of(av),
+            }
+            if stmt_type == "balancesheet":
+                if not av_sign:
+                    saw_unverified = True
+                    continue
+            elif _is_share_count_concept(c_name):
+                derived = derivation("annual_share_count", [a_input])
+            else:
+                q_evid = q_evid_by_cid.get(q_cid) or {}
+                derived = derivation(
+                    "q4_from_annual",
+                    [a_input]
+                    + [
+                        {
+                            "role": f"q{q}",
+                            "fiscal_year": fiscal_year,
+                            "quarter": q,
+                            "value": (q_vals_by_cid.get(q_cid) or {}).get(q),
+                            "evidence": q_evid.get(q),
+                        }
+                        for q in (1, 2, 3)
+                    ],
+                )
+            if stmt_type != "balancesheet" and derived is None:
                 saw_unverified = True
                 continue
+            evidence_fields: dict[str, Any] = (
+                {"sec_html_sign": av_sign}
+                if derived is None
+                else {"derived": derived, "sec_html_sign": None}
+            )
             if existing:
                 existing_as_rep = existing.get("as_reported")
                 if (
@@ -338,7 +379,7 @@ def auto_calculate_q4_for_fiscal_year(
                     "as_reported": existing_as_rep or q4_as_reported,
                     "is_restated": q4_is_restated,
                     "revisions": q4_revisions,
-                    "sec_html_sign": av_sign,
+                    **evidence_fields,
                 }
                 if av.get("filing_date"):
                     set_doc["filing_date"] = av.get("filing_date")
@@ -361,7 +402,7 @@ def auto_calculate_q4_for_fiscal_year(
                     "as_reported": q4_as_reported,
                     "is_restated": q4_is_restated,
                     "revisions": q4_revisions,
-                    "sec_html_sign": av_sign,
+                    **evidence_fields,
                 }
                 if av.get("filing_date"):
                     ins_doc["filing_date"] = av.get("filing_date")

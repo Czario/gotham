@@ -14,8 +14,8 @@ Everything left except Stage 6. Owner decisions in D-128. Order and status:
 | F12 hierarchy step↔tools cycle | done | `96e0309` | D-130 |
 | KB-27 one shared SEC rate limiter | done | `5963e21` | D-131 |
 | F8 one Mongo client factory, one SEC User-Agent default | done (run_report → F2) | `109a542` | D-132 |
-| D3 / SH-1 tighten the HTML-recovered gate path | done | (this commit) | D-133 |
-| D6 verified derivation (deaccumulated / Q4) + the 8 KB-2 tests | | | |
+| D3 / SH-1 tighten the HTML-recovered gate path | done | `df90301` | D-133 |
+| D6 verified derivation (deaccumulated / Q4) + the 8 KB-2 tests | done; quarantine empty | (this commit) | D-134 |
 | C8c resume ledger behind ADK session service | | | |
 | F2 application → ports; import-linter exemptions down | | | |
 | F10 split the god files | | | |

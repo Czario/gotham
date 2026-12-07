@@ -38,7 +38,6 @@ ignore_imports =
     gotham.application.normalization.quarterly -> gotham.infrastructure.observability.logging
     gotham.application.normalization.quarterly -> gotham.infrastructure.observability.normalization_progress
     gotham.application.normalization.quarterly -> gotham.infrastructure.storage.mongo.normalization_repos
-    gotham.application.normalization.quarterly -> gotham.infrastructure.verification.sec_html_gate
     gotham.application.normalization.restatements.backfill -> gotham.infrastructure.documents.mda
     gotham.application.normalization.restatements.backfill -> gotham.infrastructure.verification.sec_html_gate
     gotham.application.normalization.restatements.evidence -> gotham.infrastructure.llm.factory
@@ -190,7 +189,6 @@ ignore_imports =
     gotham.application.normalization.duplicate_prevention -> gotham.infrastructure.storage.mongo.normalization_repos
     gotham.application.normalization.quarterly -> gotham.infrastructure.config.normalization
     gotham.application.normalization.quarterly -> gotham.infrastructure.storage.mongo.normalization_repos
-    gotham.application.normalization.quarterly -> gotham.infrastructure.verification.sec_html_gate
     gotham.application.normalization.quarterly -> pymongo
     gotham.application.normalization.restatements.backfill -> gotham.infrastructure.documents.mda
     gotham.application.normalization.restatements.backfill -> gotham.infrastructure.verification.sec_html_gate

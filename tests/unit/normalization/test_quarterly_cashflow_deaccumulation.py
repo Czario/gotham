@@ -158,11 +158,13 @@ def _make_cf_stmt(
                 "concept": "us-gaap:NetCashProvidedByUsedInOperatingActivities",
                 "value": op_cf_val,
                 "period": f"{period_date} 00:00:00",
+                "sec_html_sign": {"fact_id": f"opcf-{fy}-{quarter}"},  # D6
             },
             {
                 "concept": "us-gaap:PaymentsToAcquireProductiveAssets",
                 "value": capex_val,
                 "period": f"{period_date} 00:00:00",
+                "sec_html_sign": {"fact_id": f"capex-{fy}-{quarter}"},  # D6
             },
         ],
         "_filing_doc": {
@@ -174,8 +176,28 @@ def _make_cf_stmt(
 
 
 def _seed_db_row(
-    values_col, cik, concept_id, fy, quarter, period_date, value, calculated=False
+    values_col,
+    cik,
+    concept_id,
+    fy,
+    quarter,
+    period_date,
+    value,
+    calculated=False,
+    verified=True,
 ):
+    """A stored value. ``verified`` (D6): a reported row carries the gate's
+    ``sec_html_sign``; a calculated row carries a verified ``derived`` record."""
+    evidence = {}
+    if verified and calculated:
+        evidence["derived"] = {
+            "method": "quarter_from_ytd",
+            "inputs": [
+                {"role": "seed", "evidence": {"fact_id": f"seed-{fy}-{quarter}"}}
+            ],
+        }
+    elif verified:
+        evidence["sec_html_sign"] = {"fact_id": f"seed-{fy}-{quarter}"}
     values_col.docs.append(
         {
             "_id": ObjectId(),
@@ -193,6 +215,7 @@ def _seed_db_row(
             "value": float(value),
             "calculated": calculated,
             "accession_number": f"0000804328-26-00000{quarter}",
+            **evidence,
         }
     )
 

@@ -107,19 +107,52 @@ def test_kb6_fixed_scraper_dedup_and_replace_collections_use_database_name(
 # ── normalization: deaccumulation always rejected ────────────────────────────
 
 
-def test_kb7_quarterly_save_period_data_always_rejects():
-    """KB-7: _save_period_data raises before doing anything (gate policy), so
-    its body is unreachable; callers still report success."""
+def test_kb7_fixed_save_period_data_withholds_only_unverified_values(mocker):
+    """KB-7 fixed (D6, D-134): _save_period_data no longer raises for every
+    call. A value with no gate evidence is withheld (nothing is written); a
+    value whose inputs passed the gate is written with its ``derived`` record."""
+    from bson import ObjectId
+
     from gotham.application.normalization.quarterly import (
         PeriodBasedFinancialCalculationService,
+        PeriodData,
     )
-    from gotham.infrastructure.verification.sec_html_gate import SignVerificationError
 
     svc = PeriodBasedFinancialCalculationService.__new__(
         PeriodBasedFinancialCalculationService
     )
-    with pytest.raises(SignVerificationError):
-        svc._save_period_data(MagicMock(), is_calculated=True)
+    coll = MagicMock()
+    coll.find_one.return_value = None
+    svc.quarterly_value_repo = MagicMock(collection=coll)
+    svc._find_concept_in_any_collection = MagicMock(return_value={"_id": ObjectId()})
+    svc._get_or_set_canonical_period_date = MagicMock(return_value="2024-06-30")
+
+    def period(evidence):
+        return PeriodData(
+            fiscal_year=2024,
+            period_date="2024-06-30",
+            form_type="10-Q",
+            filing_id=ObjectId(),
+            statement_id=ObjectId(),
+            reporting_period={
+                "fiscal_year": 2024,
+                "quarter": 2,
+                "period_date": "2024-06-30",
+                "_cik": "0000000001",
+                "_statement_type": "cashflow",
+                "accession_number": "0000000001-24-000002",
+            },
+            values={"us-gaap:X_2024-06-30": 5.0},
+            evidence={"us-gaap:X_2024-06-30": evidence},
+        )
+
+    svc._save_period_data(period(None), is_calculated=True)
+    coll.insert_one.assert_not_called()
+
+    svc._save_period_data(period({"fact_id": "f1"}), is_calculated=True)
+    (doc,), _ = coll.insert_one.call_args
+    assert doc["derived"]["method"] == "as_reported"
+    assert doc["derived"]["inputs"][0]["evidence"] == {"fact_id": "f1"}
 
 
 # ── earnings worker: temp-file path handling ─────────────────────────────────

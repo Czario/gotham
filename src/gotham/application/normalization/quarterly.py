@@ -24,6 +24,11 @@ from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 
 from gotham.domain.earnings.deaccumulate import quarter_from_ytd
+from gotham.domain.statements.derivation import (
+    derivation,
+    evidence_of,
+    is_verified_derivation,
+)
 from gotham.domain.periods.fiscal import ANNUAL_REPORT_FORMS, is_annual_form
 from gotham.infrastructure.config.normalization import AppConfig
 from gotham.infrastructure.observability.logging import get_status_logger
@@ -39,6 +44,34 @@ from gotham.infrastructure.observability.normalization_progress import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _ev(period: "PeriodData", value_key: str) -> Optional[Dict[str, Any]]:
+    """Gate evidence of one value of *period* (D6), or None."""
+    return (period.evidence or {}).get(value_key)
+
+
+def _input(
+    role: str,
+    period: "PeriodData",
+    value: Any,
+    evidence: Optional[Dict[str, Any]],
+    quarter: Any = None,
+) -> Dict[str, Any]:
+    """One input of a derivation, with where it came from and its evidence."""
+    rp = period.reporting_period or {}
+    return {
+        "role": role,
+        "fiscal_year": period.fiscal_year,
+        "quarter": quarter if quarter is not None else rp.get("quarter"),
+        "value": value,
+        "evidence": evidence,
+    }
+
+
+def _wrap(record: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    return {"derived": record} if record else None
+
 
 _ANNUAL_FORM_TYPES = ANNUAL_REPORT_FORMS
 _is_annual_form_type = is_annual_form
@@ -57,6 +90,8 @@ class PeriodData:
     values: Dict[str, float]  # concept_key -> value
     is_calculated: bool = False
     calculated_keys: Optional[Dict[str, bool]] = None
+    # D6 (D-134): value_key -> gate evidence (``evidence_of``); None = unverified
+    evidence: Optional[Dict[str, Optional[Dict[str, Any]]]] = None
 
 
 @dataclass
@@ -398,7 +433,8 @@ class PeriodBasedFinancialCalculationService:
 
             from bson import ObjectId as _OID
 
-            values = self._extract_financial_values(stmt.get("data", []))
+            evidence: Dict[str, Optional[Dict[str, Any]]] = {}
+            values = self._extract_financial_values(stmt.get("data", []), evidence)
 
             # Embed cik + statement_type + accession_number into reporting_period
             # so _save_period_data can use them without touching source_db
@@ -420,6 +456,7 @@ class PeriodBasedFinancialCalculationService:
                         reporting_period=enriched_period,
                         values=values,
                         is_calculated=False,
+                        evidence=evidence,
                     )
                 )
             elif _is_annual_form_type(form_type):
@@ -557,6 +594,7 @@ class PeriodBasedFinancialCalculationService:
 
             values: Dict[str, float] = {}
             calculated_keys: Dict[str, bool] = {}
+            db_evidence: Dict[str, Optional[Dict[str, Any]]] = {}
             for d in q_docs:
                 cname = concept_map.get(d.get("concept_id"))
                 val = d.get("value")
@@ -569,6 +607,7 @@ class PeriodBasedFinancialCalculationService:
                 vkey = f"{cname}_{period_date}"
                 values[vkey] = num_val
                 calculated_keys[vkey] = bool(d.get("calculated"))
+                db_evidence[vkey] = evidence_of(d)
 
             if not values:
                 continue
@@ -594,6 +633,7 @@ class PeriodBasedFinancialCalculationService:
                     values=values,
                     is_calculated=all_calc,
                     calculated_keys=calculated_keys,
+                    evidence=db_evidence,
                 )
             )
 
@@ -941,7 +981,11 @@ class PeriodBasedFinancialCalculationService:
         match = re.match(r"^(\d{4}-\d{2}-\d{2})", period_key.strip())
         return match.group(1) if match else period_key
 
-    def _extract_financial_values(self, financial_data: List[Dict]) -> Dict[str, float]:
+    def _extract_financial_values(
+        self,
+        financial_data: List[Dict],
+        evidence_out: Optional[Dict[str, Optional[Dict[str, Any]]]] = None,
+    ) -> Dict[str, float]:
         """Extract financial values from financial data - Updated for new data structure.
 
         New data structure: Each item represents one fact for one period:
@@ -985,6 +1029,8 @@ class PeriodBasedFinancialCalculationService:
                 # Create value key in expected format: concept_date
                 value_key = f"{concept}_{period_str}"
                 values[value_key] = numeric_value
+                if evidence_out is not None:
+                    evidence_out[value_key] = evidence_of(item)
 
             except (ValueError, TypeError, AttributeError) as e:
                 logger.debug(f"Error processing financial value: {e}")
@@ -1105,6 +1151,11 @@ class PeriodBasedFinancialCalculationService:
         q1_individual: Dict[str, float] = {}
         q2_individual: Dict[str, float] = {}
         q2_cumulative: Dict[str, float] = {}
+        # D6 (D-134): evidence of each individual value, and the inputs of
+        # each Q2 cumulative value, so every output carries its derivation.
+        q1_ev: Dict[str, Optional[Dict[str, Any]]] = {}
+        q2_ev: Dict[str, Optional[Dict[str, Any]]] = {}
+        q2_cum_inputs: Dict[str, List[Dict[str, Any]]] = {}
 
         for i, period in enumerate(sorted_periods):
             quarter_num = (
@@ -1115,9 +1166,12 @@ class PeriodBasedFinancialCalculationService:
 
             if quarter_num == 1:
                 # Q1 is always a 3-month individual period
+                q1_out_ev: Dict[str, Optional[Dict[str, Any]]] = {}
                 for value_key, value in period.values.items():
                     base_concept = self._get_base_concept(value_key)
                     q1_individual[base_concept] = value
+                    q1_ev[base_concept] = _ev(period, value_key)
+                    q1_out_ev[value_key] = q1_ev[base_concept]
 
                 individual_periods.append(
                     PeriodData(
@@ -1129,6 +1183,7 @@ class PeriodBasedFinancialCalculationService:
                         reporting_period=period.reporting_period,
                         values=dict(period.values),
                         is_calculated=True,
+                        evidence=q1_out_ev,
                     )
                 )
                 logger.info(
@@ -1137,6 +1192,7 @@ class PeriodBasedFinancialCalculationService:
 
             elif quarter_num == 2:
                 individual_values: Dict[str, float] = {}
+                out_ev: Dict[str, Optional[Dict[str, Any]]] = {}
                 for value_key, raw_val in period.values.items():
                     base_concept = self._get_base_concept(value_key)
                     is_val_calc = (
@@ -1148,19 +1204,51 @@ class PeriodBasedFinancialCalculationService:
                         # Loaded from DB where calculated=True -> already 3-month Q2 individual value
                         ind_val = raw_val
                         q2_individual[base_concept] = ind_val
+                        q2_ev[base_concept] = _ev(period, value_key)
                         if has_q1:
                             q2_cumulative[base_concept] = (
                                 q1_individual.get(base_concept, 0.0) + ind_val
                             )
+                            q2_cum_inputs[base_concept] = [
+                                _input(
+                                    "q1",
+                                    period,
+                                    q1_individual.get(base_concept),
+                                    q1_ev.get(base_concept),
+                                    quarter=1,
+                                ),
+                                _input("q2", period, ind_val, q2_ev[base_concept]),
+                            ]
                         individual_values[value_key] = ind_val
+                        out_ev[value_key] = q2_ev[base_concept]
                     else:
                         # Raw 6-month YTD cumulative value
                         q2_cumulative[base_concept] = raw_val
+                        ytd_input = _input(
+                            "q2_ytd", period, raw_val, _ev(period, value_key)
+                        )
+                        q2_cum_inputs[base_concept] = [ytd_input]
                         if has_q1:
                             q1_val = q1_individual.get(base_concept, 0.0)
                             ind_val = quarter_from_ytd(raw_val, [q1_val])
                             q2_individual[base_concept] = ind_val
+                            q2_ev[base_concept] = _wrap(
+                                derivation(
+                                    "quarter_from_ytd",
+                                    [
+                                        ytd_input,
+                                        _input(
+                                            "q1",
+                                            period,
+                                            q1_individual.get(base_concept),
+                                            q1_ev.get(base_concept),
+                                            quarter=1,
+                                        ),
+                                    ],
+                                )
+                            )
                             individual_values[value_key] = ind_val
+                            out_ev[value_key] = q2_ev[base_concept]
                             logger.debug(
                                 f"Q2 {base_concept}: {raw_val:,.0f} (cumulative) -> {ind_val:,.0f} (individual)"
                             )
@@ -1176,6 +1264,7 @@ class PeriodBasedFinancialCalculationService:
                             reporting_period=period.reporting_period,
                             values=individual_values,
                             is_calculated=True,
+                            evidence=out_ev,
                         )
                     )
                     logger.info(
@@ -1189,6 +1278,7 @@ class PeriodBasedFinancialCalculationService:
             else:
                 # Q3 (9-month YTD cumulative -> 3-month individual)
                 individual_values = {}
+                out_ev = {}
                 for value_key, raw_val in period.values.items():
                     base_concept = self._get_base_concept(value_key)
                     is_val_calc = (
@@ -1199,7 +1289,14 @@ class PeriodBasedFinancialCalculationService:
                     if is_val_calc:
                         # Loaded from DB where calculated=True -> already 3-month Q3 individual value
                         individual_values[value_key] = raw_val
+                        out_ev[value_key] = _ev(period, value_key)
                     else:
+                        ytd_input = _input(
+                            f"q{quarter_num}_ytd",
+                            period,
+                            raw_val,
+                            _ev(period, value_key),
+                        )
                         if has_q1 and has_q2:
                             ind_val = quarter_from_ytd(
                                 raw_val,
@@ -1209,6 +1306,28 @@ class PeriodBasedFinancialCalculationService:
                                 ],
                             )
                             individual_values[value_key] = ind_val
+                            out_ev[value_key] = _wrap(
+                                derivation(
+                                    "quarter_from_ytd",
+                                    [
+                                        ytd_input,
+                                        _input(
+                                            "q1",
+                                            period,
+                                            q1_individual.get(base_concept),
+                                            q1_ev.get(base_concept),
+                                            quarter=1,
+                                        ),
+                                        _input(
+                                            "q2",
+                                            period,
+                                            q2_individual.get(base_concept),
+                                            q2_ev.get(base_concept),
+                                            quarter=2,
+                                        ),
+                                    ],
+                                )
+                            )
                             logger.debug(
                                 f"Q{quarter_num} {base_concept}: {raw_val:,.0f} (cumulative) -> {ind_val:,.0f} (individual)"
                             )
@@ -1217,6 +1336,15 @@ class PeriodBasedFinancialCalculationService:
                                 raw_val, [q2_cumulative.get(base_concept, 0.0)]
                             )
                             individual_values[value_key] = ind_val
+                            out_ev[value_key] = _wrap(
+                                derivation(
+                                    "quarter_from_ytd",
+                                    [ytd_input]
+                                    + list(q2_cum_inputs.get(base_concept) or []),
+                                )
+                                if q2_cum_inputs.get(base_concept)
+                                else None
+                            )
                             logger.debug(
                                 f"Q{quarter_num} {base_concept}: {raw_val:,.0f} (cumulative) -> {ind_val:,.0f} (individual via Q2_cum)"
                             )
@@ -1232,6 +1360,7 @@ class PeriodBasedFinancialCalculationService:
                             reporting_period=period.reporting_period,
                             values=individual_values,
                             is_calculated=True,
+                            evidence=out_ev,
                         )
                     )
                     logger.info(
@@ -1327,12 +1456,13 @@ class PeriodBasedFinancialCalculationService:
     def _save_period_data(
         self, period_data: PeriodData, is_calculated: bool = False
     ) -> None:
-        """Save period data to the normalized database with retries."""
-        from gotham.infrastructure.verification.sec_html_gate import (
-            reject_unverified_value,
-        )
+        """Save period data to the normalized database with retries.
 
-        reject_unverified_value("Quarterly recalculation")
+        D6 (D-134): a value is written only with a verified derivation: every
+        input it is computed from passed the SEC gate. It is stored with a
+        ``derived`` record of those inputs; any other value is withheld.
+        """
+        withheld = 0
         try:
             # Prefer values embedded by _build_period_data_from_memory (merged pipeline),
             # otherwise fall back to source-DB reads (legacy standalone runs).
@@ -1359,6 +1489,10 @@ class PeriodBasedFinancialCalculationService:
             skipped_exists = 0
 
             for value_key, value in period_data.values.items():
+                derived = self._derivation_for(period_data, value_key, value)
+                if derived is None:
+                    withheld += 1
+                    continue
                 # Extract concept from value key - concept is everything before the last underscore
                 # which represents the date part
                 concept = self._extract_concept_from_value_key(value_key)
@@ -1460,6 +1594,7 @@ class PeriodBasedFinancialCalculationService:
 
                         value_doc_dict = value_doc.to_dict()
                         value_doc_dict["calculated"] = is_calculated
+                        value_doc_dict["derived"] = derived
                         value_doc_dict.pop("_id", None)
 
                         # FIX: unique-key query no longer includes period_date (caused
@@ -1561,6 +1696,7 @@ class PeriodBasedFinancialCalculationService:
 
                                 update_fields: Dict[str, Any] = {
                                     "reporting_period": clean_reporting_period,
+                                    "derived": derived,
                                 }
                                 if value is not None:
                                     update_fields["value"] = value
@@ -1602,6 +1738,11 @@ class PeriodBasedFinancialCalculationService:
                         if attempt == 2:
                             raise
 
+            if withheld:
+                logger.warning(
+                    f"Withheld {withheld} derived value(s) for period "
+                    f"{period_data.period_date}: an input did not pass the SEC gate (D6)"
+                )
             logger.info(
                 f"Saved {saved_count} values for period {period_data.period_date} (skipped {skipped_no_concept} no concept, {skipped_exists} existing)"
             )
@@ -1682,6 +1823,26 @@ class PeriodBasedFinancialCalculationService:
 
         except Exception as e:
             logger.error(f"Error saving period data: {e}", exc_info=True)
+
+    @staticmethod
+    def _derivation_for(
+        period_data: PeriodData, value_key: str, value: Any
+    ) -> Optional[Dict[str, Any]]:
+        """The verified ``derived`` record for one value, or None (D6, D-134).
+
+        A value that is itself a verified derivation keeps that record; a value
+        read straight from a gate-verified cell gets an ``as_reported`` record
+        naming that cell; anything else has none and is withheld.
+        """
+        evidence = _ev(period_data, value_key)
+        if not evidence:
+            return None
+        if evidence.get("derived") is not None:
+            record = evidence["derived"]
+            return dict(record) if is_verified_derivation(record) else None
+        return derivation(
+            "as_reported", [_input("reported", period_data, value, evidence)]
+        )
 
     def _extract_cik_from_period_data(self, period_data: PeriodData) -> Optional[str]:
         """Extract company CIK from period data."""
