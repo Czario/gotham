@@ -189,6 +189,9 @@ def _fetch_from_sec() -> dict:
     Raises ``requests.RequestException`` on failure.
     """
     logger.info("Fetching SEC company tickers from %s", _SEC_COMPANY_TICKERS_URL)
+    from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
+
+    _global_rate_limiter.acquire()  # KB-27: shared SEC bucket
     resp = requests.get(
         _SEC_COMPANY_TICKERS_URL,
         headers={  # KB-23

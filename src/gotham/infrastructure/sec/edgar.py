@@ -25,14 +25,13 @@ from bs4 import BeautifulSoup
 from gotham.infrastructure.documents.url_policy import is_sec_url
 from gotham.infrastructure.config.earnings import HTTP_TIMEOUT
 from gotham.infrastructure.config.settings import env_str
-from gotham.infrastructure.sec.rate_limiter import RateLimiter as _TokenBucket
+from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
 from gotham.infrastructure.config.settings import sec_user_agent_or
 
 logger = logging.getLogger(__name__)
 
-# Its own bucket, separate from the filings SEC client's limiter (as before C3):
-# <= 8 req/s against sec.gov (SEC guideline: <= 10 req/s per user-agent)
-_EDGAR_RATE_LIMITER = _TokenBucket(rate=float(env_str("EDGAR_RATE_LIMIT", "8")))
+# The shared SEC bucket (KB-27, D-131): EDGAR no longer has its own.
+_EDGAR_RATE_LIMITER = _global_rate_limiter
 
 _EDGAR_SUBMISSIONS = "https://data.sec.gov/submissions/CIK{cik}.json"
 # Older filings live in per-CIK pagination files referenced by

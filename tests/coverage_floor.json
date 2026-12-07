@@ -37,7 +37,7 @@
     "src/gotham/application/filings/steps/decide.py": 96.6,
     "src/gotham/application/filings/steps/fetch_filing.py": 88.2,
     "src/gotham/application/filings/steps/guidance.py": 83.5,
-    "src/gotham/application/filings/steps/hierarchy.py": 74.9,
+    "src/gotham/application/filings/steps/hierarchy.py": 78.1,
     "src/gotham/application/filings/steps/normalize.py": 92.3,
     "src/gotham/application/filings/steps/persist.py": 76.7,
     "src/gotham/application/filings/steps/validate.py": 92.6,
@@ -67,6 +67,7 @@
     "src/gotham/domain/concepts/hierarchy_version.py": 100.0,
     "src/gotham/domain/concepts/labels.py": 97.8,
     "src/gotham/domain/concepts/row_identity.py": 98.6,
+    "src/gotham/domain/concepts/segmentation.py": 43.0,
     "src/gotham/domain/earnings/currency.py": 100.0,
     "src/gotham/domain/earnings/deaccumulate.py": 100.0,
     "src/gotham/domain/earnings/period.py": 85.3,
@@ -128,7 +129,7 @@
     "src/gotham/infrastructure/config/filings.py": 100.0,
     "src/gotham/infrastructure/config/mongodb.py": 88.6,
     "src/gotham/infrastructure/config/normalization.py": 77.8,
-    "src/gotham/infrastructure/config/settings.py": 99.3,
+    "src/gotham/infrastructure/config/settings.py": 99.4,
     "src/gotham/infrastructure/documents/browser_fetch.py": 57.5,
     "src/gotham/infrastructure/documents/html.py": 46.7,
     "src/gotham/infrastructure/documents/http_fetch.py": 100.0,
@@ -152,7 +153,7 @@
     "src/gotham/infrastructure/observability/tracing.py": 100.0,
     "src/gotham/infrastructure/observability/usage_store.py": 100.0,
     "src/gotham/infrastructure/sec/edgar.py": 84.3,
-    "src/gotham/infrastructure/sec/rate_limiter.py": 90.0,
+    "src/gotham/infrastructure/sec/rate_limiter.py": 90.5,
     "src/gotham/infrastructure/sec/submissions.py": 67.3,
     "src/gotham/infrastructure/sec/ticker_resolver.py": 100.0,
     "src/gotham/infrastructure/sec/url_detector.py": 22.0,
@@ -177,7 +178,7 @@
     "src/gotham/infrastructure/xbrl/parser.py": 58.2,
     "src/gotham/infrastructure/xbrl/presentation.py": 81.2,
     "src/gotham/infrastructure/xbrl/sec_data_extractors.py": 55.6,
-    "src/gotham/infrastructure/xbrl/statement_processor.py": 16.7,
+    "src/gotham/infrastructure/xbrl/statement_processor.py": 19.6,
     "src/gotham/infrastructure/xbrl/transformers.py": 87.6,
     "src/gotham/interface/cli/earnings.py": 31.0,
     "src/gotham/interface/cli/earnings_backfill.py": 8.5,
@@ -200,5 +201,5 @@
     "src/gotham/interface/workers/run_all.py": 78.6,
     "src/gotham/interface/workers/xbrl_worker.py": 82.1
   },
-  "total": 71.4
+  "total": 71.5
 }

@@ -106,6 +106,20 @@ def sec_user_agent() -> Optional[str]:
     return os.getenv("SEC_USER_AGENT")
 
 
+def sec_rate_limit() -> float:
+    """Requests per second for ALL SEC requests in a process (KB-27, D-131).
+
+    ``EDGAR_RATE_LIMIT`` (kept as the name for the one shared bucket), default
+    8; a blank, invalid or non-positive value falls back to 8. SEC asks for at
+    most 10 req/s per User-Agent.
+    """
+    try:
+        rate = float((os.getenv("EDGAR_RATE_LIMIT") or "").strip() or 8.0)
+    except ValueError:
+        return 8.0
+    return rate if rate > 0 else 8.0
+
+
 def sec_user_agent_or(default: str) -> str:
     """The User-Agent for a request to SEC (KB-23, D-115).
 
@@ -349,7 +363,7 @@ class Settings(BaseModel):
             sec_html_download_path=os.getenv("SEC_HTML_DOWNLOAD_PATH") or None,
             sec_no_download_html=env_bool("SEC_NO_DOWNLOAD_HTML", default=False),
             sixk_report_body_min_kb=int(os.getenv("SIXK_REPORT_BODY_MIN_KB", "512")),
-            edgar_rate_limit=float(os.getenv("EDGAR_RATE_LIMIT", "8.0")),
+            edgar_rate_limit=sec_rate_limit(),
             agent_audit_enabled=env_bool("AGENT_AUDIT_ENABLED", default=True),
             agent_audit_log=os.getenv("AGENT_AUDIT_LOG") or None,
             agent_state_dir=os.getenv("AGENT_STATE_DIR") or ".filings_agent",

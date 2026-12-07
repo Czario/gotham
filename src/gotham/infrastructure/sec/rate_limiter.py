@@ -1,12 +1,17 @@
 """Thread-safe token-bucket rate limiter shared by all SEC API callers.
 
 SEC EDGAR guidelines: no more than 10 requests/second from a single IP.
-We use 8 req/s to leave a safety margin. All SECAPIClient and SECURLDetector
-instances share one bucket, so the limit holds even with parallel workers.
+One bucket per process (KB-27, D-131): the filings clients, the earnings
+EDGAR client, the URL detector, the ticker list, the XBRL directory probes and
+the document fetcher (for sec.gov URLs) all draw from it, so running both
+pipelines in one process cannot exceed the rate. Rate: ``EDGAR_RATE_LIMIT``,
+default 8 req/s.
 """
 
 import threading
 import time
+
+from gotham.infrastructure.config.settings import sec_rate_limit
 
 
 class RateLimiter:
@@ -35,5 +40,5 @@ class RateLimiter:
             time.sleep(sleep_for)
 
 
-# Global singleton – imported by sec_client.py and sec_url_detector.py
-_global_rate_limiter = RateLimiter(rate=8.0)
+# The one process-wide SEC bucket.
+_global_rate_limiter = RateLimiter(rate=sec_rate_limit())

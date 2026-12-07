@@ -36,6 +36,7 @@ from gotham.infrastructure.documents.url_policy import (
     is_sec_url,
 )
 from gotham.infrastructure.config.settings import sec_user_agent_or
+from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
 
 __all__ = ["BlockedUrlError", "get", "get_binary", "head", "is_sec_url"]
 
@@ -85,6 +86,8 @@ def _request(method: str, url: str, *, headers: dict[str, str]) -> requests.Resp
     max_bytes = _config.DOCUMENT_FETCH_MAX_BYTES
     for _ in range(MAX_REDIRECTS + 1):
         policy.check(url)
+        if is_sec_url(url):
+            _global_rate_limiter.acquire()  # KB-27: shared SEC bucket
         response = requests.request(
             method,
             url,

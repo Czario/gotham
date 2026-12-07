@@ -1,4 +1,4 @@
-"""EDGAR client request behaviour (its own limiter, KB-27; retries) using ``FakeHttp``.
+"""EDGAR client request behaviour (the shared SEC limiter, KB-27; retries) using ``FakeHttp``.
 
 The unused ``SecHttpClient`` and its tests were deleted (F7, D-121)."""
 
@@ -9,27 +9,32 @@ from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
 from tests.support.fakes import FakeResponse
 
 
-def test_edgar_keeps_its_own_limiter_paced_by_edgar_rate_limit() -> None:
-    """Before C3 the earnings EDGAR client had its own bucket, rate from
-    EDGAR_RATE_LIMIT (default 8/s), separate from the filings SEC limiter.
-    Merging them changes throughput: a Stage 5 decision, not a refactor."""
+def test_kb27_fixed_one_sec_bucket_paced_by_edgar_rate_limit() -> None:
+    """KB-27 (D-131): EDGAR used its own 8 req/s bucket beside the filings one,
+    so one process could send 16 req/s to SEC. Now every SEC caller shares one
+    bucket; EDGAR_RATE_LIMIT sets its rate (default 8, invalid -> 8)."""
     import os
     import subprocess
     import sys
 
     from gotham.infrastructure.sec import edgar
 
-    assert edgar._EDGAR_RATE_LIMITER is not _global_rate_limiter
-    assert edgar._EDGAR_RATE_LIMITER._rate == 8.0
+    assert edgar._EDGAR_RATE_LIMITER is _global_rate_limiter
+    assert _global_rate_limiter._rate == 8.0
     probe = (
-        "from gotham.infrastructure.sec import edgar;"
-        "print(edgar._EDGAR_RATE_LIMITER._rate)"
+        "from gotham.infrastructure.sec import edgar, rate_limiter as r;"
+        "print(edgar._EDGAR_RATE_LIMITER is r._global_rate_limiter, r._global_rate_limiter._rate)"
     )
-    env = {**os.environ, "EDGAR_RATE_LIMIT": "3"}
-    out = subprocess.run(
-        [sys.executable, "-c", probe], env=env, capture_output=True, text=True
-    )
-    assert out.stdout.strip().splitlines()[-1] == "3.0", out.stderr
+    for value, expected in (
+        ("3", "True 3.0"),
+        ("nope", "True 8.0"),
+        ("-1", "True 8.0"),
+    ):
+        env = {**os.environ, "EDGAR_RATE_LIMIT": value}
+        out = subprocess.run(
+            [sys.executable, "-c", probe], env=env, capture_output=True, text=True
+        )
+        assert out.stdout.strip().splitlines()[-1] == expected, out.stderr
 
 
 def test_edgar_get_retries_429(fake_http, monkeypatch) -> None:
