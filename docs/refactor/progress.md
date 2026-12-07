@@ -53,7 +53,8 @@ gate fails closed since SH-2/SH-3) and stopped Docker; restored with
 | CONC-1b | hierarchy plan written over stored rows that changed after it was read → per-statement fingerprint recorded at the hierarchy read, re-checked under the lock in persist; mismatch = retryable failure, nothing written | D-103 | `f842d09` |
 | CONC-2 | thread-local hooks lost in the hierarchy pool and ADK thread; per-loop diagnostics handler cross-reported → hooks are context variables, `bind_context` at both thread hand-offs, one shared reference-counted diagnostics handler | D-104 | `ee4dc81` |
 | CONC-3 | ledgers appended under a thread lock only; resume index cached per process and keyed by accession only → locked O_APPEND line writes, index reads new complete lines each query, `resume_version` (pipeline source digest) required for a skip | D-105 | `460a1f3` |
-| CONC-4 | unlocked ticker-map load published before the Mongo overrides (wrong CIK for a concurrent reader); fixed retry sleep → locked load published when complete; retry delay doubles per attempt (cap 300 s, ±20% jitter) | D-106 | (this commit) |
+| CONC-4 | unlocked ticker-map load published before the Mongo overrides (wrong CIK for a concurrent reader); fixed retry sleep → locked load published when complete; retry delay doubles per attempt (cap 300 s, ±20% jitter) | D-106 | `48ed824` |
+| OBS-4 | audit.jsonl unrotated; curl trace at INFO; status loggers missing from the run log → locked size rotation (50 MB x 5), trace at DEBUG, status records handed to root file handlers | D-107 | (this commit) |
 | SEC-6b | concept promotions hard-delete a concept row in every run, no approval → **held: owner decision** (default on, or approval required) | — | — |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 

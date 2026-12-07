@@ -22,6 +22,19 @@ from gotham.infrastructure.observability.jsonl import append_line
 
 logger = logging.getLogger(__name__)
 
+#: ``audit.jsonl`` rotates past this size (OBS-4, D-107); ``AGENT_AUDIT_MAX_BYTES``.
+DEFAULT_AUDIT_MAX_BYTES = 50 * 1024 * 1024
+AUDIT_BACKUPS = 5
+
+
+def audit_max_bytes() -> int:
+    raw = env_str("AGENT_AUDIT_MAX_BYTES")
+    try:
+        return int(raw) if raw else DEFAULT_AUDIT_MAX_BYTES
+    except ValueError:
+        logger.warning("AGENT_AUDIT_MAX_BYTES=%r is not a number; using default", raw)
+        return DEFAULT_AUDIT_MAX_BYTES
+
 
 class AuditLog:
     """Process- and thread-safe JSONL writer for run events (CONC-3)."""
@@ -41,7 +54,9 @@ class AuditLog:
         line = json.dumps(record, default=str, ensure_ascii=False)
         try:
             # CONC-3 (D-105): process-safe, one locked write per line
-            append_line(self.path, line)
+            append_line(
+                self.path, line, max_bytes=audit_max_bytes(), backups=AUDIT_BACKUPS
+            )
         except OSError as exc:  # audit is best-effort
             logger.warning("audit write failed (%s): %s", self.path, exc)
         return record

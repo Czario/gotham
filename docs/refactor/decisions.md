@@ -8,6 +8,28 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-107. OBS-4: the audit log rotates, the curl trace is DEBUG, status messages reach the run log. Behavior change (log files and levels).**
+Before: `audit.jsonl` grew forever (4.65 MB at audit time). The full curl
+`--verbose` transport trace of every document fetch was logged at INFO.
+Status loggers (`get_status_logger`, the normalization progress lines) did
+not propagate, so they printed to the console but never reached the per-run
+log file or the rotating log files on the root logger.
+After: `jsonl.append_line(..., max_bytes, backups)` rotates a file inside
+the same exclusive lock as the write (`path -> path.1 -> ... -> path.N`;
+oldest dropped). A writer that waited for the lock while another process
+rotated reopens the new file, so it neither writes into the backup nor
+rotates twice. `AuditLog` rotates at `AGENT_AUDIT_MAX_BYTES` (default 50 MB;
+an invalid value logs a warning and uses the default), keeping 5 backups.
+The session ledger is NOT rotated: rotating it would drop resume history.
+The curl trace is DEBUG. Status loggers keep their own console handler and
+`propagate=False` (so the console prints each line once), plus a handler
+that passes each record to the root logger's file handlers.
+Tests: `tests/unit/infrastructure/test_log_hygiene.py` (10, including 4
+spawned processes x 60 lines across many rotations: every line present once,
+none split, every file within the limit). Before: 6 failed (rotation x4,
+curl trace at level 20, run log empty), 1 passed (no limit = no rotation).
+After: all pass.
+
 **D-106. CONC-4: the ticker maps load once and are never read half-built; a failed job waits longer before each retry. Behavior change (ticker resolution under concurrency, retry timing).**
 Lazy singletons: the Mongo client factory has been locked since C4, so that
 part was moot. `infrastructure/sec/ticker_resolver._load` was not locked: it

@@ -271,6 +271,23 @@ class StatusLoggingHandler(logging.Handler):
             self.handleError(record)
 
 
+class _ToRootFileHandlers(logging.Handler):
+    """Hands status records to the root logger's file handlers (OBS-4, D-107).
+
+    Status loggers do not propagate, so the console prints them once (their
+    own handler); this handler still writes them to the run log and the other
+    log files attached to the root.
+    """
+
+    def emit(self, record: logging.LogRecord) -> None:
+        for handler in logging.getLogger().handlers:
+            if (
+                isinstance(handler, logging.FileHandler)
+                and record.levelno >= handler.level
+            ):
+                handler.handle(record)
+
+
 def get_status_logger(name: str) -> logging.Logger:
     """Get a status logger that always shows messages in console (idempotent)."""
     logger_name = f"{name}.status"
@@ -283,6 +300,7 @@ def get_status_logger(name: str) -> logging.Logger:
         status_handler.setLevel(logging.INFO)
         status_handler.setFormatter(logging.Formatter("📊 %(message)s"))
         logger.addHandler(status_handler)
+        logger.addHandler(_ToRootFileHandlers())
         logger.setLevel(logging.INFO)
         logger.propagate = False
     return logger
