@@ -30,6 +30,7 @@ from gotham.domain.statements.models import Filing, FinancialStatement
 from gotham.application.normalization.service import (
     FinancialNormalizationService,
 )
+from tests.support.fake_verifier import VerifyEverything
 
 
 @pytest.fixture
@@ -348,7 +349,9 @@ def test_reload_flag_threads_through_persist_statement_bundle(service, mocker):
         company_doc={"cik": "0000320193"},
     )
 
-    service.persist_statement_bundle(bundle, replace_existing=True)
+    service.persist_statement_bundle(
+        bundle, replace_existing=True, verifier=VerifyEverything()
+    )
     assert captured.get("replace_existing") is True
 
 

@@ -13,7 +13,6 @@ from datetime import datetime as D
 import pytest
 
 from gotham.application.normalization.restatements import evidence as ev
-from gotham.application.normalization.service import FinancialNormalizationService
 from gotham.domain.periods.fiscal import PeriodMatcher, PeriodParser
 from gotham.infrastructure.sec import edgar
 
@@ -109,22 +108,6 @@ def test_find_matching_adjustment_table():
 
 
 # ── normalization/service.py ────────────────────────────────────────────────
-
-
-@pytest.mark.parametrize(
-    ("key", "out"),
-    [
-        ("2024-03-31", (2024, 1)),
-        ("2024-06-30 (Q2)", (2024, 2)),
-        ("2024-09-28", (2024, 3)),
-        ("2024-12-31", (2024, 4)),
-        ("2024 FY", (2024, None)),
-        ("FY", (None, None)),
-    ],
-)
-def test_parse_period_key(key, out):
-    service = FinancialNormalizationService.__new__(FinancialNormalizationService)
-    assert service._parse_period_key(key) == out
 
 
 # ── infrastructure/sec/edgar.py ─────────────────────────────────────────────

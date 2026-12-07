@@ -15,7 +15,7 @@
     }
   },
   "PeriodData": {
-    "init": "(fiscal_year: int, period_date: str, form_type: str, filing_id: bson.objectid.ObjectId, statement_id: bson.objectid.ObjectId, reporting_period: Dict[str, Any], values: Dict[str, float], is_calculated: bool = False, calculated_keys: Optional[Dict[str, bool]] = None) -> None",
+    "init": "(fiscal_year: int, period_date: str, form_type: str, filing_id: bson.objectid.ObjectId, statement_id: bson.objectid.ObjectId, reporting_period: Dict[str, Any], values: Dict[str, float], is_calculated: bool = False, calculated_keys: Optional[Dict[str, bool]] = None, evidence: Optional[Dict[str, Optional[Dict[str, Any]]]] = None) -> None",
     "kind": "class",
     "methods": {}
   }
