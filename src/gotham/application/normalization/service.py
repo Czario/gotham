@@ -52,6 +52,8 @@ from gotham.application.normalization.duplicate_prevention import (
 )
 from gotham.domain.concepts.labels import clean_label, clean_labels_in_item
 
+from gotham.application.sec_sources import sec_sources
+
 logger = logging.getLogger(__name__)
 
 # Statement types materialized into normalized_concepts_* / concept_values_*.
@@ -747,18 +749,13 @@ class FinancialNormalizationService:
             )
             return False
 
-        from gotham.infrastructure.verification.sec_html_gate import (
-            SecHtmlSignVerifier,
-            verify_statement_bundle,
-        )
-
-        active_verifier = verifier or SecHtmlSignVerifier(
+        active_verifier = verifier or sec_sources().sign_verifier(
             source_html,
             cik=bundle.company_cik,
             accession_number=bundle.accession_number,
         )
         self._active_verifier = active_verifier
-        result = verify_statement_bundle(bundle, active_verifier)
+        result = sec_sources().verify_statement_bundle(bundle, active_verifier)
         if result["withheld"]:
             logger.warning(
                 "persist: withholding unverified SEC values: %s",

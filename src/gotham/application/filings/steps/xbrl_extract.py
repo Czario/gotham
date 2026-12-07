@@ -13,6 +13,7 @@ from gotham.application.filings.tools.xbrl import (
     execute_xbrl_extraction,
     validate_statement_classification_logic,
 )
+from gotham.application.sec_sources import sec_sources
 
 logger = logging.getLogger(__name__)
 
@@ -29,11 +30,7 @@ def make_xbrl_extract_node(
             sec_pres = state.get("sec_presentation")
             if not sec_pres:
                 try:
-                    from gotham.infrastructure.xbrl.presentation import (
-                        build_sec_presentation_snapshot,
-                    )
-
-                    built = build_sec_presentation_snapshot(
+                    built = sec_sources().build_sec_presentation_snapshot(
                         statement_docs=state.get("statement_docs")
                     )
                     if (built or {}).get("statements"):
@@ -77,19 +74,15 @@ def make_xbrl_extract_node(
             html_text = state.get("html_text")
             if not html_text:
                 try:
-                    from gotham.infrastructure.documents.mda import (
-                        find_local_html,
-                        read_html_file,
-                        resolve_html_dir,
-                    )
-
-                    local_html = find_local_html(
+                    local_html = sec_sources().find_local_html(
                         str(accession_number or ""),
                         ticker=str(state.get("ticker") or ""),
-                        html_dir=resolve_html_dir(state.get("html_dir")),
+                        html_dir=sec_sources().resolve_html_dir(state.get("html_dir")),
                     )
                     if local_html:
-                        html_text = read_html_file(local_html, max_bytes=None)
+                        html_text = sec_sources().read_html_file(
+                            local_html, max_bytes=None
+                        )
                 except Exception:
                     html_text = None
 
@@ -119,11 +112,9 @@ def make_xbrl_extract_node(
                     )
 
                 if not statements:
-                    from gotham.infrastructure.xbrl.presentation import (
-                        parse_rendered_sec_html_tables,
+                    html_tables = sec_sources().parse_rendered_sec_html_tables(
+                        html_text
                     )
-
-                    html_tables = parse_rendered_sec_html_tables(html_text)
                     if html_tables:
                         logger.info(
                             "xbrl_extract_node: no XBRL found for %s; recovered %d statement(s) from rendered SEC HTML",
@@ -186,11 +177,7 @@ def make_xbrl_extract_node(
                 statement_docs.append({"statement_type": st_type, "data": st_data})
 
         try:
-            from gotham.infrastructure.xbrl.presentation import (
-                build_sec_presentation_snapshot,
-            )
-
-            sec_presentation = build_sec_presentation_snapshot(
+            sec_presentation = sec_sources().build_sec_presentation_snapshot(
                 extracted_xbrl=extracted,
                 statement_docs=statement_docs,
             )

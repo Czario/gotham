@@ -175,7 +175,7 @@ def _load_stored_rev_cost_members(
     if norm_service is None or not cik:
         return rev_stored, cost_stored
     try:
-        from gotham.infrastructure.storage.mongo.normalization_repos import (
+        from gotham.domain.concepts.row_identity import (
             is_polluted_path,
         )
 

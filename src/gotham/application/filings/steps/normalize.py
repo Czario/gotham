@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any, Callable
+from gotham.application.sec_sources import sec_sources
 
 logger = logging.getLogger(__name__)
 
@@ -50,11 +51,7 @@ def make_normalize_node(norm_service: Any) -> Callable[[dict], dict]:
         sec_pres = state.get("sec_presentation")
         if not sec_pres and statement_docs:
             try:
-                from gotham.infrastructure.xbrl.presentation import (
-                    build_sec_presentation_snapshot,
-                )
-
-                sec_pres = build_sec_presentation_snapshot(
+                sec_pres = sec_sources().build_sec_presentation_snapshot(
                     statement_docs=statement_docs
                 )
             except Exception:

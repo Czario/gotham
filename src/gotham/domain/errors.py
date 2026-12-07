@@ -12,6 +12,8 @@ switches them to ``is_retryable``.
 
 from __future__ import annotations
 
+from typing import NoReturn
+
 
 class GothamError(Exception):
     """Base class of every deliberate gotham error."""
@@ -116,3 +118,16 @@ class StoredHierarchyChangedError(DataIntegrityError):
             "retry to plan against the current rows"
         )
         self.statements = sorted(statements)
+
+
+class SignVerificationError(ValueError):
+    """The source cell cannot establish the value's displayed sign.
+
+    Raised by the SEC HTML verification gate (and by
+    :func:`reject_unverified_value`); a ``ValueError`` as it has always been.
+    """
+
+
+def reject_unverified_value(description: str) -> NoReturn:
+    """Refuse a value that has no verified SEC HTML cell."""
+    raise SignVerificationError(f"{description} has no verified SEC HTML cell")

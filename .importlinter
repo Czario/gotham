@@ -32,35 +32,13 @@ ignore_imports =
     gotham.application.normalization.duplicate_prevention -> gotham.infrastructure.storage.mongo.normalization_repos
     gotham.application.normalization.quarterly -> gotham.infrastructure.config.normalization
     gotham.application.normalization.quarterly -> gotham.infrastructure.storage.mongo.normalization_repos
-    gotham.application.normalization.restatements.backfill -> gotham.infrastructure.documents.mda
-    gotham.application.normalization.restatements.backfill -> gotham.infrastructure.verification.sec_html_gate
     gotham.application.normalization.restatements.evidence -> gotham.infrastructure.llm.factory
     gotham.application.normalization.service -> gotham.infrastructure.config.normalization
     gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.normalization_repos
     gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.processing_tracker
-    gotham.application.normalization.service -> gotham.infrastructure.verification.sec_html_gate
     # S3.12 moves: filings pipeline & legacy ADK runner call infra/application directly -> Stage 4 ports (C1/C4/C6/C7/C8)
-    gotham.application.filings.agents.breakdowns.agent -> gotham.infrastructure.storage.mongo.normalization_repos
-    gotham.application.filings.agents.html_extract.agent -> gotham.infrastructure.storage.mongo.normalization_repos
-    gotham.application.filings.pipeline -> gotham.infrastructure.config.filings
-    gotham.application.filings.steps.decide -> gotham.infrastructure.config.filings
-    gotham.application.filings.steps.guidance -> gotham.infrastructure.config.filings
-    gotham.application.filings.steps.guidance -> gotham.infrastructure.storage.mongo.filings_guidance
-    gotham.application.filings.steps.hierarchy -> gotham.infrastructure.storage.mongo.normalization_repos
-    gotham.application.filings.steps.normalize -> gotham.infrastructure.xbrl.presentation
-    gotham.application.filings.steps.persist -> gotham.infrastructure.config.filings
-    gotham.application.filings.steps.persist -> gotham.infrastructure.verification.sec_html_gate
-    gotham.application.filings.steps.xbrl_extract -> gotham.infrastructure.documents.mda
-    gotham.application.filings.steps.xbrl_extract -> gotham.infrastructure.xbrl.presentation
-    gotham.application.filings.tools.filing -> gotham.infrastructure.config.mongodb
-    gotham.application.filings.tools.filing -> gotham.infrastructure.sec.submissions
-    gotham.application.filings.tools.hierarchy -> gotham.infrastructure.xbrl.presentation
-    gotham.application.filings.tools.html_table -> gotham.infrastructure.documents.mda
-    gotham.application.filings.tools.html_table -> gotham.infrastructure.verification.sec_html_gate
-    gotham.application.filings.tools.xbrl -> gotham.infrastructure.xbrl.statement_processor
     # S3.13 moves: earnings pipeline calls infra/application directly -> Stage 4 ports (C1/C4/C5/C7/C8/C9)
     # S3.14 moves: shared use cases call infra directly -> Stage 4 ports (C1/C4/C6/C14)
-    gotham.application.xbrl_ingest.q4 -> gotham.infrastructure.verification.sec_html_gate
     # S3.15 moves: earnings backfill calls CLI helpers directly -> Stage 4 (C13)
 
 [importlinter:contract:domain-is-pure]
@@ -143,33 +121,14 @@ ignore_imports =
     gotham.application.normalization.quarterly -> gotham.infrastructure.config.normalization
     gotham.application.normalization.quarterly -> gotham.infrastructure.storage.mongo.normalization_repos
     gotham.application.normalization.quarterly -> pymongo
-    gotham.application.normalization.restatements.backfill -> gotham.infrastructure.documents.mda
-    gotham.application.normalization.restatements.backfill -> gotham.infrastructure.verification.sec_html_gate
     gotham.application.normalization.restatements.evidence -> gotham.infrastructure.llm.factory
     gotham.application.normalization.service -> gotham.infrastructure.config.normalization
     gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.normalization_repos
     gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.processing_tracker
-    gotham.application.normalization.service -> gotham.infrastructure.verification.sec_html_gate
     gotham.application.normalization.service -> pymongo
     # S3.12 moves: filings pipeline & legacy ADK runner reach infra I/O transitively -> Stage 4 ports (C1/C4/C6/C7/C8)
-    gotham.application.filings.agents.breakdowns.agent -> gotham.infrastructure.storage.mongo.normalization_repos
-    gotham.application.filings.agents.html_extract.agent -> gotham.infrastructure.storage.mongo.normalization_repos
-    gotham.application.filings.pipeline -> gotham.infrastructure.config.filings
-    gotham.application.filings.steps.decide -> gotham.infrastructure.config.filings
-    gotham.application.filings.steps.guidance -> gotham.infrastructure.config.filings
-    gotham.application.filings.steps.guidance -> gotham.infrastructure.storage.mongo.filings_guidance
-    gotham.application.filings.steps.hierarchy -> gotham.infrastructure.storage.mongo.normalization_repos
-    gotham.application.filings.steps.persist -> gotham.infrastructure.config.filings
-    gotham.application.filings.steps.persist -> gotham.infrastructure.verification.sec_html_gate
-    gotham.application.filings.steps.xbrl_extract -> gotham.infrastructure.documents.mda
-    gotham.application.filings.tools.filing -> gotham.infrastructure.config.mongodb
-    gotham.application.filings.tools.filing -> gotham.infrastructure.sec.submissions
-    gotham.application.filings.tools.html_table -> gotham.infrastructure.documents.mda
-    gotham.application.filings.tools.html_table -> gotham.infrastructure.verification.sec_html_gate
-    gotham.application.filings.tools.xbrl -> gotham.infrastructure.xbrl.statement_processor
     # S3.13 moves: earnings pipeline reaches infra I/O transitively -> Stage 4 ports (C1/C4/C5/C7/C8/C9)
     # S3.14 moves: shared use cases reach pymongo/requests/infra I/O -> Stage 4 ports (C1/C3/C4/C6/C14)
-    gotham.application.xbrl_ingest.q4 -> gotham.infrastructure.verification.sec_html_gate
     # S3.15 moves: earnings backfill reaches CLI I/O transitively -> Stage 4 (C13)
 
 [importlinter:contract:pipelines-are-independent]

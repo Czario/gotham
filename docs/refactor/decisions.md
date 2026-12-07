@@ -9,6 +9,19 @@ One entry per decision: date, decision, reason, alternatives considered.
 The owner asked for the Stage 7 standard: every `.importlinter` ignore list
 empty, and `sec_scraper.py` and `normalization/service.py` split.
 
+**D-142. Filings pipeline behind `FilingsRuntime`; SEC filing sources
+shared behind `SecSources`.** `application/filings/runtime.py`: settings,
+guidance store, filings database, SEC submissions client and statement
+processor factories. `application/sec_sources.py` is used by filings,
+normalization and restatements: the SEC HTML gate (verifier, bundle
+verification, DOM snapshot), locally cached filing HTML and the XBRL
+presentation tree. The adapter is `infrastructure/verification/sec_sources.py`.
+- `SignVerificationError` and `reject_unverified_value` are rules, not I/O.
+  They moved to `domain/errors.py` (the gate re-exports them); the error is
+  still a `ValueError`.
+- The polluted-path helpers already lived in `domain/concepts/row_identity`;
+  filings modules now import them from there, not through the Mongo repos.
+
 **D-141. Earnings pipeline behind `EarningsRuntime`; its raw reads go through a
 `DocumentDatabase` port.** `application/earnings/runtime.py` holds the
 settings (a protocol the config module satisfies), the value store and

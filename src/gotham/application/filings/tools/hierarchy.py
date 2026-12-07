@@ -17,6 +17,7 @@ from gotham.domain.concepts.segmentation import (
     build_parent_specific_segmentation_header,
 )
 from gotham.domain.periods.fiscal import is_annual_form
+from gotham.application.sec_sources import sec_sources
 
 
 def _concept_tokens(concept: Optional[str], label: Optional[str] = None) -> set[str]:
@@ -204,11 +205,9 @@ def build_unified_hierarchy_tools(
     def _format_sec_presentation_tree() -> str:
         if not sec_presentation:
             return ""
-        from gotham.infrastructure.xbrl.presentation import (
-            format_sec_presentation_tree,
+        sec_str = sec_sources().format_sec_presentation_tree(
+            sec_presentation, statement_type
         )
-
-        sec_str = format_sec_presentation_tree(sec_presentation, statement_type)
         return "" if sec_str.startswith("No raw SEC") else sec_str
 
     def _format_hierarchy_diff() -> str:

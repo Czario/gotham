@@ -28,6 +28,10 @@ from gotham.domain.periods.fiscal import ANNUAL_REPORT_FORMS
 from gotham.domain.errors import ConfigError
 from gotham.infrastructure.config.settings import require_chromium_sandbox
 from gotham.infrastructure.config.settings import sec_user_agent_or
+from gotham.domain.errors import (  # noqa: F401  (re-export, D-140)
+    SignVerificationError,
+    reject_unverified_value,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -61,10 +65,6 @@ def strip_sec_cdn_telemetry(html: str) -> str:
     if not html:
         return html
     return _SEC_CDN_TELEMETRY_TAIL.sub("", html, count=1)
-
-
-class SignVerificationError(ValueError):
-    """The source cell cannot establish the value's displayed sign."""
 
 
 _SNAPSHOT_CACHE_LOCK = threading.Lock()
@@ -853,10 +853,6 @@ def render_filing_dom_snapshot(html: str) -> dict[str, Any]:
         image_urls=set(),
         document_url="https://www.sec.gov/filing.html",
     )
-
-
-def reject_unverified_value(description: str) -> None:
-    raise SignVerificationError(f"{description} has no verified SEC HTML cell")
 
 
 @dataclass(frozen=True)

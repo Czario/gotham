@@ -759,9 +759,9 @@ def _stored_rows_for(
     if not callable(resolver):
         return [], {}, set(), {}, {}
     repo: Any = resolver(getattr(bundle, "form_type", None))
-    from gotham.infrastructure.storage.mongo.normalization_repos import (
+    from gotham.domain.concepts.row_identity import (
         is_polluted_path,
-        _POLLUTED_PATH_RX,
+        POLLUTED_PATH_RX as _POLLUTED_PATH_RX,
     )
 
     try:
@@ -1188,7 +1188,7 @@ def make_hierarchy_agent_node(
             # Require a valid non-polluted path on stored rows AND check dimensional
             # identity by (parent_concept, concept) so unplaced (path=None) rows or
             # existing members appearing under a new parent always run the agent.
-            from gotham.infrastructure.storage.mongo.normalization_repos import (
+            from gotham.domain.concepts.row_identity import (
                 is_polluted_path as _is_polluted,
             )
 
