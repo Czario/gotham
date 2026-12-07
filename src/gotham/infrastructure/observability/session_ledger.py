@@ -11,25 +11,59 @@ Two uses:
 
 The real scraper keeps its authoritative de-duplication in MongoDB (the
 existing-filing check); the session ledger is what makes the *headless batch*
-resumable and gives every run a durable summary.  Writes are lock-protected
-because companies can be processed in parallel threads.
+resumable and gives every run a durable summary.
+
+CONC-3 (D-105): writes are process-safe (one locked ``O_APPEND`` write per
+line, ``jsonl.append_line``); the resume index reads new complete lines on
+every query, so saves by other processes count; a save counts for resume only
+when it was made by the same pipeline version (``resume_version``).
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import threading
 import uuid
+from functools import lru_cache
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
 from gotham.infrastructure.config.settings import env_str
+from gotham.infrastructure.observability.jsonl import append_line, read_complete_lines
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_STATE_DIR = ".filings_agent"
+
+
+def _digest_sources(roots: list[Path]) -> str:
+    h = hashlib.sha256()
+    for root in roots:
+        for file in sorted(root.rglob("*.py")):
+            h.update(str(file.relative_to(root)).encode("utf-8"))
+            h.update(b"\0")
+            h.update(file.read_bytes())
+            h.update(b"\0")
+    return h.hexdigest()[:16]
+
+
+@lru_cache(maxsize=1)
+def resume_version() -> str:
+    """Digest of the filings pipeline source: its steps, agents, prompts and
+    tools (``application/filings``) and its rules (``domain/filings``). A filing
+    saved by another version is processed again on resume."""
+    import gotham.application.filings as app_filings
+    import gotham.domain.filings as domain_filings
+
+    roots = [
+        Path(m.__file__).parent
+        for m in (app_filings, domain_filings)
+        if m.__file__ is not None
+    ]
+    return _digest_sources(roots)
 
 
 def default_session_path() -> str:
@@ -44,7 +78,9 @@ class RunSession:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
-        self._index: Optional[dict[str, str]] = None
+        # accession -> (latest status, resume version of that record)
+        self._index: dict[str, tuple[str, Optional[str]]] = {}
+        self._offset = 0
 
     # ── writing ────────────────────────────────────────────────────────────
     def record(self, event: str, **fields: Any) -> dict:
@@ -55,15 +91,10 @@ class RunSession:
             **fields,
         }
         line = json.dumps(entry, default=str, ensure_ascii=False)
-        with self._lock:
-            try:
-                with self.path.open("a", encoding="utf-8") as fh:
-                    fh.write(line + "\n")
-            except OSError as exc:  # session logging is best-effort
-                logger.warning("session write failed (%s): %s", self.path, exc)
-            accession = entry.get("accession_number")
-            if accession and entry.get("status") and self._index is not None:
-                self._index[str(accession)] = str(entry["status"])
+        try:
+            append_line(self.path, line)
+        except OSError as exc:  # session logging is best-effort
+            logger.warning("session write failed (%s): %s", self.path, exc)
         return entry
 
     def record_filing(
@@ -74,6 +105,7 @@ class RunSession:
         status: str,
         **fields: Any,
     ) -> dict:
+        fields.setdefault("resume_version", resume_version())
         return self.record(
             "filing",
             cik=str(cik) if cik is not None else None,
@@ -100,30 +132,47 @@ class RunSession:
                 continue
         return out
 
-    def _ensure_index(self) -> dict[str, str]:
-        if self._index is None:
-            index: dict[str, str] = {}
-            for rec in self.records():
+    def _ensure_index(self) -> dict[str, tuple[str, Optional[str]]]:
+        """The index, brought up to date with lines added since the last call
+        (by this process or any other)."""
+        with self._lock:
+            lines, offset = read_complete_lines(self.path, self._offset)
+            if offset < self._offset:  # file replaced: rebuild
+                self._index = {}
+            self._offset = offset
+            for line in lines:
+                try:
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
                 accession = rec.get("accession_number")
                 status = rec.get("status")
                 if accession and status:
-                    index[str(accession)] = str(status)
-            self._index = index
-        return self._index
+                    self._index[str(accession)] = (
+                        str(status),
+                        rec.get("resume_version"),
+                    )
+            return self._index
+
+    def _saved_now(self, entry: tuple[str, Optional[str]]) -> bool:
+        status, version = entry
+        return status == "saved" and version == resume_version()
 
     def saved_accessions(self) -> set[str]:
-        """Accessions whose latest recorded status is ``saved``."""
-        return {a for a, status in self._ensure_index().items() if status == "saved"}
+        """Accessions whose latest record is ``saved`` by this pipeline version."""
+        return {a for a, e in self._ensure_index().items() if self._saved_now(e)}
 
     def is_saved(self, accession_number: Optional[str]) -> bool:
         if not accession_number:
             return False
-        return self._ensure_index().get(str(accession_number)) == "saved"
+        entry = self._ensure_index().get(str(accession_number))
+        return entry is not None and self._saved_now(entry)
 
     def latest_status(self, accession_number: Optional[str]) -> Optional[str]:
         if not accession_number:
             return None
-        return self._ensure_index().get(str(accession_number))
+        entry = self._ensure_index().get(str(accession_number))
+        return entry[0] if entry else None
 
     def summary(self) -> dict:
         """Counts by status plus the company records."""
