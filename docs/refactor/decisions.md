@@ -9,6 +9,27 @@ One entry per decision: date, decision, reason, alternatives considered.
 The owner asked for the Stage 7 standard: every `.importlinter` ignore list
 empty, and `sec_scraper.py` and `normalization/service.py` split.
 
+**D-145. `sec_scraper.py` split. No behavior change.** The entry module (5,228
+lines → 245) keeps `main`, the mode choice and `load_statement_cli`.
+`SECDataScraperApp` is in `scraper_app.py` plus eight `scraper_*` mixins; the
+command line is in nine `cli_*` modules. All in `interface/cli/`, so the
+run-log directory (relative to `__file__`) does not move.
+- `main` (1,135 lines) is now parse → validate → set up → dispatch.
+  `process_financial_statements_enhanced` (500 lines) is enrich → extract
+  (XBRL, HTML fallback) → prepare → write through the filing agent.
+- The three copies of the app constructor call are one
+  `cli_app.build_scraper_app`.
+- 50 of 54 functions are AST-identical to the original; the other four are
+  `main`, the statement method, the mixed-forms runner (constructor calls) and
+  one that lost a needless `f` prefix. Ruff and basedpyright baseline entries
+  moved with the code; none were added.
+- Tests that patched names on `sec_scraper` now patch the module that uses
+  them.
+- Not done: `process_company` (350 lines) and `process_single_filing_from_url`
+  (215 lines) were moved whole. Several new modules have low coverage floors
+  (`scraper_filing.py` 5.9%); those paths were already untested inside the old
+  file.
+
 **D-144. `normalization/service.py` split by responsibility. No behavior
 change.** `FinancialNormalizationService` (4,500 lines) keeps construction,
 repository selection and the batch sync. Seven mixins hold the rest:

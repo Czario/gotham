@@ -84,10 +84,10 @@ def test_build_guidance_only_graph_runs_only_guidance_even_when_disabled(monkeyp
 
 def test_sec_scraper_cli_accepts_both_guidance_only_spellings():
     """Both --guidence-only and --guidance-only must parse cleanly and pass guidance_only=True."""
-    from gotham.interface.cli import sec_scraper as sec_scraper_cli
+    from gotham.interface.cli import cli_app, sec_scraper as sec_scraper_cli
 
     for flag in ("--guidence-only", "--guidance-only"):
-        with patch.object(sec_scraper_cli, "SECDataScraperApp") as app_cls:
+        with patch.object(cli_app, "SECDataScraperApp") as app_cls:
             app = app_cls.return_value
             app.setup_database.return_value = True
             app.process_multiple_companies.return_value = {

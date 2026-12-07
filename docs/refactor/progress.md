@@ -4,7 +4,7 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
-## 2026-12-07: Architecture finish (owner: "first do it, split properly"), in progress
+## 2026-12-07: Architecture finish (owner: "first do it, split properly"), done
 
 Goal: every `.importlinter` ignore list empty (Stage 7 standard), and split
 `interface/cli/sec_scraper.py` and `application/normalization/service.py`.
@@ -18,7 +18,11 @@ Mechanism: D-140 (installed slots, `install_runtime`). One commit per step,
 | Filings runtime + shared SEC sources (D-142) | done | 8 + 10 + 0 = 18 |
 | Normalization runtime (D-143): **all exemptions gone** | done | 0 + 0 + 0 = 0 |
 | `normalization/service.py` split, 4,527 → 557 lines + 7 mixins (D-144) | done | 0 |
-| `sec_scraper.py` split | next | 0 |
+| `sec_scraper.py` split, 5,228 → 245 lines + app mixins and `cli_*` modules (D-145) | done | 0 |
+
+Gate: `make check: OK`; hermetic 2673 passed, 3 skipped; TOTAL 73.9%
+(floor 73.9%); import-linter 5 kept, 0 ignored imports; integration 54 passed,
+2 skipped; e2e 19 passed. Nothing pushed.
 
 ## 2026-12-07: Completion pass (owner: "complete all"), done
 
@@ -48,12 +52,7 @@ skipped; e2e 19 passed; pip-audit clean; `make eval` 5 passed. Nothing
 pushed.
 
 **Next (owner follow-ups):**
-- F2 remainder: 64 distinct application/harness → infrastructure imports,
-  in the earnings, filings and normalization pipelines and the harness loops
-  (D-138).
-- F10 remainder: `interface/cli/sec_scraper.py` (5,228 lines) and
-  `application/normalization/service.py` (4,530 lines), together with the
-  F2 remainder (D-139).
+- F2 and F10 remainders: done (D-140…D-145).
 - Owner actions:
   - Rotate the DeepSeek key committed in `env.example` (`1819290`) before
     any push.

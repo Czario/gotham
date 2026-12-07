@@ -385,7 +385,7 @@ def test_fa1_restore_puts_everything_back():
 def test_fa1_cli_passes_apply_and_prints_the_diff(extra, capsys):
     from unittest.mock import patch
 
-    from gotham.interface.cli import sec_scraper as cli
+    from gotham.interface.cli import cli_app, sec_scraper as cli
 
     calls = []
 
@@ -408,7 +408,7 @@ def test_fa1_cli_passes_apply_and_prints_the_diff(extra, capsys):
         }
 
     with (
-        patch.object(cli, "SECDataScraperApp") as app_cls,
+        patch.object(cli_app, "SECDataScraperApp") as app_cls,
         patch(
             "gotham.application.filings.agents.fix_hierarchy.agent.fix_company_statement_hierarchy",
             fake_fix,

@@ -76,10 +76,17 @@ there. The hard rules:
 - **Tests stay offline by default.** Anything that needs network, Mongo or Redis is marked
   with `requires_network` or `requires_database` (see `pytest.ini`).
 
+### Wiring
+
+Application and harness code get adapters from installed slots (`runtime.py` modules),
+filled by `gotham.interface.composition.install_runtime()`. Every entry point calls it
+first. Need a new adapter? Add it to a port; do not add an import-linter exemption (D-140).
+
 ### Entry points
 
 Console script names never change (`pyproject.toml` `[project.scripts]`): `main` and
-`load-statement` (`interface/cli/sec_scraper.py`), `sec-scraper-worker`
+`load-statement` (`interface/cli/sec_scraper.py`; steps in `cli_*.py`, the app in
+`scraper_*.py`), `sec-scraper-worker`
 (`interface/workers/xbrl_worker.py`), `filings-agent` (`interface/cli/filings_cli.py`),
 `earnings*` (`interface/cli/earnings*.py`, `interface/workers/earnings_worker.py`). The
 Docker `worker` target runs `python -m gotham.interface.workers.run_all`, which starts
