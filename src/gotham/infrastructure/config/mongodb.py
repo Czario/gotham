@@ -3,7 +3,6 @@
 
 from pymongo import MongoClient, ASCENDING, DESCENDING
 from pymongo.database import Database
-from datetime import datetime
 import os
 from typing import Optional
 
@@ -264,45 +263,3 @@ def ensure_filing_metadata_collection(db):
     for index_spec, options in config["indexes"]:
         collection.create_index(index_spec, **options)
     return collection
-
-
-def setup_database_schema(db):
-    """
-    Set up MongoDB collections with proper indexing and schema validation
-
-    Args:
-        db: MongoDB database instance
-
-    Returns:
-        bool: True if setup was successful, False otherwise
-    """
-    try:
-        # Set up each collection with validation schema and indexes
-        for collection_name, config in COLLECTIONS_CONFIG.items():
-            # Create collection with validation schema if it doesn't exist
-            if collection_name not in db.list_collection_names():
-                db.create_collection(collection_name, validator=config["validator"])
-                print(f"Created collection: {collection_name}")
-            else:
-                # Update validation schema for existing collection
-                try:
-                    db.command(
-                        {"collMod": collection_name, "validator": config["validator"]}
-                    )
-                    print(f"Updated validation schema for: {collection_name}")
-                except Exception as e:
-                    print(
-                        f"Warning: Could not update validation for {collection_name}: {e}"
-                    )
-
-            # Create indexes
-            collection = db[collection_name]
-            # Indexes are managed by create-indexes.js in admin_backend
-            # No auto-creation here.
-
-        print("Database schema setup completed successfully")
-        return True
-
-    except Exception as e:
-        print(f"Error setting up database schema: {e}")
-        return False

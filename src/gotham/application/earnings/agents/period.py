@@ -23,7 +23,7 @@ import re
 from datetime import date
 from typing import Any
 
-from gotham.harness.loop.earnings_loop import run_agent_loop, AgentProviderError
+from gotham.harness.loop.earnings_loop import run_agent_loop
 from gotham.application.earnings.tools import build_pi_tools
 from gotham.application.earnings.state import EarningsAgentState
 from gotham.domain.earnings.period import (  # moved (S3.3); same objects

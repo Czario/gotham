@@ -8,7 +8,6 @@ dependencies = [
     "requests>=2.31.0",
     "pymongo>=4.6.0",
     "pandas>=2.0.0",
-    "openpyxl>=3.1.5",
     # Arelle XBRL processing library with all optional dependencies
     "arelle-release[Crypto,DB,EFM,ObjectMaker,WebServer]>=2.41.4",
     "python-dateutil>=2.9.0.post0",
@@ -31,7 +30,6 @@ dependencies = [
     "pydantic>=2.8.0",
     "lxml>=5.2.0",
     # imported directly by src/gotham (were only transitive; F9, D-120)
-    "numpy>=2.2",
     "opentelemetry-api>=1.45",
     "opentelemetry-sdk>=1.45",
     "pypdfium2>=5.15",
@@ -92,3 +90,11 @@ data_file = ".coverage"
 [tool.coverage.report]
 skip_empty = true
 precision = 1
+
+# deptry (run: `uv run --with deptry deptry src`, D-129). These are used at
+# runtime only, so the import scan cannot see them:
+#   litellm    - loaded by ADK's LiteLlm adapter (infrastructure/llm/litellm_models.py)
+#   lxml       - BeautifulSoup's parser, passed by name ("lxml")
+#   zstandard  - lets the Ollama client advertise zstd (D-57, provider goldens)
+[tool.deptry.per_rule_ignores]
+DEP002 = ["litellm", "lxml", "zstandard"]

@@ -111,16 +111,6 @@ for _cls in _EQUIVALENCE_CLASSES:
         _CANONICAL[_variant] = _canon
 
 
-def all_equivalence_classes():
-    """Return every equivalence class as a tuple (canonical concept first).
-
-    Public accessor for ``_EQUIVALENCE_CLASSES`` so consumers (e.g. the
-    canonical-concept migration script) can iterate the full mapping without
-    touching the private module variable.
-    """
-    return tuple(_EQUIVALENCE_CLASSES)
-
-
 def canonical_concept(concept: str) -> str:
     """Return the canonical concept name for an equivalence class.
 
@@ -129,12 +119,6 @@ def canonical_concept(concept: str) -> str:
     if not concept:
         return concept
     return _CANONICAL.get(concept, concept)
-
-
-def is_canonicalized(concept: str) -> bool:
-    """True if the concept belongs to a known equivalence class (i.e. its
-    canonical form differs from itself)."""
-    return concept in _CANONICAL and _CANONICAL[concept] != concept
 
 
 def equivalence_class(concept: str) -> tuple:

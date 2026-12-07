@@ -1,12 +1,11 @@
-"""Characterization: the Arelle log filter (C11f, DUP-18). Both copies (URL
-detector, XBRL parser) drop the same messages; recorded before they became
-``infrastructure/xbrl/arelle_logging.py`` (D-66)."""
+"""Characterization: the Arelle log filter (C11f, DUP-18). The two copies (URL
+detector, XBRL parser) became ``infrastructure/xbrl/arelle_logging.py``
+(D-66); the old modules' re-exports went in the dead-code sweep (D-129)."""
 
 from __future__ import annotations
 
 import logging
 
-import pytest
 
 MESSAGES = {
     "ix11.10.1.2:invalidTransformation in fact": False,
@@ -19,14 +18,12 @@ MESSAGES = {
 }
 
 
-@pytest.mark.parametrize(
-    "module",
-    ["gotham.infrastructure.sec.url_detector", "gotham.infrastructure.xbrl.parser"],
-)
-def test_filter_drops_the_noisy_messages(module):
-    import importlib
+def test_filter_drops_the_noisy_messages():
+    """The single filter both the URL detector and the parser install."""
+    from gotham.infrastructure.xbrl.arelle_logging import (
+        ArelleTransformationWarningFilter as cls,
+    )
 
-    cls = importlib.import_module(module).ArelleTransformationWarningFilter
     for msg, kept in MESSAGES.items():
         record = logging.LogRecord("arelle", logging.WARNING, "f", 1, msg, None, None)
         assert cls().filter(record) is kept, msg

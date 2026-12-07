@@ -473,43 +473,10 @@ class SECAPIClient:
 
         return self._make_request(url)
 
-    def search_companies(self, query: str) -> List[Dict]:
-        """
-        Search for companies (Note: This is a placeholder - SEC doesn't provide direct search)
-        In a real implementation, you might use company tickers API or maintain your own index
-        """
-        # This would require a different approach, possibly using company tickers endpoint
-        # or maintaining a local search index
-        logger.debug(
-            f"Company search not directly available via SEC API for query: {query}"
-        )
-        return []
-
     def validate_cik(self, cik: str) -> bool:
         """Validate if a CIK exists by attempting to fetch submissions"""
         company_info, _ = self.get_company_submissions(cik)
         return company_info is not None
-
-    def get_filing_documents(self, cik: str, accession_number: str) -> Optional[Dict]:
-        """
-        Get filing documents for a specific filing
-
-        Args:
-            cik: Company CIK
-            accession_number: Filing accession number
-
-        Returns:
-            Filing documents data
-        """
-        # Remove dashes from accession number for URL
-        accession_clean = accession_number.replace("-", "")
-        cik_formatted = str(cik).zfill(10)
-
-        url = f"{self.BASE_URL}/submissions/CIK{cik_formatted}.json"
-
-        # For now, this returns the submissions data
-        # In a full implementation, you might want to fetch specific filing documents
-        return self._make_request(url)
 
     def download_html_filing(
         self,

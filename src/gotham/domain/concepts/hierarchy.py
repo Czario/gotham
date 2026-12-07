@@ -4,7 +4,7 @@ Hierarchy management using Materialized Path + Lexicographic Order Keys.
 
 import logging
 import string
-from typing import Dict, List, Optional, Tuple, Any
+from typing import List, Optional
 from collections import defaultdict
 
 logger = logging.getLogger(__name__)
@@ -185,92 +185,6 @@ class HierarchyManager:
 
         return result
 
-    def _generate_path_for_position(
-        self, level_stack: List, current_level: int, source_order: int
-    ) -> str:
-        """
-        Generate materialized path for current item using source order for consistency.
-
-        Args:
-            level_stack: Stack of parent information at each level
-            current_level: Current level (0-based)
-            source_order: Order from source data
-
-        Returns:
-            Materialized path like "001", "001.002", "001.002.003"
-        """
-        # Ensure source_order is integer
-        if isinstance(source_order, float):
-            source_order = int(source_order)
-
-        if current_level == 0:
-            # Root level item - use source order + 1 (to start from 001)
-            parent_path = ""
-            current_part = f"{source_order + 1:03d}"
-        else:
-            # Try to get parent path from immediate parent level
-            parent_level = current_level - 1
-
-            if (
-                parent_level < len(level_stack)
-                and level_stack[parent_level] is not None
-                and "path" in level_stack[parent_level]
-            ):
-                # Normal case: parent exists at expected level
-                parent_path = level_stack[parent_level]["path"]
-            else:
-                # Handle orphaned nodes or missing parent levels
-                parent_path = self._find_best_parent_path(level_stack, current_level)
-
-            # For child items, use source order + 1 within the parent context
-            current_part = f"{source_order + 1:03d}"
-
-        # Combine with parent path
-        if parent_path:
-            return f"{parent_path}.{current_part}"
-        else:
-            return current_part
-
-    def _generate_path(self, level_stack: List, current_level: int) -> str:
-        """
-        Generate materialized path for current item.
-        Handles nodes that may not have parents (orphaned) or children (leaf nodes).
-
-        Args:
-            level_stack: Stack of parent information at each level
-            current_level: Current level (0-based)
-
-        Returns:
-            Materialized path like "001", "001.002", "001.002.003"
-        """
-        if current_level == 0:
-            # Root level item - no parent needed
-            parent_path = ""
-        else:
-            # Try to get parent path from immediate parent level
-            parent_level = current_level - 1
-
-            if (
-                parent_level < len(level_stack)
-                and level_stack[parent_level] is not None
-                and "path" in level_stack[parent_level]
-            ):
-                # Normal case: parent exists at expected level
-                parent_path = level_stack[parent_level]["path"]
-            else:
-                # Handle orphaned nodes or missing parent levels
-                parent_path = self._find_best_parent_path(level_stack, current_level)
-
-        # Generate new path component for current level
-        next_number = self._get_next_path_number(parent_path)
-        current_part = f"{next_number:03d}"  # Zero-padded 3 digits
-
-        # Combine with parent path
-        if parent_path:
-            return f"{parent_path}.{current_part}"
-        else:
-            return current_part
-
     def _find_best_parent_path(self, level_stack: List, current_level: int) -> str:
         """
         Find the best parent path when direct parent is missing.
@@ -319,42 +233,6 @@ class HierarchyManager:
         self._path_counter[parent_path] += 1
         return self._path_counter[parent_path]
 
-    def _generate_order_key_for_position(self, parent_path: str, position: int) -> str:
-        """
-        Generate lexicographic order key for a specific position among siblings.
-        This ensures consistent ordering based on source data order.
-
-        Args:
-            parent_path: Path of the parent (empty string for root level)
-            position: Position/order from source data
-
-        Returns:
-            Order key like "a", "b", "c", etc. based on position
-        """
-        # Convert position to integer in case it's a float
-        if isinstance(position, float):
-            position = int(position)
-
-        if position < 0:
-            position = 0
-
-        # Convert position to lexicographic key
-        if position < 26:
-            # Single character: a-z
-            return chr(ord("a") + position)
-        elif position < 702:  # 26 + 26*26 = 702
-            # Two characters: aa-zz
-            first_char = chr(ord("a") + (position - 26) // 26)
-            second_char = chr(ord("a") + (position - 26) % 26)
-            return first_char + second_char
-        else:
-            # Three characters for larger positions
-            pos = position - 702
-            first_char = chr(ord("a") + pos // (26 * 26))
-            second_char = chr(ord("a") + (pos // 26) % 26)
-            third_char = chr(ord("a") + pos % 26)
-            return first_char + second_char + third_char
-
     def _generate_order_key(self, parent_path: str) -> str:
         """
         Generate lexicographic order key for siblings.
@@ -391,82 +269,12 @@ class HierarchyManager:
                 for char in self.ORDER_CHARS:
                     yield prefix + char
 
-    def get_hierarchy_level(self, path: str) -> int:
-        """Get hierarchy level from path."""
-        if not path:
-            return 0
-        return len(path.split(".")) - 1
-
     def get_parent_path(self, path: str) -> Optional[str]:
         """Get parent path from child path."""
         if not path or "." not in path:
             return None
         parts = path.split(".")
         return ".".join(parts[:-1])
-
-    def get_children_pattern(self, parent_path: str) -> str:
-        """Get regex pattern to find direct children."""
-        if not parent_path:
-            return "^[^.]+$"  # Root level items
-        return f"^{parent_path}\\.[^.]+$"  # Direct children only
-
-    def get_descendants_pattern(self, ancestor_path: str) -> str:
-        """Get regex pattern to find all descendants."""
-        return f"^{ancestor_path}\\."
-
-    def insert_item_after(self, target_order_key: str, parent_path: str = "") -> str:
-        """
-        Generate order key for inserting an item after target.
-
-        Args:
-            target_order_key: Order key of the item to insert after
-            parent_path: Parent path for sibling context
-
-        Returns:
-            New order key that sorts after target_order_key
-        """
-        used_keys = self._order_usage[parent_path]
-
-        # Find the next item after target to determine insertion point
-        sorted_keys = sorted([k for k in used_keys if k > target_order_key])
-
-        if not sorted_keys:
-            # Insert at end - generate next key after target
-            new_key = self._increment_order_key(target_order_key)
-        else:
-            # Insert between target and next item
-            next_key = sorted_keys[0]
-            new_key = self._generate_between_keys(target_order_key, next_key)
-
-        used_keys.add(new_key)
-        return new_key
-
-    def insert_item_before(self, target_order_key: str, parent_path: str = "") -> str:
-        """
-        Generate order key for inserting an item before target.
-
-        Args:
-            target_order_key: Order key of the item to insert before
-            parent_path: Parent path for sibling context
-
-        Returns:
-            New order key that sorts before target_order_key
-        """
-        used_keys = self._order_usage[parent_path]
-
-        # Find the previous item before target
-        sorted_keys = sorted([k for k in used_keys if k < target_order_key])
-
-        if not sorted_keys:
-            # Insert at beginning
-            new_key = self._decrement_order_key(target_order_key)
-        else:
-            # Insert between previous and target
-            prev_key = sorted_keys[-1]
-            new_key = self._generate_between_keys(prev_key, target_order_key)
-
-        used_keys.add(new_key)
-        return new_key
 
     def _increment_order_key(self, order_key: str) -> str:
         """Generate next order key after given key."""
@@ -507,152 +315,6 @@ class HierarchyManager:
 
         # Fallback: append to key1
         return key1 + "m"  # Use middle character
-
-    def validate_hierarchy_structure(
-        self, hierarchy_data: List[dict]
-    ) -> Dict[str, Any]:
-        """
-        Validate hierarchy structure and identify potential issues.
-
-        Args:
-            hierarchy_data: List of hierarchy items with path and level info
-
-        Returns:
-            Dictionary with validation results and statistics
-        """
-        stats = {
-            "total_items": len(hierarchy_data),
-            "root_items": 0,
-            "orphaned_items": [],
-            "leaf_items": 0,
-            "level_distribution": defaultdict(int),
-            "max_depth": 0,
-            "path_conflicts": [],
-        }
-
-        path_to_items = defaultdict(list)
-        level_items = defaultdict(list)
-
-        for item in hierarchy_data:
-            path = item.get("path", "")
-            level = item.get("hierarchy_level", item.get("level", 0))
-            has_parent = item.get("has_parent", False)
-
-            # Track statistics
-            stats["level_distribution"][level] += 1
-            stats["max_depth"] = max(stats["max_depth"], level)
-
-            # Track path usage
-            path_to_items[path].append(item)
-            level_items[level].append(item)
-
-            # Identify root items
-            if level == 0 or not has_parent:
-                stats["root_items"] += 1
-
-            # Identify orphaned items (high level but no proper parent path)
-            if level > 0 and not has_parent:
-                stats["orphaned_items"].append(
-                    {
-                        "concept": item.get("concept", "unknown"),
-                        "level": level,
-                        "path": path,
-                        "expected_parent_level": level - 1,
-                    }
-                )
-
-        # Check for path conflicts
-        for path, items in path_to_items.items():
-            if len(items) > 1:
-                stats["path_conflicts"].append(
-                    {
-                        "path": path,
-                        "count": len(items),
-                        "concepts": [item.get("concept", "unknown") for item in items],
-                    }
-                )
-
-        # Identify leaf items (items with no children)
-        all_paths = set(path_to_items.keys())
-        for path in all_paths:
-            has_children = any(
-                child_path.startswith(path + ".")
-                for child_path in all_paths
-                if child_path != path
-            )
-            if not has_children:
-                stats["leaf_items"] += 1
-
-        return stats
-
-    def get_orphaned_nodes(self, hierarchy_data: List[dict]) -> List[dict]:
-        """
-        Get list of nodes that don't have proper parents.
-
-        Args:
-            hierarchy_data: List of hierarchy items
-
-        Returns:
-            List of orphaned nodes
-        """
-        orphaned = []
-        path_exists = set()
-
-        # First pass: collect all existing paths
-        for item in hierarchy_data:
-            path_exists.add(item.get("path", ""))
-
-        # Second pass: find orphaned nodes
-        for item in hierarchy_data:
-            path = item.get("path", "")
-            level = item.get("hierarchy_level", item.get("level", 0))
-
-            if level > 0:  # Not a root node
-                parent_path = self.get_parent_path(path)
-                if parent_path and parent_path not in path_exists:
-                    orphaned.append(
-                        {
-                            "item": item,
-                            "missing_parent_path": parent_path,
-                            "reason": "Parent path does not exist",
-                        }
-                    )
-                elif not item.get("has_parent", False):
-                    orphaned.append(
-                        {
-                            "item": item,
-                            "missing_parent_path": parent_path,
-                            "reason": "No parent found during processing",
-                        }
-                    )
-
-        return orphaned
-
-    def get_leaf_nodes(self, hierarchy_data: List[dict]) -> List[dict]:
-        """
-        Get list of nodes that have no children (leaf nodes).
-
-        Args:
-            hierarchy_data: List of hierarchy items
-
-        Returns:
-            List of leaf nodes
-        """
-        all_paths = {item.get("path", "") for item in hierarchy_data}
-        leaf_nodes = []
-
-        for item in hierarchy_data:
-            path = item.get("path", "")
-            has_children = any(
-                child_path.startswith(path + ".")
-                for child_path in all_paths
-                if child_path != path
-            )
-
-            if not has_children:
-                leaf_nodes.append(item)
-
-        return leaf_nodes
 
     def normalize_hierarchy_levels(
         self, financial_data: List[dict], treat_min_level_as_root: bool = True
@@ -702,30 +364,6 @@ class HierarchyManager:
             f"Normalized hierarchy levels: shifted all levels down by {min_level} (min level {min_level} → 0)"
         )
         return normalized_data
-
-    def build_hierarchy_data_normalized(
-        self, financial_data: List[dict], normalize_levels: bool = True
-    ) -> List[dict]:
-        """
-        Build hierarchy data with optional level normalization for real-world data.
-
-        Args:
-            financial_data: List of financial data items with 'order' and 'level' fields
-            normalize_levels: If True, normalize levels so minimum level becomes 0
-
-        Returns:
-            List of items with added 'path' and 'order_key' fields
-        """
-        # First normalize levels if requested
-        if normalize_levels:
-            processed_data = self.normalize_hierarchy_levels(
-                financial_data, treat_min_level_as_root=True
-            )
-        else:
-            processed_data = financial_data
-
-        # Then build hierarchy normally
-        return self.build_hierarchy_data(processed_data)
 
     def _generate_path_document_order(
         self,

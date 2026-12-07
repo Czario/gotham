@@ -18,17 +18,6 @@ logger = logging.getLogger(__name__)
 _client: Optional[MongoClient] = None
 
 
-def _close_client() -> None:
-    """Close the module-level Mongo client at interpreter shutdown."""
-    global _client
-    if _client is not None:
-        try:
-            _client.close()
-        except Exception:  # noqa: BLE001 — best-effort during shutdown
-            pass
-        _client = None
-
-
 def get_collection() -> Collection:
     """Return the earnings MongoDB collection, reusing the shared client."""
     client = _client if _client is not None else get_mongo_client(MONGODB_URI)

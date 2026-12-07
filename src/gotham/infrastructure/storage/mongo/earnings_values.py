@@ -7,8 +7,6 @@ an atexit handler for clean shutdown.
 
 from __future__ import annotations
 
-import atexit
-import hashlib
 import logging
 import math
 import re

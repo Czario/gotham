@@ -18,7 +18,6 @@
     "init": "()",
     "kind": "class",
     "methods": {
-      "get_cumulative_penalty": "(period_str: str) -> int",
       "get_period_type_description": "(period_name: str) -> str",
       "is_annual_period": "(period_str: str) -> bool",
       "is_cumulative_period": "(period_str: str) -> bool",
@@ -38,9 +37,7 @@
       "get_target_duration_for_form": "(form_type: Optional[str]) -> int",
       "is_period_match": "(period_start: datetime.datetime, period_end: datetime.datetime, target_end: datetime.datetime, actual_duration_months: float, target_duration_months: int, form_type: Optional[str] = None) -> bool",
       "is_strictly_quarterly_period": "(duration_months: float) -> bool",
-      "log_strict_rejection": "(duration_months: float, period_str: str, form_type: str, reason: str = '')",
-      "reject_non_quarterly_period": "(duration_months: float, form_type: Optional[str] = None) -> bool",
-      "validate_period_selection": "(selected_period: str, form_type: str) -> Tuple[bool, str]"
+      "reject_non_quarterly_period": "(duration_months: float, form_type: Optional[str] = None) -> bool"
     }
   },
   "PeriodParser": {
@@ -52,10 +49,6 @@
       "extract_end_date_from_period_string": "(period_string: str) -> Optional[datetime.datetime]",
       "extract_start_date_from_period_string": "(period_string: str) -> Optional[datetime.datetime]"
     }
-  },
-  "create_period_query_filter": {
-    "kind": "function",
-    "signature": "(cik: str, statement_type: str, period_type: Optional[str] = None) -> Dict[str, Any]"
   },
   "is_annual_form": {
     "kind": "function",

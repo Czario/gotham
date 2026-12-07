@@ -9,7 +9,7 @@ service.
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Iterable, Optional
+from typing import Any, Optional
 
 
 def numeric_items(bundle: Any) -> list[dict]:
@@ -85,7 +85,3 @@ def duration_days(period: Any) -> Optional[int]:
 def statement_label(bundle: Any) -> str:
     """Human-readable statement identifier used in finding messages."""
     return getattr(bundle, "statement_type", None) or "unknown"
-
-
-def iter_bundles(bundles: Iterable[Any]) -> list[Any]:
-    return [b for b in (bundles or []) if b is not None]

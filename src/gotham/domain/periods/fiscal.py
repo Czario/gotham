@@ -4,12 +4,9 @@ Centralized period utilities to eliminate duplication across the codebase
 """
 
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Dict, Optional, Tuple, Any
 from dateutil.relativedelta import relativedelta
 import re
-
-# Import existing normalize_period_type function to avoid duplication
-from gotham.domain.periods.normalizer import normalize_period_type
 
 
 ANNUAL_REPORT_FORMS = frozenset({"10-K", "10-K/A", "20-F", "20-F/A"})
@@ -193,27 +190,6 @@ class PeriodClassifier:
         )
 
     @staticmethod
-    def get_cumulative_penalty(period_str: str) -> int:
-        """Get penalty score for cumulative periods based on duration"""
-        if not period_str:
-            return 50
-
-        period_lower = period_str.lower()
-
-        if "six months" in period_lower or "6 months" in period_lower:
-            return 75  # 6 months is moderately bad for quarterly
-        elif "nine months" in period_lower or "9 months" in period_lower:
-            return 100  # 9 months is worse
-        elif (
-            "twelve months" in period_lower
-            or "12 months" in period_lower
-            or "year" in period_lower
-        ):
-            return 150  # 12 months is worst for quarterly
-
-        return 50  # Default penalty for other cumulative periods
-
-    @staticmethod
     def get_period_type_description(period_name: str) -> str:
         """Get a human-readable description of what period type a column represents"""
         if not period_name:
@@ -301,62 +277,6 @@ class PeriodMatcher:
             # Absolutely reject anything that's not exactly quarterly
             return not PeriodMatcher.is_strictly_quarterly_period(duration_months)
         return False  # Don't reject for other form types
-
-    @staticmethod
-    def log_strict_rejection(
-        duration_months: float, period_str: str, form_type: str, reason: str = ""
-    ):
-        """Log detailed information about strict period rejections for debugging"""
-        tolerance = PeriodConfig.QUARTERLY_STRICT_TOLERANCE
-        print(f"🚫 STRICT REJECTION DETAILS:")
-        print(f"   Period: {period_str}")
-        print(f"   Duration: {duration_months:.3f} months")
-        print(f"   Filing type: {form_type}")
-        print(f"   Required: 3.000 ± {tolerance:.3f} months")
-        print(f"   Deviation: {abs(duration_months - 3.0):.3f} months")
-        if reason:
-            print(f"   Reason: {reason}")
-        print(
-            f"   Status: {'✅ Would accept' if abs(duration_months - 3.0) <= tolerance else '🚫 Rejected'}"
-        )
-
-    @staticmethod
-    def validate_period_selection(
-        selected_period: str, form_type: str
-    ) -> Tuple[bool, str]:
-        """Validate that the selected period is appropriate for the filing type - STRICT MODE"""
-
-        if not selected_period:
-            return False, "No period selected"
-
-        if form_type == "10-Q":
-            # STRICT VALIDATION: Only accept exactly quarterly periods
-            if PeriodClassifier.is_cumulative_period(
-                selected_period
-            ) and not PeriodClassifier.is_quarterly_period(selected_period):
-                period_desc = PeriodClassifier.get_period_type_description(
-                    selected_period
-                )
-                return (
-                    False,
-                    f"STRICT REJECTION: {period_desc} for quarterly filing - MUST use exactly 3-month period",
-                )
-            elif not PeriodClassifier.is_quarterly_period(selected_period):
-                return (
-                    False,
-                    f"STRICT REJECTION: Non-quarterly period for 10-Q filing - MUST use exactly 3-month period",
-                )
-
-        elif is_annual_form(form_type):
-            if PeriodClassifier.is_quarterly_period(
-                selected_period
-            ) and not PeriodClassifier.is_annual_period(selected_period):
-                return (
-                    False,
-                    f"WARNING: Selected quarterly period for annual filing - should use 12-month period",
-                )
-
-        return True, "Period selection is appropriate"
 
 
 class FiscalYearCalculator:
@@ -836,16 +756,3 @@ class FiscalYearCalculator:
 
         # For other form types, return None
         return None
-
-
-def create_period_query_filter(
-    cik: str, statement_type: str, period_type: Optional[str] = None
-) -> Dict[str, Any]:
-    """Create MongoDB query filter for financial statements"""
-    query_filter = {"cik": str(cik), "statement_type": statement_type}
-
-    if period_type:
-        normalized_period = normalize_period_type(period_type)
-        query_filter["reporting_period.period_type"] = normalized_period
-
-    return query_filter

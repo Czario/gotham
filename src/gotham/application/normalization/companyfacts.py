@@ -27,12 +27,12 @@ only the freshly-processed filing's period is reconciled (still one API call).
 
 import logging
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from bson import ObjectId
 
-from gotham.domain.concepts.canonical import canonical_concept, equivalence_class
+from gotham.domain.concepts.canonical import equivalence_class
 
 logger = logging.getLogger(__name__)
 

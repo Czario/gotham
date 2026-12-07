@@ -5,14 +5,13 @@ Enhanced data transformers for fixing financial statement data issues
 
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional, Any, Union, Tuple
-import re
 import pandas as pd
 from dateutil.relativedelta import relativedelta
 from gotham.domain.periods.fiscal import (
     PeriodParser,
     FiscalYearCalculator,
-    normalize_period_type,
 )
+from gotham.domain.periods.normalizer import normalize_period_type
 
 
 class UnitStandardizer:
@@ -101,58 +100,6 @@ class CurrentPeriodFilter:
                 current_period_facts.append(fact)
 
         return current_period_facts
-
-    @staticmethod
-    def remove_prior_period_facts(
-        financial_data: List[Dict], current_year: int = 2025
-    ) -> List[Dict]:
-        """
-        Remove facts from prior periods (e.g., 2024 data when current is 2025)
-
-        Args:
-            financial_data: List of financial line items
-            current_year: Current reporting year
-
-        Returns:
-            List with prior period facts removed
-        """
-        if not financial_data:
-            return financial_data
-
-        filtered_data = []
-
-        for item in financial_data:
-            # Filter main item period
-            main_period = item.get("period", "")
-            main_end_date = PeriodParser.extract_end_date_from_period_string(
-                main_period
-            )
-
-            # Include item if it's from current year or we can't determine the year
-            if not main_end_date or main_end_date.year >= current_year:
-                # Also filter dimensional facts
-                dimensional_facts = item.get("dimensional_facts", [])
-                if dimensional_facts:
-                    filtered_dimensional_facts = []
-                    for fact in dimensional_facts:
-                        fact_period = fact.get("period", "")
-                        fact_end_date = (
-                            PeriodParser.extract_end_date_from_period_string(
-                                fact_period
-                            )
-                        )
-
-                        # Include fact if it's from current year or we can't determine the year
-                        if not fact_end_date or fact_end_date.year >= current_year:
-                            filtered_dimensional_facts.append(fact)
-
-                    # Update the item with filtered dimensional facts
-                    item = item.copy()
-                    item["dimensional_facts"] = filtered_dimensional_facts
-
-                filtered_data.append(item)
-
-        return filtered_data
 
 
 class DimensionalDataCleaner:
@@ -526,50 +473,3 @@ class EnhancedFinancialDataTransformer:
 
 
 # Backward compatibility - maintain old class for existing imports
-class PeriodStandardizer:
-    """Legacy compatibility class - delegates to centralized utilities"""
-
-    @staticmethod
-    def extract_start_date_from_period_string(period_string: str) -> Optional[datetime]:
-        return PeriodParser.extract_start_date_from_period_string(period_string)
-
-    @staticmethod
-    def extract_end_date_from_period_string(period_string: str) -> Optional[datetime]:
-        return PeriodParser.extract_end_date_from_period_string(period_string)
-
-    @staticmethod
-    def extract_quarter_from_xbrl_fiscal_period(fiscal_period: str) -> Optional[int]:
-        return FiscalYearCalculator.extract_quarter_from_xbrl_fiscal_period(
-            fiscal_period
-        )
-
-    @staticmethod
-    def determine_quarter_from_form_and_date(
-        form_type: str, end_date: datetime, fiscal_year_end_code: str
-    ) -> Optional[int]:
-        return FiscalYearCalculator.determine_quarter_from_form_and_date(
-            form_type, end_date, fiscal_year_end_code
-        )
-
-    @staticmethod
-    def calculate_fiscal_year_and_quarter(
-        end_date: datetime,
-        fiscal_year_end_code: str,
-        fiscal_year_convention: str = "end",
-    ) -> Tuple[Optional[int], Optional[int]]:
-        return FiscalYearCalculator.calculate_fiscal_year_and_quarter(
-            end_date,
-            fiscal_year_end_code,
-            fiscal_year_convention=fiscal_year_convention,
-        )
-
-    @staticmethod
-    def standardize_reporting_period(
-        reporting_period: Dict,
-        primary_period_string: Optional[str] = None,
-        xbrl_fiscal_period: Optional[str] = None,
-    ) -> Dict:
-        transformer = EnhancedFinancialDataTransformer()
-        return transformer.standardize_reporting_period(
-            reporting_period, primary_period_string, xbrl_fiscal_period
-        )

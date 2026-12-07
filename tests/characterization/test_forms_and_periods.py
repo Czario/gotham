@@ -189,7 +189,6 @@ def test_annual_form_and_period_classifier_table():
                     "quarterly": _safe(PeriodClassifier.is_quarterly_period, p),
                     "cumulative": _safe(PeriodClassifier.is_cumulative_period, p),
                     "annual": _safe(PeriodClassifier.is_annual_period, p),
-                    "penalty": _safe(PeriodClassifier.get_cumulative_penalty, p),
                     "description": _safe(
                         PeriodClassifier.get_period_type_description, p
                     ),

@@ -1,33 +1,4 @@
 {
-  "insert_after": [
-    "aa",
-    "ma",
-    "za",
-    "aza"
-  ],
-  "insert_before": [
-    "azaa",
-    "azaaa",
-    "0",
-    "aaa"
-  ],
-  "leaves": [
-    {
-      "concept": "b",
-      "level": 1,
-      "path": "001.001"
-    },
-    {
-      "concept": "c",
-      "level": 1,
-      "path": "002.005"
-    },
-    {
-      "concept": "e",
-      "level": 0,
-      "path": ""
-    }
-  ],
   "leveled": [
     {
       "concept": "us-gaap:Revenues",
@@ -86,11 +57,6 @@
       "path": "004"
     }
   ],
-  "levels": [
-    0,
-    0,
-    2
-  ],
   "lexicographic": [
     "a",
     "b",
@@ -98,68 +64,6 @@
     "ba",
     "bb",
     "aay"
-  ],
-  "normalized": [
-    {
-      "concept": "us-gaap:Revenues",
-      "label": "Revenues",
-      "level": 0,
-      "order_key": "a",
-      "path": "001"
-    },
-    {
-      "concept": "us-gaap:ProductRevenue",
-      "label": "ProductRevenue",
-      "level": 1,
-      "order_key": "a",
-      "path": "001.001"
-    },
-    {
-      "concept": "us-gaap:ServiceRevenue",
-      "label": "ServiceRevenue",
-      "level": 1,
-      "order_key": "b",
-      "path": "001.002"
-    },
-    {
-      "concept": "us-gaap:SubscriptionRevenue",
-      "label": "SubscriptionRevenue",
-      "level": 2,
-      "order_key": "a",
-      "path": "001.002.001"
-    },
-    {
-      "concept": "us-gaap:CostOfRevenue",
-      "label": "CostOfRevenue",
-      "level": 0,
-      "order_key": "b",
-      "path": "002"
-    },
-    {
-      "concept": "us-gaap:Deep",
-      "label": "Deep",
-      "level": 3,
-      "order_key": "a",
-      "path": "002.001.001.001"
-    },
-    {
-      "concept": "us-gaap:GrossProfit",
-      "label": "GrossProfit",
-      "level": 0,
-      "order_key": "c",
-      "path": "003"
-    },
-    {
-      "concept": "us-gaap:Weird",
-      "label": "Weird",
-      "level": "x",
-      "order_key": "d",
-      "path": "004"
-    }
-  ],
-  "orphans": [
-    {},
-    {}
   ],
   "parented": [
     {
@@ -224,11 +128,6 @@
     null,
     "001.002"
   ],
-  "patterns": [
-    "^[^.]+$",
-    "^001\\.[^.]+$",
-    "^001\\."
-  ],
   "renumbered": [
     {
       "concept": "us-gaap:Revenues",
@@ -270,53 +169,5 @@
       "label": "Weird",
       "level": "x"
     }
-  ],
-  "validate_broken": {
-    "leaf_items": 3,
-    "level_distribution": {
-      "0": 3,
-      "1": 2
-    },
-    "max_depth": 1,
-    "orphaned_items": [
-      {
-        "concept": "b",
-        "expected_parent_level": 0,
-        "level": 1,
-        "path": "001.001"
-      },
-      {
-        "concept": "c",
-        "expected_parent_level": 0,
-        "level": 1,
-        "path": "002.005"
-      }
-    ],
-    "path_conflicts": [
-      {
-        "concepts": [
-          "a",
-          "d"
-        ],
-        "count": 2,
-        "path": "001"
-      }
-    ],
-    "root_items": 5,
-    "total_items": 5
-  },
-  "validate_leveled": {
-    "leaf_items": 5,
-    "level_distribution": {
-      "0": 4,
-      "1": 2,
-      "2": 1,
-      "3": 1
-    },
-    "max_depth": 3,
-    "orphaned_items": [],
-    "path_conflicts": [],
-    "root_items": 4,
-    "total_items": 8
-  }
+  ]
 }

@@ -6,14 +6,9 @@ This module provides comprehensive duplicate prevention mechanisms to ensure
 no multiple concepts exist with the same path and order combination.
 """
 
-import sys
-from pathlib import Path
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Dict, Any, List, Optional
 import logging
 from dataclasses import dataclass
-
-# Add the current directory to the Python path
-# sys.path.insert(0, str(Path(__file__).parent))
 
 from gotham.infrastructure.storage.mongo.normalization_repos import (
     DatabaseConnection,
@@ -265,36 +260,6 @@ class DuplicatePreventionManager:
         logger.info(f"Resolved {resolved_count} duplicate concepts")
         return resolved_count
 
-    def _generate_next_order_key(self, base_key: str, used_keys: set) -> str:
-        """
-        Generate the next available order key lexicographically.
-
-        Args:
-            base_key: The base key to start from
-            used_keys: Set of already used keys
-
-        Returns:
-            Next available order key
-        """
-        # Method 1: Try incrementing the base key (append 'a', 'b', etc.)
-        for suffix in "abcdefghijklmnopqrstuvwxyz":
-            candidate = base_key + suffix
-            if candidate not in used_keys:
-                return candidate
-
-        # Method 2: Try double letters
-        for suffix1 in "abcdefghijklmnopqrstuvwxyz":
-            for suffix2 in "abcdefghijklmnopqrstuvwxyz":
-                candidate = base_key + suffix1 + suffix2
-                if candidate not in used_keys:
-                    return candidate
-
-        # Method 3: Fallback with timestamp
-        import time
-
-        timestamp_suffix = str(int(time.time() * 1000))[-6:]  # Last 6 digits
-        return f"{base_key}_{timestamp_suffix}"
-
     def create_database_indexes(self) -> None:
         """
         Create database indexes to prevent duplicates at the database level.
@@ -306,82 +271,3 @@ class DuplicatePreventionManager:
     def close(self):
         """Close database connections."""
         self.db_connection.close()
-
-    def generate_next_order_key_for_testing(self, base_key: str, used_keys: set) -> str:
-        """Public method for testing order key generation."""
-        return self._generate_next_order_key(base_key, used_keys)
-
-
-def main():
-    """Main function for duplicate prevention utilities."""
-    import argparse
-
-    parser = argparse.ArgumentParser(description="Duplicate prevention utilities")
-    parser.add_argument(
-        "command",
-        choices=["check", "resolve", "create-indexes"],
-        help="Command to execute",
-    )
-    parser.add_argument("--cik", help="Company CIK")
-    parser.add_argument("--statement-type", help="Statement type")
-    parser.add_argument(
-        "--strategy",
-        default="keep_first",
-        choices=["keep_first", "keep_last"],
-        help="Resolution strategy for duplicates",
-    )
-
-    args = parser.parse_args()
-
-    # Setup logging
-    logging.basicConfig(level=logging.INFO)
-
-    # Load configuration
-    config = AppConfig.from_env()
-    manager = DuplicatePreventionManager(config)
-
-    try:
-        if args.command == "check":
-            if not args.cik or not args.statement_type:
-                print("--cik and --statement-type are required for check command")
-                sys.exit(1)
-
-            result = manager.check_for_duplicates(args.cik, args.statement_type)
-
-            print(f"\nDuplicate Check Results:")
-            print(f"Total concepts checked: {result.total_checked}")
-            print(f"Duplicates found: {len(result.conflicts)}")
-
-            if result.has_duplicates:
-                print("\nConflicts:")
-                for i, conflict in enumerate(result.conflicts, 1):
-                    print(
-                        f"\n{i}. Path: {conflict['path']}, Order: {conflict['order_key']}"
-                    )
-                    for concept in conflict["concepts"]:
-                        print(f"   - {concept['concept']} ({concept['label']})")
-            else:
-                print("✓ No duplicates found!")
-
-        elif args.command == "resolve":
-            if not args.cik or not args.statement_type:
-                print("--cik and --statement-type are required for resolve command")
-                sys.exit(1)
-
-            resolved = manager.resolve_duplicates(
-                args.cik, args.statement_type, args.strategy
-            )
-            print(
-                f"Resolved {resolved} duplicate concepts using strategy: {args.strategy}"
-            )
-
-        elif args.command == "create-indexes":
-            manager.create_database_indexes()
-            print("Database indexes created successfully")
-
-    finally:
-        manager.close()
-
-
-if __name__ == "__main__":
-    main()

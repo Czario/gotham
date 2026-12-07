@@ -16,37 +16,6 @@ class DatabaseOperationError(Exception):
     pass
 
 
-class ProcessingError(Exception):
-    """Custom exception for processing errors"""
-
-    pass
-
-
-def safe_database_operation(operation_name: str, default_return=None):
-    """
-    Decorator for database operations with unified error handling
-
-    Args:
-        operation_name: Name of the operation for logging
-        default_return: Default return value on error
-    """
-
-    def decorator(func: Callable[..., T]) -> Callable[..., T]:
-        @wraps(func)
-        def wrapper(*args, **kwargs) -> T:
-            try:
-                return func(*args, **kwargs)
-            except Exception as e:
-                logger.error(f"Error in {operation_name}: {e}")
-                if default_return is not None:
-                    return default_return
-                raise DatabaseOperationError(f"{operation_name} failed: {e}")
-
-        return wrapper
-
-    return decorator
-
-
 def safe_processing_operation(operation_name: str, default_return: Any = False):
     """
     Decorator for processing operations with unified error handling

@@ -831,26 +831,6 @@ def extract_profile_with_agent(
     return _normalize_extracted_profile(parsed)
 
 
-def extract_profile_with_llm(
-    sections: dict[str, str],
-    *,
-    ticker: str,
-    company_name: str,
-    form_type: str,
-    accession: str,
-) -> dict[str, Any]:
-    """Legacy single-shot wrapper retained for compatibility; delegates to ``extract_profile_with_agent``."""
-    blob_parts = [f"=== {k.upper()} ===\n{v}" for k, v in sections.items() if v]
-    combined = "\n\n".join(blob_parts)
-    return extract_profile_with_agent(
-        combined,
-        ticker=ticker,
-        company_name=company_name,
-        form_type=form_type,
-        accession=accession,
-    )
-
-
 def extract_8k_profile_delta(
     html: str,
     *,

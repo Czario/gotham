@@ -4,7 +4,6 @@ import pytest
 
 from gotham.domain.concepts.canonical import (
     canonical_concept,
-    is_canonicalized,
 )
 
 
@@ -66,19 +65,3 @@ class TestCanonicalConcept:
     def test_idempotent(self):
         once = canonical_concept("us-gaap:Revenues")
         assert canonical_concept(once) == once
-
-
-class TestIsCanonicalized:
-    def test_variant_is_canonicalized(self):
-        assert is_canonicalized("us-gaap:Revenues") is True
-
-    def test_canonical_member_is_not_flagged(self):
-        assert (
-            is_canonicalized(
-                "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"
-            )
-            is False
-        )
-
-    def test_unknown_is_not_flagged(self):
-        assert is_canonicalized("us-gaap:Foo") is False

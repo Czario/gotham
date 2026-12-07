@@ -18,7 +18,10 @@ from gotham.infrastructure.storage.redis.progress import (
     WorkerHeartbeat,
     WorkerProgressPublisher,
 )
-from gotham.interface.cli.earnings import _NODE_LABELS, _format_step_line
+from gotham.interface.cli.earnings_ui import (
+    NODE_LABELS as _NODE_LABELS,
+    format_step_line as _format_step_line,
+)
 
 logger = logging.getLogger(__name__)
 

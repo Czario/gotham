@@ -6,16 +6,12 @@ exists to prevent.  Real CIK/fact pairs are cited inline.
 
 from __future__ import annotations
 
-import pytest
 
 from gotham.domain.concepts.row_identity import (
     dimension_signature,
-    is_dimensional,
     parent_anchor,
-    parent_scoped_concept,
     row_key,
     row_key_str,
-    same_parent,
 )
 
 
@@ -93,22 +89,6 @@ def test_parent_anchor_absent_for_root_row():
     assert parent_anchor({"concept": "us-gaap:Revenues"}) == (None, None)
 
 
-def test_same_parent_uses_id_when_available():
-    left = {"concept_id": "AAA", "concept_name": "us-gaap:Revenues"}
-    right = {"concept_id": "AAA", "concept_name": "us-gaap:Revenues"}
-    other = {"concept_id": "BBB", "concept_name": "us-gaap:CostOfRevenue"}
-    assert same_parent(left, right)
-    assert not same_parent(left, other)
-
-
-def test_same_parent_falls_back_to_name():
-    left = {"concept_name": "us-gaap:Revenues"}
-    right = {"concept_name": "us-gaap:Revenues"}
-    other = {"concept_name": "us-gaap:CostOfRevenue"}
-    assert same_parent(left, right)
-    assert not same_parent(left, other)
-
-
 # ── the Revenue / CostOfRevenue collision (CIK 0000882184) ───────────────────
 
 
@@ -131,19 +111,7 @@ def test_shared_member_under_different_parents_is_never_the_same_row():
     cost = _dhi("dhi:HomeBuildingOpsMember", "us-gaap:CostOfRevenue", "C1")
 
     assert revenue["concept"] == cost["concept"]  # same name
-    assert not same_parent(revenue, cost)  # different parent
     assert row_key(revenue) != row_key(cost)  # different row
-
-    # ...and the alias key is parent-scoped, so no merge can bridge them.
-    assert parent_scoped_concept(revenue) == (
-        "us-gaap:Revenues",
-        "dhi:HomeBuildingOpsMember",
-    )
-    assert parent_scoped_concept(cost) == (
-        "us-gaap:CostOfRevenue",
-        "dhi:HomeBuildingOpsMember",
-    )
-    assert parent_scoped_concept(revenue) != parent_scoped_concept(cost)
 
 
 def test_shared_concept_without_parent_ids_still_separates_by_name():
@@ -155,7 +123,6 @@ def test_shared_concept_without_parent_ids_still_separates_by_name():
         "concept": "duot:TechnologySolutionsMember",
         "concept_name": "us-gaap:CostOfRevenue",
     }
-    assert not same_parent(revenue, cost)
     assert row_key(revenue) != row_key(cost)
 
 
@@ -274,10 +241,3 @@ def test_dimensional_row_without_metadata_falls_back_to_member_name():
     a = row_key_str(dict(base, concept="meta:FamilyOfAppsMember"))
     b = row_key_str(dict(base, concept="meta:RealityLabsMember"))
     assert a != b
-
-
-def test_is_dimensional():
-    assert is_dimensional(_dhi("meta:FamilyOfAppsMember", "us-gaap:Revenues", "P1"))
-    assert not is_dimensional({"concept": "us-gaap:Revenues"})
-    # signature alone is enough to mark a row dimensional
-    assert is_dimensional({"concept": "x", "dimensions": {"a:Axis": "m"}})

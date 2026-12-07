@@ -15,11 +15,8 @@ EDGAR rate-limit guideline: ≤10 requests/second.
 from __future__ import annotations
 
 import logging
-import os
 import re
-import threading as _th
 import time as _time
-from datetime import date
 from typing import Optional
 
 import requests
@@ -384,11 +381,6 @@ def _find_all_ex_99_exhibits(
     """
     exhibits, _ = _parse_filing_index(cik_int, acc, acc_nodash)
     return exhibits
-
-
-def _find_all_ex_99_urls(cik_int: str, acc: str, acc_nodash: str) -> list[str]:
-    """Return just the EX-99 exhibit URLs (compat wrapper)."""
-    return [e["url"] for e in _find_all_ex_99_exhibits(cik_int, acc, acc_nodash)]
 
 
 def normalize_cik(cik: str) -> str:

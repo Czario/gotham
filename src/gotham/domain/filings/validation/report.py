@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from .findings import Finding, blocking_findings, summarize_severities
+from .findings import Finding, summarize_severities
 
 
 @dataclass
@@ -59,8 +59,3 @@ class ValidationReport:
             "checks_run": dict(self.checks_run),
             "created_at": self.created_at,
         }
-
-
-def blocking_dicts(findings: list[dict]) -> list[dict]:
-    """Convenience re-export for callers holding plain finding dicts."""
-    return blocking_findings(findings)
