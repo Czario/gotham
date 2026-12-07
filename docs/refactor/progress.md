@@ -4,6 +4,15 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-07: Refactor Stage 7 (final self-review): STOP, findings listed
+
+Owner approved Stage 5 and started Stage 7 ("yes, start Stage 7").
+Findings by severity in `docs/refactor/03-review.md` (F1 critical; F2–F4 high;
+F5–F9 medium; F10–F12 low). Nothing fixed yet: waiting for the owner to approve
+findings by ID. `deptry`/`vulture` were not run (download refused); local
+equivalents used (see 03-review.md).
+Next: fix only the approved findings, one commit each, `make check` after each.
+
 ## 2026-12-06: Refactor Stage 5 (harness fixes): STOP, waiting for the owner
 
 Owner OK for Stage 5 ("continue").
