@@ -1306,7 +1306,15 @@ def test_existing_hierarchy_never_changed_and_new_child_gets_incremental_order_k
     )
 
     service = _Service(stored)
-    node = make_hierarchy_agent_node(service)
+    node = make_hierarchy_agent_node(
+        service,
+        chat_llm=_StubChat(
+            rows=[
+                {"concept": c, "parent": "us-gaap:Revenues", "position": p}
+                for p, c in ((3, "custom:NewHardwareChild"), (4, "custom:NewAiChild"))
+            ]
+        ),
+    )
     out = node(
         {
             "cik": "0000320193",

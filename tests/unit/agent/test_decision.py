@@ -453,7 +453,7 @@ def _graph_state(bundles):
     return state
 
 
-def test_graph_skips_the_write_when_the_agent_decides_so(monkeypatch):
+def test_graph_skips_the_write_when_the_agent_decides_so(hierarchy_router, monkeypatch):
     import gotham.infrastructure.config.filings as config
 
     monkeypatch.setattr(config, "STRICT_ACCURACY", True)
@@ -469,7 +469,9 @@ def test_graph_skips_the_write_when_the_agent_decides_so(monkeypatch):
     assert len(svc.persisted) == 1
 
 
-def test_graph_persists_partial_write_minus_excluded_concept(monkeypatch):
+def test_graph_persists_partial_write_minus_excluded_concept(
+    hierarchy_router, monkeypatch
+):
     import gotham.infrastructure.config.filings as config
 
     monkeypatch.setattr(config, "STRICT_ACCURACY", False)
@@ -502,7 +504,7 @@ def test_graph_persists_partial_write_minus_excluded_concept(monkeypatch):
 # ── deferred pre-write hook (reload safety) ─────────────────────────────────
 
 
-def test_pre_write_hook_runs_only_when_the_agent_writes(monkeypatch):
+def test_pre_write_hook_runs_only_when_the_agent_writes(hierarchy_router, monkeypatch):
     """A deferred --reload delete must never run for a skipped filing."""
     import gotham.infrastructure.config.filings as config
 
@@ -539,7 +541,7 @@ def test_pre_write_hook_runs_only_when_the_agent_writes(monkeypatch):
     assert svc2.persisted == []
 
 
-def test_pre_write_hook_failure_blocks_the_write():
+def test_pre_write_hook_failure_blocks_the_write(hierarchy_router):
     svc = FakeNormService([bundle("income")])
 
     def boom():

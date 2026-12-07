@@ -9,6 +9,21 @@ One entry per decision: date, decision, reason, alternatives considered.
 Owner approved F1, F3, F4, F5, F6 (KB-1/KB-3 tests), F7, F9, F11; F2 and F10
 recorded as follow-up work; F8 and F12 left (`03-review.md`).
 
+**D-126. F6: the 15 KB-1/KB-3 quarantined tests rewritten and unquarantined. Test-only change.**
+The review said 14; the real count is 15 (10 KB-1 + 5 KB-3). KB-1: the
+e2e "router" fake model moved to `tests/support/router_model.py`
+(`install_router`, `router` fixture; `tests/e2e/conftest.py` re-exports it);
+`tests/unit/agent/conftest.py` adds `hierarchy_router`, which proposes a flat
+tree of the three income concepts. 9 graph tests take that fixture; the
+hierarchy-node test gets a `_StubChat` that proposes the two new children
+(as its sibling test does). KB-3, updated to the current, documented behavior:
+form selection includes amendments (`domain/forms.parse_form_selection`
+docstring) (2); the filings DeepSeek timeout is 240 s, with
+attempts × timeout ≤ 480 s still asserted (1); the filing fixture carries
+`filing_date` (1); the alias-persist test gives its mock collection a parent
+row, because the writer reuses a dimensional row only under its parent's
+branch (1). No production code changed. 8 KB-2 tests stay quarantined (D6).
+
 **D-125. F3d: `normalization/` folded in; the `data-normalization-service` package removed. No behavior change.**
 Moved (git history kept): the 4 repair scripts →
 `interface/scripts/normalization/` (run with

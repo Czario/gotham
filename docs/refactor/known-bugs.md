@@ -15,9 +15,9 @@ latent.
 
 | ID | Sev | Symptom | Repro / where | Status |
 |---|---|---|---|---|
-| KB-1 | H | 10 graph tests run the real LLM (no `chat_llm` injected; `build_chat_llm` read the developer `.env`). With keys present they called DeepSeek: cost, network, nondeterminism (audit TST-4). | `tests/quarantine.txt` (KB-1): `tests/unit/agent/test_decision.py` ×4, `test_guidance.py` ×1, `test_hierarchy_agent_unified.py` ×1, `test_persist_gate.py` ×4. The hermetic plugin now blocks the real calls, so they fail deterministically. | Quarantined. Deterministic replacements: `tests/e2e/test_smoke_filing_graph.py`. Fix: inject the scripted model, then remove the quarantine lines. |
+| KB-1 | H | 10 graph tests run the real LLM (no `chat_llm` injected; `build_chat_llm` read the developer `.env`). With keys present they called DeepSeek: cost, network, nondeterminism (audit TST-4). | `tests/quarantine.txt` (KB-1): `tests/unit/agent/test_decision.py` ×4, `test_guidance.py` ×1, `test_hierarchy_agent_unified.py` ×1, `test_persist_gate.py` ×4. The hermetic plugin now blocks the real calls, so they fail deterministically. | Fixed (D-126): the tests use the offline router model (`tests/support/router_model.py`); unquarantined. |
 | KB-2 | M | 8 normalization tests are stale: the sign-verification gate now rejects deaccumulated values (6), or the fixture has no SEC HTML (2). | `tests/quarantine.txt` (KB-2) | Quarantined. Decide whether the gate or the test is right. |
-| KB-3 | L | 5 tests are stale after deliberate behavior changes: amendment forms included (2), DeepSeek timeout default now 240, not 120 (1), fixture lacks `filing_date` (1), write path changed (1). | `tests/quarantine.txt` (KB-3) | Quarantined. Update the tests. |
+| KB-3 | L | 5 tests are stale after deliberate behavior changes: amendment forms included (2), DeepSeek timeout default now 240, not 120 (1), fixture lacks `filing_date` (1), write path changed (1). | was `tests/quarantine.txt` (KB-3) | Fixed (D-126): tests updated to the current behavior; unquarantined. |
 
 ## Product bugs (pinned by passing characterization tests)
 
