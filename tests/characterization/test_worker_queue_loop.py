@@ -93,6 +93,7 @@ def _setup(monkeypatch, w, script, outcomes):
     import gotham.interface.composition as composition
 
     monkeypatch.setattr(composition, "install_run_records", lambda *a, **k: None)
+    monkeypatch.setattr(composition, "install_company_lock", lambda *a, **k: None)
     monkeypatch.setattr(
         w,
         "record_run",

@@ -22,6 +22,7 @@ from gotham.application.filings.agents.hierarchy.prompts import (
     AGENTIC_HIERARCHY_SYSTEM_PROMPT,
 )
 from gotham.application.filings.tools.hierarchy import build_unified_hierarchy_tools
+from gotham.domain.concepts.hierarchy_version import fingerprint_rows, statement_key
 from gotham.domain.errors import ConfigError
 from gotham.harness.loop.filings_loop import run_agent_loop
 from gotham.harness.orchestration.background import BackgroundCancelledError
@@ -1326,6 +1327,8 @@ def make_hierarchy_agent_node(
         seeded: list[str] = []
         all_promotions: list[dict] = []
         pending_deletions: list[dict] = []
+        # CONC-1b (D-103): what each statement's stored rows were when planned.
+        fingerprints: dict[str, str] = {}
 
         def _process_one_bundle(bundle):
             stmt_t0 = time.perf_counter()
@@ -1337,6 +1340,12 @@ def make_hierarchy_agent_node(
                 identity_paths,
                 identity_order_keys,
             ) = _stored_rows_for(norm_service, bundle)
+            fingerprints[
+                statement_key(
+                    getattr(bundle, "form_type", None),
+                    getattr(bundle, "statement_type", None),
+                )
+            ] = fingerprint_rows(stored)
             pending = _pending_deletions_for(bundle, stored) if stored else None
             if pending:
                 pending_deletions.append(pending)
@@ -2107,6 +2116,7 @@ def make_hierarchy_agent_node(
             "hierarchy_plan": plan,
             "concept_promotions": all_promotions,
             "pending_concept_deletions": pending_deletions,
+            "hierarchy_fingerprints": fingerprints,
             "status": "hierarchy_agent_done",
         }
 

@@ -1,0 +1,193 @@
+"""CONC-1b (D-103): persist writes a hierarchy plan only over the stored rows
+it was made from.
+
+The hierarchy step records a fingerprint of each statement's stored rows
+(placement fields only). Persist, under the company lock (CONC-1a), reads
+the rows again before writing anything; if any statement's rows changed in
+between (another job, the fix-hierarchy CLI), the step fails with a
+retryable "stored hierarchy changed" error and writes nothing.
+"""
+
+from __future__ import annotations
+
+import copy
+
+import pytest
+from bson import ObjectId
+
+from gotham.application import company_lock as cl
+from gotham.domain.concepts.hierarchy_version import (
+    fingerprint_rows,
+    statement_key,
+)
+from gotham.domain.errors import StoredHierarchyChangedError
+from tests.unit.agent.test_hierarchy_agent_unified import _bundle, _Service
+
+
+def _rows():
+    return [
+        {
+            "_id": ObjectId("65f000000000000000000001"),
+            "concept": "us-gaap:Revenues",
+            "path": "001",
+            "order_key": "a",
+            "parent_concept": None,
+            "dimension_concept": False,
+        },
+        {
+            "_id": ObjectId("65f000000000000000000002"),
+            "concept": "us-gaap:CostOfRevenue",
+            "path": "002",
+            "order_key": "b",
+            "parent_concept": None,
+            "dimension_concept": False,
+            "aliases": ["us-gaap:CostOfGoodsSold", "custom:Cost"],
+        },
+    ]
+
+
+# ── the fingerprint ──────────────────────────────────────────────────────────
+
+
+def test_fingerprint_ignores_row_order_and_non_placement_fields():
+    rows = _rows()
+    noisy = [dict(r, latest_value=1.0, updated_at="2026-12-07") for r in rows]
+    noisy[1]["aliases"] = list(reversed(noisy[1]["aliases"]))
+    assert fingerprint_rows(list(reversed(noisy))) == fingerprint_rows(rows)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda rows: rows[0].update(path="003"),
+        lambda rows: rows[1].update(parent_concept="us-gaap:Revenues"),
+        lambda rows: rows[1].update(order_key="c"),
+        lambda rows: rows[1].update(aliases=["us-gaap:CostOfGoodsSold"]),
+        lambda rows: rows.pop(),
+        lambda rows: rows.append(
+            {"_id": ObjectId(), "concept": "custom:New", "path": "004"}
+        ),
+    ],
+)
+def test_fingerprint_changes_when_placement_changes(change):
+    rows = _rows()
+    before = fingerprint_rows(rows)
+    change(rows)
+    assert fingerprint_rows(rows) != before
+
+
+def test_empty_statement_has_a_fingerprint():
+    assert fingerprint_rows([]) == fingerprint_rows([])
+    assert fingerprint_rows([]) != fingerprint_rows(_rows())
+
+
+def test_error_is_retryable_text():
+    from gotham.harness.orchestration.failure_rules import job_is_retryable
+
+    exc = StoredHierarchyChangedError(["10-Q|income"])
+    assert exc.retryable is True
+    assert "stored hierarchy changed" in str(exc) and "10-Q|income" in str(exc)
+    assert job_is_retryable(str(exc))
+
+
+# ── the hierarchy step records it ────────────────────────────────────────────
+
+
+def test_hierarchy_step_records_the_fingerprint_it_read():
+    from gotham.application.filings.steps.hierarchy import make_hierarchy_agent_node
+
+    rows = _rows()
+    bundle = _bundle(
+        [
+            {"concept": "us-gaap:Revenues", "label": "Revenues", "value": 10.0},
+            {"concept": "us-gaap:CostOfRevenue", "label": "Cost", "value": 4.0},
+        ]
+    )
+    out = make_hierarchy_agent_node(_Service(rows))(
+        {"cik": "0000320193", "status": "validated", "bundles": [bundle]}
+    )
+    assert out["status"] == "hierarchy_agent_done"
+    assert out["hierarchy_fingerprints"] == {
+        statement_key("10-Q", "income"): fingerprint_rows(rows)
+    }
+
+
+# ── persist checks it under the lock ─────────────────────────────────────────
+
+
+class _InsideLock:
+    def __init__(self):
+        self.inside = False
+
+    def hold(self, key):
+        from contextlib import contextmanager
+
+        @contextmanager
+        def held():
+            self.inside = True
+            try:
+                yield
+            finally:
+                self.inside = False
+
+        return held()
+
+
+@pytest.fixture
+def lock():
+    saved = cl.get_company_lock()
+    lock = _InsideLock()
+    cl.configure_company_lock(lock)
+    yield lock
+    cl.configure_company_lock(saved)
+
+
+def _run_persist(monkeypatch, lock, stored, recorded):
+    from gotham.application.filings.steps import persist
+
+    calls: list[bool] = []
+    monkeypatch.setattr(
+        persist,
+        "_persist_unlocked",
+        lambda n, e, state: calls.append(lock.inside) or {**state, "status": "saved"},
+    )
+    state = {"cik": "0000320193", "bundles": [_bundle([])]}
+    if recorded is not None:
+        state["hierarchy_fingerprints"] = recorded
+    return persist.make_persist_node(_Service(stored))(state), calls
+
+
+def test_persist_writes_when_the_stored_rows_are_unchanged(monkeypatch, lock):
+    rows = _rows()
+    recorded = {statement_key("10-Q", "income"): fingerprint_rows(rows)}
+    out, calls = _run_persist(monkeypatch, lock, rows, recorded)
+    assert out["status"] == "saved" and calls == [True]
+
+
+def test_persist_fails_retryably_and_writes_nothing_when_rows_changed(
+    monkeypatch, lock
+):
+    from gotham.harness.orchestration.failure_rules import job_is_retryable
+
+    rows = _rows()
+    recorded = {statement_key("10-Q", "income"): fingerprint_rows(rows)}
+    moved = copy.deepcopy(rows)
+    moved[1]["path"] = "001.001"  # another job re-parented it meanwhile
+    out, calls = _run_persist(monkeypatch, lock, moved, recorded)
+    assert calls == []
+    assert out["status"] == "failed"
+    assert "stored hierarchy changed" in out["error"]
+    assert "10-Q|income" in out["error"]
+    assert job_is_retryable(out["error"])
+
+
+def test_persist_without_a_recorded_fingerprint_is_unchecked(monkeypatch, lock):
+    # graphs without the hierarchy step, or a degraded hierarchy step
+    out, calls = _run_persist(monkeypatch, lock, _rows(), None)
+    assert out["status"] == "saved" and calls == [True]
+
+
+def test_statement_seeded_from_nothing_conflicts_when_rows_appear(monkeypatch, lock):
+    recorded = {statement_key("10-Q", "income"): fingerprint_rows([])}
+    out, calls = _run_persist(monkeypatch, lock, _rows(), recorded)
+    assert calls == [] and "stored hierarchy changed" in out["error"]

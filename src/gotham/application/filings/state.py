@@ -92,6 +92,8 @@ class FilingAgentState(TypedDict):
     # deletes them only for statements the decision gate allows.
     # [{cik, statement_type, form_type, ids, concepts, reason}]
     pending_concept_deletions: NotRequired[Optional[list]]
+    # CONC-1b (D-103): statement key -> fingerprint of the stored rows planned against
+    hierarchy_fingerprints: NotRequired[Optional[dict]]
 
     # ── guidance (P6) ──────────────────────────────────────────────────────
     mda_text: NotRequired[Optional[str]]
