@@ -34,7 +34,7 @@ class SECURLDetector:
 
     def __init__(self, user_agent: str | None = None, rate_limit_delay: float = 0.1):
         # KB-23: SEC_USER_AGENT unless an agent is passed in
-        user_agent = user_agent or sec_user_agent_or("statements@colab.net")
+        user_agent = user_agent or sec_user_agent_or()
         self.user_agent = user_agent
         self.rate_limit_delay = rate_limit_delay
         self.session = requests.Session()

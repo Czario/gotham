@@ -31,7 +31,7 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any
 
-from pymongo import MongoClient
+from gotham.infrastructure.storage.mongo.client import create_mongo_client
 from redis import Redis
 
 from gotham.harness.tools.sandbox import UnsafePathError, jailed_path
@@ -96,7 +96,7 @@ def _update_load_request_status(
 ) -> None:
     """Update StockLoadRequest.status (shared: ``workers.base``, D-69)."""
     update_load_request_status(
-        payload, status, period_of_report, mongo_client=MongoClient, log=logger
+        payload, status, period_of_report, mongo_client=create_mongo_client, log=logger
     )
 
 

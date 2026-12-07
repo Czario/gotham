@@ -9,6 +9,8 @@ company_profile_kwargs``, D-68). The test runs the same way on both.
 
 from __future__ import annotations
 
+from gotham.domain.filings.sec_identity import DEFAULT_SEC_USER_AGENT
+
 import importlib
 
 import pytest
@@ -51,7 +53,7 @@ class _Resp:
 @pytest.mark.parametrize(
     ("ua", "expected"),
     [
-        (UNSET, "TrueGridsGotham/1.0 admin@truegrids.com"),
+        (UNSET, DEFAULT_SEC_USER_AGENT),  # D-132
         ("", ""),
         ("Test Org ops@example.invalid", "Test Org ops@example.invalid"),
     ],

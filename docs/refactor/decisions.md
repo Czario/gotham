@@ -9,6 +9,30 @@ One entry per decision: date, decision, reason, alternatives considered.
 The owner asked to finish everything left except Stage 6 (cloud), and answered
 the held decisions:
 
+**D-132. F8: one Mongo client factory, one SEC User-Agent default. Behavior
+change (default User-Agent only).** Every `MongoClient(...)` built outside
+`storage/mongo/client.py` (CLI `earnings` and `sec_scraper`, both workers and
+`workers/base.py`, the four normalization scripts, `normalization_repos`) now
+calls `create_mongo_client(uri, server_selection_timeout_ms=...)`, which builds
+the same `pymongo.MongoClient(uri, serverSelectionTimeoutMS=...)`; the
+characterization golden of the worker's Mongo calls is unchanged. Left for
+F2: `application/reporting/run_report.py` (application code must reach Mongo
+through a port, not the infrastructure factory). SEC User-Agent: the fallback
+used when `SEC_USER_AGENT` is unset or blank was different at five places
+(`statements@colab.net`, `earning-agents data-pipeline@truegrids.com`,
+`TrueGridsGotham/1.0 admin@truegrids.com`,
+`Financial Research Tool 1.0 (contact@example.com)`). It is now one constant,
+`domain/filings/sec_identity.DEFAULT_SEC_USER_AGENT` =
+`earning-agents data-pipeline@truegrids.com` (the SEC client's existing
+default), used by `settings.sec_user_agent_or()` with no argument and by the
+two application callers. It lives in the domain layer so application code
+can use it without a new import-linter exemption. Effect: only deployments
+that do not set `SEC_USER_AGENT` see a different User-Agent at the sites that
+had another default. Setting `SEC_USER_AGENT` (recommended; SEC asks for a
+real contact) is unaffected. Alternative: keep per-site defaults (rejected:
+SEC identifies a client by User-Agent, and five identities split one
+client's request count).
+
 **D-131. KB-27: one SEC rate limiter per process. Behavior change (throughput).**
 Before: the earnings EDGAR client had its own 8 req/s bucket
 (`EDGAR_RATE_LIMIT`) beside the filings bucket (fixed 8 req/s), so one process

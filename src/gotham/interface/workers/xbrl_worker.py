@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from time import perf_counter
 from typing import Any
 
-from pymongo import MongoClient
+from gotham.infrastructure.storage.mongo.client import create_mongo_client
 from redis import Redis
 
 from gotham.interface.composition import company_profile_kwargs
@@ -90,7 +90,7 @@ def _resolve_cik_for_ticker(ticker: str) -> str | None:
     try:
         uri = os.getenv("MONGODB_URI", "mongodb://localhost:27017/")
         db_name = os.getenv("DATABASE_NAME", "normalize_data")
-        with MongoClient(uri, serverSelectionTimeoutMS=5000) as mongo:
+        with create_mongo_client(uri, server_selection_timeout_ms=5000) as mongo:
             doc = mongo[db_name]["companies"].find_one(
                 {"ticker_symbol": ticker.upper()}, {"cik": 1}
             )
@@ -134,7 +134,7 @@ def _update_load_request_status(
 ) -> None:
     """Update StockLoadRequest.status (shared: ``workers.base``, D-69)."""
     update_load_request_status(
-        payload, status, period_of_report, mongo_client=MongoClient, log=logger
+        payload, status, period_of_report, mongo_client=create_mongo_client, log=logger
     )
 
 

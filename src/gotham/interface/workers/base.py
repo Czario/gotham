@@ -78,7 +78,7 @@ def update_load_request_status(
         fields: dict[str, Any] = {"status": status}
         if period_of_report:
             fields["sec_period_of_report"] = period_of_report
-        with mongo_client(uri, serverSelectionTimeoutMS=5000) as mongo:
+        with mongo_client(uri, server_selection_timeout_ms=5000) as mongo:
             mongo[db_name]["stock_load_requests"].update_one(
                 {"_id": ObjectId(load_request_id)},
                 {"$set": fields},

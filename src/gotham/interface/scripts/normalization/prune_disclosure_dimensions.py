@@ -23,9 +23,8 @@ import sys
 from collections import Counter
 from typing import Optional
 
-from pymongo import MongoClient
+from gotham.infrastructure.storage.mongo.client import create_mongo_client
 
-# Keep in sync with core/extractors/dimensional_context_filters.EXCLUDED_MEMBERS
 DISCLOSURE_MEMBERS = (
     "us-gaap:ForeignExchangeContractMember",
     "ForeignExchangeContractMember",
@@ -75,7 +74,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     uri = os.getenv("MONGODB_URI", "mongodb://localhost:27017/")
     db_name = os.getenv("DATABASE_NAME", "normalize_data")
-    db = MongoClient(uri, serverSelectionTimeoutMS=5000)[db_name]
+    db = create_mongo_client(uri, server_selection_timeout_ms=5000)[db_name]
 
     print(
         f"{'APPLYING' if args.apply else 'DRY-RUN'} disclosure-dimension prune on {db_name}"

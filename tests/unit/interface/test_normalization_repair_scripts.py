@@ -39,7 +39,7 @@ def _snapshot(db):
 def _patch_client(monkeypatch, module, db):
     monkeypatch.setenv("MONGODB_URI", "mongodb://example.invalid/")
     monkeypatch.setenv("DATABASE_NAME", "normalize_data")
-    monkeypatch.setattr(module, "MongoClient", lambda *a, **k: db.client)
+    monkeypatch.setattr(module, "create_mongo_client", lambda *a, **k: db.client)
 
 
 # ── repair_orphan_values ─────────────────────────────────────────────────────

@@ -722,7 +722,7 @@ def _render_dom_snapshot(
                     with session.get(
                         url,
                         headers={  # KB-23: SEC_USER_AGENT when set
-                            "User-Agent": sec_user_agent_or("statements@colab.net")
+                            "User-Agent": sec_user_agent_or()
                         },
                         timeout=15,
                         allow_redirects=False,

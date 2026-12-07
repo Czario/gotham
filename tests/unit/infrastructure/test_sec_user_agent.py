@@ -10,6 +10,8 @@ or blank each caller keeps its previous default.
 
 from __future__ import annotations
 
+from gotham.domain.filings.sec_identity import DEFAULT_SEC_USER_AGENT
+
 import inspect
 import socket
 import subprocess
@@ -83,7 +85,7 @@ def test_submissions_client_default_when_unset(monkeypatch):
 
     monkeypatch.delenv("SEC_USER_AGENT", raising=False)
     monkeypatch.setattr(SECAPIClient, "_load_ticker_mappings", lambda self: None)
-    assert SECAPIClient().session.headers["User-Agent"] == "statements@colab.net"
+    assert SECAPIClient().session.headers["User-Agent"] == DEFAULT_SEC_USER_AGENT
 
 
 def test_ticker_resolvers(probe, captured, monkeypatch):
@@ -172,4 +174,17 @@ def test_gate_asset_fetch_uses_the_setting():
 
     src = inspect.getsource(sec_html_gate._render_dom_snapshot)
     assert 'headers={"User-Agent": "statements@colab.net"}' not in src
-    assert 'sec_user_agent_or("statements@colab.net")' in src
+    assert "sec_user_agent_or()" in src  # D-132: the one shared default
+
+
+def test_d132_one_default_user_agent_everywhere(monkeypatch):
+    """F8/D-132: with SEC_USER_AGENT unset, every SEC caller sends the same
+    default instead of five different ones."""
+    from gotham.infrastructure.config.settings import sec_user_agent_or
+    from gotham.infrastructure.documents import http_fetch
+    from gotham.infrastructure.sec import edgar
+
+    monkeypatch.delenv("SEC_USER_AGENT", raising=False)
+    assert sec_user_agent_or() == DEFAULT_SEC_USER_AGENT
+    assert edgar._sec_headers()["User-Agent"] == DEFAULT_SEC_USER_AGENT
+    assert http_fetch.SEC_HEADERS["User-Agent"] == DEFAULT_SEC_USER_AGENT

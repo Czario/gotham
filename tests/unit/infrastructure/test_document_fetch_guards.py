@@ -222,6 +222,26 @@ def test_browser_fetchers_refuse_before_launching(monkeypatch):
     assert browser_fetch.fetch_binary("http://ir.acme.com/q1.pdf") == b""
 
 
+@pytest.mark.parametrize(
+    "exc",
+    [browser_fetch.PlaywrightTimeout("slow"), RuntimeError("boom")],
+    ids=["timeout", "error"],
+)
+def test_browser_fetchers_return_empty_when_playwright_fails(monkeypatch, exc):
+    """A timeout or any other Playwright failure is logged and gives the
+    empty result, for both the page and the binary fetcher."""
+
+    def boom():
+        raise exc
+
+    monkeypatch.setattr(browser_fetch, "sync_playwright", boom)
+    import gotham.infrastructure.verification.sec_html_gate as gate
+
+    monkeypatch.setattr(gate, "close_thread_playwright", lambda: None)
+    assert browser_fetch.fetch_page_js("https://ir.acme.com/q1") == ""
+    assert browser_fetch.fetch_binary("https://ir.acme.com/q1.pdf") == b""
+
+
 class FakeRoute:
     def __init__(self, url, rtype="document"):
         self.request = SimpleNamespace(url=url, resource_type=rtype)

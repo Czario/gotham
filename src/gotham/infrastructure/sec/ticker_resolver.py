@@ -27,6 +27,7 @@ from typing import Dict, Optional
 
 import requests
 
+from gotham.domain.filings.sec_identity import DEFAULT_SEC_USER_AGENT
 from gotham.infrastructure.config.earnings import HTTP_TIMEOUT
 from gotham.infrastructure.sec.edgar import normalize_cik
 from gotham.infrastructure.config.settings import sec_user_agent_or
@@ -34,7 +35,6 @@ from gotham.infrastructure.config.settings import sec_user_agent_or
 logger = logging.getLogger(__name__)
 
 _SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
-_USER_AGENT = "statements@colab.net"
 
 # Module-level in-memory cache (populated on first call)
 _ticker_to_cik: Dict[str, str] = {}  # "AAPL" → "0000320193"
@@ -71,7 +71,7 @@ def _load_unlocked() -> bool:
         _global_rate_limiter.acquire()
         response = requests.get(
             _SEC_TICKERS_URL,
-            headers={"User-Agent": sec_user_agent_or(_USER_AGENT)},  # KB-23
+            headers={"User-Agent": sec_user_agent_or()},  # KB-23
             timeout=30,
         )
         response.raise_for_status()
@@ -158,7 +158,7 @@ def resolve_cik(cik: str) -> Optional[str]:
 
 _SEC_COMPANY_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 _SEC_HEADERS = {
-    "User-Agent": "earning-agents data-pipeline@truegrids.com",
+    "User-Agent": DEFAULT_SEC_USER_AGENT,
     "Accept-Encoding": "gzip, deflate",
 }
 _CACHE_TTL_SECONDS = 86_400  # 24 hours
@@ -196,7 +196,7 @@ def _fetch_from_sec() -> dict:
         _SEC_COMPANY_TICKERS_URL,
         headers={  # KB-23
             **_SEC_HEADERS,
-            "User-Agent": sec_user_agent_or(_SEC_HEADERS["User-Agent"]),
+            "User-Agent": sec_user_agent_or(),
         },
         timeout=HTTP_TIMEOUT,
     )

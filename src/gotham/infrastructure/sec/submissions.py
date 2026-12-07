@@ -61,7 +61,7 @@ class SECAPIClient:
 
     def __init__(self, user_agent=None, rate_limit_delay=0.1, database=None):
         # KB-23: SEC_USER_AGENT unless an agent is passed in
-        user_agent = user_agent or sec_user_agent_or("statements@colab.net")
+        user_agent = user_agent or sec_user_agent_or()
         self.user_agent = user_agent
         self.rate_limit_delay = rate_limit_delay
         self.database = database

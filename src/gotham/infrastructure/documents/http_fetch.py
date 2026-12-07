@@ -28,6 +28,7 @@ from urllib.parse import urljoin
 
 import requests
 
+from gotham.domain.filings.sec_identity import DEFAULT_SEC_USER_AGENT
 from gotham.infrastructure.config import earnings as _config
 from gotham.infrastructure.config.earnings import HTTP_TIMEOUT
 from gotham.infrastructure.documents.url_policy import (
@@ -44,7 +45,7 @@ MAX_REDIRECTS = 5
 
 # SEC EDGAR requires a descriptive, non-browser User-Agent with contact info.
 SEC_HEADERS: dict[str, str] = {
-    "User-Agent": "earning-agents data-pipeline@truegrids.com",
+    "User-Agent": DEFAULT_SEC_USER_AGENT,
     "Accept-Encoding": "gzip, deflate",
 }
 
@@ -71,7 +72,7 @@ def _sec_headers() -> dict[str, str]:
     """``SEC_HEADERS`` with ``SEC_USER_AGENT`` when set (KB-23, D-115)."""
     return {
         **SEC_HEADERS,
-        "User-Agent": sec_user_agent_or(SEC_HEADERS["User-Agent"]),
+        "User-Agent": sec_user_agent_or(),
     }
 
 

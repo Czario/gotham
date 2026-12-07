@@ -35,7 +35,7 @@ from collections import Counter, defaultdict
 from typing import Any, Optional
 
 from bson import ObjectId
-from pymongo import MongoClient
+from gotham.infrastructure.storage.mongo.client import create_mongo_client
 
 ANNUAL = ("normalized_concepts_annual", "concept_values_annual", "10-K")
 QUARTERLY = ("normalized_concepts_quarterly", "concept_values_quarterly", "10-Q")
@@ -147,7 +147,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     uri = os.getenv("MONGODB_URI", "mongodb://localhost:27017/")
     db_name = os.getenv("DATABASE_NAME", "normalize_data")
-    client = MongoClient(uri, serverSelectionTimeoutMS=5000)
+    client = create_mongo_client(uri, server_selection_timeout_ms=5000)
     db = client[db_name]
 
     _log(f"{'APPLYING' if args.apply else 'DRY-RUN'} orphan-value repair on {db_name}")

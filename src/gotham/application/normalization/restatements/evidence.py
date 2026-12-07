@@ -32,6 +32,7 @@ Verification confidence (``verification_status``):
 
 from __future__ import annotations
 
+from gotham.domain.filings.sec_identity import DEFAULT_SEC_USER_AGENT
 from gotham.harness.models.llm_json import parse_llm_json
 import logging
 import re
@@ -204,7 +205,7 @@ class RevisionEvidence:
 
 
 def _sec_headers(user_agent: Optional[str] = None) -> Dict[str, str]:
-    ua = user_agent or "statements@colab.net"
+    ua = user_agent or DEFAULT_SEC_USER_AGENT
     return {"User-Agent": ua, "Accept-Encoding": "gzip, deflate"}
 
 
@@ -239,7 +240,7 @@ def fetch_sec_filing_html(
     """Fetch and cache the primary HTML document for an SEC filing (8-K, 10-K, 10-Q).
 
     *user_agent*: the configured ``SEC_USER_AGENT`` (the caller reads it);
-    empty or ``None`` means ``statements@colab.net``.
+    empty or ``None`` means ``DEFAULT_SEC_USER_AGENT``.
     """
     if not cik or not accession_number:
         return None

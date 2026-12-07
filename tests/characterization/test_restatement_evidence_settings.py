@@ -9,6 +9,8 @@ the same way on both.
 
 from __future__ import annotations
 
+from gotham.domain.filings.sec_identity import DEFAULT_SEC_USER_AGENT
+
 import pytest
 
 from gotham.application.normalization.restatements import evidence as ev
@@ -47,8 +49,8 @@ class _Resp:
 @pytest.mark.parametrize(
     ("ua", "expected"),
     [
-        (UNSET, "statements@colab.net"),
-        ("", "statements@colab.net"),
+        (UNSET, DEFAULT_SEC_USER_AGENT),  # D-132
+        ("", DEFAULT_SEC_USER_AGENT),
         ("Org x@y.z", "Org x@y.z"),
     ],
 )
