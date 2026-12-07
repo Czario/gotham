@@ -24,8 +24,8 @@ class TestNormalizationServiceIntegration:
             log_level="DEBUG",
         )
 
-    @patch("gotham.application.normalization.service.DatabaseConnection")
-    @patch("gotham.application.normalization.service.DatabaseTracker")
+    @patch("gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection")
+    @patch("gotham.infrastructure.storage.mongo.processing_tracker.DatabaseTracker")
     def test_service_initialization(
         self, mock_tracker, mock_db_connection, mock_config
     ):
@@ -37,11 +37,13 @@ class TestNormalizationServiceIntegration:
         service = FinancialNormalizationService(mock_config)
 
         assert service.config == mock_config
-        mock_db_connection.assert_called_once()
+        # the service and the sub-services it builds each open a connection
+        # (as before D-140; the patch now reaches all of them)
+        mock_db_connection.assert_any_call(mock_config.database)
         mock_tracker.assert_called_once()
 
-    @patch("gotham.application.normalization.service.DatabaseConnection")
-    @patch("gotham.application.normalization.service.DatabaseTracker")
+    @patch("gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection")
+    @patch("gotham.infrastructure.storage.mongo.processing_tracker.DatabaseTracker")
     def test_get_repo_by_form_type_annual(
         self, mock_tracker, mock_db_connection, mock_config
     ):
@@ -58,8 +60,8 @@ class TestNormalizationServiceIntegration:
         assert annual_concept_repo == service.annual_concept_repo
         assert annual_value_repo == service.annual_value_repo
 
-    @patch("gotham.application.normalization.service.DatabaseConnection")
-    @patch("gotham.application.normalization.service.DatabaseTracker")
+    @patch("gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection")
+    @patch("gotham.infrastructure.storage.mongo.processing_tracker.DatabaseTracker")
     def test_get_repo_by_form_type_quarterly(
         self, mock_tracker, mock_db_connection, mock_config
     ):

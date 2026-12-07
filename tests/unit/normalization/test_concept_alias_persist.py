@@ -14,7 +14,9 @@ OLD_TAG = "us-gaap:Revenues"
 
 
 def _service(mocker):
-    mocker.patch("gotham.application.normalization.service.DatabaseConnection")
+    mocker.patch(
+        "gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection"
+    )
     config = Mock(spec=AppConfig)
     config.database = Mock()
     service = FinancialNormalizationService(config)

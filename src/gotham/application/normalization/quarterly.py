@@ -21,7 +21,6 @@ from datetime import datetime
 from dataclasses import dataclass
 from collections import defaultdict
 from bson import ObjectId
-from pymongo.errors import DuplicateKeyError
 
 from gotham.domain.earnings.deaccumulate import quarter_from_ytd
 from gotham.domain.statements.derivation import (
@@ -30,14 +29,8 @@ from gotham.domain.statements.derivation import (
     is_verified_derivation,
 )
 from gotham.domain.periods.fiscal import ANNUAL_REPORT_FORMS, is_annual_form
-from gotham.infrastructure.config.normalization import AppConfig
 from gotham.harness.tracing.status import get_status_logger
-from gotham.infrastructure.storage.mongo.normalization_repos import (
-    DatabaseConnection,
-    ConceptRepository,
-    ValueRepository,
-    FilingRepository,
-)
+from gotham.application.normalization.runtime import NormalizationConfig, runtime
 from gotham.domain.statements.models import ValueDocument
 from gotham.harness.tracing.progress import (
     create_progress_bar,
@@ -109,31 +102,32 @@ class AnnualData:
 class PeriodBasedFinancialCalculationService:
     """Clean service for cash flow deaccumulation."""
 
-    def __init__(self, config: AppConfig, db_tracker=None):
+    def __init__(self, config: NormalizationConfig, db_tracker=None):
         self.config = config
-        self.db_connection = DatabaseConnection(config.database)
+        rt = runtime()  # D-140: repositories come from the installed adapters
+        self.db_connection = rt.connect(config.database)
         self.db_tracker = db_tracker
 
         # Initialize status logger
         self.status_logger = get_status_logger(__name__)
 
         # Initialize filing repository for accession_number access
-        self.filing_repo = FilingRepository(self.db_connection)
+        self.filing_repo = rt.filing_repo(self.db_connection)
 
         # Use separate repositories for annual and quarterly concepts
-        self.annual_concept_repo = ConceptRepository(
+        self.annual_concept_repo = rt.concept_repo(
             self.db_connection, "normalized_concepts_annual"
         )
-        self.quarterly_concept_repo = ConceptRepository(
+        self.quarterly_concept_repo = rt.concept_repo(
             self.db_connection, "normalized_concepts_quarterly"
         )
         self.concept_repo = self.annual_concept_repo
 
         # Use separate repositories for annual and quarterly values
-        self.annual_value_repo = ValueRepository(
+        self.annual_value_repo = rt.value_repo(
             self.db_connection, "concept_values_annual"
         )
-        self.quarterly_value_repo = ValueRepository(
+        self.quarterly_value_repo = rt.value_repo(
             self.db_connection, "concept_values_quarterly"
         )
         self.value_repo = self.annual_value_repo
@@ -143,7 +137,7 @@ class PeriodBasedFinancialCalculationService:
         # Value: canonical period_date string
         self._canonical_period_date_cache: Dict[tuple, str] = {}
 
-    def _get_concept_repo_by_form_type(self, form_type: str) -> ConceptRepository:
+    def _get_concept_repo_by_form_type(self, form_type: str) -> Any:
         """Get the appropriate concept repository based on form type."""
         if _is_annual_form_type(form_type):
             return self.annual_concept_repo
@@ -156,7 +150,7 @@ class PeriodBasedFinancialCalculationService:
             )
             return self.annual_concept_repo
 
-    def _get_value_repo_by_form_type(self, form_type: str) -> ValueRepository:
+    def _get_value_repo_by_form_type(self, form_type: str) -> Any:
         """Get the appropriate value repository based on form type."""
         if _is_annual_form_type(form_type):
             return self.annual_value_repo
@@ -1679,7 +1673,7 @@ class PeriodBasedFinancialCalculationService:
                             logger.debug(
                                 f"Saved {'calculated' if is_calculated else 'original'} value for {concept}"
                             )
-                        except DuplicateKeyError:
+                        except runtime().duplicate_key_error:
                             existing = self.quarterly_value_repo.collection.find_one(
                                 unique_query
                             ) or self.quarterly_value_repo.collection.find_one(query)

@@ -21,8 +21,12 @@ from gotham.domain.statements.models import StatementBundle
 @pytest.fixture
 def service(mocker):
     """A service with its DB connection patched out (mirrors test_sync_behavior)."""
-    mocker.patch("gotham.application.normalization.service.DatabaseConnection")
-    mocker.patch("gotham.application.normalization.service.DatabaseTracker")
+    mocker.patch(
+        "gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection"
+    )
+    mocker.patch(
+        "gotham.infrastructure.storage.mongo.processing_tracker.DatabaseTracker"
+    )
     config = Mock(spec=AppConfig)
     config.database = Mock()
     return FinancialNormalizationService(config)

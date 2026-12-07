@@ -8,6 +8,7 @@ import mongomock
 import pytest
 
 import gotham.application.normalization.duplicate_prevention as dp
+import gotham.infrastructure.storage.mongo.normalization_repos as repos
 from gotham.interface.scripts.normalization import duplicates
 
 CIK = "0000000001"
@@ -16,7 +17,7 @@ CIK = "0000000001"
 @pytest.fixture
 def manager(monkeypatch):
     monkeypatch.setattr(
-        dp, "DatabaseConnection", lambda *a, **k: SimpleNamespace(close=lambda: None)
+        repos, "DatabaseConnection", lambda *a, **k: SimpleNamespace(close=lambda: None)
     )
     col = mongomock.MongoClient()["d"]["concepts"]
     col.insert_many(

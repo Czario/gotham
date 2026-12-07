@@ -4,13 +4,11 @@
 # Legacy top-level packages (filings_agent, earnings_agents, shared, ...) are not
 # checked: they move into src/gotham in Stage 3 (docs/refactor/02-plan.md).
 #
-# `ignore_imports` is a ratchet: a Stage 3 move may add an entry only for an import
-# the moved code already had, in the same commit, with a comment naming the step
-# that removes it. Stage 7 requires every ignore list to be empty.
-#
-# Planned additions (the modules do not exist yet):
-#   S3.12/S3.13  independence: gotham.application.filings <-> gotham.application.earnings
-#   S3.17        forbidden: gotham -> legacy packages (filings_agent, earnings_agents, ...)
+# No contract has an `ignore_imports` list: every exemption was removed by D-140…D-143.
+# Application and harness code reach adapters through installed slots
+# (`gotham.interface.composition.install_runtime`). Do not add an exemption; add a
+# port. `tests/unit/test_layer_imports_ast.py` also checks the
+# `from package import module` form.
 
 [importlinter]
 root_package = gotham
@@ -25,22 +23,6 @@ layers =
     gotham.application
     gotham.harness
     gotham.domain
-ignore_imports =
-    # S3.10 moves: legacy ReAct loops call infrastructure config/llm directly -> C1/C5/C7
-    # S3.11 moves: normalization services call infrastructure directly -> Stage 4 ports (C1/C2/C3/C4/C5)
-    gotham.application.normalization.duplicate_prevention -> gotham.infrastructure.config.normalization
-    gotham.application.normalization.duplicate_prevention -> gotham.infrastructure.storage.mongo.normalization_repos
-    gotham.application.normalization.quarterly -> gotham.infrastructure.config.normalization
-    gotham.application.normalization.quarterly -> gotham.infrastructure.storage.mongo.normalization_repos
-    gotham.application.normalization.restatements.evidence -> gotham.infrastructure.llm.factory
-    gotham.application.normalization.service -> gotham.infrastructure.config.normalization
-    gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.normalization_repos
-    gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.processing_tracker
-    # S3.12 moves: filings pipeline & legacy ADK runner call infra/application directly -> Stage 4 ports (C1/C4/C6/C7/C8)
-    # S3.13 moves: earnings pipeline calls infra/application directly -> Stage 4 ports (C1/C4/C5/C7/C8/C9)
-    # S3.14 moves: shared use cases call infra directly -> Stage 4 ports (C1/C4/C6/C14)
-    # S3.15 moves: earnings backfill calls CLI helpers directly -> Stage 4 (C13)
-
 [importlinter:contract:domain-is-pure]
 name = Domain does no I/O and uses no agent or LLM framework
 type = forbidden
@@ -113,34 +95,12 @@ forbidden_modules =
     langchain_openai
     langchain_ollama
     langchain_community
-ignore_imports =
-    # S3.10 moves: legacy ReAct loops reach config/llm I/O transitively -> C1/C5/C7
-    # S3.11 moves: normalization services reach pymongo/requests/infra I/O -> Stage 4 ports (C1/C3/C4/C5)
-    gotham.application.normalization.duplicate_prevention -> gotham.infrastructure.config.normalization
-    gotham.application.normalization.duplicate_prevention -> gotham.infrastructure.storage.mongo.normalization_repos
-    gotham.application.normalization.quarterly -> gotham.infrastructure.config.normalization
-    gotham.application.normalization.quarterly -> gotham.infrastructure.storage.mongo.normalization_repos
-    gotham.application.normalization.quarterly -> pymongo
-    gotham.application.normalization.restatements.evidence -> gotham.infrastructure.llm.factory
-    gotham.application.normalization.service -> gotham.infrastructure.config.normalization
-    gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.normalization_repos
-    gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.processing_tracker
-    gotham.application.normalization.service -> pymongo
-    # S3.12 moves: filings pipeline & legacy ADK runner reach infra I/O transitively -> Stage 4 ports (C1/C4/C6/C7/C8)
-    # S3.13 moves: earnings pipeline reaches infra I/O transitively -> Stage 4 ports (C1/C4/C5/C7/C8/C9)
-    # S3.14 moves: shared use cases reach pymongo/requests/infra I/O -> Stage 4 ports (C1/C3/C4/C6/C14)
-    # S3.15 moves: earnings backfill reaches CLI I/O transitively -> Stage 4 (C13)
-
 [importlinter:contract:pipelines-are-independent]
 name = Filings and earnings pipelines do not import each other
 type = independence
 modules =
     gotham.application.filings
     gotham.application.earnings
-ignore_imports =
-    # Pre-existing legacy edge (D-19): earnings graph imports filings guidance node -> S3.14/C8
-    # S3.14 move: shared guidance extraction reaches earnings derive/loop -> C7/C9
-
 [importlinter:contract:no-legacy-imports]
 name = gotham never imports legacy packages
 type = forbidden
@@ -166,5 +126,3 @@ forbidden_modules =
     worker_10kq
     redis_queue
     redis_worker
-ignore_imports =
-    # legacy modules still held back for Stage 4 (D-27, D-28, D-38; earnings_worker dropped in C13, D-69)

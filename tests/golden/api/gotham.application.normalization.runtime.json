@@ -1,0 +1,20 @@
+{
+  "NormalizationConfig": {
+    "init": "(*args, **kwargs)",
+    "kind": "class",
+    "methods": {}
+  },
+  "NormalizationRuntime": {
+    "init": "(connect: 'Callable[[Any], Any]', financial_repo: 'Callable[[Any], Any]', filing_repo: 'Callable[[Any], Any]', concept_repo: 'Callable[..., Any]', value_repo: 'Callable[..., Any]', company_repo: 'Callable[[Any], Any]', tracker: 'Callable[[Any, Any], Any]', duplicate_key_error: 'type[Exception]', sec_user_agent: 'Callable[[], Optional[str]]', restatement_llm_verify_enabled: 'Callable[[], bool]', build_llm: 'Callable[..., Any]') -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "configure_normalization": {
+    "kind": "function",
+    "signature": "(rt: 'NormalizationRuntime') -> 'None'"
+  },
+  "runtime": {
+    "kind": "function",
+    "signature": "() -> 'NormalizationRuntime'"
+  }
+}

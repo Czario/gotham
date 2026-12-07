@@ -9,6 +9,22 @@ One entry per decision: date, decision, reason, alternatives considered.
 The owner asked for the Stage 7 standard: every `.importlinter` ignore list
 empty, and `sec_scraper.py` and `normalization/service.py` split.
 
+**D-143. Normalization behind `NormalizationRuntime`; no import exemptions
+left.** `application/normalization/runtime.py`: connection, repository and
+tracker factories, the store's duplicate-key error type, SEC User-Agent, the
+restatement LLM flag and LLM builder. The services still build their own
+repositories, now from the runtime, so their behavior and constructor
+signatures are unchanged except that `config` is typed by a protocol.
+- Every `.importlinter` `ignore_imports` list is removed (146 imports at the
+  start of the completion pass).
+- `tests/unit/test_layer_imports_ast.py` checks every import statement in
+  domain, harness and application, in any scope. import-linter had missed
+  `from gotham.infrastructure.config import earnings` inside a function
+  (earnings Q4 step).
+- The `sec_html_gate.py` floor had been written as 80.7% from a run that a
+  clean checkout does not reproduce (80.0%). The floor was not lowered;
+  tests for the derived-operand verification were added.
+
 **D-142. Filings pipeline behind `FilingsRuntime`; SEC filing sources
 shared behind `SecSources`.** `application/filings/runtime.py`: settings,
 guidance store, filings database, SEC submissions client and statement

@@ -58,6 +58,7 @@
     "src/gotham/application/normalization/restatements/backfill.py": 23.7,
     "src/gotham/application/normalization/restatements/evidence.py": 86.8,
     "src/gotham/application/normalization/restatements/revision_tracker.py": 88.7,
+    "src/gotham/application/normalization/runtime.py": 100.0,
     "src/gotham/application/normalization/service.py": 56.3,
     "src/gotham/application/ports.py": 100.0,
     "src/gotham/application/reporting/run_records.py": 100.0,
@@ -182,7 +183,7 @@
     "src/gotham/infrastructure/storage/redis/locks.py": 59.3,
     "src/gotham/infrastructure/storage/redis/progress.py": 89.4,
     "src/gotham/infrastructure/storage/redis/queue.py": 96.1,
-    "src/gotham/infrastructure/verification/sec_html_gate.py": 80.7,
+    "src/gotham/infrastructure/verification/sec_html_gate.py": 83.5,
     "src/gotham/infrastructure/verification/sec_sources.py": 95.8,
     "src/gotham/infrastructure/xbrl/arelle_logging.py": 100.0,
     "src/gotham/infrastructure/xbrl/data_transformers.py": 36.7,
@@ -219,5 +220,5 @@
     "src/gotham/interface/workers/run_all.py": 78.6,
     "src/gotham/interface/workers/xbrl_worker.py": 82.2
   },
-  "total": 73.1
+  "total": 73.2
 }
