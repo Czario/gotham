@@ -77,7 +77,6 @@ LLM_CACHE_DIR: str = _S.llm_cache_dir
 
 # ── Save gate & validation behaviour ───────────────────────────────────────
 STRICT_ACCURACY: bool = _S.strict_accuracy
-AGENT_MODE: str = _S.agent_mode
 AGENT_DECISION_ENABLED: bool = _S.agent_decision_enabled
 AGENT_REVIEW_ENABLED: bool = _S.agent_review_enabled
 
@@ -102,7 +101,6 @@ __all__ = [
     "AGENT_DECISION_ENABLED",
     "AGENT_MAX_RETRIES",
     "AGENT_MAX_STEPS",
-    "AGENT_MODE",
     "AGENT_REVIEW_ENABLED",
     "AGENT_SESSION_ENABLED",
     "DATABASE_NAME",

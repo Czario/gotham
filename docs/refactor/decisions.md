@@ -8,6 +8,32 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-101. SEC-6a: tool permissions are enforced; the dead AGENT_MODE flag is deleted. Behavior change (tool dispatch, config).**
+Before: tools were marked `read`/`write`/`destructive` (C6) but nothing
+checked the marks; any bound tool ran. `AGENT_MODE="strict"` ("corrections
+require explicit approval") was read into Settings and exported but never
+used, so it promised an approval step that did not exist.
+After: `ToolRegistry` takes the run's grants and refuses a tool whose
+permission was not granted: the tool does not run and the model gets
+`Tool error: <name> needs '<permission>' permission, not granted for this
+run.` A run grants `read` + `write` by default (`DEFAULT_GRANTS`; the
+earnings memory tools are `write` and, since EA-6, only stage). A
+`destructive` tool needs `granted_permissions=` on `run_agent_loop` (both
+loops). No tool is marked destructive today: deletions are planned by the
+agents and applied in persist behind the gate (FA-1, FA-2), so nothing an
+agent runs today changes; the mark now has teeth for the next one.
+`AGENT_MODE` is removed from Settings, `config.filings` and the settings
+test. API goldens: only the new optional `granted_permissions` parameter on
+both loops and policies. Coverage: deleting the flag's covered line lowered
+`config/filings.py` by 0.1; the role overrides of `get_model_name` got
+characterization tests instead of a lower floor.
+Held for the owner (SEC-6b): explicit approval for concept promotions, which
+today hard-delete the losing concept row in every filing run; `--replace`
+belongs to EA-2/EA-1 (decision D5); `--fix-hierarchy` already needs `--apply`
+(FA-1); memory writes are staged and committed only after a save (EA-6).
+Tests: `tests/harness/test_tool_permissions_enforced.py` (10),
+`tests/characterization/test_filings_model_roles.py` (7).
+
 **D-100. SEC-5: secrets are masked in logs, progress and job errors; written egress policy. Behavior change (log/progress/error text).**
 Before: both agent loops built `detail = f"{type(exc).__name__}: {exc}"` from
 the raw provider exception and sent it, unmasked, to the log (with

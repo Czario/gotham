@@ -14,7 +14,7 @@ import json
 import logging
 import re
 import time
-from typing import Any, Callable
+from typing import Any, Callable, Collection
 
 from gotham.harness.tools.schema import JsonObject
 from gotham.domain.errors import (
@@ -35,6 +35,7 @@ from gotham.harness.context.untrusted import (
     with_untrusted_rule,
 )
 from gotham.harness.tools.caps import cap_tool_result
+from gotham.harness.tools.permissions import ToolPermission
 from gotham.harness.tools.registry import ToolRegistry
 from gotham.harness.context.budget import agent_context_tokens
 from gotham.harness.loop.agent import run_loop
@@ -399,6 +400,7 @@ def run_agent_loop(
     parse_final_result: Callable[[str], dict[str, Any] | None] | None = None,
     recovery_regex: re.Pattern | None = None,
     no_scale_keys: set[str] | None = None,
+    granted_permissions: Collection[ToolPermission] | None = None,
 ) -> dict[str, Any] | None:
     """Run the tool-calling agent loop — shared by extraction and period detection.
 
@@ -452,6 +454,7 @@ def run_agent_loop(
             finalize_description=finalize_description,
             parse_final_result=parse_final_result,
             recovery_regex=recovery,
+            granted_permissions=granted_permissions,
         ),
         system_prompt=with_untrusted_rule(system_prompt, tools),  # SEC-1a
         initial_message=initial_message,
@@ -496,7 +499,9 @@ class EarningsLoopPolicy(LoopPolicy):
         finalize_description: str,
         parse_final_result: Callable[[str], dict[str, Any] | None],
         recovery_regex: re.Pattern | LastJsonObject,
+        granted_permissions: Collection[ToolPermission] | None = None,
     ) -> None:
+        self.granted_permissions = granted_permissions  # SEC-6a
         self.ticker = ticker
         self.finalize_name = finalize_name
         self.finalize_description = finalize_description
@@ -509,7 +514,7 @@ class EarningsLoopPolicy(LoopPolicy):
 
     def bind_tools(self, chat_llm: Any, all_tools: list[Any]) -> Any:
         bound = chat_llm.bind_tools(all_tools)
-        self.registry = ToolRegistry(all_tools)
+        self.registry = ToolRegistry(all_tools, self.granted_permissions)
         return bound
 
     def prepare_messages(self, state: LoopState, messages: list[Any]) -> list[Any]:

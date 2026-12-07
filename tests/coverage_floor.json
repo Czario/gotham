@@ -130,7 +130,7 @@
     "src/gotham/harness/tracing/transcripts.py": 96.4,
     "src/gotham/harness/tracing/usage.py": 100.0,
     "src/gotham/infrastructure/config/earnings.py": 100.0,
-    "src/gotham/infrastructure/config/filings.py": 96.6,
+    "src/gotham/infrastructure/config/filings.py": 100.0,
     "src/gotham/infrastructure/config/mongodb.py": 66.1,
     "src/gotham/infrastructure/config/normalization.py": 77.8,
     "src/gotham/infrastructure/config/settings.py": 99.3,
@@ -172,7 +172,7 @@
     "src/gotham/infrastructure/storage/redis/client.py": 94.1,
     "src/gotham/infrastructure/storage/redis/progress.py": 89.4,
     "src/gotham/infrastructure/storage/redis/queue.py": 96.1,
-    "src/gotham/infrastructure/verification/sec_html_gate.py": 76.3,
+    "src/gotham/infrastructure/verification/sec_html_gate.py": 77.5,
     "src/gotham/infrastructure/xbrl/arelle_logging.py": 100.0,
     "src/gotham/infrastructure/xbrl/data_transformers.py": 28.1,
     "src/gotham/infrastructure/xbrl/dimensional_context_filters.py": 42.3,
@@ -200,5 +200,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 81.6,
     "worker_10kq.py": 77.8
   },
-  "total": 66.2
+  "total": 66.3
 }

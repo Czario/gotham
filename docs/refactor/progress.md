@@ -47,7 +47,9 @@ gate fails closed since SH-2/SH-3) and stopped Docker; restored with
 | SEC-1a | filer text undelimited in tool results; findings in decide's system prompt → framed untrusted results + rule; findings in the user turn | D-97 | `9757336` |
 | SEC-1b | cited evidence lines never checked → deterministic check, `evidence_verified` + medium `evidence_not_in_source` finding | D-98 | `c044aab` |
 | SEC-4 | model regex in profile `grep` (ReDoS) → bounded patterns, literal fallback, 2,000-char line bound | D-99 | `a9db822` |
-| SEC-5 | provider error bodies (may echo keys) logged, published and raised unmasked; no egress policy → one redactor (registered keys + key shapes) for loop errors and every log record; `docs/egress-policy.md` | D-100 | (this commit) |
+| SEC-5 | provider error bodies (may echo keys) logged, published and raised unmasked; no egress policy → one redactor (registered keys + key shapes) for loop errors and every log record; `docs/egress-policy.md` | D-100 | `61675e3` |
+| SEC-6a | tool permission marks never checked; dead `AGENT_MODE` promised approvals → registry refuses ungranted tools (`destructive` needs an explicit run grant); flag deleted | D-101 | (this commit) |
+| SEC-6b | concept promotions hard-delete a concept row in every run, no approval → **held: owner decision** (default on, or approval required) | — | — |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK), in progress

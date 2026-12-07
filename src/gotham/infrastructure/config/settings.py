@@ -170,7 +170,6 @@ class Settings(BaseModel):
 
     # ── Pipeline flags ─────────────────────────────────────────────────────
     strict_accuracy: bool = False
-    agent_mode: str = "strict"
     agent_decision_enabled: bool = False
     agent_review_enabled: bool = True
     guidance_enabled: bool = True
@@ -303,7 +302,6 @@ class Settings(BaseModel):
             llm_cache_enabled=env_bool("LLM_CACHE", default=False),
             llm_cache_dir=os.getenv("LLM_CACHE_DIR", ".llm_cache"),
             strict_accuracy=env_bool("STRICT_ACCURACY", default=is_earnings),
-            agent_mode=os.getenv("AGENT_MODE", "strict").strip().lower(),
             agent_decision_enabled=env_bool("AGENT_DECISION_ENABLED", default=False),
             agent_review_enabled=env_bool("AGENT_REVIEW_ENABLED", default=True),
             guidance_enabled=env_bool("GUIDANCE_ENABLED", default=True),

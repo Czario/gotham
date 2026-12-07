@@ -60,7 +60,6 @@ class TestSettingsProfiles:
         assert s.llm_chat_max_retries == 1
         assert s.node_max_retries == 3
         assert s.agent_max_retries == 3
-        assert s.agent_mode == "strict"
 
     def test_earnings_profile_defaults(self, monkeypatch) -> None:
         for k in (
