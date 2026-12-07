@@ -32,9 +32,6 @@ from gotham.domain.errors import (
 )
 from gotham.harness.models.messages import AIMessage
 
-from gotham.application.filings.agents.guidance.prompts import FINALIZE_DESCRIPTION
-from gotham.infrastructure.config import filings as filings_config
-from gotham.infrastructure.config.filings import LLM_CONTEXT_TOKENS, LLM_PROVIDER
 from gotham.harness.context.budget import agent_context_tokens
 from gotham.harness.tracing.hooks import report_call, report_detail
 from gotham.harness.tracing.redaction import redact
@@ -47,11 +44,25 @@ from gotham.harness.tools.caps import cap_tool_result
 from gotham.harness.tools.permissions import ToolPermission
 from gotham.harness.tools.registry import ToolRegistry
 from gotham.harness.loop.agent import run_loop
-from gotham.harness.loop.policies import LoopPolicy, LoopState
-from gotham.infrastructure.llm.factory import build_filings_chat_llm as build_chat_llm
+from gotham.harness.loop.policies import (
+    DEFAULT_FINALIZE_DESCRIPTION,
+    LoopPolicy,
+    LoopState,
+)
+from gotham.harness.loop.model import LoopSettings, loop_model
 from gotham.harness.models.llm_json import parse_llm_json
 
 logger = logging.getLogger(__name__)
+
+
+def _settings() -> LoopSettings:
+    return loop_model("filings").settings
+
+
+def build_chat_llm(**kwargs: Any) -> Any:
+    """The filings chat model, from the installed loop model (D-140)."""
+    return loop_model("filings").build_chat_llm(**kwargs)
+
 
 # Per-tool result caps.  Document-navigation tools (used by the guidance pass)
 # get larger caps so one call can return a whole MD&A section.
@@ -199,9 +210,9 @@ def require_configured_model() -> None:
     resolved the model name on construction, even with a chat model passed
     in); it calls this to keep doing so.
     """
-    from gotham.infrastructure.config import filings as config
-
-    config.get_model_name(config.LLM_PROVIDER.strip().lower())
+    require = loop_model("filings").require_model
+    if require is not None:
+        require()
 
 
 def run_agent_loop(
@@ -213,7 +224,7 @@ def run_agent_loop(
     max_steps: int | None = None,
     max_retries: int | None = None,
     finalize_name: str = "finalize_review",
-    finalize_description: str | None = FINALIZE_DESCRIPTION,
+    finalize_description: str | None = DEFAULT_FINALIZE_DESCRIPTION,
     parse_final_result: Callable[[str], dict[str, Any] | None] | None = None,
     recovery_regex: re.Pattern | None = None,
     chat_llm: Any = None,
@@ -231,7 +242,7 @@ def run_agent_loop(
         initial_message: First human message.
         tools: LangChain tools; the terminal finalize tool is appended.
         ticker: For logging / progress.
-        max_steps: Optional hard step cap (defaults to ``config.AGENT_MAX_STEPS``).
+        max_steps: Optional hard step cap (defaults to the profile's ``AGENT_MAX_STEPS``).
         max_retries: Max consecutive non-resolving turns before exiting (capped at 3).
         finalize_name: Name of the terminal tool.
         finalize_description: Docstring for the terminal tool.
@@ -248,8 +259,7 @@ def run_agent_loop(
     Returns:
         The parsed final result dict, or ``None`` if the agent produced none.
     """
-    from gotham.infrastructure.config import filings as config
-
+    config = _settings()
     if parse_final_result is None:
         parse_final_result = parse_json_object
     if recovery_regex is None:
@@ -294,10 +304,10 @@ def run_agent_loop(
         chat_llm=chat_llm,
         max_steps=effective_max_steps,
         context_tokens=agent_context_tokens(
-            LLM_PROVIDER,
-            LLM_CONTEXT_TOKENS,
-            filings_config.OLLAMA_NUM_CTX,
-            output_reserve=filings_config.LLM_MAX_OUTPUT_TOKENS,
+            config.LLM_PROVIDER,
+            config.LLM_CONTEXT_TOKENS,
+            config.OLLAMA_NUM_CTX,
+            output_reserve=config.LLM_MAX_OUTPUT_TOKENS,
         ),
     )
 
@@ -386,11 +396,10 @@ class FilingsLoopPolicy(LoopPolicy):
     def call_model(self, state: LoopState, bound_llm: Any, messages: list[Any]) -> Any:
         step = state.step
         self.step_had_non_resolving = False
-        provider_str = LLM_PROVIDER or "llm"
+        provider = _settings().LLM_PROVIDER
+        provider_str = provider or "llm"
         report_detail(f"calling {provider_str}...")
-        _emit(
-            self.on_event, {"event": "llm_step", "step": step, "provider": LLM_PROVIDER}
-        )
+        _emit(self.on_event, {"event": "llm_step", "step": step, "provider": provider})
         try:
             _t0 = time.perf_counter()
             response = bound_llm.invoke(messages)

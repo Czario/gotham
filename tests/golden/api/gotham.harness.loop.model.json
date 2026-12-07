@@ -1,0 +1,20 @@
+{
+  "LoopModel": {
+    "init": "(settings: 'LoopSettings', build_chat_llm: 'Callable[..., Any]', require_model: 'Callable[[], None] | None' = None) -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "LoopSettings": {
+    "init": "(*args, **kwargs)",
+    "kind": "class",
+    "methods": {}
+  },
+  "configure_loop_model": {
+    "kind": "function",
+    "signature": "(profile: 'str', model: 'LoopModel') -> 'None'"
+  },
+  "loop_model": {
+    "kind": "function",
+    "signature": "(profile: 'str') -> 'LoopModel'"
+  }
+}

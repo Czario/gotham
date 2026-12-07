@@ -42,6 +42,7 @@ from gotham.application.earnings.agents.indexer import (
 from gotham.application.earnings.prompts import (
     PIPELINE_SYSTEM_PROMPT,
     COMPANY_IDENTITY_RULE,
+    FINALIZE_DESCRIPTION,
     build_concept_list,
 )
 from gotham.application.earnings.tools import build_pi_tools
@@ -924,6 +925,7 @@ def _run_extraction_pass(
         # when their member-tagged keys carry no "per share" text (the as-is
         # signal lives in the concept LABEL — see build_no_scale_keys).
         no_scale_keys=no_scale_keys,
+        finalize_description=FINALIZE_DESCRIPTION,
     )
 
     if final_result is None:

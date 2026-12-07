@@ -65,6 +65,9 @@ def prune(db, *, cik: Optional[str] = None, apply: bool = False) -> dict:
 
 
 def main(argv: Optional[list[str]] = None) -> int:
+    from gotham.interface.composition import install_runtime
+
+    install_runtime()  # D-140: adapters behind the application's ports
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--apply", action="store_true", help="delete (default: dry-run)"

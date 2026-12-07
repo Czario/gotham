@@ -37,6 +37,9 @@ def derive(period: dict[str, Any] | None) -> str:
 
 
 def main() -> int:
+    from gotham.interface.composition import install_runtime
+
+    install_runtime()  # D-140: adapters behind the application's ports
     db = _get_client()[_NORMALIZE_DB]
     col = db["guidance_values"]
     docs = col.find({"period_type": {"$exists": False}})

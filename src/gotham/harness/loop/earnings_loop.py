@@ -26,9 +26,6 @@ from gotham.domain.errors import (
 )
 from gotham.harness.models.messages import AIMessage, ToolMessage
 
-from gotham.infrastructure.config import earnings as config
-from gotham.application.earnings.prompts import FINALIZE_DESCRIPTION
-from gotham.infrastructure.config.earnings import LLM_PROVIDER
 from gotham.harness.context.untrusted import (
     frame_untrusted,
     is_untrusted_tool,
@@ -39,13 +36,27 @@ from gotham.harness.tools.permissions import ToolPermission
 from gotham.harness.tools.registry import ToolRegistry
 from gotham.harness.context.budget import agent_context_tokens
 from gotham.harness.loop.agent import run_loop
-from gotham.harness.loop.policies import LoopPolicy, LoopState
+from gotham.harness.loop.policies import (
+    DEFAULT_FINALIZE_DESCRIPTION,
+    LoopPolicy,
+    LoopState,
+)
 from gotham.harness.tracing.hooks import report_call
 from gotham.harness.tracing.redaction import redact
-from gotham.infrastructure.llm.factory import build_earnings_chat_llm as build_chat_llm
+from gotham.harness.loop.model import LoopSettings, loop_model
 from gotham.harness.models.llm_json import LastJsonObject, parse_llm_json
 
 logger = logging.getLogger(__name__)
+
+
+def _settings() -> LoopSettings:
+    return loop_model("earnings").settings
+
+
+def build_chat_llm(**kwargs: Any) -> Any:
+    """The earnings chat model, from the installed loop model (D-140)."""
+    return loop_model("earnings").build_chat_llm(**kwargs)
+
 
 # Per-tool result caps.  The uniform 8000-char cap made read_lines return only
 # ~25 lines per call (line number + 300-char line), forcing the agent into six
@@ -396,7 +407,7 @@ def run_agent_loop(
     shares_multiplier: int = 1,
     max_steps: int | None = None,
     finalize_name: str = "finalize_extraction",
-    finalize_description: str = FINALIZE_DESCRIPTION,
+    finalize_description: str = DEFAULT_FINALIZE_DESCRIPTION,
     parse_final_result: Callable[[str], dict[str, Any] | None] | None = None,
     recovery_regex: re.Pattern | None = None,
     no_scale_keys: set[str] | None = None,
@@ -413,7 +424,7 @@ def run_agent_loop(
         tools: List of LangChain tools; the terminal finalize tool is appended here.
         ticker: For logging.
         dollar_multiplier: Scale multiplier for the default (extraction) parser.
-        max_steps: Step cap (defaults to ``config.AGENT_MAX_STEPS``).
+        max_steps: Step cap (defaults to the profile's ``AGENT_MAX_STEPS``).
         finalize_name: Name of the terminal tool (extraction: ``finalize_extraction``,
             period detection: ``finalize_period``).
         finalize_description: Docstring for the terminal tool.
@@ -447,6 +458,7 @@ def run_agent_loop(
         # HAR-16 (D-93): fail loudly; "no result" hid a missing/unsupported model
         raise ConfigError(f"agent loop unavailable for {ticker}: {exc}") from exc
 
+    config = _settings()
     return run_loop(
         EarningsLoopPolicy(
             ticker=ticker,
@@ -462,7 +474,7 @@ def run_agent_loop(
         chat_llm=chat_llm,
         max_steps=max(1, max_steps or config.AGENT_MAX_STEPS),
         context_tokens=agent_context_tokens(
-            LLM_PROVIDER,
+            config.LLM_PROVIDER,
             config.LLM_CONTEXT_TOKENS,
             config.OLLAMA_NUM_CTX,
             output_reserve=config.LLM_MAX_OUTPUT_TOKENS,
@@ -523,7 +535,7 @@ class EarningsLoopPolicy(LoopPolicy):
         # Matches the "→ calling llm" convention consumed by the CLI printer
         # and worker progress publisher (LLM-call counting + highlighting).
         report_call(
-            f"  [llm]  agent step {step}  → calling llm  ({LLM_PROVIDER or 'llm'})"
+            f"  [llm]  agent step {step}  → calling llm  ({_settings().LLM_PROVIDER or 'llm'})"
         )
         return _sanitize_tool_messages(messages)
 
@@ -558,7 +570,7 @@ class EarningsLoopPolicy(LoopPolicy):
             ) from exc
         report_call(
             f"  [timing]  llm step {step} took {_step_elapsed:.1f}s  "
-            f"({LLM_PROVIDER or 'llm'})"
+            f"({_settings().LLM_PROVIDER or 'llm'})"
         )
         return response
 

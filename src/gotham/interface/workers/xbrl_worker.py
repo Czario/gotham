@@ -474,6 +474,9 @@ def _make_client(redis_url: str, poll_timeout: int) -> Redis:
 
 
 def main(argv: list[str] | None = None) -> None:
+    from gotham.interface.composition import install_runtime
+
+    install_runtime()  # D-140: adapters behind the application's ports
     args = _parse_args(argv)
 
     root = logging.getLogger()

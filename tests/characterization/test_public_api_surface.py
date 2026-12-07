@@ -50,6 +50,9 @@ MODULES = [
     "gotham.harness.orchestration.workflow",
     # application — shared & normalization
     "gotham.application.guidance.extraction",
+    "gotham.application.guidance.node",
+    "gotham.application.runtime",
+    "gotham.harness.loop.model",
     "gotham.application.reporting.run_report",
     "gotham.application.company_profile.agent",
     "gotham.application.xbrl_ingest.q4",

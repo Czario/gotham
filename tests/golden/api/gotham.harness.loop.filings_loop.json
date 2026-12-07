@@ -13,6 +13,10 @@
       "run_tool_call": "(self, state: 'LoopState', call: 'dict') -> 'str'"
     }
   },
+  "build_chat_llm": {
+    "kind": "function",
+    "signature": "(**kwargs: 'Any') -> 'Any'"
+  },
   "parse_json_object": {
     "kind": "function",
     "signature": "(raw: 'str') -> 'dict[str, Any] | None'"

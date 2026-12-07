@@ -259,6 +259,7 @@ def _run_filings(provider_name: str):
 
 
 def _run_earnings(provider_name: str, monkeypatch):
+    from gotham.application.earnings.prompts import FINALIZE_DESCRIPTION
     from gotham.harness.loop import earnings_loop
     from gotham.infrastructure.config import earnings as ecfg
 
@@ -270,6 +271,8 @@ def _run_earnings(provider_name: str, monkeypatch):
         ticker="ACME",
         max_steps=4,
         parse_final_result=lambda s: json.loads(s),
+        # the extraction agent's contract, as production sends it (D-140)
+        finalize_description=FINALIZE_DESCRIPTION,
     )
 
 

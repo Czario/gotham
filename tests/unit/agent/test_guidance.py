@@ -7,8 +7,8 @@ from bson import ObjectId
 from gotham.harness.models.messages import AIMessage
 
 from gotham.domain.statements.models import StatementBundle
-from gotham.application.filings.agents.guidance.agent import normalize_guidance_records
-from gotham.application.filings.agents.guidance.prompts import GUIDANCE_SYSTEM_PROMPT
+from gotham.application.guidance.node import normalize_guidance_records
+from gotham.application.guidance.prompts import GUIDANCE_SYSTEM_PROMPT
 from gotham.infrastructure.documents.mda import (
     extract_mda_section,
     fetch_mda_text,
@@ -16,10 +16,10 @@ from gotham.infrastructure.documents.mda import (
     html_to_text,
     read_html_file,
 )
-from gotham.application.filings.steps.guidance import (
+from gotham.application.filings.steps.guidance import make_guidance_save_node
+from gotham.application.guidance.node import (
     filing_currency,
     make_guidance_extract_node,
-    make_guidance_save_node,
 )
 from gotham.domain.periods.filing_period import (
     build_detected_period,

@@ -430,7 +430,7 @@ def test_earnings_guidance_only_graph_skips_statements_and_q4():
         patch.object(e_graph, "mongodb_save_node", save_statements_mock),
         patch.object(e_graph, "calculate_q4_node", q4_mock),
         patch(
-            "gotham.application.filings.steps.guidance.make_guidance_extract_node",
+            "gotham.application.guidance.node.make_guidance_extract_node",
             return_value=extract_mock,
         ),
         patch(

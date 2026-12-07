@@ -20,6 +20,9 @@ from gotham.infrastructure.config.normalization import AppConfig
 
 def main(argv: list[str] | None = None) -> None:
     """Main function for duplicate prevention utilities."""
+    from gotham.interface.composition import install_runtime
+
+    install_runtime()  # D-140: adapters behind the application's ports
     import argparse
 
     parser = argparse.ArgumentParser(description="Duplicate prevention utilities")

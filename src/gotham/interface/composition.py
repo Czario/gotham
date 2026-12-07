@@ -28,7 +28,59 @@ def build_container(**overrides: Any) -> AppContainer:
     return AppContainer(settings=settings, extra=dict(overrides))
 
 
-__all__ = ["AppContainer", "build_container", "configure_logging"]
+__all__ = [
+    "AppContainer",
+    "build_container",
+    "configure_logging",
+    "install_runtime",
+]
+
+
+def install_runtime() -> None:
+    """Install every adapter the application and harness reach through a
+    slot (D-140): the agent loops' models, then each pipeline's runtime.
+
+    Every entry point calls this before it runs a pipeline; calling it again
+    re-installs the same wiring. Nothing here connects to a service: clients
+    are made on first use.
+    """
+    from gotham.harness.loop.model import LoopModel, configure_loop_model
+    from gotham.infrastructure.config import earnings as earnings_config
+    from gotham.infrastructure.config import filings as filings_config
+    from gotham.infrastructure.llm import factory
+
+    def require_filings_model() -> None:
+        filings_config.get_model_name(filings_config.LLM_PROVIDER.strip().lower())
+
+    configure_loop_model(
+        "earnings",
+        LoopModel(
+            settings=earnings_config,
+            build_chat_llm=lambda **kw: factory.build_earnings_chat_llm(**kw),
+        ),
+    )
+    configure_loop_model(
+        "filings",
+        LoopModel(
+            settings=filings_config,
+            build_chat_llm=lambda **kw: factory.build_filings_chat_llm(**kw),
+            require_model=require_filings_model,
+        ),
+    )
+    _install_guidance(filings_config)
+
+
+def _install_guidance(filings_config: Any) -> None:
+    from gotham.application.guidance.node import GuidanceRuntime, configure_guidance
+    from gotham.infrastructure.documents import mda
+
+    configure_guidance(
+        GuidanceRuntime(
+            settings=filings_config,
+            # looked up per call, so the provider can be replaced at runtime
+            mda_provider=lambda state: mda.default_mda_provider(state),
+        )
+    )
 
 
 def company_profile_kwargs(html_dir: Any = None) -> dict[str, Any]:

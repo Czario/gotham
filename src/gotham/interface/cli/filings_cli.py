@@ -303,6 +303,9 @@ def _build_quarterly_service(norm_service: Any):
 
 
 def main(argv: Optional[list[str]] = None) -> int:
+    from gotham.interface.composition import install_runtime
+
+    install_runtime()  # D-140: adapters behind the application's ports
     parser = argparse.ArgumentParser(
         description=(
             "Run filings through the filings-agent graph: one filing (--fixture) "

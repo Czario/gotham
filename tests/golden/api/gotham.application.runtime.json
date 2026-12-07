@@ -1,0 +1,11 @@
+{
+  "Slot": {
+    "init": "(name: 'str') -> 'None'",
+    "kind": "class",
+    "methods": {
+      "clear": "(self) -> 'None'",
+      "get": "(self) -> 'T'",
+      "install": "(self, value: 'T') -> 'None'"
+    }
+  }
+}
