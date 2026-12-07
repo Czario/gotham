@@ -87,14 +87,20 @@ def main() -> int:
     specs = [
         (
             "worker-10kq",
-            [sys.executable, "-m", "workers.queue_worker", "--queue-name", queue_10kq],
+            [
+                sys.executable,
+                "-m",
+                "gotham.interface.workers.xbrl_worker",
+                "--queue-name",
+                queue_10kq,
+            ],
         ),
         (
             "worker-8k",
             [
                 sys.executable,
                 "-m",
-                "earnings_agents.cli.worker",
+                "gotham.interface.workers.earnings_worker",
                 "--queue-name",
                 queue_8k,
             ],

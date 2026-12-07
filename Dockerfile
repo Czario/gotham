@@ -86,4 +86,4 @@ FROM worker-8k AS worker
 
 USER gotham
 
-CMD ["/app/.venv/bin/python", "-m", "workers.run_all"]
+CMD ["/app/.venv/bin/python", "-m", "gotham.interface.workers.run_all"]
