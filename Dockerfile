@@ -37,10 +37,7 @@ RUN groupadd -g ${GID} -o gotham && \
 WORKDIR /app
 
 # ── Dependency layer (rebuilt only when pyproject.toml / uv.lock change) ─────
-# normalization/ is a local editable dep; copy it alongside the lockfile so
-# this layer is only invalidated when deps or normalization code changes.
 COPY pyproject.toml uv.lock ./
-COPY normalization/ ./normalization/
 
 # Install all third-party packages WITHOUT the project itself.
 RUN --mount=type=cache,target=/root/.cache/uv \

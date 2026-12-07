@@ -23,7 +23,7 @@ Dry-run by default; pass ``--apply`` to write.
 Usage::
 
     MONGODB_URI=mongodb://localhost:27017/ DATABASE_NAME=normalize_data \
-        python normalization/scripts/repair_orphan_values.py [--apply] [--cik CIK]
+        python -m gotham.interface.scripts.normalization.repair_orphan_values [--apply] [--cik CIK]
 """
 
 from __future__ import annotations

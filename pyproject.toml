@@ -16,7 +16,6 @@ dependencies = [
     "tqdm>=4.67.1",
     "python-dotenv>=1.0.0",
     # Normalization library (merged pipeline)
-    "data-normalization-service",
     "redis>=5.0.0",
     # provider SDKs behind infrastructure/llm/clients.py (C8f)
     "openai>=3.14.1",
@@ -62,7 +61,6 @@ where = ["src"]
 include = ["gotham*"]
 
 [tool.uv.sources]
-data-normalization-service = { path = "./normalization", editable = true }
 
 [dependency-groups]
 dev = [
@@ -87,7 +85,6 @@ branch = true
 concurrency = ["thread", "greenlet"]
 source = [
     "src/gotham",
-    "normalization/src/data_normalization_service",
 ]
 omit = ["*/tests/*", "*/__pycache__/*"]
 data_file = ".coverage"

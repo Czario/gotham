@@ -19,7 +19,7 @@ Dry-run by default; pass ``--apply`` to write.
 Usage::
 
     MONGODB_URI=mongodb://localhost:27017/ DATABASE_NAME=normalize_data \
-        python normalization/scripts/backfill_parent_linkage.py [--apply] [--cik CIK]
+        python -m gotham.interface.scripts.normalization.backfill_parent_linkage [--apply] [--cik CIK]
 """
 
 from __future__ import annotations

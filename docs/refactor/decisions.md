@@ -9,6 +9,26 @@ One entry per decision: date, decision, reason, alternatives considered.
 Owner approved F1, F3, F4, F5, F6 (KB-1/KB-3 tests), F7, F9, F11; F2 and F10
 recorded as follow-up work; F8 and F12 left (`03-review.md`).
 
+**D-125. F3d: `normalization/` folded in; the `data-normalization-service` package removed. No behavior change.**
+Moved (git history kept): the 4 repair scripts →
+`interface/scripts/normalization/` (run with
+`python -m gotham.interface.scripts.normalization.<name>`; usage lines
+updated); `README.md`, `docs/*.md`, `scripts/README.md` → `docs/normalization/`
+(README marked historical, with the new locations); 3 tests found only in
+`normalization/tests` → `tests/unit/normalization/`. Deleted: the 2 tests that
+`tests/unit/normalization` already had (`test_config.py` identical;
+`test_sync_behavior.py` a subset of the newer file), the package `__init__.py`
+(lazy re-export) with its test, `normalization/pyproject.toml`. Removed the
+local editable dependency and its `uv.sources` entry (`uv lock`: removed
+`data-normalization-service`), coverage `source`, `pytest.ini` testpath,
+pyright exclude, the Dockerfile `COPY normalization/` and a stale logger name
+in the XBRL worker. The scripts are measured by coverage for the first time
+(they were outside `source`); `tests/unit/interface/test_normalization_repair_scripts.py`
+(10, mongomock: dry run writes nothing, `--apply` writes what it reports,
+`main` settings) keeps the total above the floor (68.4% → 68.6%).
+The legacy import-linter exemptions are all gone (160 total now); the
+`forbidden` lists still name the legacy packages so they cannot come back.
+
 **D-124. F3c: the last `earnings_agents` module deleted (DEAD-11). No behavior change except one log line.**
 `earnings_agents/nodes/detect.py` was used once, by the earnings CLI's dry-run
 report, to set `file_type` to `"html"` for a found URL (it always did); the

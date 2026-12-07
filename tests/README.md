@@ -7,7 +7,7 @@ Run everything with `make test`; see `make help` for the other targets.
 
 | Folder | Marker (auto) | What goes here |
 |---|---|---|
-| `tests/unit/`, `normalization/tests/` | `unit` | Fast, isolated tests (pre-existing suites). |
+| `tests/unit/` | `unit` | Fast, isolated tests (pre-existing suites). |
 | `tests/characterization/` | `characterization` | Pins CURRENT behavior, right or wrong: CLI `--help`, public API signatures, form/period tables, known-bug behavior. |
 | `tests/harness/` | `harness` | Agent loops (both forks), tools, context assembly with golden prompt snapshots. |
 | `tests/architecture/` | `architecture` | Layer rules of `src/gotham` that import-linter cannot express (provider SDKs, env reads, prompt building). Run by `make lint-imports`. |

@@ -25,15 +25,3 @@ def test_no_alias_module_stubs_remain() -> None:
         if "alias_module(" in path.read_text(encoding="utf-8", errors="ignore"):
             leftovers.append(rel.as_posix())
     assert not leftovers, f"Alias stubs must be removed after S3.17: {leftovers}"
-
-
-def test_data_normalization_service_lazy_export() -> None:
-    import data_normalization_service
-    from gotham.application.normalization.service import FinancialNormalizationService
-
-    assert (
-        data_normalization_service.FinancialNormalizationService
-        is FinancialNormalizationService
-    )
-    with pytest.raises(AttributeError):
-        _ = data_normalization_service.__getattr__("does_not_exist")
