@@ -121,6 +121,16 @@ def store_run(record: dict[str, Any]) -> None:
         log.warning("run record not stored for %s: %s", record.get("ticker"), exc)
 
 
+def install_tracing(service: str) -> Any:
+    """Install OpenTelemetry tracing when ``OTEL_TRACING`` is on (OBS-5,
+    D-108). Called once by each worker at startup."""
+    from gotham.infrastructure.observability.tracing import (
+        install_tracing as install,
+    )
+
+    return install(service)
+
+
 def install_company_lock(client: Any = None) -> None:
     """Make every company write phase take a Redis lease (CONC-1a, D-102), so
     workers in separate processes never write one company at the same time.

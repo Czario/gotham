@@ -156,6 +156,9 @@ class Settings(BaseModel):
     job_deadline_s: int = 3600
     job_max_tokens: int = 0
     job_max_cost_usd: float = 0.0
+    # OBS-5 (D-108): OpenTelemetry spans to a JSON-lines file, off by default
+    otel_tracing: bool = False
+    otel_traces_file: str = ".filings_agent/traces.jsonl"
 
     index_llm_provider: str = ""
     index_llm_model: str = ""
@@ -287,6 +290,9 @@ class Settings(BaseModel):
             job_deadline_s=int(os.getenv("JOB_DEADLINE_S", "3600")),
             job_max_tokens=int(os.getenv("JOB_MAX_TOKENS", "0")),
             job_max_cost_usd=float(os.getenv("JOB_MAX_COST_USD", "0")),
+            otel_tracing=env_bool("OTEL_TRACING", default=False),
+            otel_traces_file=os.getenv("OTEL_TRACES_FILE", "").strip()
+            or ".filings_agent/traces.jsonl",
             index_llm_provider=os.getenv("INDEX_LLM_PROVIDER", "").strip().lower(),
             index_llm_model=os.getenv("INDEX_LLM_MODEL", "").strip(),
             llm_chat_max_retries=min(

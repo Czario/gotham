@@ -49,6 +49,11 @@ Choose `LLM_PROVIDER=ollama` when prompts must stay on your own hosts.
 - `agent_transcripts` (Mongo, OBS-2) stores full prompts, replies and tool
   results for replay. Keep the database private and set retention to match
   your policy.
+- `traces.jsonl` (`OTEL_TRACES_FILE`, OBS-5) exists only when
+  `OTEL_TRACING=1`. ADK's model-call spans include the full request and
+  response by default, so prompt text is stored there too. Set
+  `ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS=false` to keep only timings, token
+  counts and identifiers.
 
 ## Deployment (TODO, cloud vendor not chosen)
 
@@ -56,3 +61,5 @@ Choose `LLM_PROVIDER=ollama` when prompts must stay on your own hosts.
   variables.
 - Restrict egress to the destinations above: the chosen LLM provider,
   `*.sec.gov`, the allowed IR hosts, and your Mongo and Redis.
+- Tracing: replace the local traces file with an OTLP exporter to the chosen
+  backend (it becomes a destination in the table above).

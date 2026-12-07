@@ -491,12 +491,14 @@ def main(argv: list[str] | None = None) -> None:
     from gotham.interface.composition import (
         check_agent_provider,
         install_company_lock,
+        install_tracing,
         install_run_records,
     )
 
     check_agent_provider("filings")  # HAR-16: fail at startup, not per job
     install_run_records()  # OBS-1/OBS-2: llm_usage + agent_transcripts in Mongo
     install_company_lock()  # CONC-1a: one company's writes at a time, across workers
+    install_tracing("xbrl-worker")  # OBS-5: OTEL_TRACING=1 writes spans
 
     queue_name = normalize_queue_name(args.queue_name)
     dead_letter_queue = normalize_queue_name(args.dead_letter_queue)
@@ -558,7 +560,16 @@ def main(argv: list[str] | None = None) -> None:
             )
 
         try:
-            with job_scope(jobs, run_id):
+            with job_scope(
+                jobs,
+                run_id,
+                attributes={
+                    "ticker": payload.get("ticker"),
+                    "form": payload.get("form_type") or payload.get("filing_type"),
+                    "attempt": attempts + 1,
+                    "pipeline": "xbrl",
+                },
+            ):
                 success = _process_payload(app, payload)
         except (KeyboardInterrupt, SystemExit):
             jobs.release(raw_message)

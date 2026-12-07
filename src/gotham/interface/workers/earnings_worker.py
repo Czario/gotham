@@ -637,12 +637,14 @@ def main(argv: list[str] | None = None) -> None:
     from gotham.interface.composition import (
         check_agent_provider,
         install_company_lock,
+        install_tracing,
         install_run_records,
     )
 
     check_agent_provider("earnings")  # HAR-16: fail at startup, not per job
     install_run_records()  # OBS-1/OBS-2: llm_usage + agent_transcripts in Mongo
     install_company_lock()  # CONC-1a: one company's writes at a time, across workers
+    install_tracing("earnings-worker")  # OBS-5: OTEL_TRACING=1 writes spans
     logger.info(
         "Gotham earnings worker (8-K, 8-K/A, 6-K, 6-K/A, IR PDFs) listening on Redis queue '%s'",
         queue_name,
@@ -702,7 +704,16 @@ def main(argv: list[str] | None = None) -> None:
             )
 
         try:
-            with job_scope(jobs, run_id):
+            with job_scope(
+                jobs,
+                run_id,
+                attributes={
+                    "ticker": payload.get("ticker"),
+                    "form": payload.get("form_type") or payload.get("filing_type"),
+                    "attempt": attempts + 1,
+                    "pipeline": "earnings",
+                },
+            ):
                 success = _process_payload(
                     graph, payload, default_statements=default_statements
                 )
