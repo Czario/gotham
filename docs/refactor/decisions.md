@@ -9,6 +9,36 @@ One entry per decision: date, decision, reason, alternatives considered.
 The owner asked to finish everything left except Stage 6 (cloud), and answered
 the held decisions:
 
+**D-138. F2 (part 2) and where F2 stops. Import-linter ignore entries
+125 → 119 (64 distinct imports). Small behavior change (restatement evidence
+is fetched only through an injected gateway).** Owner choice: one more
+ratchet batch, then record the rest.
+- `restatements/evidence.py` no longer imports `requests` or the rate
+  limiter. `_rate_limited_get`, `fetch_sec_filing_html` and
+  `classify_revision_evidence` take `http: HttpGateway`. Without one there
+  is no network fetch, and a missed fetch is not cached.
+  `FinancialNormalizationService(config, *, http=None)` stores the gateway;
+  `filings_cli` and `sec_scraper` pass `RequestsHttpGateway()`, so
+  production behavior is unchanged. A service built without `http` (tests)
+  makes no SEC calls for evidence.
+- Status loggers (`get_status_logger` and its two handlers) moved to
+  `harness/tracing/status.py`, and `infrastructure/observability/logging.py`
+  re-exports them. The progress bars moved from
+  `infrastructure/observability/normalization_progress.py` to
+  `harness/tracing/progress.py`; the floor entry was re-keyed. Both are
+  stdlib plus optional `tqdm`.
+
+**Recorded as follow-up (F2 remainder), with the ratchet in place.** The
+64 distinct imports left: earnings 26, filings 19, normalization 13 and
+harness loops 6. They are mainly the Mongo repositories (`earnings_values`,
+`normalization_repos`), the `config.*` modules, `llm.factory`,
+`sec_html_gate`, `documents.mda` and `pymongo.errors.DuplicateKeyError`.
+Removing them needs constructor injection into the three god modules and
+rewriting the tests that patch their module attributes. That is the same
+work as F10, so they belong together. The rule stands: no new ignore entry,
+and every removed import takes its entry out (`lint-imports` fails on an
+unmatched one).
+
 **D-137. F2 (part 1): reporting, guidance and company profiles reach
 infrastructure only through ports. Import-linter exemptions 137 → 125
 entries. Small behavior change (company-profile SEC calls are rate-limited).**

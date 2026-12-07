@@ -1,0 +1,18 @@
+{
+  "SimpleProgressBar": {
+    "init": "(total: Optional[int] = None, desc: str = '', disable: bool = False, file=None)",
+    "kind": "class",
+    "methods": {
+      "close": "(self)",
+      "update": "(self, n: int = 1)"
+    }
+  },
+  "create_progress_bar": {
+    "kind": "function",
+    "signature": "(total: Optional[int] = None, desc: str = '', disable: bool = False, **kwargs) -> Any"
+  },
+  "progress_wrapper": {
+    "kind": "function",
+    "signature": "(iterable, desc: str = '', disable: bool = False, **kwargs)"
+  }
+}

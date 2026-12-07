@@ -31,7 +31,7 @@ from gotham.domain.statements.derivation import (
 )
 from gotham.domain.periods.fiscal import ANNUAL_REPORT_FORMS, is_annual_form
 from gotham.infrastructure.config.normalization import AppConfig
-from gotham.infrastructure.observability.logging import get_status_logger
+from gotham.harness.tracing.status import get_status_logger
 from gotham.infrastructure.storage.mongo.normalization_repos import (
     DatabaseConnection,
     ConceptRepository,
@@ -39,7 +39,7 @@ from gotham.infrastructure.storage.mongo.normalization_repos import (
     FilingRepository,
 )
 from gotham.domain.statements.models import ValueDocument
-from gotham.infrastructure.observability.normalization_progress import (
+from gotham.harness.tracing.progress import (
     create_progress_bar,
 )
 

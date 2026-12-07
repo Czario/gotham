@@ -1,5 +1,6 @@
-"""
-Progress bar utilities for the data normalization service.
+"""Console progress bars for long batch loops (moved from
+``infrastructure/observability/normalization_progress.py`` in F2, D-138, so
+application code reaches it without an infrastructure import).
 """
 
 import sys

@@ -32,6 +32,7 @@ Verification confidence (``verification_status``):
 
 from __future__ import annotations
 
+from gotham.application.ports import HttpGateway
 from gotham.domain.filings.sec_identity import DEFAULT_SEC_USER_AGENT
 from gotham.harness.models.llm_json import parse_llm_json
 import logging
@@ -40,7 +41,6 @@ import threading
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-import requests
 from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
@@ -210,16 +210,19 @@ def _sec_headers(user_agent: Optional[str] = None) -> Dict[str, str]:
 
 
 def _rate_limited_get(
-    url: str, timeout: int = 20, *, user_agent: Optional[str] = None
-) -> Optional[requests.Response]:
+    url: str,
+    timeout: int = 20,
+    *,
+    user_agent: Optional[str] = None,
+    http: Optional[HttpGateway] = None,
+) -> Any:
+    """GET an SEC URL through *http* (F2, D-138). The gateway applies the
+    shared SEC rate limit. No gateway means no network: ``None``."""
+    if http is None:
+        logger.debug("SEC GET %s skipped: no HTTP gateway", url)
+        return None
     try:
-        from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
-
-        _global_rate_limiter.acquire()
-    except Exception:
-        pass
-    try:
-        resp = requests.get(url, headers=_sec_headers(user_agent), timeout=timeout)
+        resp = http.get(url, headers=_sec_headers(user_agent), timeout=timeout)
         if resp.status_code == 200:
             return resp
         logger.debug("SEC GET %s returned HTTP %s", url, resp.status_code)
@@ -236,6 +239,7 @@ def fetch_sec_filing_html(
     *,
     fetcher: Optional[Callable[[str, str, Optional[str]], Optional[str]]] = None,
     user_agent: Optional[str] = None,
+    http: Optional[HttpGateway] = None,
 ) -> Optional[str]:
     """Fetch and cache the primary HTML document for an SEC filing (8-K, 10-K, 10-Q).
 
@@ -250,6 +254,8 @@ def fetch_sec_filing_html(
 
     if fetcher is not None:
         return fetcher(cik_digits, acc, primary_document)
+    if http is None:  # F2 (D-138): no gateway, no network, nothing cached
+        return None
 
     with _SEC_HTML_CACHE_LOCK:
         if cache_key in _SEC_HTML_CACHE:
@@ -260,7 +266,9 @@ def fetch_sec_filing_html(
 
     if not doc_name:
         index_url = f"https://www.sec.gov/Archives/edgar/data/{cik_digits}/{acc_nodash}/index.json"
-        idx_resp = _rate_limited_get(index_url, timeout=15, user_agent=user_agent)
+        idx_resp = _rate_limited_get(
+            index_url, timeout=15, user_agent=user_agent, http=http
+        )
         if idx_resp is not None:
             try:
                 items = (idx_resp.json().get("directory") or {}).get("item") or []
@@ -281,7 +289,7 @@ def fetch_sec_filing_html(
     html: Optional[str] = None
     if doc_name:
         doc_url = f"https://www.sec.gov/Archives/edgar/data/{cik_digits}/{acc_nodash}/{doc_name}"
-        resp = _rate_limited_get(doc_url, timeout=25, user_agent=user_agent)
+        resp = _rate_limited_get(doc_url, timeout=25, user_agent=user_agent, http=http)
         if resp is not None:
             html = resp.text
 
@@ -846,6 +854,7 @@ def classify_revision(
     llm_client: Any = None,
     user_agent: Optional[str] = None,
     llm_verify_enabled: bool = True,
+    http: Optional[HttpGateway] = None,
 ) -> RevisionEvidence:
     """Classify a historical value change using the 4-source SEC evidence waterfall
     plus optional 8-K Item 4.02 body verification and targeted LLM line-item confirmation.
@@ -881,6 +890,7 @@ def classify_revision(
                 f402.get("primary_document"),
                 fetcher=sec_html_fetcher,
                 user_agent=user_agent,
+                http=http,
             )
             if html_8k:
                 body_text = extract_item_402_excerpt(html_8k)

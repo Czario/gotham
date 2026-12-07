@@ -752,7 +752,7 @@
                 }
             }
         ],
-        "./src/gotham/infrastructure/observability/normalization_progress.py": [
+        "./src/gotham/harness/tracing/progress.py": [
             {
                 "code": "reportPossiblyUnboundVariable",
                 "range": {

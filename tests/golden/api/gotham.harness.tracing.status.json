@@ -1,0 +1,13 @@
+{
+  "StatusLoggingHandler": {
+    "init": "(level=0)",
+    "kind": "class",
+    "methods": {
+      "emit": "(self, record: 'logging.LogRecord') -> 'None'"
+    }
+  },
+  "get_status_logger": {
+    "kind": "function",
+    "signature": "(name: 'str') -> 'logging.Logger'"
+  }
+}

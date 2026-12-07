@@ -38,9 +38,9 @@ from gotham.domain.concepts.row_identity import (
     row_key_str,
     dimension_signature as _dim_sig,
 )
-from gotham.infrastructure.observability.logging import get_status_logger
+from gotham.harness.tracing.status import get_status_logger
 from gotham.domain.concepts.hierarchy import HierarchyManager
-from gotham.infrastructure.observability.normalization_progress import (
+from gotham.harness.tracing.progress import (
     progress_wrapper,
     create_progress_bar,
 )
@@ -91,8 +91,11 @@ class DimensionalConceptInfo(NamedTuple):
 class FinancialNormalizationService:
     """Service for normalizing financial statement data."""
 
-    def __init__(self, config: AppConfig):
+    def __init__(self, config: AppConfig, *, http: Optional[Any] = None):
+        """*http*: the ``HttpGateway`` for restatement evidence from SEC
+        (F2, D-138); ``None`` means no network evidence fetches."""
         self.config = config
+        self._http = http
         self.db_connection = DatabaseConnection(config.database)
 
         # Initialize status logger
@@ -2247,6 +2250,7 @@ class FinancialNormalizationService:
             orig_pdoc,
             fetcher=fetcher,
             user_agent=sec_user_agent(),
+            http=getattr(self, "_http", None),
         )
         if not orig_html:
             return None
@@ -2326,6 +2330,7 @@ class FinancialNormalizationService:
             llm_client=getattr(self, "_restatement_llm_client", None),
             user_agent=sec_user_agent(),
             llm_verify_enabled=restatement_llm_verify_enabled(),
+            http=getattr(self, "_http", None),
         )
         return {**restated_info, **evidence.to_dict()}
 

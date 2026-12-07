@@ -130,7 +130,11 @@ def _build_norm_service():
         FinancialNormalizationService,
     )
 
-    return FinancialNormalizationService(AppConfig.from_env())
+    from gotham.infrastructure.documents.http_gateway import RequestsHttpGateway
+
+    return FinancialNormalizationService(
+        AppConfig.from_env(), http=RequestsHttpGateway()
+    )
 
 
 def _wire_progress_callbacks(detailed: bool = False):
