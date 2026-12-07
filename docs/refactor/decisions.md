@@ -8,6 +8,30 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-108. OBS-5: OpenTelemetry tracing, enabled by a setting. Behavior change (new optional output).**
+Before: no tracing. ADK creates spans for agent runs, model calls and tool
+calls, but no tracer provider was ever installed, so they went nowhere;
+`AGENT_AUDIT_DIR` (a configured-but-unused tracing setting) is FA-5's.
+After: `OTEL_TRACING=1` (`Settings.otel_tracing`, default off) makes both
+workers install, at startup (`interface/composition.install_tracing`,
+`infrastructure/observability/tracing.py`), a tracer provider that writes
+finished spans as JSON lines to `OTEL_TRACES_FILE` (default
+`.filings_agent/traces.jsonl`), with only the OpenTelemetry SDK ADK already
+depends on (no new dependency). Service name `gotham-xbrl-worker` /
+`gotham-earnings-worker`. Every job attempt is a `gotham.job` span
+(`job_scope`) with `gotham.run_id`, `ticker`, `form`, `attempt`,
+`pipeline`, marked ERROR when the job raises; ADK's spans nest under it.
+Off by default, so nothing changes unless it is turned on. ADK puts full
+prompts and replies in its spans by default; `docs/egress-policy.md` now
+lists the traces file as a local store of prompt text and names
+`ADK_CAPTURE_MESSAGE_CONTENT_IN_SPANS=false` to omit content. TODO (cloud
+stage, skipped by D-17): an OTLP exporter to the chosen backend.
+Tests: `tests/unit/infrastructure/test_tracing.py` (7: off by default,
+settings, a job with a nested ADK-style span written with its attributes and
+parent, a failed job's span is ERROR, job_scope without tracing, both
+workers install it). Before: collection error (no tracing module); after:
+all pass.
+
 **D-107. OBS-4: the audit log rotates, the curl trace is DEBUG, status messages reach the run log. Behavior change (log files and levels).**
 Before: `audit.jsonl` grew forever (4.65 MB at audit time). The full curl
 `--verbose` transport trace of every document fetch was logged at INFO.

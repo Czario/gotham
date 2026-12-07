@@ -208,13 +208,20 @@ def record_run(
 
 
 @contextlib.contextmanager
-def job_scope(jobs: Any, run_id: str) -> Iterator[None]:
+def job_scope(
+    jobs: Any, run_id: str, *, attributes: Optional[dict[str, Any]] = None
+) -> Iterator[None]:
     """Run one job attempt under its run id and per-job limits (HAR-6, D-86).
 
     Limits come from ``JOB_DEADLINE_S`` (default 3600), ``JOB_MAX_TOKENS`` and
     ``JOB_MAX_COST_USD`` (0 = off; cost needs ``LLM_PRICES``). The queue's
     heartbeat is told the deadline, so a job stuck past it is recovered.
+    The attempt is one ``gotham.job`` trace span (OBS-5, D-108), with
+    *attributes* (ticker, form, attempt, pipeline) as ``gotham.*``; a no-op
+    unless tracing is on.
     """
+    from opentelemetry import trace
+
     from gotham.harness.orchestration.deadline import job_budget
     from gotham.harness.tracing.usage import run_context
     from gotham.infrastructure.config.settings import Settings, llm_prices
@@ -227,7 +234,14 @@ def job_scope(jobs: Any, run_id: str) -> Iterator[None]:
         return price_record(record, prices).cost_usd
 
     hold = getattr(jobs, "hold_until", None)
+    span_attributes = {"gotham.run_id": run_id}
+    for key, value in (attributes or {}).items():
+        if value is not None:
+            span_attributes[f"gotham.{key}"] = value
     with (
+        trace.get_tracer(__name__).start_as_current_span(
+            "gotham.job", attributes=span_attributes
+        ),
         run_context(run_id),
         job_budget(
             deadline_s=settings.job_deadline_s,
