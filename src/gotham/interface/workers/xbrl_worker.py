@@ -230,6 +230,20 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
             )
             return True
 
+    # KB-19 (D-114): validate the statement before the long-lived app is
+    # changed; raising after the changes below (and before the try/restore)
+    # left this job's progress manager and write mode on the app.
+    raw_stmt = payload.get("statement") or payload.get("target_statement")
+    target_statement = None
+    if raw_stmt and str(raw_stmt).strip():
+        from gotham.domain.forms import canonicalize_statement_type
+
+        try:
+            target_statement = canonicalize_statement_type(str(raw_stmt).strip())
+        except ValueError:
+            pub.close()
+            raise
+
     original_pm = app.progress
     original_reload = getattr(app, "reload", False)
     original_replace = getattr(app, "replace", False)
@@ -249,13 +263,7 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     app.replace = bool(payload.get("replace")) or mode == "replace"
     app.reload = bool(payload.get("upsert")) or app.replace or mode == "upsert"
     app.no_new_concept = bool(payload.get("no_new_concept"))
-    raw_stmt = payload.get("statement") or payload.get("target_statement")
-    if raw_stmt and str(raw_stmt).strip():
-        from gotham.domain.forms import canonicalize_statement_type
-
-        app.target_statement = canonicalize_statement_type(str(raw_stmt).strip())
-    else:
-        app.target_statement = None
+    app.target_statement = target_statement
     app.target_forms = _target_forms_for_payload(form_type)
     raw_fy = payload.get("fiscal_year")
     app.target_fiscal_year = (

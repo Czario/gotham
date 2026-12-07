@@ -8,6 +8,22 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-114. KB-19: a bad `statement` no longer leaks one job's settings into the next. Behavior change (XBRL worker state after an invalid message).**
+Before: `_process_payload` saved the app's settings, installed this job's
+progress manager and write mode (`replace`/`reload`), and only then called
+`canonicalize_statement_type`, outside the try/restore block. An invalid
+statement raised there, so the long-lived app kept this job's progress
+manager and `replace=True`; the next job then "restored" the leaked
+manager as its original.
+After: the statement is validated before anything on the app is saved or
+changed (the progress publisher is closed on that path). The message still
+fails with the same `ValueError("Invalid statement type …")` and the same
+retry/dead-letter handling (not changed here).
+Tests: `test_kb19_fixed_invalid_statement_leaves_the_shared_app_unchanged`
+(replaces `test_kb19_invalid_statement_raises_and_leaks_job_settings`) and
+`test_kb19_fixed_next_job_after_a_bad_statement_runs_with_its_own_settings`.
+Before the fix: 2 failed; after: 2 passed (e2e XBRL worker: 11 passed).
+
 **D-113. KB-17: the earnings calculator names the unsupported expression. Behavior change (error text returned to the agent).**
 Before: the earnings `calculate`/`compute` tools passed
 `_earnings_unsupported_node`, which referenced `ast.ParenExpr` (no such node
