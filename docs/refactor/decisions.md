@@ -9,6 +9,20 @@ One entry per decision: date, decision, reason, alternatives considered.
 Owner approved F1, F3, F4, F5, F6 (KB-1/KB-3 tests), F7, F9, F11; F2 and F10
 recorded as follow-up work; F8 and F12 left (`03-review.md`).
 
+**D-118. F4: root shims removed; ticker list moved. No behavior change for the documented entry points.**
+Deleted `worker_10kq.py`, `redis_worker.py`, `redis_queue.py` (wrappers
+re-exporting `gotham.interface.workers.xbrl_worker:main` and the Redis queue
+helpers; installed via `[tool.setuptools] py-modules`, now removed) and
+`run_tests.py` (DEAD-12; `make` targets replace it). Correction to
+`03-review.md` F4: the shims' docstrings named dead modules, but their code
+worked; only a direct `python worker_10kq.py` / `import redis_queue` stops
+working (console script `sec-scraper-worker` is unchanged). `stocks_download.txt`
+holds `TSLA` (not empty as the review said): moved to `data/reference/` per
+the §2 mapping and the README `--file` example updated. Their entries left
+the coverage `source`, `ruff-baseline.toml`, `.basedpyright/baseline.json`
+and `tests/coverage_floor.json` (deleted files, not a lowered floor); the
+import test now imports `gotham.interface.workers.xbrl_worker`.
+
 **D-117. F1: the combined worker starts again. Behavior change (Docker `worker` target).**
 Before: the `worker` image (`docker-compose.yml`) ran `python -m workers.run_all`
 → `No module named workers.run_all`; the supervisor's children

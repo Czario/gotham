@@ -10,16 +10,6 @@
                 }
             }
         ],
-        "./run_tests.py": [
-            {
-                "code": "reportMissingImports",
-                "range": {
-                    "startColumn": 23,
-                    "endColumn": 35,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./src/gotham/application/company_profile/agent.py": [
             {
                 "code": "reportAttributeAccessIssue",

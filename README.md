@@ -48,7 +48,7 @@ Existing records are not backfilled or verified.
 ```bash
 # US XBRL (10-K / 10-Q)
 uv run main --companies MSFT --form 10k-10q
-uv run main --file stocks_download.txt --form 10k-10q --year 2020 --end-year 2026
+uv run main --file data/reference/stocks_download.txt --form 10k-10q --year 2020 --end-year 2026
 uv run main --companies MSFT --form 10-K --fiscal-year 2025
 uv run main --companies MSFT --form 10-Q --fiscal-year 2026 --quarter Q2 -s income
 

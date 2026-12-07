@@ -27,7 +27,7 @@ Gotham: Overview of Capabilities, Commands & AI Integration
   the official SEC companyfacts API.
   ### Infrastructure & Distributed Execution
 
-  • Redis Queue Worker: Distributed task processing (worker_10kq / sec-scraper-worker) for
+  • Redis Queue Worker: Distributed task processing (sec-scraper-worker) for
   processing filings in bulk via Redis queues.
   • Audit Trails & Validation Reports: Every statement runs through accounting mathematical balance
   checks, producing detailed validation findings in validation_reports.
@@ -65,7 +65,7 @@ Gotham: Overview of Capabilities, Commands & AI Integration
   Dedicated shortcut CLI to target a specific statement in a specific quarter:
     uv run load-statement --companies AAPL --fiscal-year 2026 --quarter Q3 --statement income
 
-  ### 3. sec-scraper-worker (or worker_10kq.py)
+  ### 3. sec-scraper-worker
 
   Runs the distributed Redis queue worker daemon to consume filing jobs published to
   sec:filings:10kq:

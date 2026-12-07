@@ -51,9 +51,6 @@ earnings-failures = "gotham.interface.cli.earnings_failures:main"
 [tool.uv]
 package = true
 
-[tool.setuptools]
-py-modules = ["worker_10kq", "redis_queue", "redis_worker"]
-
 [tool.setuptools.packages.find]
 # "src" = gotham; "." = remaining Stage-4-held-back legacy modules (earnings_agents).
 where = [".", "src"]
@@ -87,7 +84,6 @@ source = [
     "src/gotham",
     "earnings_agents",
     "normalization/src/data_normalization_service",
-    "redis_queue", "redis_worker", "worker_10kq",
 ]
 omit = ["*/tests/*", "*/__pycache__/*"]
 data_file = ".coverage"
