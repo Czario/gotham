@@ -130,7 +130,10 @@ def _fail_append(*_a, **_k):
 
 
 def test_a_failed_session_write_is_logged_not_raised(tmp_path, monkeypatch, caplog):
-    monkeypatch.setattr(sl, "append_line", _fail_append)
+    from gotham.infrastructure.observability import jsonl_session_service as jss
+
+    # C8c: the ledger writes through its ADK session service
+    monkeypatch.setattr(jss, "append_line", _fail_append)
     entry = RunSession(tmp_path / "s.jsonl").record("company", cik="1")
     assert entry["event"] == "company"
     assert "session write failed" in caplog.text
