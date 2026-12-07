@@ -6,7 +6,7 @@
   "typeCheckingMode": "standard",
   "include": ["."],
   "exclude": [
-    "**/__pycache__", "**/.*", ".venv", "tests", "normalization/tests",
+    "**/__pycache__", "**/.*", ".venv", "tests",
     "sec_html_filings", "logs", "uploads", "data", "docker", "scripts"
   ],
   "reportMissingModuleSource": "none"

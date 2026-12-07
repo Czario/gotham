@@ -1,3 +1,11 @@
+> **Historical (F3d, D-125).** This described the standalone
+> `data-normalization-service` package, now folded into `src/gotham`:
+> `application/normalization/` (service, quarterly, restatements),
+> `domain/concepts/` and `domain/statements/`, `infrastructure/storage/mongo/`
+> (repositories, `processing_tracker.py`), `interface/scripts/normalization/`
+> (repair scripts, run with `python -m gotham.interface.scripts.normalization.<name>`).
+> Paths and commands below are from before the move.
+
 # Financial Data Normalization Service
 
 

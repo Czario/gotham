@@ -433,8 +433,8 @@ def test_sync_behavior_documentation():
         "..",
         "..",
         "..",
-        "normalization",
         "docs",
+        "normalization",
         "SYNC_BEHAVIOR.md",
     )
     assert os.path.exists(doc_path), "Sync behavior documentation should exist"

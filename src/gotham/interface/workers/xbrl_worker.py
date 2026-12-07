@@ -488,7 +488,7 @@ def main(argv: list[str] | None = None) -> None:
     logger.setLevel(logging.INFO)
 
     if args.verbose:
-        for _noisy in ("sec_scraper_cli", "data_normalization_service"):
+        for _noisy in ("sec_scraper_cli",):
             logging.getLogger(_noisy).setLevel(logging.INFO)
 
     from gotham.infrastructure.verification.sec_html_gate import (
