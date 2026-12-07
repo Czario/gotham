@@ -35,16 +35,11 @@ ignore_imports =
     gotham.application.normalization.duplicate_prevention -> gotham.infrastructure.config.normalization
     gotham.application.normalization.duplicate_prevention -> gotham.infrastructure.storage.mongo.normalization_repos
     gotham.application.normalization.quarterly -> gotham.infrastructure.config.normalization
-    gotham.application.normalization.quarterly -> gotham.infrastructure.observability.logging
-    gotham.application.normalization.quarterly -> gotham.infrastructure.observability.normalization_progress
     gotham.application.normalization.quarterly -> gotham.infrastructure.storage.mongo.normalization_repos
     gotham.application.normalization.restatements.backfill -> gotham.infrastructure.documents.mda
     gotham.application.normalization.restatements.backfill -> gotham.infrastructure.verification.sec_html_gate
     gotham.application.normalization.restatements.evidence -> gotham.infrastructure.llm.factory
-    gotham.application.normalization.restatements.evidence -> gotham.infrastructure.sec.rate_limiter
     gotham.application.normalization.service -> gotham.infrastructure.config.normalization
-    gotham.application.normalization.service -> gotham.infrastructure.observability.logging
-    gotham.application.normalization.service -> gotham.infrastructure.observability.normalization_progress
     gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.normalization_repos
     gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.processing_tracker
     gotham.application.normalization.service -> gotham.infrastructure.verification.sec_html_gate
@@ -189,7 +184,6 @@ ignore_imports =
     gotham.application.normalization.restatements.backfill -> gotham.infrastructure.documents.mda
     gotham.application.normalization.restatements.backfill -> gotham.infrastructure.verification.sec_html_gate
     gotham.application.normalization.restatements.evidence -> gotham.infrastructure.llm.factory
-    gotham.application.normalization.restatements.evidence -> requests
     gotham.application.normalization.service -> gotham.infrastructure.config.normalization
     gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.normalization_repos
     gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.processing_tracker

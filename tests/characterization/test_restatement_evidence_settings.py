@@ -26,9 +26,14 @@ def _service_kwargs():
         )
     except ImportError:  # before C12: the module read the environment itself
         return {}, {}
-    return {"user_agent": sec_user_agent()}, {
-        "llm_verify_enabled": restatement_llm_verify_enabled()
-    }
+    kw = {"user_agent": sec_user_agent()}
+    try:  # F2 (D-138): the service passes its HTTP gateway
+        from gotham.infrastructure.documents.http_gateway import RequestsHttpGateway
+
+        kw["http"] = RequestsHttpGateway()
+    except ImportError:
+        pass
+    return kw, {"llm_verify_enabled": restatement_llm_verify_enabled()}
 
 
 def _env(monkeypatch, name, value):
@@ -62,7 +67,9 @@ def test_user_agent_on_sec_requests(monkeypatch, ua, expected):
         seen.append((url.rsplit("/", 1)[-1], headers["User-Agent"], timeout))
         return _Resp()
 
-    monkeypatch.setattr(ev.requests, "get", fake_get)
+    import requests
+
+    monkeypatch.setattr(requests, "get", fake_get)
     monkeypatch.setattr(ev, "_SEC_HTML_CACHE", {})
     from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
 

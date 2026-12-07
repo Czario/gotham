@@ -177,7 +177,11 @@ class SECDataScraperApp:
                 database_name=_database_name,
             )
         )
-        self._norm_service = _NormService(_norm_config)
+        from gotham.infrastructure.documents.http_gateway import (
+            RequestsHttpGateway,
+        )
+
+        self._norm_service = _NormService(_norm_config, http=RequestsHttpGateway())
         self._quarterly_service = _QuarterlyService(_norm_config)
         # companyfacts reconciliation: fills genuine extraction gaps (incl. the
         # latest filing's edge) from the SEC companyfacts API after each company.

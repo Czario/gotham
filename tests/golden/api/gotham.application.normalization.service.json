@@ -5,7 +5,7 @@
     "methods": {}
   },
   "FinancialNormalizationService": {
-    "init": "(config: gotham.infrastructure.config.normalization.AppConfig)",
+    "init": "(config: gotham.infrastructure.config.normalization.AppConfig, *, http: Optional[Any] = None)",
     "kind": "class",
     "methods": {
       "apply_hierarchy_updates": "(self, updates: list[dict]) -> None",

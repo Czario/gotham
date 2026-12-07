@@ -53,7 +53,7 @@
     "src/gotham/application/normalization/duplicate_prevention.py": 87.0,
     "src/gotham/application/normalization/quarterly.py": 63.5,
     "src/gotham/application/normalization/restatements/backfill.py": 22.2,
-    "src/gotham/application/normalization/restatements/evidence.py": 85.9,
+    "src/gotham/application/normalization/restatements/evidence.py": 86.8,
     "src/gotham/application/normalization/restatements/revision_tracker.py": 88.7,
     "src/gotham/application/normalization/service.py": 56.3,
     "src/gotham/application/ports.py": 100.0,
@@ -124,7 +124,9 @@
     "src/gotham/harness/tracing/context.py": 100.0,
     "src/gotham/harness/tracing/failures.py": 100.0,
     "src/gotham/harness/tracing/hooks.py": 95.2,
+    "src/gotham/harness/tracing/progress.py": 22.1,
     "src/gotham/harness/tracing/redaction.py": 97.7,
+    "src/gotham/harness/tracing/status.py": 84.4,
     "src/gotham/harness/tracing/transcripts.py": 96.4,
     "src/gotham/harness/tracing/usage.py": 100.0,
     "src/gotham/infrastructure/config/earnings.py": 100.0,
@@ -148,8 +150,7 @@
     "src/gotham/infrastructure/observability/error_handling.py": 32.7,
     "src/gotham/infrastructure/observability/jsonl.py": 100.0,
     "src/gotham/infrastructure/observability/jsonl_session_service.py": 90.0,
-    "src/gotham/infrastructure/observability/logging.py": 73.6,
-    "src/gotham/infrastructure/observability/normalization_progress.py": 22.1,
+    "src/gotham/infrastructure/observability/logging.py": 96.8,
     "src/gotham/infrastructure/observability/run_log_file.py": 92.5,
     "src/gotham/infrastructure/observability/run_logger.py": 89.2,
     "src/gotham/infrastructure/observability/run_store.py": 100.0,
@@ -188,10 +189,10 @@
     "src/gotham/interface/cli/earnings_backfill.py": 8.5,
     "src/gotham/interface/cli/earnings_failures.py": 95.1,
     "src/gotham/interface/cli/earnings_ui.py": 34.3,
-    "src/gotham/interface/cli/filings_cli.py": 51.1,
+    "src/gotham/interface/cli/filings_cli.py": 52.9,
     "src/gotham/interface/cli/filings_presenter.py": 71.2,
     "src/gotham/interface/cli/progress_ui.py": 43.1,
-    "src/gotham/interface/cli/sec_scraper.py": 47.8,
+    "src/gotham/interface/cli/sec_scraper.py": 47.9,
     "src/gotham/interface/composition.py": 100.0,
     "src/gotham/interface/scripts/backfill_guidance_period_type.py": 96.2,
     "src/gotham/interface/scripts/normalization/backfill_dimension_parents.py": 98.0,
@@ -205,5 +206,5 @@
     "src/gotham/interface/workers/run_all.py": 78.6,
     "src/gotham/interface/workers/xbrl_worker.py": 82.1
   },
-  "total": 72.2
+  "total": 72.3
 }
