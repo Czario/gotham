@@ -59,7 +59,8 @@ gate fails closed since SH-2/SH-3) and stopped Docker; restored with
 | FA-5 (KB-20) | 9 phantom flags (env.example / Settings / config exports read by nothing) → deleted; KB-20 test fixed to scan real code | D-109 | `d8cbd14` |
 | EVAL-2 | tests kept dead code alive → 11 dead functions/constants deleted with their tests (25 test-only names reviewed; ports, errors, accessors, entry point and SecHttpClient kept with reasons); live parsers gained tests so no floor dropped | D-110 | `2129948` |
 | KB-6 | scraper dedup/--replace collections hard-coded to `normalize_data` while writes go to `DATABASE_NAME` → both use `DATABASE_NAME` | D-111 | `63cbbb2` |
-| KB-11 | amended 10-Q got no quarter → 10-Q/A treated as 10-Q | D-112 | (this commit) |
+| KB-11 | amended 10-Q got no quarter → 10-Q/A treated as 10-Q | D-112 | 5b5a060 |
+| KB-17 | calculator returned a ParenExpr AttributeError → names the unsupported expression | D-113 | (this commit) |
 | SEC-6b | concept promotions hard-delete a concept row in every run, no approval → **held: owner decision** (default on, or approval required) | — | — |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 

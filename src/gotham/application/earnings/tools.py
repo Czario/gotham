@@ -42,17 +42,12 @@ from gotham.application.earnings.agents.indexer import (
 logger = logging.getLogger(__name__)
 
 
-def _earnings_unsupported_node(node: ast.AST) -> Exception:
-    # Before C6 this branch tested ``ast.ParenExpr``, which does not exist,
-    # so every other node failed with this AttributeError text (KB-28).
-    return AttributeError("module 'ast' has no attribute 'ParenExpr'")
-
-
 _EARNINGS_CALCULATOR = ArithmeticRules(
     operands_first=True,
     unsupported_binary=lambda op: ValueError(f"Unsupported operator: {ast.dump(op)}"),
     unsupported_unary=lambda op: ValueError("Unsupported unary operator"),
-    unsupported_node=_earnings_unsupported_node,
+    # KB-17 (D-113): the sandbox default, "unsupported expression: <node>".
+    # It used to report an AttributeError about the nonexistent ast.ParenExpr.
 )
 
 

@@ -8,6 +8,24 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-113. KB-17: the earnings calculator names the unsupported expression. Behavior change (error text returned to the agent).**
+Before: the earnings `calculate`/`compute` tools passed
+`_earnings_unsupported_node`, which referenced `ast.ParenExpr` (no such node
+type), so any unsupported expression (a name, a call, a conditional, a bare
+string) returned `module 'ast' has no attribute 'ParenExpr'` instead of
+saying what was wrong.
+After: the helper is removed and the tools use the sandbox default,
+`unsupported expression: <NodeType>` (e.g. `unsupported expression: Name`).
+Arithmetic, including parentheses, is unchanged (`(2 + 3) * 4` → `20`).
+Tests: `test_kb17_fixed_calculator_reports_the_unsupported_expression`
+(`revenue` → Name, `f(2)` → Call, `1 if 2 else 3` → IfExp). Before the fix:
+3 failed; after: 3 passed. Golden `tests/golden/tools/calculator_outputs.json`
+was reviewed: the only changes are the ParenExpr text → `unsupported expression:
+Constant/Name/Call` for `calculate` and `compute`. The removed helper lowered
+`application/earnings/tools.py` coverage (83.6 → 83.4%); two tests were added
+for live paths (exhibit status labels in `get_document_info`, prescan routing
+in `find_sections`) instead of lowering the floor.
+
 **D-112. KB-11: an amended 10-Q gets its fiscal quarter. Behavior change (period metadata of 10-Q/A filings).**
 Before: `FiscalYearCalculator.determine_quarter_from_form_and_date` gave
 `10-Q` its quarter from the end date but returned `None` for `10-Q/A`, so the
