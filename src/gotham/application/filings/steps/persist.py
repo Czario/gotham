@@ -21,6 +21,8 @@ import logging
 from typing import Any, Callable
 
 from gotham.application.company_lock import run_locked
+from gotham.domain.concepts.hierarchy_version import fingerprint_rows, statement_key
+from gotham.domain.errors import StoredHierarchyChangedError
 from gotham.harness.tracing.hooks import report_call
 from gotham.domain.filings.validation.findings import blocking_findings
 
@@ -509,6 +511,45 @@ def _persist_unlocked(
     return out_state
 
 
+def _changed_statements(norm_service: Any, state: dict) -> list[str]:
+    """Statements whose stored rows differ from what the hierarchy step read.
+
+    Empty when the hierarchy step recorded nothing (graphs without it, or a
+    degraded run). Called under the company lock, before any write (CONC-1b).
+    """
+    recorded = state.get("hierarchy_fingerprints")
+    if not isinstance(recorded, dict) or not recorded:
+        return []
+    from gotham.application.filings.steps.hierarchy import _stored_rows_for
+
+    changed: list[str] = []
+    seen: set[str] = set()
+    for bundle in state.get("bundles") or []:
+        key = statement_key(
+            getattr(bundle, "form_type", None),
+            getattr(bundle, "statement_type", None),
+        )
+        if key in seen or key not in recorded:
+            continue
+        seen.add(key)
+        stored = _stored_rows_for(norm_service, bundle)[0]
+        if fingerprint_rows(stored) != recorded[key]:
+            changed.append(key)
+    return changed
+
+
+def _persist_checked(
+    norm_service: Any, enforce_allowed_types: bool, state: dict
+) -> dict:
+    changed = _changed_statements(norm_service, state)
+    if changed:
+        exc = StoredHierarchyChangedError(changed)
+        report_call(f"  [persist]  {exc}")
+        logger.warning("persist: %s (%s)", exc, state.get("accession_number"))
+        return {**state, "status": "failed", "error": str(exc)}
+    return _persist_unlocked(norm_service, enforce_allowed_types, state)
+
+
 def make_persist_node(
     norm_service: Any,
     *,
@@ -518,9 +559,10 @@ def make_persist_node(
 
     def persist_node(state: dict) -> dict:
         # CONC-1a (D-102): one company's write phases never overlap.
+        # CONC-1b (D-103): and the plan's stored rows are checked under the lock.
         return run_locked(
             state,
-            lambda s: _persist_unlocked(norm_service, enforce_allowed_types, s),
+            lambda s: _persist_checked(norm_service, enforce_allowed_types, s),
             label="persist",
         )
 

@@ -261,3 +261,17 @@ def fake_http(monkeypatch):
     from tests.support.fakes import FakeHttp
 
     return FakeHttp().install(monkeypatch)
+
+
+@pytest.fixture(autouse=True)
+def _restore_company_lock():
+    """Each test starts and ends with the process's company lock unchanged.
+
+    Worker startup installs a Redis lease process-wide (CONC-1a); a test that
+    runs a worker's main must not leave it for the tests after it.
+    """
+    from gotham.application import company_lock
+
+    saved = company_lock.get_company_lock()
+    yield
+    company_lock.configure_company_lock(saved)

@@ -36,6 +36,7 @@
       "guidance_extract",
       "guidance_records",
       "guidance_save",
+      "hierarchy_fingerprints",
       "hierarchy_plan",
       "hierarchy_seeded",
       "html_dir",

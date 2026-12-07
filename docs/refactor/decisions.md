@@ -8,6 +8,47 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-103. CONC-1b: persist writes a hierarchy plan only over the stored rows it was planned against. Behavior change (persist can fail with a retryable conflict).**
+Before: the hierarchy step read a statement's stored concept rows, the agent
+planned placements (paths, order keys, merges, deletions) against them, and
+persist wrote the plan later without looking again. Rows changed in between
+by another job or by `fix-hierarchy --apply` were overwritten or collided
+(two plans giving different concepts the same path). The CONC-1a lock
+serialized the writes but not the read-plan-write sequence.
+After: the hierarchy step records, per statement (`<form type>|<statement>`),
+a fingerprint of the stored rows it read (`hierarchy_fingerprints` in state;
+`domain/concepts/hierarchy_version.py`: SHA-256 over the placement fields
+`_id`, `concept`, `path`, `order_key`, `parent_concept`,
+`dimension_concept`, `parent_header`, `aliases`, row order ignored). Persist,
+inside the company lock and before any write, reads each recorded
+statement's rows again; if any fingerprint differs it fails the step with
+`StoredHierarchyChangedError` ("stored hierarchy changed since it was read:
+…", retryable), writes nothing, and the job is retried and plans against the
+current rows. A run with no recorded fingerprints (graphs without the
+hierarchy step, a degraded hierarchy step) is not checked, as before.
+Cost: one extra read of the statement's stored rows per persisted statement.
+Tests: `tests/unit/application/test_hierarchy_version.py` (fingerprint
+stability and sensitivity, the step records what it read, persist writes
+when unchanged, fails retryably and writes nothing when changed or when rows
+appeared under a statement that was seeded from nothing, unchecked without
+a record). Before the fix they fail at import (no `hierarchy_version`); after:
+all pass.
+Test isolation fix (CONC-1a follow-up): the worker main-loop
+characterization test ran worker startup, which installed a real Redis lease
+as the process-wide company lock and left it there; later tests in the same
+xdist worker then failed with "connection refused" (11 tests in one run, 0 in
+another, depending on order). The test now stubs `install_company_lock` like
+`install_run_records`, and `tests/support/plugin.py` restores the company
+lock after every test. Same order, before: 11 failed, 116 passed; after: 127
+passed. API golden: only the new `hierarchy_fingerprints` state key.
+With the worker test stubbed, `install_company_lock()`'s default-client
+path got its own test (composition floor stays 100%).
+Observed, not a code issue: two `make check` runs started in the background
+by the agent tool stalled at 98% of the hermetic suite (0% CPU, no
+per-test timeout fired); the same command in the foreground (`</dev/null`)
+and three verbose repeats finished in about 50 s each. Gates are run in the
+foreground from now on.
+
 **D-102. CONC-1a: one company's write phases never overlap (per-company lease lock). Behavior change (write concurrency, worker startup).**
 Before: nothing serialized writes for one company. Two xbrl workers on two
 filings of the same CIK, or an xbrl and an earnings worker on the same

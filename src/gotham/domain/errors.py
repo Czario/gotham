@@ -97,3 +97,22 @@ class LockUnavailableError(GothamError):
 def is_retryable(exc: BaseException) -> bool:
     """True only for a ``ProviderError`` that says it is retryable."""
     return isinstance(exc, ProviderError) and exc.retryable
+
+
+class StoredHierarchyChangedError(DataIntegrityError):
+    """The stored hierarchy changed after the hierarchy step planned against it.
+
+    Persist checks this under the company lock and writes nothing; the job is
+    retried and plans again from the new rows. Its text always says "stored
+    hierarchy changed" (CONC-1b, D-103).
+    """
+
+    retryable = True
+
+    def __init__(self, statements: list[str]) -> None:
+        names = ", ".join(sorted(statements))
+        super().__init__(
+            f"stored hierarchy changed since it was read: {names}; "
+            "retry to plan against the current rows"
+        )
+        self.statements = sorted(statements)

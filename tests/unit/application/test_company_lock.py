@@ -203,6 +203,18 @@ def test_install_company_lock_uses_a_redis_lease():
     assert isinstance(lock, RedisCompanyLock) and lock.client is client
 
 
+def test_install_company_lock_defaults_to_the_configured_redis(monkeypatch):
+    import fakeredis
+
+    from gotham.infrastructure.storage.redis import client as redis_client
+    from gotham.interface.composition import install_company_lock
+
+    configured = fakeredis.FakeRedis()
+    monkeypatch.setattr(redis_client, "get_redis_client", lambda: configured)
+    install_company_lock()
+    assert cl.get_company_lock().client is configured
+
+
 @pytest.mark.parametrize(
     "path",
     [

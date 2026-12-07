@@ -49,7 +49,8 @@ gate fails closed since SH-2/SH-3) and stopped Docker; restored with
 | SEC-4 | model regex in profile `grep` (ReDoS) → bounded patterns, literal fallback, 2,000-char line bound | D-99 | `a9db822` |
 | SEC-5 | provider error bodies (may echo keys) logged, published and raised unmasked; no egress policy → one redactor (registered keys + key shapes) for loop errors and every log record; `docs/egress-policy.md` | D-100 | `61675e3` |
 | SEC-6a | tool permission marks never checked; dead `AGENT_MODE` promised approvals → registry refuses ungranted tools (`destructive` needs an explicit run grant); flag deleted | D-101 | `60dda47` |
-| CONC-1a | write phases of one company could overlap across workers/pipelines → per-company lease lock (Redis in workers, in-process default) around filings persist, earnings save and Q4; busy lock = retryable failure, nothing written | D-102 | (this commit) |
+| CONC-1a | write phases of one company could overlap across workers/pipelines → per-company lease lock (Redis in workers, in-process default) around filings persist, earnings save and Q4; busy lock = retryable failure, nothing written | D-102 | `fc99ba6` |
+| CONC-1b | hierarchy plan written over stored rows that changed after it was read → per-statement fingerprint recorded at the hierarchy read, re-checked under the lock in persist; mismatch = retryable failure, nothing written | D-103 | (this commit) |
 | SEC-6b | concept promotions hard-delete a concept row in every run, no approval → **held: owner decision** (default on, or approval required) | — | — |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 
