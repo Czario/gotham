@@ -22,6 +22,7 @@ from gotham.infrastructure.xbrl.dimensional_context_filters import (
 from gotham.infrastructure.xbrl.parser import FlexibleXBRLExtractor
 from gotham.infrastructure.sec.url_detector import SECURLDetector
 from gotham.infrastructure.config.settings import sec_user_agent_or
+from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
 
 logger = logging.getLogger(__name__)
 
@@ -1495,6 +1496,7 @@ class EnhancedFinancialStatementProcessor:
 
             # Try to fetch the directory listing
             try:
+                _global_rate_limiter.acquire()  # KB-27: shared SEC bucket
                 response = requests.get(directory_url, headers=headers, timeout=10)
                 if response.status_code == 200:
                     return self._discover_files_from_directory(
@@ -1700,6 +1702,7 @@ class EnhancedFinancialStatementProcessor:
         for pattern in patterns:
             test_url = directory_url + pattern
             try:
+                _global_rate_limiter.acquire()  # KB-27: shared SEC bucket
                 response = requests.head(test_url, headers=headers, timeout=5)
                 if response.status_code == 200:
                     logger.debug(f"Found file using pattern: {pattern}")

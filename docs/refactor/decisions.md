@@ -9,6 +9,26 @@ One entry per decision: date, decision, reason, alternatives considered.
 The owner asked to finish everything left except Stage 6 (cloud), and answered
 the held decisions:
 
+**D-131. KB-27: one SEC rate limiter per process. Behavior change (throughput).**
+Before: the earnings EDGAR client had its own 8 req/s bucket
+(`EDGAR_RATE_LIMIT`) beside the filings bucket (fixed 8 req/s), so one process
+running both pipelines could send 16 req/s to SEC (limit 10). Four SEC request
+sites used no limiter at all: the company-tickers download, the XBRL
+directory listing and HEAD probes in `statement_processor`, and the earnings
+document fetcher for sec.gov URLs. After: `rate_limiter._global_rate_limiter`
+is the only bucket; its rate is `settings.sec_rate_limit()` =
+`EDGAR_RATE_LIMIT` (default 8; blank, invalid or ≤0 → 8, where `Settings`
+used to crash on an invalid value). `edgar._EDGAR_RATE_LIMITER` is that
+bucket; the four sites acquire it (the document fetcher only for sec.gov
+hops, per redirect hop). Effect: when both pipelines run in one process, SEC
+calls together are paced at 8 req/s instead of up to 16; a lone pipeline is
+unchanged (filings) or now also counts the sites listed above. Not covered:
+`application/company_profile/agent.py` still calls `requests` directly
+(its companyfacts lookup); it moves behind an infrastructure adapter in F2,
+which gives it the bucket. Tests: the old test that pinned the separate
+bucket became `test_kb27_fixed_one_sec_bucket_paced_by_edgar_rate_limit`;
+`tests/unit/infrastructure/test_sec_shared_rate_limit.py` (3).
+
 **D-130. F12: the hierarchy step↔tools import cycle is gone; cycles are now tested. No behavior change.**
 `application/filings/tools/hierarchy.py` imported
 `build_parent_specific_segmentation_header` from `steps/hierarchy.py`
