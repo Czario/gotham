@@ -43,6 +43,7 @@ from gotham.interface.workers.base import (
     consume,
     job_scope,
     record_run,
+    requeue_delay_s,
     update_load_request_status,
 )
 from gotham.domain.forms import EARNINGS_RELEASE_FORMS
@@ -766,7 +767,7 @@ def main(argv: list[str] | None = None) -> None:
                     args.max_attempts,
                     payload.get("ticker"),
                 )
-                time.sleep(max(0, args.retry_delay))
+                time.sleep(requeue_delay_s(args.retry_delay, payload["attempts"]))
                 jobs.move_to(raw_message, queue_name, serialize_message(payload))
                 finish("retrying")
             else:

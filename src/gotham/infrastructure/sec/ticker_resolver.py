@@ -42,11 +42,28 @@ _cik_to_name: Dict[str, str] = {}  # "0000320193" → "Apple Inc."
 _loaded = False
 
 
+_LOAD_LOCK = threading.Lock()
+
+
 def _load() -> None:
-    """Fetch and parse company_tickers.json from SEC (runs once per process)."""
-    global _ticker_to_cik, _cik_to_ticker, _cik_to_name, _loaded
+    """Fetch and parse company_tickers.json from SEC (runs once per process).
+
+    CONC-4 (D-106): one thread loads, the others wait, and ``_loaded`` is set
+    only after the MongoDB overrides are applied, so no reader ever sees the
+    SEC-only map.
+    """
+    global _loaded
     if _loaded:
         return
+    with _LOAD_LOCK:
+        if _loaded:
+            return
+        _loaded = _load_unlocked()
+
+
+def _load_unlocked() -> bool:
+    """Fill the maps; True when either source loaded (as before)."""
+    loaded = False
     try:
         from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
 
@@ -64,7 +81,7 @@ def _load() -> None:
             _ticker_to_cik[ticker] = cik_str
             _cik_to_ticker[cik_str] = ticker
             _cik_to_name[cik_str] = entry.get("title", "")
-        _loaded = True
+        loaded = True
         logger.debug(f"Loaded {len(_ticker_to_cik):,} ticker mappings from SEC API")
     except Exception as exc:
         logger.error(f"Failed to fetch ticker mappings from SEC API: {exc}")
@@ -96,9 +113,10 @@ def _load() -> None:
                     _ticker_to_cik[t.upper()] = cik_str
             if comp.get("name"):
                 _cik_to_name[cik_str] = comp.get("name")
-        _loaded = True
+        loaded = True
     except Exception as exc:
         logger.debug(f"Could not load ticker mappings from DB: {exc}")
+    return loaded
 
 
 # ── Public helpers ─────────────────────────────────────────────────────────────
