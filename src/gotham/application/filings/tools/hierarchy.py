@@ -13,6 +13,9 @@ from collections import defaultdict
 from typing import Any, Optional
 
 from gotham.harness.tools.schema import JsonArray, JsonObject, loads_if_str, tool
+from gotham.domain.concepts.segmentation import (
+    build_parent_specific_segmentation_header,
+)
 from gotham.domain.periods.fiscal import is_annual_form
 
 
@@ -173,10 +176,6 @@ def build_unified_hierarchy_tools(
     )
 
     def _format_filing_hierarchy() -> str:
-        from gotham.application.filings.steps.hierarchy import (
-            build_parent_specific_segmentation_header,
-        )
-
         main = [r for r in filing_rows if not r.get("dimension_concept")]
         dims = [r for r in filing_rows if r.get("dimension_concept")]
         main_lbl_by_c = {
@@ -823,10 +822,6 @@ def build_unified_hierarchy_tools(
 
         # Enforce parent-specific segmentation header concept names and labels when
         # running on SEC filings (or when generic 'custom:SegmentSegmentation' is proposed)
-        from gotham.application.filings.steps.hierarchy import (
-            build_parent_specific_segmentation_header,
-        )
-
         filing_main_lbl = {
             str(fr.get("concept") or ""): str(fr.get("label") or "")
             for fr in filing_rows

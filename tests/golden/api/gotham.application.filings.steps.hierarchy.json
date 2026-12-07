@@ -1,8 +1,4 @@
 {
-  "build_parent_specific_segmentation_header": {
-    "kind": "function",
-    "signature": "(parent_concept: 'Optional[str]', parent_label: 'Optional[str]' = None, segment_type_or_header: 'Optional[str]' = None) -> 'tuple[str, str]'"
-  },
   "make_hierarchy_agent_node": {
     "kind": "function",
     "signature": "(norm_service: 'Any', *, chat_llm: 'Any' = None, on_event: 'Any' = None) -> 'Callable[[dict], dict]'"

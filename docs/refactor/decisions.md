@@ -9,6 +9,16 @@ One entry per decision: date, decision, reason, alternatives considered.
 The owner asked to finish everything left except Stage 6 (cloud), and answered
 the held decisions:
 
+**D-130. F12: the hierarchy step↔tools import cycle is gone; cycles are now tested. No behavior change.**
+`application/filings/tools/hierarchy.py` imported
+`build_parent_specific_segmentation_header` from `steps/hierarchy.py`
+(inside two functions) while the step imports the tools. The function is a
+pure naming rule, so it moved unchanged to `domain/concepts/segmentation.py`;
+both modules import it from there. A grimp/Tarjan search finds 0 module
+import cycles in `gotham`; `tests/architecture/test_no_import_cycles.py` keeps
+it that way (function-level imports included). API golden: the signature
+moved to `gotham.domain.concepts.segmentation` (identical).
+
 **D-129. Dead-code sweep with deptry and vulture. No behavior change.**
 deptry (in the project env: `uv run --with deptry deptry src`): 3 hits, all
 runtime-only dependencies (`litellm` via ADK `LiteLlm`, `lxml` as the
