@@ -105,7 +105,9 @@ class InMemoryCollection:
 
 @pytest.fixture
 def qcom_setup(mocker):
-    mocker.patch("gotham.application.normalization.quarterly.DatabaseConnection")
+    mocker.patch(
+        "gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection"
+    )
     config = Mock(spec=AppConfig)
     config.database = Mock()
     service = PeriodBasedFinancialCalculationService(config, None)

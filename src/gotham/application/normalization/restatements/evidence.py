@@ -739,9 +739,9 @@ def verify_revision_with_llm(
         if not llm_verify_enabled:
             return None
         try:
-            from gotham.infrastructure.llm.factory import build_filings_llm as build_llm
+            from gotham.application.normalization.runtime import runtime
 
-            llm_client = build_llm(format_json=True)
+            llm_client = runtime().build_llm(format_json=True)
         except Exception as exc:
             logger.debug("LLM unavailable for restatement verification: %s", exc)
             return None

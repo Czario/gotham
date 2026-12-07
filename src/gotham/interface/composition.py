@@ -71,6 +71,7 @@ def install_runtime() -> None:
     _install_earnings(earnings_config, factory)
     _install_filings(filings_config)
     _install_sec_sources()
+    _install_normalization(factory)
 
 
 def _install_earnings(earnings_config: Any, factory: Any) -> None:
@@ -106,6 +107,37 @@ def _install_filings(filings_config: Any) -> None:
             statement_processor=lambda: (
                 statement_processor.EnhancedFinancialStatementProcessor()
             ),
+        )
+    )
+
+
+def _install_normalization(factory: Any) -> None:
+    from pymongo.errors import DuplicateKeyError
+
+    from gotham.application.normalization.runtime import (
+        NormalizationRuntime,
+        configure_normalization,
+    )
+    from gotham.infrastructure.config import normalization as config
+    from gotham.infrastructure.storage.mongo import normalization_repos as repos
+    from gotham.infrastructure.storage.mongo import processing_tracker
+
+    # each factory looks its class up per call, so it can be replaced
+    configure_normalization(
+        NormalizationRuntime(
+            connect=lambda db: repos.DatabaseConnection(db),
+            financial_repo=lambda conn: repos.FinancialStatementRepository(conn),
+            filing_repo=lambda conn: repos.FilingRepository(conn),
+            concept_repo=lambda conn, *a: repos.ConceptRepository(conn, *a),
+            value_repo=lambda conn, *a: repos.ValueRepository(conn, *a),
+            company_repo=lambda conn: repos.CompanyRepository(conn),
+            tracker=lambda src, dst: processing_tracker.DatabaseTracker(src, dst),
+            duplicate_key_error=DuplicateKeyError,
+            sec_user_agent=lambda: config.sec_user_agent(),
+            restatement_llm_verify_enabled=lambda: (
+                config.restatement_llm_verify_enabled()
+            ),
+            build_llm=lambda **kw: factory.build_filings_llm(**kw),
         )
     )
 

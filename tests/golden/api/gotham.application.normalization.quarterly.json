@@ -5,7 +5,7 @@
     "methods": {}
   },
   "PeriodBasedFinancialCalculationService": {
-    "init": "(config: gotham.infrastructure.config.normalization.AppConfig, db_tracker=None)",
+    "init": "(config: gotham.application.normalization.runtime.NormalizationConfig, db_tracker=None)",
     "kind": "class",
     "methods": {
       "deaccumulate_company_cashflow_in_db": "(self, company_cik: str, fiscal_year: Optional[int] = None) -> int",

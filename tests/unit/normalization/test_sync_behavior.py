@@ -26,7 +26,9 @@ class TestSyncBehavior:
         it is reused (not recreated) during reprocessing.
         """
         # Setup
-        mocker.patch("gotham.application.normalization.service.DatabaseConnection")
+        mocker.patch(
+            "gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection"
+        )
         config = Mock(spec=AppConfig)
         config.database = Mock()
         service = FinancialNormalizationService(config)
@@ -67,7 +69,9 @@ class TestSyncBehavior:
 
     def test_custom_header_adopts_legacy_unparented_row(self, mocker):
         """A parentless legacy header should be repaired, not duplicated."""
-        mocker.patch("gotham.application.normalization.service.DatabaseConnection")
+        mocker.patch(
+            "gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection"
+        )
         config = Mock(spec=AppConfig)
         config.database = Mock()
         service = FinancialNormalizationService(config)
@@ -115,7 +119,9 @@ class TestSyncBehavior:
         )
 
     def test_ambiguous_legacy_custom_headers_do_not_create_another_row(self, mocker):
-        mocker.patch("gotham.application.normalization.service.DatabaseConnection")
+        mocker.patch(
+            "gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection"
+        )
         config = Mock(spec=AppConfig)
         config.database = Mock()
         service = FinancialNormalizationService(config)
@@ -147,7 +153,9 @@ class TestSyncBehavior:
 
     def test_dimensional_member_reuses_row_when_parent_id_drifted(self, mocker):
         """A stale parent ObjectId must not duplicate the same member row."""
-        mocker.patch("gotham.application.normalization.service.DatabaseConnection")
+        mocker.patch(
+            "gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection"
+        )
         config = Mock(spec=AppConfig)
         config.database = Mock()
         service = FinancialNormalizationService(config)
@@ -217,7 +225,9 @@ class TestSyncBehavior:
         assert updates["dimension_signature"] == "statementgeographical=country:us"
 
     def test_dimensional_duplicates_are_coalesced_with_value_history(self, mocker):
-        mocker.patch("gotham.application.normalization.service.DatabaseConnection")
+        mocker.patch(
+            "gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection"
+        )
         config = Mock(spec=AppConfig)
         config.database = Mock()
         service = FinancialNormalizationService(config)
@@ -278,7 +288,9 @@ class TestSyncBehavior:
         it is skipped (not duplicated) during reprocessing.
         """
         # Setup
-        mocker.patch("gotham.application.normalization.service.DatabaseConnection")
+        mocker.patch(
+            "gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection"
+        )
         config = Mock(spec=AppConfig)
         config.database = Mock()
         service = FinancialNormalizationService(config)
@@ -330,7 +342,9 @@ class TestSyncBehavior:
         it is inserted during processing.
         """
         # Setup
-        mocker.patch("gotham.application.normalization.service.DatabaseConnection")
+        mocker.patch(
+            "gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection"
+        )
         config = Mock(spec=AppConfig)
         config.database = Mock()
         service = FinancialNormalizationService(config)
@@ -374,7 +388,9 @@ class TestSyncBehavior:
         Test that dimensional concepts are also reused when they exist.
         """
         # Setup
-        mocker.patch("gotham.application.normalization.service.DatabaseConnection")
+        mocker.patch(
+            "gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection"
+        )
         config = Mock(spec=AppConfig)
         config.database = Mock()
         service = FinancialNormalizationService(config)

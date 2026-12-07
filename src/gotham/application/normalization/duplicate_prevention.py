@@ -10,12 +10,8 @@ from typing import Dict, Any, List, Optional
 import logging
 from dataclasses import dataclass
 
-from gotham.infrastructure.storage.mongo.normalization_repos import (
-    DatabaseConnection,
-    ConceptRepository,
-)
+from gotham.application.normalization.runtime import NormalizationConfig, runtime
 from gotham.domain.statements.models import ConceptDocument
-from gotham.infrastructure.config.normalization import AppConfig
 from bson import ObjectId
 
 logger = logging.getLogger(__name__)
@@ -46,12 +42,11 @@ class PathOrderKey:
 class DuplicatePreventionManager:
     """Manages duplicate prevention for concept insertion and hierarchy operations."""
 
-    def __init__(
-        self, config: AppConfig, concept_repo: Optional[ConceptRepository] = None
-    ):
+    def __init__(self, config: NormalizationConfig, concept_repo: Optional[Any] = None):
         self.config = config
-        self.db_connection = DatabaseConnection(config.database)
-        self.concept_repo = concept_repo or ConceptRepository(self.db_connection)
+        rt = runtime()  # D-140: repositories come from the installed adapters
+        self.db_connection = rt.connect(config.database)
+        self.concept_repo = concept_repo or rt.concept_repo(self.db_connection)
 
     def check_for_duplicates(
         self, company_cik: str, statement_type: str

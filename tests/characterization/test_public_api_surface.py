@@ -54,6 +54,7 @@ MODULES = [
     "gotham.application.runtime",
     "gotham.application.earnings.runtime",
     "gotham.application.filings.runtime",
+    "gotham.application.normalization.runtime",
     "gotham.application.sec_sources",
     "gotham.infrastructure.verification.sec_sources",
     "gotham.infrastructure.documents.filing_documents",

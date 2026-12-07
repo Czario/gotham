@@ -5,7 +5,6 @@ Business logic services for financial data normalization.
 from typing import Dict, Set, Optional, NamedTuple, Any, List
 from datetime import datetime
 from bson import ObjectId
-from pymongo.errors import DuplicateKeyError
 import logging
 
 from gotham.domain.periods.fiscal import ANNUAL_REPORT_FORMS, is_annual_form
@@ -16,23 +15,8 @@ from gotham.domain.statements.models import (
     FinancialStatement,
     StatementBundle,
 )
-from gotham.infrastructure.storage.mongo.normalization_repos import (
-    DatabaseConnection,
-    FinancialStatementRepository,
-    FilingRepository,
-    ConceptRepository,
-    ValueRepository,
-    CompanyRepository,
-)
-from gotham.infrastructure.storage.mongo.processing_tracker import DatabaseTracker
-from gotham.infrastructure.storage.mongo.normalization_repos import (
-    is_polluted_path,
-)
-from gotham.infrastructure.config.normalization import (
-    AppConfig,
-    restatement_llm_verify_enabled,
-    sec_user_agent,
-)
+from gotham.application.normalization.runtime import NormalizationConfig, runtime
+from gotham.domain.concepts.row_identity import is_polluted_path
 from gotham.domain.concepts.canonical import canonical_concept
 from gotham.domain.concepts.row_identity import (
     row_key_str,
@@ -93,25 +77,26 @@ class DimensionalConceptInfo(NamedTuple):
 class FinancialNormalizationService:
     """Service for normalizing financial statement data."""
 
-    def __init__(self, config: AppConfig, *, http: Optional[Any] = None):
+    def __init__(self, config: NormalizationConfig, *, http: Optional[Any] = None):
         """*http*: the ``HttpGateway`` for restatement evidence from SEC
         (F2, D-138); ``None`` means no network evidence fetches."""
         self.config = config
         self._http = http
-        self.db_connection = DatabaseConnection(config.database)
+        rt = runtime()  # D-140: repositories come from the installed adapters
+        self.db_connection = rt.connect(config.database)
 
         # Initialize status logger
         self.status_logger = get_status_logger(__name__)
 
         # Initialize repositories
-        self.financial_repo = FinancialStatementRepository(self.db_connection)
-        self.filing_repo = FilingRepository(self.db_connection)
+        self.financial_repo = rt.financial_repo(self.db_connection)
+        self.filing_repo = rt.filing_repo(self.db_connection)
 
         # Create separate concept repositories for annual and quarterly data
-        self.annual_concept_repo = ConceptRepository(
+        self.annual_concept_repo = rt.concept_repo(
             self.db_connection, "normalized_concepts_annual"
         )
-        self.quarterly_concept_repo = ConceptRepository(
+        self.quarterly_concept_repo = rt.concept_repo(
             self.db_connection, "normalized_concepts_quarterly"
         )
 
@@ -119,18 +104,18 @@ class FinancialNormalizationService:
         self.concept_repo = self.annual_concept_repo
 
         # Use separate repositories for annual and quarterly values
-        self.annual_value_repo = ValueRepository(
+        self.annual_value_repo = rt.value_repo(
             self.db_connection, "concept_values_annual"
         )
-        self.quarterly_value_repo = ValueRepository(
+        self.quarterly_value_repo = rt.value_repo(
             self.db_connection, "concept_values_quarterly"
         )
         self.value_repo = self.annual_value_repo
 
-        self.company_repo = CompanyRepository(self.db_connection)
+        self.company_repo = rt.company_repo(self.db_connection)
 
         # Initialize database tracker for intelligent processing
-        self.db_tracker = DatabaseTracker(config.database, config.database)
+        self.db_tracker = rt.tracker(config.database, config.database)
 
         # Initialize hierarchy manager
         self.hierarchy_manager = HierarchyManager()
@@ -147,7 +132,7 @@ class FinancialNormalizationService:
         # Key is (ConceptKey, form_type) to separate annual and quarterly concepts
         self.concept_cache: Dict[tuple, ObjectId] = {}
 
-    def _get_concept_repo_by_form_type(self, form_type: str) -> ConceptRepository:
+    def _get_concept_repo_by_form_type(self, form_type: str) -> Any:
         """Get the appropriate concept repository based on form type."""
         if _is_annual_form_type(form_type):
             return self.annual_concept_repo
@@ -160,7 +145,7 @@ class FinancialNormalizationService:
             )
             return self.annual_concept_repo
 
-    def _get_value_repo_by_form_type(self, form_type: str) -> ValueRepository:
+    def _get_value_repo_by_form_type(self, form_type: str) -> Any:
         """Get the appropriate value repository based on form type."""
         if _is_annual_form_type(form_type):
             return self.annual_value_repo
@@ -1691,7 +1676,7 @@ class FinancialNormalizationService:
         statement_type: str,
         item: dict,
         form_type: str,
-        concept_repo: "ConceptRepository" = None,
+        concept_repo: "Any" = None,
     ) -> Optional[str]:
         """Return the alias target concept name for an incoming concept, if one
         has been decided in-memory this run via ``_concept_target``."""
@@ -2015,7 +2000,7 @@ class FinancialNormalizationService:
 
     def _move_values_collision_safe(
         self,
-        value_repo: "ValueRepository",
+        value_repo: "Any",
         loser_id: ObjectId,
         winner_id: ObjectId,
         cik: str,
@@ -2246,7 +2231,7 @@ class FinancialNormalizationService:
             orig_acc,
             orig_pdoc,
             fetcher=fetcher,
-            user_agent=sec_user_agent(),
+            user_agent=runtime().sec_user_agent(),
             http=getattr(self, "_http", None),
         )
         if not orig_html:
@@ -2325,8 +2310,8 @@ class FinancialNormalizationService:
             sec_html_fetcher=getattr(self, "_sec_html_fetcher", None),
             enable_llm=True,
             llm_client=getattr(self, "_restatement_llm_client", None),
-            user_agent=sec_user_agent(),
-            llm_verify_enabled=restatement_llm_verify_enabled(),
+            user_agent=runtime().sec_user_agent(),
+            llm_verify_enabled=runtime().restatement_llm_verify_enabled(),
             http=getattr(self, "_http", None),
         )
         return {**restated_info, **evidence.to_dict()}
@@ -2706,7 +2691,7 @@ class FinancialNormalizationService:
             logger.debug(
                 f"Inserted new value for concept {concept_id}, period {clean_reporting_period.get('period_date', 'unknown')}"
             )
-        except DuplicateKeyError:
+        except runtime().duplicate_key_error:
             dup_query: Dict[str, Any] = {
                 "concept_id": concept_id,
                 "cik": statement.company_cik,
@@ -3515,8 +3500,8 @@ class FinancialNormalizationService:
 
     def _coalesce_dimensional_concept_rows(
         self,
-        concept_repo: "ConceptRepository",
-        value_repo: "ValueRepository",
+        concept_repo: "Any",
+        value_repo: "Any",
         winner_id: ObjectId,
         duplicate_rows: list[dict],
         company_cik: str,
@@ -3612,7 +3597,7 @@ class FinancialNormalizationService:
                             },
                         )
                         moved += 1
-                    except DuplicateKeyError:
+                    except runtime().duplicate_key_error:
                         values.delete_one({"_id": value["_id"]})
                         dropped += 1
 
@@ -4499,7 +4484,7 @@ class FinancialNormalizationService:
             logger.debug(
                 f"Created dimensional value: {dimension_data.get('value')} for concept_id {dimensional_concept_id}"
             )
-        except DuplicateKeyError:
+        except runtime().duplicate_key_error:
             dup_query: Dict[str, Any] = {
                 "concept_id": dimensional_concept_id,
                 "cik": statement.company_cik,

@@ -35,8 +35,12 @@ from tests.support.fake_verifier import VerifyEverything
 
 @pytest.fixture
 def service(mocker):
-    mocker.patch("gotham.application.normalization.service.DatabaseConnection")
-    mocker.patch("gotham.application.normalization.service.DatabaseTracker")
+    mocker.patch(
+        "gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection"
+    )
+    mocker.patch(
+        "gotham.infrastructure.storage.mongo.processing_tracker.DatabaseTracker"
+    )
     config = Mock(spec=AppConfig)
     config.database = Mock()
     return FinancialNormalizationService(config)
