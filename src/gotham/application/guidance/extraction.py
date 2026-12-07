@@ -44,9 +44,8 @@ from typing import Any
 
 from gotham.harness.loop.earnings_loop import _coerce_number
 from gotham.domain.earnings.currency import is_currency_code
-from gotham.application.earnings.derive import SCALE_MULTIPLIERS
+from gotham.domain.earnings.scale import SCALE_MULTIPLIERS
 from gotham.domain.earnings.period import DetectedPeriod
-from gotham.infrastructure.config.earnings import GUIDANCE_MAX_RECORDS
 
 logger = logging.getLogger(__name__)
 
@@ -364,8 +363,11 @@ def normalize_guidance_records(
     doc_currency: str | None = None,
     *,
     usd_only: bool = False,
+    max_records: int = 15,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """Normalize the agent's ``__guidance__`` payload into guidance_values docs.
+
+    *max_records*: the caller's ``GUIDANCE_MAX_RECORDS`` (F2, D-137).
 
     Returns ``(records, issues)`` — *records* are stripped of all internal
     keys (``_*`` / ``lines``) except one ``_lines`` evidence key the save node
@@ -405,7 +407,7 @@ def normalize_guidance_records(
     records: list[dict[str, Any]] = []
     seen_idx: dict[tuple[Any, ...], int] = {}
     issues: list[str] = []
-    cap = max(1, GUIDANCE_MAX_RECORDS or 15)
+    cap = max(1, max_records or 15)
 
     for i, raw in enumerate(raw_records):
         if i >= cap:

@@ -9,6 +9,35 @@ One entry per decision: date, decision, reason, alternatives considered.
 The owner asked to finish everything left except Stage 6 (cloud), and answered
 the held decisions:
 
+**D-137. F2 (part 1): reporting, guidance and company profiles reach
+infrastructure only through ports. Import-linter exemptions 137 → 125
+entries. Small behavior change (company-profile SEC calls are rate-limited).**
+- `application/ports.py` gains `HttpGateway` (`get`, `render_page`). The
+  adapter is `infrastructure/documents/http_gateway.RequestsHttpGateway`:
+  `requests.get` plus `browser_fetch.fetch_page_js`. SEC URLs first take a
+  token from the shared SEC rate limiter, which closes the last unlimited SEC
+  caller left by KB-27 (D-131). `interface.composition.company_profile_kwargs()`
+  passes it as `http`.
+- `company_profile.agent` no longer imports `requests` or `browser_fetch`.
+  `refresh_company_profile`, `extract_latest_dei_from_companyfacts`,
+  `extract_company_social_media_from_website` and `_load_filing_html` take
+  `http`. `refresh_company_profile` now requires `db`, and `xbrl_worker`
+  passes `get_database()` where it relied on the default.
+- `run_report.get_normalize_db` (a new uncached `MongoClient` per call) is
+  deleted. The workers and `sec_scraper` use
+  `storage.mongo.client.get_database()`, which is the same database from the
+  same settings, on the shared client. This finishes F8's last direct
+  `MongoClient`.
+- `SCALE_MULTIPLIERS` moved to `domain/earnings/scale.py`. The guidance
+  normalizer and the earnings agent loop no longer import the earnings
+  pipeline (two pipeline-independence exemptions and one layer exemption
+  gone). `normalize_guidance_records(max_records=...)` replaces the module's
+  read of `GUIDANCE_MAX_RECORDS`; both callers pass their config value.
+
+Twelve ignore entries were removed: every application exemption of
+`reporting`, `guidance` and `company_profile`, plus the earnings-loop one.
+Still open in F2: the earnings, filings and normalization pipelines.
+
 **D-136. D5 and SEC-6b: kept behavior, recorded as intended. No code
 change.** Owner decisions (D-128):
 - **D5 (EA-1/EA-2, KB-4/KB-5): keep today's behavior.** The earnings

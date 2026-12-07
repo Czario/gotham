@@ -3669,9 +3669,9 @@ def _run_mode_label(args: argparse.Namespace) -> str:
 def _safe_get_report_db() -> Any:
     """Return ``normalize_data`` DB handle, or None if unavailable."""
     try:
-        from gotham.application.reporting.run_report import get_normalize_db
+        from gotham.infrastructure.storage.mongo.client import get_database
 
-        return get_normalize_db()
+        return get_database()
     except Exception:
         return None
 

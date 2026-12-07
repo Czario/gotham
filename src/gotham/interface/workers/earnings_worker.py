@@ -31,7 +31,10 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any
 
-from gotham.infrastructure.storage.mongo.client import create_mongo_client
+from gotham.infrastructure.storage.mongo.client import (
+    create_mongo_client,
+    get_database,
+)
 from redis import Redis
 
 from gotham.harness.tools.sandbox import UnsafePathError, jailed_path
@@ -376,14 +379,13 @@ def _process_payload(
     from gotham.application.reporting.run_report import (
         build_run_report,
         diff_stage,
-        get_normalize_db,
         save_run_report,
         snapshot_company_state,
     )
 
     started_utc = datetime.now(timezone.utc)
     try:
-        report_db = get_normalize_db()
+        report_db = get_database()
     except Exception:
         report_db = None
     snap_before = snapshot_company_state(report_db, cik)

@@ -18,7 +18,13 @@ def normalize_guidance_records(
     raw_records: Any,
     filing_period: Any,
     doc_currency: str | None = None,
+    *,
+    max_records: int = 15,
 ) -> tuple[list[dict[str, Any]], list[str]]:
     return _shared_normalize_guidance_records(
-        raw_records, filing_period, doc_currency, usd_only=True
+        raw_records,
+        filing_period,
+        doc_currency,
+        usd_only=True,
+        max_records=max_records,
     )

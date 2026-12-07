@@ -100,14 +100,6 @@ def _clean_label(raw: Any) -> str:
     return first_line[:90]
 
 
-def get_normalize_db() -> Any:
-    """Return the ``normalize_data`` PyMongo database handle."""
-    from pymongo import MongoClient
-    from gotham.infrastructure.config.filings import DATABASE_NAME, MONGODB_URI
-
-    return MongoClient(MONGODB_URI)[DATABASE_NAME]
-
-
 @dataclass
 class CompanyStateSnapshot:
     """Point-in-time snapshot of one company's stored concept & guidance values."""

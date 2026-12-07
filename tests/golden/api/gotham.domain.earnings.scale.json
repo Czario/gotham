@@ -1,0 +1,6 @@
+{
+  "detect_scale": {
+    "kind": "function",
+    "signature": "(text: 'str') -> 'dict[str, Any]'"
+  }
+}

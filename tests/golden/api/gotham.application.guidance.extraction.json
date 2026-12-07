@@ -5,7 +5,7 @@
   },
   "normalize_guidance_records": {
     "kind": "function",
-    "signature": "(raw_records: 'Any', filing_period: 'Any', doc_currency: 'str | None' = None, *, usd_only: 'bool' = False) -> 'tuple[list[dict[str, Any]], list[str]]'"
+    "signature": "(raw_records: 'Any', filing_period: 'Any', doc_currency: 'str | None' = None, *, usd_only: 'bool' = False, max_records: 'int' = 15) -> 'tuple[list[dict[str, Any]], list[str]]'"
   },
   "period_arrived": {
     "kind": "function",

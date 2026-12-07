@@ -33,11 +33,7 @@ def worker_env(monkeypatch, fake_redis):
     )
     monkeypatch.setattr(normalize, "_client", client)
     monkeypatch.setattr(worker, "create_mongo_client", lambda *a, **k: client)
-    import gotham.application.reporting.run_report as run_report
-
-    monkeypatch.setattr(
-        run_report, "get_normalize_db", lambda: client["normalize_data"]
-    )
+    monkeypatch.setattr(worker, "get_database", lambda: client["normalize_data"])
     monkeypatch.setattr(
         progress.Redis, "from_url", staticmethod(lambda *a, **k: fake_redis)
     )

@@ -1,0 +1,10 @@
+{
+  "RequestsHttpGateway": {
+    "init": "()",
+    "kind": "class",
+    "methods": {
+      "get": "(self, url: 'str', *, headers: 'Optional[Mapping[str, str]]' = None, timeout: 'float' = 30, **kwargs: 'Any') -> 'requests.Response'",
+      "render_page": "(self, url: 'str') -> 'str'"
+    }
+  }
+}

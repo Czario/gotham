@@ -18,6 +18,14 @@ import pytest
 UNSET = object()
 
 
+def _patch_get(monkeypatch, fake_get):
+    """Since F2 (D-137) the module reaches HTTP through the ``HttpGateway``
+    adapter the interface passes in; before, it called ``requests`` itself."""
+    import requests
+
+    monkeypatch.setattr(requests, "get", fake_get)
+
+
 def _kwargs(html_dir=None):
     try:
         from gotham.interface.composition import company_profile_kwargs
@@ -66,9 +74,9 @@ def test_user_agent_sent_to_sec(cp, monkeypatch, ua, expected):
         seen.append((url.split("/")[2], headers, timeout))
         return _Resp(404)
 
-    monkeypatch.setattr(mod.requests, "get", fake_get)
+    _patch_get(monkeypatch, fake_get)
     kw = _kwargs()
-    dei_kw = {k: v for k, v in kw.items() if k == "user_agent"}
+    dei_kw = {k: v for k, v in kw.items() if k in ("user_agent", "http")}
     assert mod.extract_latest_dei_from_companyfacts("320193", **dei_kw) == {}
     assert (
         mod._load_filing_html("320193", "0000320193-24-000001", "a.htm", **kw) is None
@@ -107,9 +115,7 @@ def test_cached_html_location(cp, monkeypatch, tmp_path, env_dir, explicit, expe
         monkeypatch.delenv("SEC_HTML_DOWNLOAD_PATH", raising=False)
     else:
         monkeypatch.setenv("SEC_HTML_DOWNLOAD_PATH", str(dirs.get(env_dir, "")))
-    monkeypatch.setattr(
-        mod.requests, "get", lambda url, headers, timeout: _Resp(200, "fetched")
-    )
+    _patch_get(monkeypatch, lambda url, headers, timeout: _Resp(200, "fetched"))
     kw = _kwargs(str(dirs[explicit]) if explicit else None)
     assert (
         mod._load_filing_html("320193", "0000320193-24-000001", "a.htm", **kw)

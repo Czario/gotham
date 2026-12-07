@@ -70,7 +70,6 @@ ignore_imports =
     gotham.application.filings.tools.html_table -> gotham.infrastructure.verification.sec_html_gate
     gotham.application.filings.tools.xbrl -> gotham.infrastructure.xbrl.statement_processor
     # S3.13 moves: earnings pipeline calls infra/application directly -> Stage 4 ports (C1/C4/C5/C7/C8/C9)
-    gotham.harness.loop.earnings_loop -> gotham.application.earnings.derive
     gotham.harness.loop.earnings_loop -> gotham.application.earnings.prompts
     gotham.application.earnings.agents.extraction -> gotham.infrastructure.config.earnings
     gotham.application.earnings.agents.extraction -> gotham.infrastructure.llm.factory
@@ -98,9 +97,6 @@ ignore_imports =
     gotham.application.earnings.steps.save_guidance -> gotham.infrastructure.storage.mongo.earnings_guidance
     gotham.application.earnings.tools -> gotham.infrastructure.storage.mongo.earnings_values
     # S3.14 moves: shared use cases call infra directly -> Stage 4 ports (C1/C4/C6/C14)
-    gotham.application.company_profile.agent -> gotham.infrastructure.documents.browser_fetch
-    gotham.application.guidance.extraction -> gotham.infrastructure.config.earnings
-    gotham.application.reporting.run_report -> gotham.infrastructure.config.filings
     gotham.application.xbrl_ingest.q4 -> gotham.infrastructure.verification.sec_html_gate
     # S3.15 moves: earnings backfill calls CLI helpers directly -> Stage 4 (C13)
     gotham.application.earnings.backfill -> gotham.interface.cli.earnings
@@ -217,7 +213,6 @@ ignore_imports =
     gotham.application.filings.tools.html_table -> gotham.infrastructure.verification.sec_html_gate
     gotham.application.filings.tools.xbrl -> gotham.infrastructure.xbrl.statement_processor
     # S3.13 moves: earnings pipeline reaches infra I/O transitively -> Stage 4 ports (C1/C4/C5/C7/C8/C9)
-    gotham.harness.loop.earnings_loop -> gotham.application.earnings.derive
     gotham.application.earnings.agents.extraction -> gotham.infrastructure.config.earnings
     gotham.application.earnings.agents.extraction -> gotham.infrastructure.llm.factory
     gotham.application.earnings.agents.indexer -> gotham.infrastructure.config.earnings
@@ -244,11 +239,6 @@ ignore_imports =
     gotham.application.earnings.steps.save_guidance -> gotham.infrastructure.storage.mongo.earnings_guidance
     gotham.application.earnings.tools -> gotham.infrastructure.storage.mongo.earnings_values
     # S3.14 moves: shared use cases reach pymongo/requests/infra I/O -> Stage 4 ports (C1/C3/C4/C6/C14)
-    gotham.application.company_profile.agent -> gotham.infrastructure.documents.browser_fetch
-    gotham.application.company_profile.agent -> requests
-    gotham.application.guidance.extraction -> gotham.infrastructure.config.earnings
-    gotham.application.reporting.run_report -> gotham.infrastructure.config.filings
-    gotham.application.reporting.run_report -> pymongo
     gotham.application.xbrl_ingest.q4 -> gotham.infrastructure.verification.sec_html_gate
     # S3.15 moves: earnings backfill reaches CLI I/O transitively -> Stage 4 (C13)
     gotham.application.earnings.backfill -> gotham.interface.cli.earnings
@@ -263,8 +253,6 @@ ignore_imports =
     # Pre-existing legacy edge (D-19): earnings graph imports filings guidance node -> S3.14/C8
     gotham.application.earnings.pipeline -> gotham.application.filings.steps.guidance
     # S3.14 move: shared guidance extraction reaches earnings derive/loop -> C7/C9
-    gotham.application.guidance.extraction -> gotham.application.earnings.derive
-    gotham.harness.loop.earnings_loop -> gotham.application.earnings.derive
     gotham.harness.loop.earnings_loop -> gotham.application.earnings.prompts
 
 [importlinter:contract:no-legacy-imports]

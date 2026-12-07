@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from google.adk.events import Event, EventActions
@@ -22,7 +23,10 @@ KW = {"app_name": LEDGER_APP_NAME, "user_id": LEDGER_USER_ID}
 
 
 def run(coro):
-    return asyncio.run(coro)
+    """Run *coro* on a fresh loop in its own thread, so a loop another test
+    left running in this thread does not matter."""
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
 
 
 def test_run_session_records_are_adk_session_events(tmp_path):

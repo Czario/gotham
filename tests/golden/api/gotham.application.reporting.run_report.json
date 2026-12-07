@@ -16,10 +16,6 @@
     "kind": "function",
     "signature": "(report: 'dict[str, Any]') -> 'str'"
   },
-  "get_normalize_db": {
-    "kind": "function",
-    "signature": "() -> 'Any'"
-  },
   "print_run_report": {
     "kind": "function",
     "signature": "(report: 'dict[str, Any]', *, console: 'Any' = None) -> 'str'"
