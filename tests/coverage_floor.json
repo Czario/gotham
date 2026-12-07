@@ -7,12 +7,13 @@
     "normalization/src/data_normalization_service/utils/__init__.py": 100.0,
     "normalization/src/data_normalization_service/utils/taxonomy.py": 24.0,
     "src/gotham/application/company_profile/agent.py": 60.1,
-    "src/gotham/application/earnings/agents/extraction.py": 73.5,
+    "src/gotham/application/earnings/agents/extraction.py": 75.1,
     "src/gotham/application/earnings/agents/indexer.py": 92.7,
     "src/gotham/application/earnings/agents/period.py": 99.2,
     "src/gotham/application/earnings/backfill.py": 75.4,
     "src/gotham/application/earnings/deaccumulate.py": 68.7,
     "src/gotham/application/earnings/derive.py": 80.6,
+    "src/gotham/application/earnings/evidence.py": 98.0,
     "src/gotham/application/earnings/industry.py": 100.0,
     "src/gotham/application/earnings/memory.py": 96.6,
     "src/gotham/application/earnings/pipeline.py": 96.1,
@@ -198,5 +199,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 81.6,
     "worker_10kq.py": 77.8
   },
-  "total": 66.0
+  "total": 66.1
 }

@@ -8,6 +8,22 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-98. SEC-1b: the earnings agent's cited lines are checked against the document. Behavior change (new finding).**
+Before: `__evidence__.lines` was stored as `source_lines` and never checked;
+a value the model invented, or cited to lines it never read, was saved with
+the same provenance as a real one.
+After: `application/earnings/evidence.value_in_cited_lines` (deterministic)
+checks, for every value read from the filing (not computed, not zero, with
+a valid line range), that the cited lines ±2 contain the number in a printed
+form (thousands separators, decimals, parentheses), also divided by each
+scale multiplier because the parser has already applied the declared scale.
+The verdict is stored as `evidence_verified` in the value metadata; values
+that fail are listed in one medium finding `evidence_not_in_source`. Values
+are flagged, not dropped (dropping on a check this new could lose good data;
+the owner can make it blocking later).
+Tests: `tests/unit/earnings/test_evidence_check.py` (checker table, scaled
+values, unverifiable inputs, both outcomes through `_run_extraction_pass`).
+
 **D-97. SEC-1a: untrusted document text is framed as data; decide findings leave the system prompt. Behavior change (prompts).**
 Before: filing text, HTML tables, MD&A and exhibit content came back from
 tools undelimited, and the filings decide agent put the validation findings
