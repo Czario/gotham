@@ -15,7 +15,7 @@ Usage in ``workflow.py``::
 from __future__ import annotations
 
 import logging
-import threading as _threading
+import contextvars as _contextvars
 import time
 from functools import wraps
 from typing import Any, Callable
@@ -23,13 +23,24 @@ from typing import Any, Callable
 logger = logging.getLogger(__name__)
 _trace_logger = logging.getLogger("pipeline.trace")
 
-_thread_local = _threading.local()
+# Callbacks live in context variables (CONC-2, D-104): a plain new thread
+# starts with none, as before, and work a run hands to a thread carries them
+# when it is wrapped with ``gotham.harness.tracing.context.bind_context``.
+_NODE_CB: _contextvars.ContextVar[Callable[..., Any] | None] = _contextvars.ContextVar(
+    "gotham_node_callback", default=None
+)
+_DETAIL_CB: _contextvars.ContextVar[Callable[[str], Any] | None] = (
+    _contextvars.ContextVar("gotham_detail_callback", default=None)
+)
+_CALL_CB: _contextvars.ContextVar[Callable[[str], Any] | None] = (
+    _contextvars.ContextVar("gotham_call_callback", default=None)
+)
 
 _FAILURE_MARKERS = ("_raised_exception", "_failure")
 
 
 def set_node_callback(callback) -> None:
-    """Register a per-thread callback invoked on node events.
+    """Register a callback for this run (context-local) invoked on node events.
 
     The callback receives
     ``(node_name: str, event: str, ticker: str, node_state=None, elapsed_ms: float | None = None)``
@@ -37,56 +48,56 @@ def set_node_callback(callback) -> None:
     *elapsed_ms* is populated on ``"end"`` and ``"error"`` events.
     Pass ``None`` to clear.
     """
-    _thread_local.node_callback = callback
+    _NODE_CB.set(callback)
 
 
 def set_detail_callback(callback) -> None:
-    """Register a per-thread callback for sub-node progress detail.
+    """Register a callback for this run (context-local) for sub-node progress detail.
 
     The callback receives a single ``detail`` string (e.g. ``"chunk 3/8"``).
     Pass ``None`` to clear.
     """
-    _thread_local.detail_callback = callback
+    _DETAIL_CB.set(callback)
 
 
 def get_detail_callback():
-    """Return the current thread's detail callback, if one is registered."""
-    return getattr(_thread_local, "detail_callback", None)
+    """Return the current context's detail callback, if one is registered."""
+    return _DETAIL_CB.get()
 
 
 def get_node_callback():
-    """Return the current thread's node callback, if one is registered."""
-    return getattr(_thread_local, "node_callback", None)
+    """Return the current context's node callback, if one is registered."""
+    return _NODE_CB.get()
 
 
 def report_detail(detail: str) -> None:
-    """Fire the thread-local detail callback if one is registered."""
-    cb = getattr(_thread_local, "detail_callback", None)
+    """Fire the context's detail callback if one is registered."""
+    cb = _DETAIL_CB.get()
     if cb:
         cb(detail)
 
 
 def set_call_callback(callback) -> None:
-    """Register a per-thread callback for LLM/tool call events.
+    """Register a callback for this run (context-local) for LLM/tool call events.
 
     Unlike ``report_detail`` (which drives the spinner), these messages are
     always printed as a new line above the progress bar so every LLM invoke
     and DB operation is visible in the scrollback.
     Pass ``None`` to clear.
     """
-    _thread_local.call_callback = callback
+    _CALL_CB.set(callback)
 
 
 def get_call_callback():
-    """Return the current thread's call callback, if one is registered."""
-    return getattr(_thread_local, "call_callback", None)
+    """Return the current context's call callback, if one is registered."""
+    return _CALL_CB.get()
 
 
 def report_call(msg: str) -> None:
-    """Fire the thread-local call callback — for LLM and tool call visibility."""
+    """Fire the context's call callback — for LLM and tool call visibility."""
     if msg:
         _trace_logger.info("%s", str(msg).strip())
-    cb = getattr(_thread_local, "call_callback", None)
+    cb = _CALL_CB.get()
     if cb:
         cb(msg)
 
@@ -109,7 +120,7 @@ def with_hooks(
         ticker = state.get("ticker", "?")
         t0 = time.perf_counter()
 
-        cb = getattr(_thread_local, "node_callback", None)
+        cb = _NODE_CB.get()
         if cb:
             cb(node_name, "start", ticker, state)
 
@@ -137,7 +148,7 @@ def with_hooks(
             # channel as LLM/tool calls. This is important when an LLM provider
             # failure is converted into a failed state by the hook wrapper.
             report_call(f"  [error]  {node_name} failed: {type(exc).__name__}: {exc}")
-            cb = getattr(_thread_local, "node_callback", None)
+            cb = _NODE_CB.get()
             if cb:
                 cb(node_name, "error", ticker, None, elapsed_ms)
             from gotham.harness.orchestration.failure_rules import (
@@ -164,7 +175,7 @@ def with_hooks(
             new_state.get("status", "?"),
             elapsed_ms,
         )
-        cb = getattr(_thread_local, "node_callback", None)
+        cb = _NODE_CB.get()
         if cb:
             cb(node_name, "end", ticker, new_state, elapsed_ms)
         return new_state

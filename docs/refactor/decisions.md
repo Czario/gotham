@@ -8,6 +8,31 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-104. CONC-2: progress hooks follow a run into its worker threads; network diagnostics are reported once. Behavior change (progress/audit events).**
+Before: the node, detail and call callbacks were thread-local. Work handed
+to a thread lost them: the hierarchy step's per-statement pool (up to 3
+threads) and the ADK helper thread reported nothing to the run's progress,
+Redis pub/sub or the audit log (the audit found 1,164 `call` events vs 7,951
+`tool_call`). Every filings loop also attached its own network-diagnostics
+handler to the global `openai`/`httpx` loggers, so with 3 loops running one
+retry line was reported 3 times.
+After: the callbacks are context variables (`harness/tracing/hooks.py`).
+`harness/tracing/context.bind_context(fn)` binds a callable to a snapshot of
+the submitting context; each call runs in its own copy, so nothing set
+inside leaks out or between calls. The hierarchy pool and the ADK helper
+thread use it, so their reports (and the job budget and usage attribution,
+also context variables) reach the run that started them. A plain new thread
+still starts with no callbacks, as before. The earnings CLI's parallel
+per-company runs keep starting without the parent's callbacks on purpose:
+each prints its own company's output. One shared diagnostics handler is
+attached while any filings loop runs (reference-counted) and reports each
+record once, to the hooks of the context that logged it.
+Tests: `tests/harness/test_context_propagation.py` (6). Before (bind_context
+present, thread-local hooks): 4 failed (pool, hierarchy statements, ADK
+thread, diagnostics once), 2 passed (isolation); after: 6 passed.
+`test_historical_backfill.py` now reads the hooks through the public getters
+instead of the removed thread-local.
+
 **D-103. CONC-1b: persist writes a hierarchy plan only over the stored rows it was planned against. Behavior change (persist can fail with a retryable conflict).**
 Before: the hierarchy step read a statement's stored concept rows, the agent
 planned placements (paths, order keys, merges, deletions) against them, and

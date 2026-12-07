@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from gotham.application.earnings.backfill import processed_accessions, run_backfill
-from gotham.harness.tracing.hooks import _thread_local
+from gotham.harness.tracing.hooks import get_detail_callback, get_node_callback
 from gotham.infrastructure.sec.edgar import (
     build_earnings_manifest,
     fiscal_year_of,
@@ -641,7 +641,7 @@ class TestRunBackfill(unittest.TestCase):
 
                 # Simulate a node lifecycle plus a pipeline [db] line, exactly
                 # as with_hooks/report_call do during a real run.
-                cb = getattr(_thread_local, "node_callback", None)
+                cb = get_node_callback()
                 if cb:
                     cb("fetch_filing_node", "start", state.get("ticker", "?"))
                 report_call("  [db]  query normalized_concepts_quarterly")
@@ -677,8 +677,8 @@ class TestRunBackfill(unittest.TestCase):
             presenter=RunPresenter("T"),
         )
         self.assertIsNone(get_call_callback())
-        self.assertIsNone(getattr(_thread_local, "node_callback", None))
-        self.assertIsNone(getattr(_thread_local, "detail_callback", None))
+        self.assertIsNone(get_node_callback())
+        self.assertIsNone(get_detail_callback())
 
     def test_filing_lifecycle_hooks_fire_on_every_path(self):
         started: list[str] = []
