@@ -1424,6 +1424,44 @@ def _run_extraction_pass(
             value_metadata_by_id[cid]["scale"] = raw_ev_scale
         if ev.get("evidence"):
             value_metadata_by_id[cid]["source_snippet"] = str(ev["evidence"])[:500]
+
+    # SEC-1b (D-98): a value read from the filing must be printed in the
+    # lines the agent cited; computed values and zeros are not checked.
+    from gotham.application.earnings.evidence import value_in_cited_lines
+
+    document_lines = plain_text.split("\n")
+    unverified_labels: list[str] = []
+    for cid, meta in value_metadata_by_id.items():
+        metric_key = _reverse_map.get(cid)
+        if meta.get("calculated") or not meta.get("source_lines") or not metric_key:
+            continue
+        verdict = value_in_cited_lines(
+            metrics.get(metric_key), document_lines, meta["source_lines"]
+        )
+        if verdict is None:
+            continue
+        meta["evidence_verified"] = verdict
+        if not verdict:
+            unverified_labels.append(
+                str(concept_by_id.get(cid, {}).get("label") or cid)
+            )
+    evidence_findings: list[dict] = []
+    if unverified_labels:
+        report_call(
+            f"  [evidence]  ⚠ {len(unverified_labels)} value(s) not printed in "
+            "the lines the agent cited"
+        )
+        evidence_findings.append(
+            {
+                "type": "evidence_not_in_source",
+                "severity": "medium",
+                "message": (
+                    f"{len(unverified_labels)} value(s) not found in the lines "
+                    "the agent cited as their source"
+                ),
+                "evidence": {"labels": unverified_labels[:20]},
+            }
+        )
     # Observability: monetary values saved with no scale source at all
     # (no per-value evidence, no statement/filing fallback) were stored
     # as-printed — flag them so a wrong number of zeros is never silent.
@@ -1459,6 +1497,7 @@ def _run_extraction_pass(
     findings.extend(cf_deaccum_findings)
     findings.extend(currency_findings)
     findings.extend(scale_findings)
+    findings.extend(evidence_findings)
 
     # Semantic company-identity cross-check: first checks normalized corporate
     # tokens/acronyms ("ABC CO" == "ABC Company", "IBM" == "International
