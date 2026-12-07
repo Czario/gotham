@@ -4,7 +4,7 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
-## 2026-12-06: Refactor Stage 5 (harness fixes), in progress
+## 2026-12-06: Refactor Stage 5 (harness fixes): STOP, waiting for the owner
 
 Owner OK for Stage 5 ("continue").
 2026-12-07: resumed after the machine was off (owner: start it again). The
@@ -63,9 +63,28 @@ gate fails closed since SH-2/SH-3) and stopped Docker; restored with
 | KB-17 | calculator returned a ParenExpr AttributeError → names the unsupported expression | D-113 | 5d2cdbf |
 | KB-19 | invalid statement leaked job settings to the next job → validated before the app is changed | D-114 | 6c73d8f |
 | KB-23 | SEC requests ignored SEC_USER_AGENT → every SEC request site uses it (caller defaults kept when unset) | D-115 | aef45c9 |
-| KB-24 | 12 undefined names (NameError/UnboundLocalError) → fixed or dead code deleted; F821/F823 out of the ruff baseline | D-116 | (this commit) |
+| KB-24 | 12 undefined names (NameError/UnboundLocalError) → fixed or dead code deleted; F821/F823 out of the ruff baseline | D-116 | `10a5ac7` |
 | SEC-6b | concept promotions hard-delete a concept row in every run, no approval → **held: owner decision** (default on, or approval required) | — | — |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
+
+**Stage 5 STOP (2026-12-07).** All items not held are committed. Last gate at
+`10a5ac7`: `make check: OK` (unit 2489 passed, 3 skipped, 23 xfailed;
+coverage 67.1% ≥ floor; import-linter 5 kept; integration 58 passed, 2
+skipped; e2e 19 passed; audit/semgrep/gitleaks passed); `make eval` 5 passed.
+Waiting for the owner:
+- Held decisions: SEC-6b (concept promotions), EA-2 → EA-1 (D5; KB-4/KB-5),
+  KB-7 / NS-1 (D6), SH-1 (D3), EVAL-1 and HAR-11/12/13 (live evals, cost),
+  KB-27 (merge the two SEC rate limiters; changes throughput, D-46).
+- Still pinned as known bugs: KB-13, KB-15, KB-29.
+- Owner actions: rotate the DeepSeek key committed in `env.example`
+  (commit `1819290`) before any push; decide about the untracked transcript
+  file in `tests/fixtures/xbrl/tiny/` (not committed, not read).
+- Noted for Stage 7 (not fixed here): `interface/cli/earnings.py` still imports
+  the legacy `earnings_agents.nodes.detect` (tracked; plan said delete, DEAD-11);
+  coverage `source` in `pyproject.toml` lists removed packages; the
+  `ruff-baseline.toml` row for the removed `tracker.py`.
+Next: on approval, Stage 7 (final self-review; findings by severity, fix only
+approved ones).
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK), in progress
 
