@@ -4,6 +4,37 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-07: Refactor Stage 7 fixes: STOP, approved findings done
+
+Branch `refactor/architecture`. The owner approved "go with your recommendation":
+fix F1, F3, F4, F5, F6, F7, F9, F11; record F2 and F10 as follow-up; leave F8 and
+F12. One commit per fix, `make check: OK` after each (outcomes in
+`03-review.md` §Outcome; decisions D-117…D-127).
+
+| Finding | Commit | Decision |
+|---|---|---|
+| F1 combined worker starts | `1a37b16` | D-117 |
+| F4 root shims, `run_tests.py`, packaging | `62e5076` | D-118 |
+| F11 filings CLI `.env` | `340b217` | D-119 |
+| F9 dependencies | `41cf9b1` | D-120 |
+| F7 dead code | `e9fb643` | D-121 (corrected in D-122) |
+| F3a taxonomy lookup + 42 MB data deleted | `170bd1c` | D-122 |
+| F3b processing tracker → storage layer | `1b51bb2` | D-123 |
+| F3c `earnings_agents/` deleted | `73ae33d` | D-124 |
+| F3d `normalization/` folded in, package removed | `2cf5fa3` | D-125 |
+| F6 15 KB-1/KB-3 tests unquarantined | `8f1b159` | D-126 |
+| F5 agent docs | `bfaeea3` | D-127 |
+
+Last gate (after `bfaeea3`): `make check: OK`; hermetic 2514 passed, 3 skipped,
+8 xfailed (the KB-2 tests, waiting on D6); TOTAL coverage 68.6% (floor 68.6%);
+integration 54 passed, 2 skipped; e2e 19 passed; `make eval` 5 passed.
+Nothing pushed. Before any push, the owner must rotate the DeepSeek key that
+was committed in `env.example` (commit `1819290`).
+Follow-up (not done): F2 (160 import-linter exemptions; route application
+through `ports.py`, one pipeline per commit, exemption count as a ratchet),
+F10 (split the god files). Left as is: F8, F12.
+Next: owner review of the Stage 7 fixes. The plan has no further stage.
+
 ## 2026-12-07: Refactor Stage 7 (final self-review): STOP, findings listed
 
 Owner approved Stage 5 and started Stage 7 ("yes, start Stage 7").
