@@ -49,10 +49,6 @@ from gotham.infrastructure.observability.normalization_progress import (
 from gotham.application.normalization.quarterly import (
     PeriodBasedFinancialCalculationService,
 )
-from data_normalization_service.utils.taxonomy import (
-    get_taxonomy_manager,
-    lookup_concept_label,
-)
 from gotham.application.normalization.duplicate_prevention import (
     DuplicatePreventionManager,
 )
@@ -147,9 +143,6 @@ class FinancialNormalizationService:
         # Cache for concept lookups (includes both regular and dimensional concepts)
         # Key is (ConceptKey, form_type) to separate annual and quarterly concepts
         self.concept_cache: Dict[tuple, ObjectId] = {}
-
-        # Taxonomy label fixing is not supported; taxonomy_manager is always None.
-        self.taxonomy_manager = None
 
     def _get_concept_repo_by_form_type(self, form_type: str) -> ConceptRepository:
         """Get the appropriate concept repository based on form type."""
@@ -2219,15 +2212,9 @@ class FinancialNormalizationService:
         if not is_custom_grouping:
             item["abstract"] = False
 
-        # Use taxonomy label only if taxonomy manager is enabled
-        if self.taxonomy_manager:
-            taxonomy_label = lookup_concept_label(item["concept"])
-            # If taxonomy label is not found, use the label from the source database if available
-            if taxonomy_label == item["concept"] and "label" in item and item["label"]:
-                taxonomy_label = item["label"]
-        else:
-            # Use the label from the source database if available, otherwise use concept name
-            taxonomy_label = item.get("label", item["concept"])
+        # The source label, else the concept name (the US-GAAP taxonomy label
+        # lookup was never enabled and was deleted: DEAD-7, D-122).
+        taxonomy_label = item.get("label", item["concept"])
 
         # Never persist XBRL presentation tags ("[Member]", "[Text Block]" ...).
         taxonomy_label = clean_label(taxonomy_label) or item["concept"]

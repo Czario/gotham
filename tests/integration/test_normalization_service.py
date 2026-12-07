@@ -37,25 +37,8 @@ class TestNormalizationServiceIntegration:
         service = FinancialNormalizationService(mock_config)
 
         assert service.config == mock_config
-        assert not service.taxonomy_manager  # Should be None when disabled
         mock_db_connection.assert_called_once()
         mock_tracker.assert_called_once()
-
-    @patch("gotham.application.normalization.service.DatabaseConnection")
-    @patch("gotham.application.normalization.service.DatabaseTracker")
-    @patch("gotham.application.normalization.service.get_taxonomy_manager")
-    def test_service_initialization_without_taxonomy(
-        self, mock_get_taxonomy, mock_tracker, mock_db_connection, mock_config
-    ):
-        """Taxonomy initialization is disabled in the merged pipeline."""
-        mock_db_connection.return_value = Mock()
-        mock_tracker.return_value = Mock()
-
-        service = FinancialNormalizationService(mock_config)
-
-        assert service.config == mock_config
-        assert service.taxonomy_manager is None
-        mock_get_taxonomy.assert_not_called()
 
     @patch("gotham.application.normalization.service.DatabaseConnection")
     @patch("gotham.application.normalization.service.DatabaseTracker")
