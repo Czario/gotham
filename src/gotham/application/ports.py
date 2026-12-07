@@ -16,7 +16,15 @@ migrates application callers onto them one concern at a time.
 
 from __future__ import annotations
 
-from typing import Any, Mapping, Optional, Protocol, Sequence, runtime_checkable
+from typing import (
+    Any,
+    ContextManager,
+    Mapping,
+    Optional,
+    Protocol,
+    Sequence,
+    runtime_checkable,
+)
 
 
 @runtime_checkable
@@ -128,3 +136,13 @@ class ProgressPort(Protocol):
     """Progress and status reporting sink for workers and CLIs."""
 
     def emit(self, event: str, payload: Mapping[str, Any]) -> None: ...
+
+
+class CompanyLock(Protocol):
+    """One company's write phases run one at a time, across processes (CONC-1a).
+
+    ``hold(key)`` blocks until the lock is held, or raises
+    ``LockUnavailableError`` when another job keeps it past the wait.
+    """
+
+    def hold(self, key: str) -> ContextManager[None]: ...

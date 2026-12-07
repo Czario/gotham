@@ -20,6 +20,7 @@ import inspect
 import logging
 from typing import Any, Callable
 
+from gotham.application.company_lock import run_locked
 from gotham.harness.tracing.hooks import report_call
 from gotham.domain.filings.validation.findings import blocking_findings
 
@@ -50,6 +51,464 @@ def _allows(plan: dict, statement_type: Any) -> bool:
     return statement_type in set(plan.get("statements") or [])
 
 
+def _persist_unlocked(
+    norm_service: Any, enforce_allowed_types: bool, state: dict
+) -> dict:
+    """The persist step itself; ``persist_node`` runs it under the company lock."""
+    from gotham.infrastructure.config.filings import STRICT_ACCURACY
+    from gotham.domain.filings.decision import ACTION_SKIP, policy_decision
+
+    bundles = state.get("bundles") or []
+    plan = state.get("write_plan")
+    if not isinstance(plan, dict):
+        # No decide node in this graph: derive the policy decision so the
+        # write is always explicit and ceiling-respecting.
+        plan = policy_decision(
+            bundles,
+            state.get("findings") or [],
+            strict_accuracy=STRICT_ACCURACY,
+        ).to_dict()
+
+    if plan.get("action") == ACTION_SKIP or not plan.get("statements"):
+        reason = str(plan.get("reason") or "no write decision permitted")
+        report_call(f"  [persist]  skipping — {reason[:90]}")
+        logger.info("persist: skipped %s — %s", state.get("accession_number"), reason)
+        return {
+            **state,
+            "status": "skipped",
+            "error": None,
+            "persist_receipt": {
+                "statements_written": 0,
+                "statements_total": len(bundles),
+                "statements_skipped": [
+                    getattr(b, "statement_type", None) for b in bundles
+                ],
+                "cik": state.get("cik"),
+                "accession_number": state.get("accession_number"),
+                "blocking_findings": len(
+                    blocking_findings(state.get("findings") or [])
+                ),
+                "action": plan.get("action"),
+                "decided_by": plan.get("decided_by"),
+                "decision_reason": reason,
+            },
+        }
+
+    written = 0
+    skipped_statements: list[Any] = []
+    write_errors: list[dict] = []
+    restatements_recorded: list[dict] = []
+
+    from gotham.infrastructure.verification.sec_html_gate import (
+        SecHtmlSignVerifier,
+        SignVerificationError,
+        verify_statement_bundle,
+    )
+
+    try:
+        verifier = SecHtmlSignVerifier(
+            state.get("html_text"),
+            cik=state.get("cik"),
+            accession_number=state.get("accession_number"),
+        )
+    except SignVerificationError as exc:
+        logger.error("persist: refusing to write without SEC HTML: %s", exc)
+        return {**state, "status": "failed", "error": str(exc)}
+    for bundle in bundles:
+        statement_type = getattr(bundle, "statement_type", None)
+        if not _allows(plan, statement_type):
+            continue
+        drops = set((plan.get("drop_concepts") or {}).get(statement_type) or [])
+        if drops:
+            _drop_concepts(bundle, drops)
+            logger.info(
+                "persist: excluded %d concept(s) from %s: %s",
+                len(drops),
+                statement_type,
+                sorted(drops),
+            )
+    sign_results = [
+        verify_statement_bundle(bundle, verifier)
+        for bundle in bundles
+        if _allows(plan, getattr(bundle, "statement_type", None))
+    ]
+    withheld = [entry for result in sign_results for entry in result["withheld"]]
+    primary_withheld = [
+        entry
+        for result in sign_results
+        for entry in result.get("primary_withheld", result["withheld"])
+    ]
+    verified = sum(result["verified"] for result in sign_results)
+    checked = verified + len(withheld)
+    # SH-3 (D-79): report the share withheld; most of a filing withheld
+    # usually means the gate itself is broken (browser, cached HTML).
+    withheld_ratio = round(len(withheld) / checked, 4) if checked else 0.0
+    if withheld:
+        logger.log(
+            logging.ERROR if withheld_ratio > WITHHELD_RATIO_ERROR else logging.WARNING,
+            "persist: withholding %d of %d values (%.0f%%) without verified "
+            "SEC cells: %s",
+            len(withheld),
+            checked,
+            withheld_ratio * 100,
+            withheld[:10],
+        )
+    if not verified:
+        return {
+            **state,
+            "status": "failed",
+            "error": "No value has a verified SEC HTML cell",
+            "sec_sign_verification": {
+                "verified": 0,
+                "withheld": withheld,
+                "withheld_ratio": withheld_ratio,
+            },
+        }
+    if (
+        primary_withheld
+        and callable(state.get("pre_write_hook"))
+        and state.get("pre_write_is_destructive", True)
+    ):
+        return {
+            **state,
+            "status": "failed",
+            "error": "Cannot run a pre-write replacement while SEC cell verification is incomplete",
+            "sec_sign_verification": {
+                "verified": verified,
+                "withheld": withheld,
+                "withheld_ratio": withheld_ratio,
+            },
+        }
+    state = {
+        **state,
+        "sec_sign_verification": {
+            "verified": verified,
+            "withheld": withheld,
+            "withheld_ratio": withheld_ratio,
+        },
+    }
+
+    # A write is now certain: run the deferred pre-write step (the scraper
+    # uses this for the --reload delete, so a skip can never delete data).
+    pre_write_hook = state.get("pre_write_hook")
+    if callable(pre_write_hook):
+        try:
+            pre_write_hook()
+        except Exception as exc:  # noqa: BLE001
+            logger.error(
+                "pre-write step failed; writing nothing: %s", exc, exc_info=True
+            )
+            return {
+                **state,
+                "status": "failed",
+                "error": f"pre-write step failed: {exc}",
+            }
+
+    report_call(
+        f"  [persist]  writing {plan.get('statements')} "
+        f"({plan.get('action')} by {plan.get('decided_by')})"
+    )
+
+    no_new_concept = bool(state.get("no_new_concept"))
+    enable_restatements = state.get("enable_restatements", True) is not False
+    only_if_restated = bool(state.get("only_if_restated"))
+    # Newest-period concept promotion.  The resolve node decided that an
+    # incoming tag is EQUIVALENT to a stored concept AND belongs to a newer
+    # period; execute the merge here, before the write, so the bundle is
+    # persisted under the promoted (winning) concept.  Values are only
+    # repointed — never deleted — and the losing concept row is deleted.
+    # Scoped to this filing's form type (10-K and 10-Q never cross).
+    # Disabled under --no-new-concept so stored concepts stay untouched.
+    promotions = [] if no_new_concept else (state.get("concept_promotions") or [])
+    promotion_receipts: list[dict] = []
+    if promotions:
+        report_call(
+            f"  [persist]  applying {len(promotions)} newest-period concept promotion(s)"
+        )
+    for promo in promotions:
+        if not _allows(plan, promo.get("statement_type")):
+            continue
+        apply_promotion = getattr(norm_service, "promote_concept", None)
+        if not callable(apply_promotion):
+            continue
+        try:
+            receipt = apply_promotion(
+                promo.get("cik") or state.get("cik"),
+                promo.get("statement_type"),
+                promo.get("form_type"),
+                promo.get("from_concept"),
+                promo.get("to_concept"),
+                children=promo.get("children"),
+            )
+            promotion_receipts.append(receipt)
+            report_call(
+                f"  [persist]  ⇄ promoted {promo.get('from_concept')} → "
+                f"{promo.get('to_concept')} "
+                f"({receipt.get('values_moved', 0)} value(s) moved, "
+                f"old row deleted={receipt.get('deleted')})"
+            )
+        except Exception as exc:  # noqa: BLE001 — never lose the filing over a merge
+            logger.error(
+                "persist: concept promotion %s → %s failed: %s",
+                promo.get("from_concept"),
+                promo.get("to_concept"),
+                exc,
+                exc_info=True,
+            )
+
+    # Deletions the hierarchy step found (FA-2): only behind the gate,
+    # scoped to the company, failures logged and reported, never hidden.
+    deletion_receipts: list[dict] = []
+    for item in state.get("pending_concept_deletions") or []:
+        del_statement = item.get("statement_type")
+        if not _allows(plan, del_statement):
+            continue
+        del_receipt: dict[str, Any] = {
+            "statement_type": del_statement,
+            "concepts": list(item.get("concepts") or []),
+            "deleted": False,
+            "error": None,
+        }
+        try:
+            repo = norm_service._get_concept_repo_by_form_type(item.get("form_type"))
+            repo.collection.delete_many(
+                {
+                    "_id": {"$in": list(item.get("ids") or [])},
+                    "cik": item.get("cik") or state.get("cik"),
+                }
+            )
+            del_receipt["deleted"] = True
+            report_call(
+                f"  [persist]  removed {len(del_receipt['concepts'])} "
+                f"{item.get('reason') or 'polluted'} row(s) from {del_statement}"
+            )
+        except Exception as exc:  # noqa: BLE001 — reported, the write goes on
+            del_receipt["error"] = f"{type(exc).__name__}: {exc}"
+            logger.error(
+                "persist: deleting %s from %s failed: %s",
+                del_receipt["concepts"],
+                del_statement,
+                exc,
+                exc_info=True,
+            )
+        deletion_receipts.append(del_receipt)
+
+    for bundle in bundles:
+        statement_type = getattr(bundle, "statement_type", None)
+        if not _allows(plan, statement_type):
+            skipped_statements.append(statement_type)
+            continue
+
+        concepts = getattr(bundle, "concepts", None)
+        if isinstance(concepts, list) and not concepts:
+            skipped_statements.append(statement_type)
+            continue
+
+        try:
+            persist_kwargs: dict[str, Any] = {
+                "enforce_allowed_types": enforce_allowed_types,
+                "replace_existing": bool(state.get("replace_existing")),
+            }
+            try:
+                sig = inspect.signature(norm_service.persist_statement_bundle)
+                accepts_var_kw = any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD
+                    for p in sig.parameters.values()
+                )
+                if no_new_concept and (
+                    "allow_new_concepts" in sig.parameters or accepts_var_kw
+                ):
+                    persist_kwargs["allow_new_concepts"] = False
+                if not enable_restatements and (
+                    "enable_restatements" in sig.parameters or accepts_var_kw
+                ):
+                    persist_kwargs["enable_restatements"] = False
+                if only_if_restated and (
+                    "only_if_restated" in sig.parameters or accepts_var_kw
+                ):
+                    persist_kwargs["only_if_restated"] = True
+                if "source_html" in sig.parameters or accepts_var_kw:
+                    persist_kwargs["source_html"] = state.get("html_text")
+            except (TypeError, ValueError):
+                pass
+            wrote = norm_service.persist_statement_bundle(
+                bundle,
+                **persist_kwargs,
+            )
+            for defect in getattr(norm_service, "last_write_failures", None) or []:
+                write_errors.append({"statement_type": statement_type, **defect})
+            for r_item in getattr(norm_service, "last_restatements", None) or []:
+                restatements_recorded.append(r_item)
+        except Exception as exc:  # noqa: BLE001 — a write defect must not block the filing
+            logger.error(
+                "persist: %s write raised; continuing with the other statements: %s",
+                statement_type,
+                exc,
+                exc_info=True,
+            )
+            report_call(
+                f"  [persist]  ! {statement_type} write failed — {str(exc)[:120]}"
+            )
+            write_errors.append(
+                {
+                    "statement_type": statement_type,
+                    "stage": "statement",
+                    "error": str(exc),
+                }
+            )
+            wrote = False
+
+        if wrote:
+            written += 1
+            report_call(
+                f"  [persist]  ✓ {statement_type} written"
+                + (
+                    f" ({sum(1 for e in write_errors if e.get('statement_type') == statement_type)} row defect(s) skipped)"
+                    if any(
+                        e.get("statement_type") == statement_type for e in write_errors
+                    )
+                    else ""
+                )
+            )
+        else:
+            skipped_statements.append(statement_type)
+
+    if write_errors:
+        logger.error(
+            "persist: %d non-fatal write defect(s) for %s: %s",
+            len(write_errors),
+            state.get("accession_number"),
+            [e.get("concept") or e.get("statement_type") for e in write_errors][:10],
+        )
+
+    if written == 0:
+        # Never block the filing on a write defect: report it and finish
+        # cleanly (non-fatal skip).  With the per-item resilience above this
+        # only happens on a total failure, which stays visible in the receipt.
+        reason = (
+            f"no statement written ({len(write_errors)} write error(s))"
+            if write_errors
+            else "no statement had anything to write"
+        )
+        report_call(f"  [persist]  ! {reason} — non-fatal")
+        logger.error(
+            "persist: %s for %s; write_errors=%s",
+            reason,
+            state.get("accession_number"),
+            write_errors,
+        )
+        return {
+            **state,
+            "status": "skipped",
+            "error": None,
+            "persist_receipt": {
+                "statements_written": 0,
+                "statements_total": len(bundles),
+                "statements_skipped": skipped_statements,
+                "cik": state.get("cik"),
+                "accession_number": state.get("accession_number"),
+                "blocking_findings": len(
+                    blocking_findings(state.get("findings") or [])
+                ),
+                "write_errors": write_errors,
+                "concept_deletions": deletion_receipts,
+                "action": plan.get("action"),
+                "decided_by": plan.get("decided_by"),
+                "decision_reason": plan.get("reason"),
+            },
+        }
+
+    # Apply hierarchy repairs (re-pathing duplicate paths, moving non-relevant to path 555)
+    hierarchy_plan = state.get("hierarchy_plan") or {}
+    existing_updates = hierarchy_plan.get("existing_updates") or []
+    if (
+        not no_new_concept
+        and existing_updates
+        and hasattr(norm_service, "apply_hierarchy_updates")
+    ):
+        try:
+            norm_service.apply_hierarchy_updates(existing_updates)
+            logger.info(
+                "persist: applied %d hierarchy update(s)", len(existing_updates)
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("persist: could not apply hierarchy updates: %s", exc)
+
+    if not no_new_concept and hasattr(norm_service, "update_hierarchy_seed_metadata"):
+        try:
+            norm_service.update_hierarchy_seed_metadata(
+                state.get("cik"), hierarchy_plan
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("persist: could not update hierarchy seed metadata: %s", exc)
+
+    if restatements_recorded:
+        report_call(
+            f"  [restatement]  ↻ {len(restatements_recorded)} restated value(s) recorded"
+        )
+        try:
+            target_db = getattr(
+                getattr(norm_service, "db_connection", None), "target_db", None
+            )
+            if target_db is not None and state.get("cik"):
+                from gotham.application.xbrl_ingest.q4 import (
+                    auto_calculate_q4_for_fiscal_year,
+                )
+
+                restated_fys = sorted(
+                    {
+                        int(r["fiscal_year"])
+                        for r in restatements_recorded
+                        if isinstance(r.get("fiscal_year"), int)
+                    }
+                )
+                for r_fy in restated_fys:
+                    auto_calculate_q4_for_fiscal_year(
+                        target_db, str(state["cik"]), r_fy
+                    )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("persist: restated Q4 recalculation withheld: %s", exc)
+
+    post_write_hook = state.get("post_write_hook")
+    if callable(post_write_hook):
+        try:
+            post_write_hook(bundles, skipped_statements)
+        except Exception as exc:  # noqa: BLE001 — never fail persist over post-write hook
+            logger.warning("persist: post-write hook failed: %s", exc, exc_info=True)
+
+    logger.info(
+        "persist: wrote %d/%d statement(s) for CIK %s %s (action=%s, by %s)",
+        written,
+        len(bundles),
+        state.get("cik"),
+        state.get("accession_number") or "",
+        plan.get("action"),
+        plan.get("decided_by"),
+    )
+    receipt = {
+        "statements_written": written,
+        "statements_total": len(bundles),
+        "statements_skipped": skipped_statements,
+        "cik": state.get("cik"),
+        "accession_number": state.get("accession_number"),
+        "blocking_findings": len(blocking_findings(state.get("findings") or [])),
+        "dropped_concepts": plan.get("drop_concepts") or {},
+        "promotions": promotion_receipts,
+        "concept_deletions": deletion_receipts,
+        "restatements_recorded": restatements_recorded,
+        "write_errors": write_errors,
+        "action": plan.get("action"),
+        "decided_by": plan.get("decided_by"),
+        "decision_reason": plan.get("reason"),
+    }
+    out_state = {
+        **state,
+        "status": "saved",
+        "persist_receipt": receipt,
+    }
+    return out_state
+
+
 def make_persist_node(
     norm_service: Any,
     *,
@@ -58,472 +517,11 @@ def make_persist_node(
     """Build the ``persist`` node bound to a normalization service."""
 
     def persist_node(state: dict) -> dict:
-        from gotham.infrastructure.config.filings import STRICT_ACCURACY
-        from gotham.domain.filings.decision import ACTION_SKIP, policy_decision
-
-        bundles = state.get("bundles") or []
-        plan = state.get("write_plan")
-        if not isinstance(plan, dict):
-            # No decide node in this graph: derive the policy decision so the
-            # write is always explicit and ceiling-respecting.
-            plan = policy_decision(
-                bundles,
-                state.get("findings") or [],
-                strict_accuracy=STRICT_ACCURACY,
-            ).to_dict()
-
-        if plan.get("action") == ACTION_SKIP or not plan.get("statements"):
-            reason = str(plan.get("reason") or "no write decision permitted")
-            report_call(f"  [persist]  skipping — {reason[:90]}")
-            logger.info(
-                "persist: skipped %s — %s", state.get("accession_number"), reason
-            )
-            return {
-                **state,
-                "status": "skipped",
-                "error": None,
-                "persist_receipt": {
-                    "statements_written": 0,
-                    "statements_total": len(bundles),
-                    "statements_skipped": [
-                        getattr(b, "statement_type", None) for b in bundles
-                    ],
-                    "cik": state.get("cik"),
-                    "accession_number": state.get("accession_number"),
-                    "blocking_findings": len(
-                        blocking_findings(state.get("findings") or [])
-                    ),
-                    "action": plan.get("action"),
-                    "decided_by": plan.get("decided_by"),
-                    "decision_reason": reason,
-                },
-            }
-
-        written = 0
-        skipped_statements: list[Any] = []
-        write_errors: list[dict] = []
-        restatements_recorded: list[dict] = []
-
-        from gotham.infrastructure.verification.sec_html_gate import (
-            SecHtmlSignVerifier,
-            SignVerificationError,
-            verify_statement_bundle,
+        # CONC-1a (D-102): one company's write phases never overlap.
+        return run_locked(
+            state,
+            lambda s: _persist_unlocked(norm_service, enforce_allowed_types, s),
+            label="persist",
         )
-
-        try:
-            verifier = SecHtmlSignVerifier(
-                state.get("html_text"),
-                cik=state.get("cik"),
-                accession_number=state.get("accession_number"),
-            )
-        except SignVerificationError as exc:
-            logger.error("persist: refusing to write without SEC HTML: %s", exc)
-            return {**state, "status": "failed", "error": str(exc)}
-        for bundle in bundles:
-            statement_type = getattr(bundle, "statement_type", None)
-            if not _allows(plan, statement_type):
-                continue
-            drops = set((plan.get("drop_concepts") or {}).get(statement_type) or [])
-            if drops:
-                _drop_concepts(bundle, drops)
-                logger.info(
-                    "persist: excluded %d concept(s) from %s: %s",
-                    len(drops),
-                    statement_type,
-                    sorted(drops),
-                )
-        sign_results = [
-            verify_statement_bundle(bundle, verifier)
-            for bundle in bundles
-            if _allows(plan, getattr(bundle, "statement_type", None))
-        ]
-        withheld = [entry for result in sign_results for entry in result["withheld"]]
-        primary_withheld = [
-            entry
-            for result in sign_results
-            for entry in result.get("primary_withheld", result["withheld"])
-        ]
-        verified = sum(result["verified"] for result in sign_results)
-        checked = verified + len(withheld)
-        # SH-3 (D-79): report the share withheld; most of a filing withheld
-        # usually means the gate itself is broken (browser, cached HTML).
-        withheld_ratio = round(len(withheld) / checked, 4) if checked else 0.0
-        if withheld:
-            logger.log(
-                logging.ERROR
-                if withheld_ratio > WITHHELD_RATIO_ERROR
-                else logging.WARNING,
-                "persist: withholding %d of %d values (%.0f%%) without verified "
-                "SEC cells: %s",
-                len(withheld),
-                checked,
-                withheld_ratio * 100,
-                withheld[:10],
-            )
-        if not verified:
-            return {
-                **state,
-                "status": "failed",
-                "error": "No value has a verified SEC HTML cell",
-                "sec_sign_verification": {
-                    "verified": 0,
-                    "withheld": withheld,
-                    "withheld_ratio": withheld_ratio,
-                },
-            }
-        if (
-            primary_withheld
-            and callable(state.get("pre_write_hook"))
-            and state.get("pre_write_is_destructive", True)
-        ):
-            return {
-                **state,
-                "status": "failed",
-                "error": "Cannot run a pre-write replacement while SEC cell verification is incomplete",
-                "sec_sign_verification": {
-                    "verified": verified,
-                    "withheld": withheld,
-                    "withheld_ratio": withheld_ratio,
-                },
-            }
-        state = {
-            **state,
-            "sec_sign_verification": {
-                "verified": verified,
-                "withheld": withheld,
-                "withheld_ratio": withheld_ratio,
-            },
-        }
-
-        # A write is now certain: run the deferred pre-write step (the scraper
-        # uses this for the --reload delete, so a skip can never delete data).
-        pre_write_hook = state.get("pre_write_hook")
-        if callable(pre_write_hook):
-            try:
-                pre_write_hook()
-            except Exception as exc:  # noqa: BLE001
-                logger.error(
-                    "pre-write step failed; writing nothing: %s", exc, exc_info=True
-                )
-                return {
-                    **state,
-                    "status": "failed",
-                    "error": f"pre-write step failed: {exc}",
-                }
-
-        report_call(
-            f"  [persist]  writing {plan.get('statements')} "
-            f"({plan.get('action')} by {plan.get('decided_by')})"
-        )
-
-        no_new_concept = bool(state.get("no_new_concept"))
-        enable_restatements = state.get("enable_restatements", True) is not False
-        only_if_restated = bool(state.get("only_if_restated"))
-        # Newest-period concept promotion.  The resolve node decided that an
-        # incoming tag is EQUIVALENT to a stored concept AND belongs to a newer
-        # period; execute the merge here, before the write, so the bundle is
-        # persisted under the promoted (winning) concept.  Values are only
-        # repointed — never deleted — and the losing concept row is deleted.
-        # Scoped to this filing's form type (10-K and 10-Q never cross).
-        # Disabled under --no-new-concept so stored concepts stay untouched.
-        promotions = [] if no_new_concept else (state.get("concept_promotions") or [])
-        promotion_receipts: list[dict] = []
-        if promotions:
-            report_call(
-                f"  [persist]  applying {len(promotions)} newest-period concept promotion(s)"
-            )
-        for promo in promotions:
-            if not _allows(plan, promo.get("statement_type")):
-                continue
-            apply_promotion = getattr(norm_service, "promote_concept", None)
-            if not callable(apply_promotion):
-                continue
-            try:
-                receipt = apply_promotion(
-                    promo.get("cik") or state.get("cik"),
-                    promo.get("statement_type"),
-                    promo.get("form_type"),
-                    promo.get("from_concept"),
-                    promo.get("to_concept"),
-                    children=promo.get("children"),
-                )
-                promotion_receipts.append(receipt)
-                report_call(
-                    f"  [persist]  ⇄ promoted {promo.get('from_concept')} → "
-                    f"{promo.get('to_concept')} "
-                    f"({receipt.get('values_moved', 0)} value(s) moved, "
-                    f"old row deleted={receipt.get('deleted')})"
-                )
-            except Exception as exc:  # noqa: BLE001 — never lose the filing over a merge
-                logger.error(
-                    "persist: concept promotion %s → %s failed: %s",
-                    promo.get("from_concept"),
-                    promo.get("to_concept"),
-                    exc,
-                    exc_info=True,
-                )
-
-        # Deletions the hierarchy step found (FA-2): only behind the gate,
-        # scoped to the company, failures logged and reported, never hidden.
-        deletion_receipts: list[dict] = []
-        for item in state.get("pending_concept_deletions") or []:
-            del_statement = item.get("statement_type")
-            if not _allows(plan, del_statement):
-                continue
-            del_receipt: dict[str, Any] = {
-                "statement_type": del_statement,
-                "concepts": list(item.get("concepts") or []),
-                "deleted": False,
-                "error": None,
-            }
-            try:
-                repo = norm_service._get_concept_repo_by_form_type(
-                    item.get("form_type")
-                )
-                repo.collection.delete_many(
-                    {
-                        "_id": {"$in": list(item.get("ids") or [])},
-                        "cik": item.get("cik") or state.get("cik"),
-                    }
-                )
-                del_receipt["deleted"] = True
-                report_call(
-                    f"  [persist]  removed {len(del_receipt['concepts'])} "
-                    f"{item.get('reason') or 'polluted'} row(s) from {del_statement}"
-                )
-            except Exception as exc:  # noqa: BLE001 — reported, the write goes on
-                del_receipt["error"] = f"{type(exc).__name__}: {exc}"
-                logger.error(
-                    "persist: deleting %s from %s failed: %s",
-                    del_receipt["concepts"],
-                    del_statement,
-                    exc,
-                    exc_info=True,
-                )
-            deletion_receipts.append(del_receipt)
-
-        for bundle in bundles:
-            statement_type = getattr(bundle, "statement_type", None)
-            if not _allows(plan, statement_type):
-                skipped_statements.append(statement_type)
-                continue
-
-            concepts = getattr(bundle, "concepts", None)
-            if isinstance(concepts, list) and not concepts:
-                skipped_statements.append(statement_type)
-                continue
-
-            try:
-                persist_kwargs: dict[str, Any] = {
-                    "enforce_allowed_types": enforce_allowed_types,
-                    "replace_existing": bool(state.get("replace_existing")),
-                }
-                try:
-                    sig = inspect.signature(norm_service.persist_statement_bundle)
-                    accepts_var_kw = any(
-                        p.kind == inspect.Parameter.VAR_KEYWORD
-                        for p in sig.parameters.values()
-                    )
-                    if no_new_concept and (
-                        "allow_new_concepts" in sig.parameters or accepts_var_kw
-                    ):
-                        persist_kwargs["allow_new_concepts"] = False
-                    if not enable_restatements and (
-                        "enable_restatements" in sig.parameters or accepts_var_kw
-                    ):
-                        persist_kwargs["enable_restatements"] = False
-                    if only_if_restated and (
-                        "only_if_restated" in sig.parameters or accepts_var_kw
-                    ):
-                        persist_kwargs["only_if_restated"] = True
-                    if "source_html" in sig.parameters or accepts_var_kw:
-                        persist_kwargs["source_html"] = state.get("html_text")
-                except (TypeError, ValueError):
-                    pass
-                wrote = norm_service.persist_statement_bundle(
-                    bundle,
-                    **persist_kwargs,
-                )
-                for defect in getattr(norm_service, "last_write_failures", None) or []:
-                    write_errors.append({"statement_type": statement_type, **defect})
-                for r_item in getattr(norm_service, "last_restatements", None) or []:
-                    restatements_recorded.append(r_item)
-            except Exception as exc:  # noqa: BLE001 — a write defect must not block the filing
-                logger.error(
-                    "persist: %s write raised; continuing with the other statements: %s",
-                    statement_type,
-                    exc,
-                    exc_info=True,
-                )
-                report_call(
-                    f"  [persist]  ! {statement_type} write failed — {str(exc)[:120]}"
-                )
-                write_errors.append(
-                    {
-                        "statement_type": statement_type,
-                        "stage": "statement",
-                        "error": str(exc),
-                    }
-                )
-                wrote = False
-
-            if wrote:
-                written += 1
-                report_call(
-                    f"  [persist]  ✓ {statement_type} written"
-                    + (
-                        f" ({sum(1 for e in write_errors if e.get('statement_type') == statement_type)} row defect(s) skipped)"
-                        if any(
-                            e.get("statement_type") == statement_type
-                            for e in write_errors
-                        )
-                        else ""
-                    )
-                )
-            else:
-                skipped_statements.append(statement_type)
-
-        if write_errors:
-            logger.error(
-                "persist: %d non-fatal write defect(s) for %s: %s",
-                len(write_errors),
-                state.get("accession_number"),
-                [e.get("concept") or e.get("statement_type") for e in write_errors][
-                    :10
-                ],
-            )
-
-        if written == 0:
-            # Never block the filing on a write defect: report it and finish
-            # cleanly (non-fatal skip).  With the per-item resilience above this
-            # only happens on a total failure, which stays visible in the receipt.
-            reason = (
-                f"no statement written ({len(write_errors)} write error(s))"
-                if write_errors
-                else "no statement had anything to write"
-            )
-            report_call(f"  [persist]  ! {reason} — non-fatal")
-            logger.error(
-                "persist: %s for %s; write_errors=%s",
-                reason,
-                state.get("accession_number"),
-                write_errors,
-            )
-            return {
-                **state,
-                "status": "skipped",
-                "error": None,
-                "persist_receipt": {
-                    "statements_written": 0,
-                    "statements_total": len(bundles),
-                    "statements_skipped": skipped_statements,
-                    "cik": state.get("cik"),
-                    "accession_number": state.get("accession_number"),
-                    "blocking_findings": len(
-                        blocking_findings(state.get("findings") or [])
-                    ),
-                    "write_errors": write_errors,
-                    "concept_deletions": deletion_receipts,
-                    "action": plan.get("action"),
-                    "decided_by": plan.get("decided_by"),
-                    "decision_reason": plan.get("reason"),
-                },
-            }
-
-        # Apply hierarchy repairs (re-pathing duplicate paths, moving non-relevant to path 555)
-        hierarchy_plan = state.get("hierarchy_plan") or {}
-        existing_updates = hierarchy_plan.get("existing_updates") or []
-        if (
-            not no_new_concept
-            and existing_updates
-            and hasattr(norm_service, "apply_hierarchy_updates")
-        ):
-            try:
-                norm_service.apply_hierarchy_updates(existing_updates)
-                logger.info(
-                    "persist: applied %d hierarchy update(s)", len(existing_updates)
-                )
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("persist: could not apply hierarchy updates: %s", exc)
-
-        if not no_new_concept and hasattr(
-            norm_service, "update_hierarchy_seed_metadata"
-        ):
-            try:
-                norm_service.update_hierarchy_seed_metadata(
-                    state.get("cik"), hierarchy_plan
-                )
-            except Exception as exc:  # noqa: BLE001
-                logger.warning(
-                    "persist: could not update hierarchy seed metadata: %s", exc
-                )
-
-        if restatements_recorded:
-            report_call(
-                f"  [restatement]  ↻ {len(restatements_recorded)} restated value(s) recorded"
-            )
-            try:
-                target_db = getattr(
-                    getattr(norm_service, "db_connection", None), "target_db", None
-                )
-                if target_db is not None and state.get("cik"):
-                    from gotham.application.xbrl_ingest.q4 import (
-                        auto_calculate_q4_for_fiscal_year,
-                    )
-
-                    restated_fys = sorted(
-                        {
-                            int(r["fiscal_year"])
-                            for r in restatements_recorded
-                            if isinstance(r.get("fiscal_year"), int)
-                        }
-                    )
-                    for r_fy in restated_fys:
-                        auto_calculate_q4_for_fiscal_year(
-                            target_db, str(state["cik"]), r_fy
-                        )
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("persist: restated Q4 recalculation withheld: %s", exc)
-
-        post_write_hook = state.get("post_write_hook")
-        if callable(post_write_hook):
-            try:
-                post_write_hook(bundles, skipped_statements)
-            except Exception as exc:  # noqa: BLE001 — never fail persist over post-write hook
-                logger.warning(
-                    "persist: post-write hook failed: %s", exc, exc_info=True
-                )
-
-        logger.info(
-            "persist: wrote %d/%d statement(s) for CIK %s %s (action=%s, by %s)",
-            written,
-            len(bundles),
-            state.get("cik"),
-            state.get("accession_number") or "",
-            plan.get("action"),
-            plan.get("decided_by"),
-        )
-        receipt = {
-            "statements_written": written,
-            "statements_total": len(bundles),
-            "statements_skipped": skipped_statements,
-            "cik": state.get("cik"),
-            "accession_number": state.get("accession_number"),
-            "blocking_findings": len(blocking_findings(state.get("findings") or [])),
-            "dropped_concepts": plan.get("drop_concepts") or {},
-            "promotions": promotion_receipts,
-            "concept_deletions": deletion_receipts,
-            "restatements_recorded": restatements_recorded,
-            "write_errors": write_errors,
-            "action": plan.get("action"),
-            "decided_by": plan.get("decided_by"),
-            "decision_reason": plan.get("reason"),
-        }
-        out_state = {
-            **state,
-            "status": "saved",
-            "persist_receipt": receipt,
-        }
-        return out_state
 
     return persist_node

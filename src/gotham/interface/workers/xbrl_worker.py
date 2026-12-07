@@ -487,10 +487,15 @@ def main(argv: list[str] | None = None) -> None:
     )
 
     log_chromium_sandbox_status("worker-10kq", keep_warm=True)
-    from gotham.interface.composition import check_agent_provider, install_run_records
+    from gotham.interface.composition import (
+        check_agent_provider,
+        install_company_lock,
+        install_run_records,
+    )
 
     check_agent_provider("filings")  # HAR-16: fail at startup, not per job
     install_run_records()  # OBS-1/OBS-2: llm_usage + agent_transcripts in Mongo
+    install_company_lock()  # CONC-1a: one company's writes at a time, across workers
 
     queue_name = normalize_queue_name(args.queue_name)
     dead_letter_queue = normalize_queue_name(args.dead_letter_queue)

@@ -119,3 +119,18 @@ def store_run(record: dict[str, Any]) -> None:
         _RUN_STORE.insert(record)
     except Exception as exc:  # noqa: BLE001 — a run record never fails a job
         log.warning("run record not stored for %s: %s", record.get("ticker"), exc)
+
+
+def install_company_lock(client: Any = None) -> None:
+    """Make every company write phase take a Redis lease (CONC-1a, D-102), so
+    workers in separate processes never write one company at the same time.
+    Called once by each worker at startup; *client* defaults to ``REDIS_URL``.
+    """
+    from gotham.application.company_lock import configure_company_lock
+    from gotham.infrastructure.storage.redis.locks import RedisCompanyLock
+
+    if client is None:
+        from gotham.infrastructure.storage.redis.client import get_redis_client
+
+        client = get_redis_client()
+    configure_company_lock(RedisCompanyLock(client))
