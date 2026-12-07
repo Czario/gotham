@@ -126,8 +126,9 @@
     "src/gotham/harness/tools/registry.py": 100.0,
     "src/gotham/harness/tools/sandbox.py": 100.0,
     "src/gotham/harness/tools/schema.py": 97.7,
+    "src/gotham/harness/tracing/context.py": 100.0,
     "src/gotham/harness/tracing/failures.py": 100.0,
-    "src/gotham/harness/tracing/hooks.py": 93.4,
+    "src/gotham/harness/tracing/hooks.py": 95.2,
     "src/gotham/harness/tracing/redaction.py": 97.7,
     "src/gotham/harness/tracing/transcripts.py": 96.4,
     "src/gotham/harness/tracing/usage.py": 100.0,
@@ -203,5 +204,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 81.7,
     "worker_10kq.py": 77.8
   },
-  "total": 66.4
+  "total": 66.5
 }

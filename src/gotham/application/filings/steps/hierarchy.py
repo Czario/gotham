@@ -2046,8 +2046,11 @@ def make_hierarchy_agent_node(
         if len(bundles) > 1:
             from concurrent.futures import ThreadPoolExecutor
 
+            from gotham.harness.tracing.context import bind_context
+
+            # CONC-2 (D-104): each statement reports to this run's hooks.
             with ThreadPoolExecutor(max_workers=min(3, len(bundles))) as pool:
-                results = list(pool.map(_process_one_bundle, bundles))
+                results = list(pool.map(bind_context(_process_one_bundle), bundles))
         else:
             results = [_process_one_bundle(b) for b in bundles]
 

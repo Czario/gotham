@@ -23,6 +23,8 @@ import queue
 import threading
 from typing import Any, Awaitable, Callable
 
+from gotham.harness.tracing.context import bind_context
+
 
 class CallerThread:
     """Runs functions on the thread that called ``run_on_adk``.
@@ -81,7 +83,11 @@ def run_on_adk(drive: Callable[[CallerThread], Awaitable[Any]]) -> Any:
         finally:
             caller.close()
 
-    helper = threading.Thread(target=adk_thread, name="gotham-adk", daemon=True)
+    # CONC-2 (D-104): the ADK side runs in the caller's context (hooks, job
+    # budget, usage attribution), as the caller-thread side already does.
+    helper = threading.Thread(
+        target=bind_context(adk_thread), name="gotham-adk", daemon=True
+    )
     helper.start()
     try:
         caller.serve()

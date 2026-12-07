@@ -17,8 +17,10 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 import time
-from typing import Any, Callable, Collection
+from contextlib import contextmanager
+from typing import Any, Callable, Collection, Iterator
 
 from gotham.harness.tools.schema import JsonObject
 from gotham.domain.errors import (
@@ -303,20 +305,36 @@ def run_agent_loop(
 # ── the loop's policy on the ADK engine (Stage 4, C7) ───────────────────────
 
 
-def _run_on_adk(policy: "FilingsLoopPolicy", **kwargs: Any) -> dict[str, Any] | None:
-    diag_handler = _NetworkDiagnosticHandler()
-    watched_loggers = [
-        logging.getLogger("openai._base_client"),
-        logging.getLogger("openai"),
-        logging.getLogger("httpx"),
-    ]
-    for wl in watched_loggers:
-        wl.addHandler(diag_handler)
+_WATCHED_LOGGERS = ("openai._base_client", "openai", "httpx")
+# CONC-2 (D-104): one handler for all running loops, attached while any loop
+# runs. A handler per loop reported every retry line once per running loop;
+# now each record is reported once, to the hooks of the context that logged it.
+_DIAG_HANDLER = _NetworkDiagnosticHandler()
+_DIAG_LOCK = threading.Lock()
+_diag_users = 0
+
+
+@contextmanager
+def _network_diagnostics() -> Iterator[None]:
+    global _diag_users
+    with _DIAG_LOCK:
+        if _diag_users == 0:
+            for name in _WATCHED_LOGGERS:
+                logging.getLogger(name).addHandler(_DIAG_HANDLER)
+        _diag_users += 1
     try:
-        return run_loop(policy, **kwargs)
+        yield
     finally:
-        for wl in watched_loggers:
-            wl.removeHandler(diag_handler)
+        with _DIAG_LOCK:
+            _diag_users -= 1
+            if _diag_users == 0:
+                for name in _WATCHED_LOGGERS:
+                    logging.getLogger(name).removeHandler(_DIAG_HANDLER)
+
+
+def _run_on_adk(policy: "FilingsLoopPolicy", **kwargs: Any) -> dict[str, Any] | None:
+    with _network_diagnostics():
+        return run_loop(policy, **kwargs)
 
 
 class FilingsLoopPolicy(LoopPolicy):
