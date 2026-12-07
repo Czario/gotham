@@ -17,8 +17,8 @@ Everything left except Stage 6. Owner decisions in D-128. Order and status:
 | D3 / SH-1 tighten the HTML-recovered gate path | done | `df90301` | D-133 |
 | D6 verified derivation (deaccumulated / Q4) + the 8 KB-2 tests | done; quarantine empty | `d50d0be` | D-134 |
 | C8c resume ledger behind ADK session service | done | `bfa02f2` | D-135 |
-| F2 application → ports; import-linter exemptions down | part 1: reporting, guidance, company_profile (137 → 125) `e5ea796`; part 2: evidence, status log, progress (125 → 119) (this commit); rest recorded as follow-up (owner) | `e5ea796`, (this commit) | D-137, D-138 |
-| F10 split the god files | | | |
+| F2 application → ports; import-linter exemptions down | part 1: reporting, guidance, company_profile (137 → 125) `e5ea796`; part 2: evidence, status log, progress (125 → 119); rest recorded as follow-up (owner) | `e5ea796`, `da299f4` | D-137, D-138 |
+| F10 split the god files | `xbrl/parser.py` split (4,038 → 620 lines + 4 mixins); `sec_scraper.py`, `normalization/service.py` recorded as follow-up (owner) | (this commit) | D-139 |
 | Record D5 / SEC-6b as kept behavior | done | `f2e4551` | D-136 |
 
 Last gate (after `863a8b2`): `make check: OK`; hermetic 2520 passed, 3
