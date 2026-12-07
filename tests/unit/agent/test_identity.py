@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from gotham.domain.concepts.hierarchy_identity import (
+from gotham.domain.concepts.row_identity import (
     dimension_signature,
     is_dimensional,
     parent_anchor,

@@ -4,9 +4,6 @@ from gotham.infrastructure.config.mongodb import (
     COLLECTIONS_CONFIG,
     ensure_filing_metadata_collection,
 )
-from gotham.infrastructure.storage.mongo.dimensional_config import (
-    ENHANCED_COLLECTIONS_CONFIG,
-)
 
 
 class _FakeCollection:
@@ -46,8 +43,9 @@ def _form_enum(config):
     ]
 
 
-def test_base_and_dimensional_filing_schemas_allow_20f_and_amendments():
-    for config in (COLLECTIONS_CONFIG, ENHANCED_COLLECTIONS_CONFIG):
+def test_filing_schema_allows_20f_and_amendments():
+    # the unused "enhanced" dimensional schema module was deleted (F7, D-121)
+    for config in (COLLECTIONS_CONFIG,):
         forms = _form_enum(config)
         assert "20-F" in forms
         assert "20-F/A" in forms
