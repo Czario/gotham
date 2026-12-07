@@ -1,6 +1,6 @@
 # 03 — Stage 7 final self-review (2026-12-07)
 
-Checked against `02-plan.md` §Stage 7 at commit `f6a5a0e` (`make check: OK`,
+Checked against `02-plan.md` §Stage 7 at commit `a4cb915` (`make check: OK`,
 `make eval` 5 passed). Findings by severity; **none fixed yet**: each waits for
 the owner's approval (by ID).
 
@@ -114,15 +114,15 @@ the config modules load `.env` from the working directory. Fix: remove it.
 
 | ID | Result |
 |---|---|
-| F1 | Fixed `1a37b16` (D-117): Dockerfile CMD and `run_all` children are `gotham.interface.workers.*`; test checks every CMD and child. |
+| F1 | Fixed `efe96ed` (D-117): Dockerfile CMD and `run_all` children are `gotham.interface.workers.*`; test checks every CMD and child. |
 | F2 | **Follow-up work**, not done. 160 `ignore_imports` remain; `AGENTS.md` now states this and forbids new entries. |
-| F3 | Fixed in four commits: `170bd1c` (taxonomy lookup + data deleted, D-122), `1b51bb2` (tracker moved, its F821 deleted, D-123), `73ae33d` (`earnings_agents/` deleted, D-124), `2cf5fa3` (`normalization/` folded in, package removed, D-125). |
-| F4 | Fixed `62e5076` (D-118). Correction: the shims did work, and `stocks_download.txt` was not empty (moved to `data/reference/`). |
-| F5 | Fixed `bfaeea3` (D-127). Correction: `.basedpyright/baseline.json` exists; that reference was right. |
-| F6 | Fixed `8f1b159` (D-126). Correction: 15 tests (10 KB-1 + 5 KB-3), not 14; KB-2 is 8, not 9. |
-| F7 | Fixed `e9fb643` (D-121; 924 parser lines, not ~1,250, D-122). |
+| F3 | Fixed in four commits: `5f2b320` (taxonomy lookup + data deleted, D-122), `11b4700` (tracker moved, its F821 deleted, D-123), `34ece9d` (`earnings_agents/` deleted, D-124), `0afbba7` (`normalization/` folded in, package removed, D-125). |
+| F4 | Fixed `d39a51c` (D-118). Correction: the shims did work, and `stocks_download.txt` was not empty (moved to `data/reference/`). |
+| F5 | Fixed `384554d` (D-127). Correction: `.basedpyright/baseline.json` exists; that reference was right. |
+| F6 | Fixed `33d1792` (D-126). Correction: 15 tests (10 KB-1 + 5 KB-3), not 14; KB-2 is 8, not 9. |
+| F7 | Fixed `a3fa44a` (D-121; 924 parser lines, not ~1,250, D-122). |
 | F8 | Left as is (owner). |
-| F9 | Fixed `41cf9b1` (D-120). |
+| F9 | Fixed `91b8039` (D-120). |
 | F10 | **Follow-up work**, not done. |
-| F11 | Fixed `340b217` (D-119). |
+| F11 | Fixed `fa62d8e` (D-119). |
 | F12 | Left as is (owner). |

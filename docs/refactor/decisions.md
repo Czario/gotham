@@ -972,7 +972,7 @@ the dedent (201 entries before and after, same file/rule multiset, three
 persist entries moved 4 columns).
 Coverage: the gate floor (`sec_html_gate.py`) was 77.5 from the SEC-6a floor
 update but every run since measures 76.3 (3 runs here, and a clean checkout
-of `60dda47`, same 169 lines missing). The extra lines in that one run were
+of `758e702`, same 169 lines missing). The extra lines in that one run were
 the warm-browser pool's close and exit cleanup, which run only from
 `atexit`, so coverage saw them only when the worker happened to exit in the
 right order. They now have direct tests
@@ -2147,7 +2147,7 @@ Before C5, `earnings_llm.build_chat_llm` sent any provider name it did not
 recognise (e.g. `openai`) to `ChatOllama(base_url=OLLAMA_BASE_URL,
 num_ctx=OLLAMA_NUM_CTX)`. C5's `factory.build_chat_llm` used the resolved
 spec, so the same call passed `base_url=None, num_ctx=None` (found by diffing
-constructor kwargs of 74 builder calls at 395ba20 vs 1458474: 72 identical,
+constructor kwargs of 74 builder calls at 6e4c085 vs 7dc9d9d: 72 identical,
 these 2 not). The fall-through now takes the URL and context size from the
 Ollama spec. Filings still rejects unknown providers (`get_model_name`
 raises, as before C5); both are pinned in `test_llm_providers.py`.
