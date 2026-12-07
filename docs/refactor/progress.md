@@ -4,6 +4,28 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-07: Completion pass (owner: "complete all"), in progress
+
+Everything left except Stage 6. Owner decisions in D-128. Order and status:
+
+| Step | Status | Commit | Decision |
+|---|---|---|---|
+| Dead code / deps (deptry, vulture) | done | `863a8b2` | D-129 |
+| F12 hierarchy step↔tools cycle | next | | |
+| KB-27 one shared SEC rate limiter | | | |
+| F8 one Mongo client factory, one SEC User-Agent default | | | |
+| D3 / SH-1 tighten the HTML-recovered gate path | | | |
+| D6 verified derivation (deaccumulated / Q4) + the 8 KB-2 tests | | | |
+| C8c resume ledger behind ADK session service | | | |
+| F2 application → ports; import-linter exemptions down | | | |
+| F10 split the god files | | | |
+| Record D5 / SEC-6b as kept behavior | | | |
+
+Last gate (after `863a8b2`): `make check: OK`; hermetic 2520 passed, 3
+skipped, 8 xfailed; TOTAL 71.4% (floor 68.6%, then raised); import-linter 5
+kept (146 ignored imports); integration 54 passed, 2 skipped; e2e 19 passed;
+`make eval` 5 passed. Nothing pushed (DeepSeek key rotation still pending).
+
 ## 2026-12-07: Refactor Stage 7 fixes: STOP, approved findings done
 
 Branch `refactor/architecture`. The owner approved "go with your recommendation":
