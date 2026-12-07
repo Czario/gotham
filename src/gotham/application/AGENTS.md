@@ -10,8 +10,9 @@ needs).
 
 **`ports.py`** declares every outside dependency as a `typing.Protocol`, named `*Repo`
 (storage), `*Gateway` (external data) or `*Port` (anything else). Application code talks
-to the outside only through these. Adapters live in `infrastructure/` and are wired in
-`interface/composition.py`.
+to the outside only through these. Adapters live in `src/gotham/infrastructure/` and are
+wired in `src/gotham/interface/composition.py`. (Today most use cases still import
+`infrastructure` through `.importlinter` exemptions: review F2. New code uses a port.)
 
 **May import:** `gotham.domain`, `gotham.harness`, `pydantic`.
 

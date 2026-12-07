@@ -13,9 +13,10 @@ CLI usage and flags.
 
 ## Architecture rules
 
-The codebase is moving into one layered package, `src/gotham/`, on **Google ADK** (plan:
-`docs/refactor/02-plan.md`, decisions D-14, D-15). Until each file has moved, the legacy
-top-level packages still run; the section "Legacy code" below applies to them.
+All code lives in one layered package, `src/gotham/`, on **Google ADK** (plan:
+`docs/refactor/02-plan.md`, decisions D-14, D-15; review: `docs/refactor/03-review.md`).
+There are no legacy top-level packages left; `tests/`, `tools/quality/`, `scripts/` (shell),
+`docs/`, `docker/` and `data/reference/` sit beside it.
 
 ### Layers (`src/gotham/`)
 
@@ -32,6 +33,8 @@ there. The hard rules:
 
 - **Imports only point down** the table. Application code reaches databases, HTTP and
   models **only through the Protocols in `application/ports.py`**; adapters implement them.
+  Today most application code still imports `infrastructure` directly, through the
+  exemptions below (review F2, follow-up work); new code uses a port.
 - **Provider SDKs** (`litellm`, `openai`, `anthropic`, model calls through `google.genai`) are
   imported only in `infrastructure/llm/`.
 - **Prompts are built only in `harness/context/`.** Agents declare prompt sections; no
@@ -41,9 +44,9 @@ there. The hard rules:
   other. Shared logic moves down to `domain/` or `harness/`.
 - **Enforced** by `make lint-imports` (part of `make check` and the pre-push hook):
   import-linter contracts in `.importlinter` plus AST rules in `tests/architecture/`. Their
-  exception lists (`ignore_imports`, `TEMPORARY_EXCEPTIONS`) are ratchets: only a Stage 3
-  move may add an entry, for a violation the moved code already had, and Stage 7 requires
-  them to be empty.
+  exception lists (`ignore_imports`, 160 entries at the Stage 7 review;
+  `TEMPORARY_EXCEPTIONS`, empty) are ratchets: never add an entry; delete one when you
+  remove the import it allows.
 
 ### Naming and where new code goes
 
@@ -52,17 +55,17 @@ there. The hard rules:
 - Classes: storage ports and adapters `*Repo`, external data `*Gateway`, other ports
   `*Port`, pipeline steps `*Step`, agents `*Agent`, errors `*Error` (subclass of
   `domain.errors.GothamError`).
-- New code goes into `src/gotham/` in the layer the table above gives it, never into a
-  legacy package. To change legacy code that has not moved yet, change it in place.
-- **Moved code keeps working at its old path** through an identity alias until step S3.17;
-  don't add new imports of the old path. Move files only with `make move` (it carries the
-  lint, type and coverage ratchets along).
+- New code goes into `src/gotham/` in the layer the table above gives it. There are no
+  compatibility aliases: import a module by its `gotham.…` path.
+- **Moving a file:** `git mv`, update its importers, and re-key its entries in the
+  path-keyed ratchets (`ruff-baseline.toml`, `.basedpyright/baseline.json`,
+  `tests/coverage_floor.json`) to the new path (see `CONTRIBUTING.md`).
 
 ### Product rules (all code)
 
 - **The SEC verification gate is mandatory for XBRL values.** A new XBRL statement value is
-  written only if it has a matching visible inline-XBRL fact (today `shared/sec_html_sign.py`;
-  later `infrastructure/verification/`). Never bypass or weaken this gate, including for
+  written only if it has a matching visible inline-XBRL fact
+  (`src/gotham/infrastructure/verification/sec_html_gate.py`). Never bypass or weaken this gate, including for
   derived Q4 values, deaccumulated values and companyfacts gap fills. The earnings extractor
   does not use this gate. Don't add it there without a decision in
   `docs/refactor/decisions.md`.
@@ -73,18 +76,15 @@ there. The hard rules:
 - **Tests stay offline by default.** Anything that needs network, Mongo or Redis is marked
   with `requires_network` or `requires_database` (see `pytest.ini`).
 
-### Legacy code (until it moves)
+### Entry points
 
-- Entry points: `sec_scraper_cli.py` (`uv run main`), `worker_10kq.py`
-  (`sec-scraper-worker`), `earnings_agents/cli/` (`earnings*` scripts),
-  `main_filing_agent.py` (`filings-agent`). Console script names never change.
-- XBRL pipeline: `core/`, `filings_agent/`, `normalization/`; earnings pipeline:
-  `earnings_agents/`; shared code: `shared/`, `utilities/`, `db/`, `api/`. Don't add new
-  imports from one pipeline into the other.
-- `normalization/` is still installed as a separate package (`data-normalization-service`)
-  until step S3.11 folds it in. Run its tests too when you change it.
-- Persistence: `db/`, `database/` and `data_access/` overlap; the target is
-  `infrastructure/storage/`. Until then, put new code in the layer the module already uses.
+Console script names never change (`pyproject.toml` `[project.scripts]`): `main` and
+`load-statement` (`interface/cli/sec_scraper.py`), `sec-scraper-worker`
+(`interface/workers/xbrl_worker.py`), `filings-agent` (`interface/cli/filings_cli.py`),
+`earnings*` (`interface/cli/earnings*.py`, `interface/workers/earnings_worker.py`). The
+Docker `worker` target runs `python -m gotham.interface.workers.run_all`, which starts
+both workers. Repair scripts: `python -m gotham.interface.scripts.normalization.<name>`
+(dry run unless `--apply`).
 
 ## Commands
 
@@ -92,7 +92,7 @@ there. The hard rules:
 make setup            # once per clone: locked deps + Chromium shell + git hooks
 make check            # THE gate: format-check, lint, lint-imports, typecheck, test,
                       # test-integration, test-e2e, security (everything except evals)
-make test             # hermetic suite (tests/ + normalization/tests), parallel, + coverage floor
+make test             # hermetic suite (tests/), parallel, + coverage floor
 make test-unit        # same without coverage (what the pre-push hook runs)
 make test-integration | test-e2e | eval | eval-live | golden | coverage | quarantine
 make format           # ruff format, files changed on this branch
@@ -110,8 +110,7 @@ see `tests/README.md`.
 
 A change is done only when all of these hold:
 
-1. **`make check` passes before any commit or push.** (Until it exists, run the minimum
-   gate above.)
+1. **`make check` passes before any commit or push.**
 2. **Every change includes tests.** A bug fix includes a regression test that fails without
    the fix.
 3. **A refactor commit doesn't change behavior.** Keep refactors and behavior changes in

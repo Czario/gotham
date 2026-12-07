@@ -70,15 +70,12 @@ frozen list may only shrink.
 | SAST | Semgrep only reports findings new relative to `origin/main` | |
 | Layers | `ignore_imports` in `.importlinter`, `TEMPORARY_EXCEPTIONS` in `tests/architecture/test_layer_rules.py` | delete the entry; a stale entry fails the test |
 
-**Moving a file** (refactor Stage 3): use `make move ARGS="old.py src/gotham/...py"`
-(`tools/quality/move.py`). It does `git mv`, leaves an alias stub at the old path, and
-re-keys the file's entries in all three path-keyed ratchets (ruff, basedpyright,
-coverage), so a move never looks like new violations or lost coverage.
-It also rewrites production imports of the old path. To move only some names
-out of a module that stays, cut them into the new module, import them back in
-the old one (same objects), and add the pair to `PARTIAL_MOVES` in
-`tests/support/moves.py`; a test then checks every name is re-exported, and the
-public-API golden keeps describing them under the old module.
+**Moving a file:** `git mv` it, update its importers, and rename its keys in the
+three path-keyed ratchets (`ruff-baseline.toml`, `.basedpyright/baseline.json`,
+`tests/coverage_floor.json`) to the new path, so the move never looks like new
+violations or lost coverage. Renaming a key is not adding to a baseline.
+(`make move` / `tools/quality/move.py` was the Stage 3 tool; it writes an alias stub
+through `gotham._compat`, which was removed in S3.17, so it is not usable as is.)
 
 Never add entries to a baseline by hand to get a change through. If you must
 accept a new exception, add it to the hand-written section (`ruff.toml`
