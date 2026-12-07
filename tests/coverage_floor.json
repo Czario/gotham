@@ -6,7 +6,7 @@
     "normalization/src/data_normalization_service/database/tracker.py": 22.1,
     "normalization/src/data_normalization_service/utils/__init__.py": 100.0,
     "normalization/src/data_normalization_service/utils/taxonomy.py": 24.0,
-    "src/gotham/application/company_profile/agent.py": 60.1,
+    "src/gotham/application/company_profile/agent.py": 60.5,
     "src/gotham/application/earnings/agents/extraction.py": 75.1,
     "src/gotham/application/earnings/agents/indexer.py": 92.7,
     "src/gotham/application/earnings/agents/period.py": 99.2,
@@ -199,5 +199,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 81.6,
     "worker_10kq.py": 77.8
   },
-  "total": 66.1
+  "total": 66.2
 }

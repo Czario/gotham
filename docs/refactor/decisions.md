@@ -8,6 +8,25 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-99. SEC-4: model-supplied search patterns are bounded. Behavior change (tool).**
+Before: the company-profile `grep` tool compiled the model's pattern with
+`re` and ran it on every line; `(a+)+$` on a long line backtracks
+exponentially and stalls the worker (no timeout is possible inside `re`).
+After: `harness/tools/documents.compile_search_pattern` keeps a pattern as
+a case-insensitive regex only when it is valid, at most 200 characters and
+free of the backtracking shapes: a backreference, a lookaround, or a group
+holding a variable quantifier or an alternation that is itself repeated a
+variable number of times (`(a+)+`, `(a|aa)*`, `(\w+\s?)+`). Anything else
+is searched as literal text. `grep` searches only the first 2,000
+characters of each line. No new dependency (the `regex` module with a
+timeout would need one; held as an option). Other search tools already
+search literally; the remaining regexes run fixed patterns.
+Tests: `tests/harness/test_bounded_regex.py` (safe/unsafe table, grep stays
+under a second on `(a+)+$`, long-line bound).
+Before/after, the profile `grep` tool with `(a+)+$` on one line of `a`s plus
+`!`: 20 chars 0.05 s, 24 chars 0.73 s, 28 chars 11.85 s (doubling per char;
+a 60-char filer line never returns) → 0.00 s at every length.
+
 **D-98. SEC-1b: the earnings agent's cited lines are checked against the document. Behavior change (new finding).**
 Before: `__evidence__.lines` was stored as `source_lines` and never checked;
 a value the model invented, or cited to lines it never read, was saved with
