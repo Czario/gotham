@@ -582,7 +582,7 @@ def fiscal_year_of(filing: dict) -> int | None:
 def _resolve_fiscal_year_end_for_manifest(cik_padded: str) -> str | None:
     """Best-effort lookup of the company's SEC ``fiscalYearEnd`` (MMDD, e.g. '0630')."""
     try:
-        data = _edgar_get_json(_SUBMISSIONS_URL.format(cik=cik_padded))
+        data = _fetch_submissions(cik_padded)  # KB-24 (D-116)
         if isinstance(data, dict):
             fye = str(data.get("fiscalYearEnd") or "").strip()
             if len(fye) == 4 and fye.isdigit():

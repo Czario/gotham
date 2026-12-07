@@ -1863,10 +1863,6 @@ class EnhancedFinancialStatementProcessor:
         logger.debug(f"Using fallback .txt URL: {txt_url}")
         return txt_url
 
-        # Fallback: return original URL
-        logger.debug(f"Using original URL: {filing_url}")
-        return filing_url
-
     def _should_skip_irrelevant_concept(
         self, concept_name: str, is_abstract: bool, has_dimensional_data: bool = False
     ) -> bool:

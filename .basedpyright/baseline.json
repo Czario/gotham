@@ -620,22 +620,6 @@
                 }
             },
             {
-                "code": "reportUnboundVariable",
-                "range": {
-                    "startColumn": 48,
-                    "endColumn": 56,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportAttributeAccessIssue",
-                "range": {
-                    "startColumn": 57,
-                    "endColumn": 63,
-                    "lineCount": 1
-                }
-            },
-            {
                 "code": "reportArgumentType",
                 "range": {
                     "startColumn": 39,
@@ -982,22 +966,6 @@
                 "range": {
                     "startColumn": 20,
                     "endColumn": 36,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportUndefinedVariable",
-                "range": {
-                    "startColumn": 15,
-                    "endColumn": 30,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportUndefinedVariable",
-                "range": {
-                    "startColumn": 31,
-                    "endColumn": 47,
                     "lineCount": 1
                 }
             }
@@ -1468,14 +1436,6 @@
                     "endColumn": 51,
                     "lineCount": 1
                 }
-            },
-            {
-                "code": "reportUndefinedVariable",
-                "range": {
-                    "startColumn": 30,
-                    "endColumn": 42,
-                    "lineCount": 1
-                }
             }
         ],
         "./src/gotham/interface/cli/earnings_backfill.py": [
@@ -1534,16 +1494,6 @@
                 "range": {
                     "startColumn": 35,
                     "endColumn": 40,
-                    "lineCount": 1
-                }
-            }
-        ],
-        "./src/gotham/interface/cli/progress_ui.py": [
-            {
-                "code": "reportUndefinedVariable",
-                "range": {
-                    "startColumn": 14,
-                    "endColumn": 17,
                     "lineCount": 1
                 }
             }

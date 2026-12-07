@@ -8,6 +8,35 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-116. KB-24: no references to names that do not exist. Behavior change (two runnable paths; the earnings manifest's fiscal filter).**
+Before: 12 F821/F823 findings in `src/gotham`, frozen in `ruff-baseline.toml`
+(the 13th, `tracker.py`, left with the normalization package in S3.11).
+After, per site:
+- `infrastructure/sec/edgar._resolve_fiscal_year_end_for_manifest` called
+  `_edgar_get_json(_SUBMISSIONS_URL…)` (neither exists); the NameError was
+  swallowed, so it always returned `None`. It now reads `fiscalYearEnd` from
+  `_fetch_submissions`. **Effect:** `--fiscal-year/--quarter` manifest
+  filtering for a non-calendar filer (e.g. FYE `0630`) now uses its fiscal
+  calendar, as `_resolve_manifest_fiscal_period` was written to; before, it
+  used the calendar year. One extra submissions request per filtered run
+  (already rate-limited and cached by SEC per CIK); any failure still → `None`.
+- `application/normalization/service._create_normalized_cashflow_value_record`:
+  a later local `from datetime import datetime` made the correction branch
+  raise `UnboundLocalError`; removed (the module imports it). Not reachable
+  today: the function starts with `reject_unverified_value` (KB-7/NS-1, D6).
+- `interface/cli/earnings`: `LLM_PROVIDER=openai` raised NameError on
+  `OPENAI_MODEL` in the verbose header; the label is now `_llm_label()` and
+  shows the model the earnings profile resolves.
+- `interface/cli/progress_ui`: missing `Any` import (a local annotation, never
+  evaluated; no runtime change).
+- `infrastructure/xbrl/statement_processor` (`filing_url`) and
+  `interface/cli/sec_scraper` (`total_items`, `statements_with_only_abstracts`,
+  `saved_statements`): unreachable code after a `return`; deleted.
+F821/F823 were removed from the six files' baseline entries, so ruff now fails
+on a new one (`ruff check --isolated --select F821,F823 src`: All checks passed).
+Tests: `tests/unit/test_kb24_undefined_names.py` (4). Before the fix: 3 failed
+(`None == '0630'`, `UnboundLocalError`, no `_llm_label`), 1 passed; after: 4 passed.
+
 **D-115. KB-23: SEC requests send `SEC_USER_AGENT`. Behavior change (User-Agent header on SEC traffic).**
 Before: only the company-profile and restatement-evidence paths read
 `SEC_USER_AGENT`. The submissions client and URL detector (default

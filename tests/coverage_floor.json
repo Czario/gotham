@@ -61,7 +61,7 @@
     "src/gotham/application/normalization/restatements/backfill.py": 21.9,
     "src/gotham/application/normalization/restatements/evidence.py": 85.9,
     "src/gotham/application/normalization/restatements/revision_tracker.py": 84.8,
-    "src/gotham/application/normalization/service.py": 50.8,
+    "src/gotham/application/normalization/service.py": 52.5,
     "src/gotham/application/ports.py": 100.0,
     "src/gotham/application/reporting/run_records.py": 100.0,
     "src/gotham/application/reporting/run_report.py": 85.8,
@@ -159,7 +159,7 @@
     "src/gotham/infrastructure/observability/session_ledger.py": 93.7,
     "src/gotham/infrastructure/observability/tracing.py": 100.0,
     "src/gotham/infrastructure/observability/usage_store.py": 100.0,
-    "src/gotham/infrastructure/sec/edgar.py": 83.0,
+    "src/gotham/infrastructure/sec/edgar.py": 84.2,
     "src/gotham/infrastructure/sec/http.py": 81.1,
     "src/gotham/infrastructure/sec/rate_limiter.py": 90.0,
     "src/gotham/infrastructure/sec/submissions.py": 66.0,
@@ -189,7 +189,7 @@
     "src/gotham/infrastructure/xbrl/sec_data_extractors.py": 55.6,
     "src/gotham/infrastructure/xbrl/statement_processor.py": 8.0,
     "src/gotham/infrastructure/xbrl/transformers.py": 86.2,
-    "src/gotham/interface/cli/earnings.py": 20.7,
+    "src/gotham/interface/cli/earnings.py": 23.1,
     "src/gotham/interface/cli/earnings_backfill.py": 8.5,
     "src/gotham/interface/cli/earnings_failures.py": 95.1,
     "src/gotham/interface/cli/earnings_ui.py": 34.3,
@@ -206,5 +206,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 82.1,
     "worker_10kq.py": 77.8
   },
-  "total": 66.9
+  "total": 67.1
 }
