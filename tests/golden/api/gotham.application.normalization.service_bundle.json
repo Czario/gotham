@@ -1,0 +1,9 @@
+{
+  "BundleMixin": {
+    "init": "()",
+    "kind": "class",
+    "methods": {
+      "normalize_statement_to_bundle": "(self, statement_doc: dict, filing_doc: dict, company_doc: dict) -> Optional[gotham.domain.statements.models.StatementBundle]"
+    }
+  }
+}

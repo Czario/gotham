@@ -1,0 +1,824 @@
+"""``FinancialNormalizationService``: dimensional concept rows: processing, lookup, coalescing and creation (D-144).
+
+Methods moved verbatim from ``service.py``; the service class there combines
+this mixin with the others.
+"""
+
+from typing import Any, Dict, Optional
+
+from bson import ObjectId
+
+from gotham.application.normalization.duplicate_prevention import (
+    DuplicatePreventionManager,
+)
+from gotham.application.normalization.runtime import runtime
+from gotham.application.normalization.service_base import (
+    ServiceMixinBase,
+    logger,
+)
+from gotham.domain.concepts.labels import clean_label
+from gotham.domain.concepts.row_identity import (
+    dimension_signature as _dim_sig,
+)
+from gotham.domain.concepts.row_identity import (
+    is_polluted_path,
+    row_key_str,
+)
+from gotham.domain.statements.models import (
+    ConceptDocument,
+    ConceptKey,
+)
+
+
+class DimensionalMixin(ServiceMixinBase):
+    """Mixin of ``FinancialNormalizationService``: dimensional concept rows: processing, lookup, coalescing and creation."""
+
+    def _process_dimensional_data_enhanced(
+        self,
+        concept_id: ObjectId,
+        statement,
+        filing,
+        item: dict,
+        dimensional_concept_mapping: Dict[tuple, ObjectId],
+        replace_existing: bool = False,
+        allow_new_concepts: bool = True,
+        concept_mapping: Optional[Dict[str, ObjectId]] = None,
+        only_if_restated: bool = False,
+    ) -> None:
+        """Process dimensional values using pre-created dimensional concepts."""
+        if "dimensional_facts" not in item:
+            return
+
+        dimensional_facts = item["dimensional_facts"]
+        if not isinstance(dimensional_facts, list):
+            logger.warning(
+                f"Dimensional facts is not a list for concept {item['concept']}"
+            )
+            return
+
+        logger.debug(
+            f"Processing dimensional values for {len(dimensional_facts)} dimensional concepts for concept {item['concept']}"
+        )
+
+        processed_dimensional_count = 0
+        processed_metadata_count = 0
+
+        for dimension_data in dimensional_facts:
+            if not isinstance(dimension_data, dict):
+                logger.debug(f"Skipping non-dict dimensional data: {dimension_data}")
+                continue
+
+            # Check if this is a metadata-only dimensional fact (like {"decimals": "-6"})
+            has_dimensions = bool(
+                dimension_data.get("dimensions")
+                or dimension_data.get("dimension_details")
+            )
+            has_value = "value" in dimension_data
+
+            if not has_dimensions and not has_value:
+                # This is a metadata-only fact (like {"decimals": "-6"})
+                # This metadata will be preserved with the parent concept via _extract_metadata_from_dimensional_facts
+                metadata_fields = {
+                    k: v
+                    for k, v in dimension_data.items()
+                    if k not in ["dimensions", "dimension_details", "value"]
+                }
+                if metadata_fields:
+                    logger.debug(
+                        f"Found metadata-only dimensional fact for {item['concept']} (will be preserved with parent): {metadata_fields}"
+                    )
+                    processed_metadata_count += 1
+                continue
+
+            # Process dimensional facts that have dimensions (with or without values)
+            try:
+                # Determine segment info to find the pre-created dimensional concept
+                segment_type, concept = self._determine_segment_info(dimension_data)
+
+                # Skip if we couldn't determine meaningful segment info
+                if segment_type == "unknown" and concept == "unknown":
+                    logger.debug(
+                        f"Skipping dimensional fact with unknown segment info: {dimension_data}"
+                    )
+                    continue
+
+                true_parent = dimension_data.get("concept_name", item["concept"])
+                dimensional_concept_id = dimensional_concept_mapping.get(
+                    (item["concept"], concept)
+                ) or dimensional_concept_mapping.get((true_parent, concept))
+
+                # Dynamic fallback: ensure all segmentation data across all companies is captured
+                if not dimensional_concept_id and allow_new_concepts:
+                    cmap = concept_mapping or {}
+                    parent_id = (
+                        cmap.get(true_parent) or cmap.get(item["concept"]) or concept_id
+                    )
+                    if parent_id:
+                        try:
+                            dimensional_concept_id = (
+                                self._get_or_create_dimensional_concept(
+                                    concept_id=parent_id,
+                                    company_cik=statement.company_cik,
+                                    statement_type=statement.statement_type,
+                                    dimension_data=dimension_data,
+                                    form_type=filing.form_type,
+                                    allow_create=allow_new_concepts,
+                                )
+                            )
+                            if dimensional_concept_id:
+                                dimensional_concept_mapping[
+                                    (item["concept"], concept)
+                                ] = dimensional_concept_id
+                                dimensional_concept_mapping[(true_parent, concept)] = (
+                                    dimensional_concept_id
+                                )
+                        except Exception as e:
+                            logger.warning(
+                                f"Error dynamically creating dimensional concept {concept} for {item['concept']}: {e}"
+                            )
+
+                if dimensional_concept_id:
+                    # Only create value record if there's an actual value
+                    if has_value:
+                        # Create dimensional value record linking to pre-created concept
+                        self._create_dimensional_value_record(
+                            dimensional_concept_id=dimensional_concept_id,
+                            statement=statement,
+                            filing=filing,
+                            dimension_data=dimension_data,
+                            replace_existing=replace_existing,
+                            only_if_restated=only_if_restated,
+                        )
+                        processed_dimensional_count += 1
+                    else:
+                        # Log that we found dimensional metadata without value
+                        metadata_fields = [
+                            k
+                            for k in dimension_data.keys()
+                            if k not in ["dimensions", "dimension_details", "value"]
+                        ]
+                        if metadata_fields:
+                            logger.debug(
+                                f"Found dimensional metadata without value for {item['concept']} -> {concept}: {metadata_fields}"
+                            )
+                        processed_dimensional_count += 1
+                else:
+                    logger.warning(
+                        f"Dimensional concept could not be resolved for {item['concept']} -> {concept}"
+                    )
+            except Exception as e:
+                logger.warning(
+                    f"Error processing dimensional data for {item['concept']}: {e}"
+                )
+
+        # Validate that no facts were lost
+        self._validate_no_fact_loss(
+            item, processed_dimensional_count, processed_metadata_count
+        )
+
+    def _get_or_create_dimensional_concept(
+        self,
+        concept_id: ObjectId,
+        company_cik: str,
+        statement_type: str,
+        dimension_data: dict,
+        form_type: str = "10-K",
+        assigned_path: Optional[str] = None,
+        assigned_order_key: Optional[str] = None,
+        parent_header: Optional[str] = None,
+        alias_target: Optional[str] = None,
+        allow_create: bool = True,
+    ) -> Optional[ObjectId]:
+        """
+        Get existing dimensional concept or create new one using the appropriate repository based on form type.
+        Always prioritizes existing concepts to avoid duplicates.
+
+        SYNC BEHAVIOR FOR REPROCESSING:
+        - If dimensional concept exists: REUSE IT (preserve existing, update path/order_key if assigned)
+        - If dimensional concept doesn't exist: CREATE IT
+
+        This ensures dimensional concepts follow the same sync pattern as regular concepts.
+        """
+        # Determine segment type and identifier
+        segment_type, concept = self._determine_segment_info(dimension_data)
+        _signature = _dim_sig(
+            dimension_data.get("dimensions"), dimension_data.get("dimension_details")
+        )
+
+        # Create cache key for dimensional concepts with form type, parent concept ID,
+        # parent_header, AND dimension_signature so multi-axis slices (e.g.
+        # GoogleServicesMember + GoogleSearchAndOtherMember) never collide in cache
+        # with single-axis slices (GoogleServicesMember alone).
+        dimensional_key = ConceptKey(
+            company_cik,
+            statement_type,
+            f"dim_{concept}_{concept_id}_{parent_header or ''}_{_signature}",
+        )
+        cache_key = (dimensional_key, form_type)
+
+        # Get the appropriate concept repository based on form type
+        concept_repo = self._get_concept_repo_by_form_type(form_type)
+
+        # Check cache first
+        if cache_key in self.concept_cache:
+            logger.debug(f"Found dimensional concept in cache: {concept}")
+            return self.concept_cache[cache_key]
+
+        incoming_label = dimension_data.get("label")
+        existing = None
+        if alias_target:
+            alias_q: Dict[str, Any] = {
+                "cik": company_cik,
+                "statement_type": statement_type,
+                "dimension_concept": True,
+                "$or": [{"concept": alias_target}, {"aliases": alias_target}],
+            }
+            if concept_id:
+                alias_q["concept_id"] = concept_id
+            if parent_header:
+                alias_q["parent_header"] = parent_header
+            existing = concept_repo.collection.find_one(alias_q)
+            if not existing and concept_id:
+                alias_q.pop("parent_header", None)
+                existing = concept_repo.collection.find_one(alias_q)
+
+        parent_doc = (
+            concept_repo.collection.find_one({"_id": concept_id}, {"path": 1})
+            if concept_id
+            else None
+        )
+        parent_path = str((parent_doc or {}).get("path") or "").strip()
+        valid_parent_prefix = (
+            f"{parent_path}."
+            if parent_path and not is_polluted_path(parent_path)
+            else None
+        )
+
+        if not existing:
+            existing = concept_repo.find_dimensional_existing(
+                company_cik,
+                statement_type,
+                segment_type,
+                concept,
+                concept_id,
+                dimension_signature=_signature,
+                parent_header=parent_header,
+                label=incoming_label,
+            )
+        if (
+            existing
+            and valid_parent_prefix
+            and existing.get("path")
+            and not str(existing.get("path")).startswith(valid_parent_prefix)
+        ):
+            # Legacy safety guard: never allow a parent (e.g. 017.005 CostsAndExpenses)
+            # to write into a dimensional row placed under a different branch (e.g. 001.001 Revenues).
+            existing = None
+
+        parent_concept_name = dimension_data.get("concept_name")
+        semantic_candidates = []
+        candidate_finder = getattr(
+            concept_repo, "find_dimensional_candidates_by_parent_name", None
+        )
+        if parent_concept_name and callable(candidate_finder):
+            semantic_candidates = list(
+                candidate_finder(
+                    company_cik,
+                    statement_type,
+                    concept,
+                    parent_concept_name,
+                    _signature,
+                    parent_header=parent_header,
+                    label=incoming_label,
+                )
+                or []
+            )
+            if semantic_candidates and valid_parent_prefix:
+                semantic_candidates = [
+                    row
+                    for row in semantic_candidates
+                    if not row.get("path")
+                    or str(row.get("path")).startswith(valid_parent_prefix)
+                ]
+
+        if semantic_candidates:
+            candidate_ids = {row.get("_id") for row in semantic_candidates}
+            if not existing or existing.get("_id") not in candidate_ids:
+                same_placement = [
+                    row
+                    for row in semantic_candidates
+                    if assigned_path
+                    and row.get("path") == assigned_path
+                    and (
+                        not assigned_order_key
+                        or row.get("order_key") == assigned_order_key
+                    )
+                ]
+                if len(same_placement) == 1:
+                    existing = same_placement[0]
+                else:
+                    # Prefer a stable, older ID when a stale parent reference
+                    # left multiple identical rows. If the strict current-parent
+                    # lookup succeeded, its result remains authoritative.
+                    existing = min(
+                        semantic_candidates,
+                        key=lambda row: (
+                            getattr(
+                                getattr(row.get("_id"), "generation_time", None),
+                                "timestamp",
+                                lambda: float("inf"),
+                            )(),
+                            str(row.get("_id")),
+                        ),
+                    )
+            # Only unplaced or polluted rows with matching label can be treated as duplicate
+            duplicates = [
+                row
+                for row in semantic_candidates
+                if row.get("_id") != existing.get("_id")
+                and not is_polluted_path(row.get("path"))
+                and row.get("path") in (None, "", "404", "555", existing.get("path"))
+                and clean_label(row.get("label")) == clean_label(existing.get("label"))
+            ]
+            if duplicates and allow_create:
+                self._coalesce_dimensional_concept_rows(
+                    concept_repo,
+                    self._get_value_repo_by_form_type(form_type),
+                    existing["_id"],
+                    duplicates,
+                    company_cik,
+                )
+
+        if existing:
+            dimensional_concept_id = existing["_id"]
+            if not allow_create:
+                # Freeze stored dimensional concept completely when --no-new-concept is active.
+                self.concept_cache[cache_key] = dimensional_concept_id
+                return dimensional_concept_id
+            logger.debug(
+                f"Reusing existing dimensional concept: {concept} (ID: {dimensional_concept_id})"
+            )
+            # If found, update the segment_type if it was determined differently this time
+            if existing.get("segment_type") != segment_type:
+                logger.debug(
+                    f"Dimensional concept {concept} found with different segment_type: "
+                    f"existing={existing.get('segment_type')}, determined={segment_type}. Using existing."
+                )
+            updates = {}
+            is_stored_winner_alias = bool(
+                alias_target or concept in (existing.get("aliases") or [])
+            )
+            if existing.get("concept") != concept:
+                if is_stored_winner_alias:
+                    # Stored concept is the newer surviving tag; record incoming older tag in aliases
+                    concept_repo.collection.update_one(
+                        {"_id": dimensional_concept_id},
+                        {"$addToSet": {"aliases": concept}},
+                    )
+                else:
+                    updates["concept"] = concept
+                    old_concept = existing.get("concept")
+                    if old_concept:
+                        concept_repo.collection.update_one(
+                            {"_id": dimensional_concept_id},
+                            {"$addToSet": {"aliases": old_concept}},
+                        )
+            # Update label when merging / reusing (keep stored winner's label if incoming is older alias)
+            cleaned_incoming_label = clean_label(dimension_data.get("label"))
+            cleaned_existing_label = clean_label(existing.get("label"))
+            if (
+                not is_stored_winner_alias
+                and cleaned_incoming_label
+                and cleaned_incoming_label != existing.get("label")
+            ):
+                updates["label"] = cleaned_incoming_label
+            elif cleaned_existing_label and cleaned_existing_label != existing.get(
+                "label"
+            ):
+                updates["label"] = cleaned_existing_label
+
+            # Completely ignore 404/555 dimensional concepts: never change path/order_key/hide.
+            if is_polluted_path(existing.get("path")):
+                return existing["_id"]
+
+            # When merging or reusing any concept, KEEP existing path and order_key AS IS!
+            # Only set path/order_key if existing had NONE (unplaced legacy concept).
+            if (
+                not existing.get("path")
+                and assigned_path
+                and not is_polluted_path(assigned_path)
+            ):
+                updates["path"] = assigned_path
+                updates["hierarchy_level"] = len(assigned_path.split(".")) - 1
+                updates["level"] = updates["hierarchy_level"]
+            if not existing.get("order_key") and assigned_order_key:
+                updates["order_key"] = assigned_order_key
+            # Parent ObjectIds can change when a parent concept is promoted or
+            # repaired. Keep this member attached to the current parent while
+            # preserving its dimensional concept ID across filings.
+            parent_doc = concept_repo.collection.find_one(
+                {"_id": concept_id}, {"concept": 1, "path": 1}
+            )
+            parent_fields = parent_doc if isinstance(parent_doc, dict) else {}
+            current_parent_name = parent_fields.get("concept") or parent_concept_name
+            if existing.get("concept_id") != concept_id:
+                updates["concept_id"] = concept_id
+            if (
+                current_parent_name
+                and existing.get("concept_name") != current_parent_name
+            ):
+                updates["concept_name"] = current_parent_name
+            if (
+                current_parent_name
+                and existing.get("parent_concept") != current_parent_name
+            ):
+                updates["parent_concept"] = current_parent_name
+            if (
+                parent_fields.get("path")
+                and existing.get("parent_path") != parent_fields["path"]
+            ):
+                updates["parent_path"] = parent_fields["path"]
+            if existing.get("dimension_signature") != _signature:
+                updates["dimension_signature"] = _signature
+            # Refresh the canonical row key when the parent id has changed.
+            updates["row_key"] = row_key_str(
+                {
+                    "cik": company_cik,
+                    "form_type": form_type,
+                    "statement_type": statement_type,
+                    "period": dimension_data.get("period"),
+                    "concept": concept,
+                    "concept_id": concept_id,
+                    "concept_name": current_parent_name,
+                    "dimensions": dimension_data.get("dimensions"),
+                    "dimension_details": dimension_data.get("dimension_details"),
+                }
+            )
+            # Persist parent_header if provided (so future lookups can distinguish
+            # members under different grouping headers).
+            if parent_header and not existing.get("parent_header"):
+                updates["parent_header"] = parent_header
+            if updates:
+                concept_repo.collection.update_one(
+                    {"_id": dimensional_concept_id}, {"$set": updates}
+                )
+        else:
+            if not allow_create:
+                logger.debug(
+                    f"no-new-concept: skipping unstored dimensional concept {concept} "
+                    f"for {company_cik} {statement_type}"
+                )
+                return None
+            # Only create new dimensional concept if it doesn't exist
+            logger.debug(f"Creating new dimensional concept: {concept}")
+            dimensional_concept_id = self._create_dimensional_concept(
+                concept_id,
+                company_cik,
+                statement_type,
+                dimension_data,
+                segment_type,
+                concept,
+                form_type,
+                assigned_path=assigned_path,
+                assigned_order_key=assigned_order_key,
+                parent_header=parent_header,
+            )
+
+        # Cache the result
+        self.concept_cache[cache_key] = dimensional_concept_id
+        return dimensional_concept_id
+
+    def _coalesce_dimensional_concept_rows(
+        self,
+        concept_repo: "Any",
+        value_repo: "Any",
+        winner_id: ObjectId,
+        duplicate_rows: list[dict],
+        company_cik: str,
+    ) -> None:
+        """Merge stale-parent copies into the canonical dimensional row.
+
+        Candidates have already been matched on company, statement, member,
+        semantic parent name, grouping header, and recomputed dimension slice.
+        Move their value history before deleting duplicate concept documents;
+        same-period collisions keep the winner's value, matching the existing
+        concept-promotion policy.
+        """
+        values = value_repo.collection
+        moved = dropped = removed_rows = 0
+        winner_doc = concept_repo.collection.find_one({"_id": winner_id})
+        winner_label = clean_label((winner_doc or {}).get("label"))
+        for duplicate in duplicate_rows:
+            duplicate_id = duplicate.get("_id")
+            if not duplicate_id or duplicate_id == winner_id:
+                continue
+            dup_path = duplicate.get("path")
+            # Hard refusal: Placed concepts are structural hierarchy rows and must NEVER be deleted or coalesced!
+            if not is_polluted_path(dup_path) and dup_path not in (
+                None,
+                "",
+                "404",
+                "555",
+            ):
+                logger.warning(
+                    "Refusing to coalesce placed concept %s (path %s, label %r) into %s",
+                    duplicate_id,
+                    dup_path,
+                    duplicate.get("label"),
+                    winner_id,
+                )
+                continue
+            dup_label = clean_label(duplicate.get("label"))
+            if winner_label and dup_label and winner_label != dup_label:
+                logger.warning(
+                    "Refusing to coalesce concept %s (label %r) into %s (label %r): labels differ",
+                    duplicate_id,
+                    duplicate.get("label"),
+                    winner_id,
+                    (winner_doc or {}).get("label"),
+                )
+                continue
+            old_values = list(
+                values.find(
+                    {
+                        "$or": [
+                            {"dimensional_concept_id": duplicate_id},
+                            {"concept_id": duplicate_id},
+                        ],
+                    }
+                )
+            )
+            for value in old_values:
+                reporting_period = value.get("reporting_period") or {}
+                collision_query = {
+                    "cik": value.get("cik") or company_cik,
+                    "$or": [
+                        {"concept_id": winner_id},
+                        {"dimensional_concept_id": winner_id},
+                    ],
+                }
+                if reporting_period.get("fiscal_year") is not None:
+                    collision_query["reporting_period.fiscal_year"] = reporting_period[
+                        "fiscal_year"
+                    ]
+                if reporting_period.get("quarter") is not None:
+                    collision_query["reporting_period.quarter"] = reporting_period[
+                        "quarter"
+                    ]
+                collision = (
+                    values.find_one(collision_query)
+                    if reporting_period.get("fiscal_year") is not None
+                    else None
+                )
+                if collision and collision.get("_id") != value.get("_id"):
+                    values.delete_one({"_id": value["_id"]})
+                    dropped += 1
+                else:
+                    try:
+                        values.update_one(
+                            {"_id": value["_id"]},
+                            {
+                                "$set": {
+                                    "concept_id": winner_id,
+                                },
+                                "$unset": {
+                                    "dimensional_concept_id": "",
+                                },
+                            },
+                        )
+                        moved += 1
+                    except runtime().duplicate_key_error:
+                        values.delete_one({"_id": value["_id"]})
+                        dropped += 1
+
+            # Safety check: do NOT delete if any value still references duplicate_id
+            count_fn = getattr(values, "count_documents", None)
+            remaining_vals = (
+                count_fn(
+                    {
+                        "$or": [
+                            {"concept_id": duplicate_id},
+                            {"dimensional_concept_id": duplicate_id},
+                        ]
+                    }
+                )
+                if callable(count_fn)
+                else 0
+            )
+            if isinstance(remaining_vals, int) and remaining_vals > 0:
+                logger.error(
+                    "Refusing to delete concept %s because %s value(s) still point to it!",
+                    duplicate_id,
+                    remaining_vals,
+                )
+            else:
+                deleted = concept_repo.collection.delete_one({"_id": duplicate_id})
+                removed_rows += bool(getattr(deleted, "deleted_count", 0))
+
+        if removed_rows:
+            logger.warning(
+                "Coalesced %s duplicate dimensional row(s) for CIK %s into %s "
+                "(moved %s values, dropped %s same-period duplicate values)",
+                removed_rows,
+                company_cik,
+                winner_id,
+                moved,
+                dropped,
+            )
+
+    def _create_dimensional_concept(
+        self,
+        concept_id: ObjectId,
+        company_cik: str,
+        statement_type: str,
+        dimension_data: dict,
+        segment_type: str,
+        concept: str,
+        form_type: str = "10-K",
+        assigned_path: Optional[str] = None,
+        assigned_order_key: Optional[str] = None,
+        parent_header: Optional[str] = None,
+    ) -> ObjectId:
+        """Create a new dimensional concept document using the appropriate repository based on form type."""
+        # Get the appropriate concept repository based on form type
+        concept_repo = self._get_concept_repo_by_form_type(form_type)
+
+        # Get parent concept to fetch its path
+        parent_concept = concept_repo.collection.find_one({"_id": concept_id})
+        parent_concept_path = parent_concept.get("path", "") if parent_concept else ""
+
+        # The hierarchy agent owns placement.  Use ONLY the agent-provided
+        # path/order_key — never invent one deterministically.  An unresolved
+        # member is left unplaced (None); the agent's check_hierarchy() critic
+        # reports it so it is fixed before finalize.
+        path = assigned_path
+        order_key = assigned_order_key
+
+        # Create base dimensional concept document using ConceptDocument with dimension_concept=True
+        dimensional_concept_doc = ConceptDocument(
+            company_cik=company_cik,
+            statement_type=statement_type,
+            concept=concept,
+            form_type=form_type,  # Add form_type to dimensional concepts
+            path=path,
+            order_key=order_key,
+            dimension_concept=True,
+            concept_id=concept_id,  # Store parent concept ID (use correct field name in ConceptDocument)
+            segment_type=segment_type,
+        )
+
+        # Extract member_label as label and member_qname as concept from source database
+        dimension_details = dimension_data.get("dimension_details", {})
+
+        # For multi-axis facts (e.g. ConsolidationItemsAxis + StatementBusinessSegmentsAxis),
+        # the `concept` parameter was already correctly identified by _determine_segment_info
+        # as the semantically meaningful member (e.g. aapl:AmericasSegmentMember).
+        # We must find the axis whose member_qname MATCHES `concept` so we use the right label,
+        # rather than blindly taking the first axis (which may be a consolidation/wrapper axis).
+        def _find_primary_axis_details() -> dict:
+            """Return the dimension_details entry whose member_qname matches `concept` (or the last component of a composite concept)."""
+            target_members = [concept]
+            if "_" in concept:
+                target_members.append(concept.split("_")[-1])
+            for target in target_members:
+                for _ax, _details in dimension_details.items():
+                    if (
+                        isinstance(_details, dict)
+                        and _details.get("member_qname") == target
+                    ):
+                        return _details
+            # Fallback: return first axis details that has a member_qname
+            for _ax, _details in dimension_details.items():
+                if isinstance(_details, dict) and "member_qname" in _details:
+                    return _details
+            return {}
+
+        primary_axis_details = _find_primary_axis_details()
+
+        # Use label from the primary (semantically correct) axis
+        if primary_axis_details.get("member_label"):
+            dimensional_concept_doc.label = primary_axis_details["member_label"]
+        elif primary_axis_details.get("member_local_name"):
+            dimensional_concept_doc.label = primary_axis_details["member_local_name"]
+        elif "fact_label" in dimension_data:
+            dimensional_concept_doc.label = dimension_data["fact_label"]
+        elif "label" in dimension_data:
+            dimensional_concept_doc.label = dimension_data["label"]
+
+        # For typed-date concepts the member has no label at all; build one from
+        # the fact label (e.g. "Revenue, Remaining Performance Obligation, Percentage")
+        # and the date qualifier so the UI shows something meaningful.
+        if not dimensional_concept_doc.label:
+            import re as _re2
+
+            _date_match = _re2.search(
+                r"(\d{4}-\d{2}-\d{2})$", dimensional_concept_doc.concept or ""
+            )
+            if _date_match:
+                date_str = _date_match.group(1)
+                base_label = (
+                    dimension_data.get("fact_label")
+                    or dimension_data.get("label")
+                    or "Revenue Remaining Performance Obligation"
+                )
+                dimensional_concept_doc.label = f"{base_label} ({date_str})"
+
+        # The `concept` parameter is already correct — do NOT overwrite it from dimension_details,
+        # which would pick the wrong axis for dual-axis facts (regression fix).
+
+        # Labels come straight from the taxonomy linkbase and carry XBRL
+        # presentation tags ("Rest Of World [Member]", "Rest of Asia Pacific
+        # Segment [Member]").  Clean them before the row is written.
+        if not dimensional_concept_doc.label and concept:
+            import re as _re3
+
+            local_name = str(concept).split(":")[-1]
+            if local_name.endswith("Member"):
+                local_name = local_name[:-6]
+            dimensional_concept_doc.label = _re3.sub(
+                r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])",
+                " ",
+                local_name,
+            ).strip()
+        if dimensional_concept_doc.label:
+            dimensional_concept_doc.label = clean_label(dimensional_concept_doc.label)
+
+        # Store new dimensional data fields
+        dimensional_fields = {
+            "context_id": dimension_data.get("context_id"),
+            "unit_id": dimension_data.get("unit_id"),
+            "period": dimension_data.get("period"),
+            "concept_name": dimension_data.get("concept_name"),
+            "fact_label": dimension_data.get("fact_label"),
+            "dimensions": dimension_data.get("dimensions"),
+            "dimension_details": dimension_data.get("dimension_details"),
+        }
+
+        # Set only non-null new fields
+        for field_name, field_value in dimensional_fields.items():
+            if field_value is not None:
+                setattr(dimensional_concept_doc, field_name, field_value)
+
+        # Parent linkage + canonical identity.  The member name alone cannot
+        # identify this row (the same member is a child of Revenues and of
+        # CostOfRevenue), so stamp the parent and the full identity here — the
+        # hierarchy layer reads both back and must never have to guess a parent
+        # from the concept name.
+        dimensional_concept_doc.parent_concept = (
+            parent_concept.get("concept") if parent_concept else None
+        ) or dimension_data.get("concept_name")
+        dimensional_concept_doc.parent_path = parent_concept_path or None
+        # Stamp parent_header so dim members under custom grouping headers
+        # are identifiable as distinct from bare members under the same parent.
+        if parent_header:
+            dimensional_concept_doc.parent_header = parent_header
+        dimensional_concept_doc.dimension_signature = _dim_sig(
+            dimension_data.get("dimensions"), dimension_data.get("dimension_details")
+        )
+        dimensional_concept_doc.row_key = row_key_str(
+            {
+                "cik": company_cik,
+                "form_type": form_type,
+                "statement_type": statement_type,
+                "period": dimension_data.get("period"),
+                "concept": concept,
+                "concept_id": concept_id,
+                "concept_name": dimension_data.get("concept_name"),
+                "dimensions": dimension_data.get("dimensions"),
+                "dimension_details": dimension_data.get("dimension_details"),
+            }
+        )
+
+        # Use the appropriate repository for insertion with duplicate prevention
+        duplicate_manager = DuplicatePreventionManager(self.config, concept_repo)
+        dimensional_concept_id = duplicate_manager.safe_insert_concept(
+            dimensional_concept_doc
+        )
+
+        if dimensional_concept_id is None:
+            # Fallback to finding existing with enhanced parameters
+            context_id = dimension_data.get("context_id")
+            existing = concept_repo.find_dimensional_existing(
+                company_cik,
+                statement_type,
+                segment_type,
+                concept,
+                concept_id,
+                context_id,
+            )
+            if existing:
+                logger.warning(
+                    f"Using existing dimensional concept for {concept} (parent: {concept_id}, context: {context_id})"
+                )
+                dimensional_concept_id = existing["_id"]
+            else:
+                raise ValueError(
+                    f"Failed to create dimensional concept: {segment_type} - {concept}"
+                )
+
+        # Log creation with original concept if available
+        original_concept = dimension_data.get("concept_name", concept)
+        logger.debug(
+            f"Created dimensional concept: {segment_type} - {original_concept} (path: {path}, order: {order_key})"
+        )
+        return dimensional_concept_id

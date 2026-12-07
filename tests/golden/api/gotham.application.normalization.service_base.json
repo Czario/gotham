@@ -1,0 +1,12 @@
+{
+  "DimensionalConceptInfo": {
+    "init": "(parent_concept: ForwardRef('str'), segment_type: ForwardRef('str'), concept: ForwardRef('str'))",
+    "kind": "class",
+    "methods": {}
+  },
+  "ServiceMixinBase": {
+    "init": "()",
+    "kind": "class",
+    "methods": {}
+  }
+}

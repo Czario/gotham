@@ -9,6 +9,20 @@ One entry per decision: date, decision, reason, alternatives considered.
 The owner asked for the Stage 7 standard: every `.importlinter` ignore list
 empty, and `sec_scraper.py` and `normalization/service.py` split.
 
+**D-144. `normalization/service.py` split by responsibility. No behavior
+change.** `FinancialNormalizationService` (4,500 lines) keeps construction,
+repository selection and the batch sync. Seven mixins hold the rest:
+`service_bundle` (build a bundle, no writes), `service_persist`,
+`service_concepts`, `service_dimensions`, `service_segments`,
+`service_values`, `service_restatement`; shared constants and the one logger
+name are in `service_base`. All 49 methods moved once; an AST comparison
+shows them identical except two function-level imports ruff re-sorted. Ruff
+and basedpyright baseline entries moved with the code (one no longer
+applies). The batch sync gained tests, so `service.py` stays above its old
+floor. Same pattern as the parser split (D-139). Alternative: separate
+collaborator classes; they share the repositories, caches and each other's
+methods, so that would be a redesign, not a move.
+
 **D-143. Normalization behind `NormalizationRuntime`; no import exemptions
 left.** `application/normalization/runtime.py`: connection, repository and
 tracker factories, the store's duplicate-key error type, SEC User-Agent, the

@@ -494,15 +494,35 @@
                 }
             }
         ],
-        "./src/gotham/application/normalization/service.py": [
+        "./src/gotham/application/normalization/service_concepts.py": [
             {
-                "code": "reportOptionalMemberAccess",
+                "code": "reportReturnType",
                 "range": {
-                    "startColumn": 22,
-                    "endColumn": 32,
+                    "startColumn": 19,
+                    "endColumn": 23,
                     "lineCount": 1
                 }
             },
+            {
+                "code": "reportReturnType",
+                "range": {
+                    "startColumn": 19,
+                    "endColumn": 23,
+                    "lineCount": 1
+                }
+            }
+        ],
+        "./src/gotham/application/normalization/service_dimensions.py": [
+            {
+                "code": "reportArgumentType",
+                "range": {
+                    "startColumn": 16,
+                    "endColumn": 21,
+                    "lineCount": 10
+                }
+            }
+        ],
+        "./src/gotham/application/normalization/service_persist.py": [
             {
                 "code": "reportArgumentType",
                 "range": {
@@ -550,23 +570,9 @@
                     "endColumn": 40,
                     "lineCount": 1
                 }
-            },
-            {
-                "code": "reportReturnType",
-                "range": {
-                    "startColumn": 19,
-                    "endColumn": 23,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportReturnType",
-                "range": {
-                    "startColumn": 19,
-                    "endColumn": 23,
-                    "lineCount": 1
-                }
-            },
+            }
+        ],
+        "./src/gotham/application/normalization/service_restatement.py": [
             {
                 "code": "reportOptionalMemberAccess",
                 "range": {
@@ -574,21 +580,15 @@
                     "endColumn": 22,
                     "lineCount": 1
                 }
-            },
+            }
+        ],
+        "./src/gotham/application/normalization/service_values.py": [
             {
                 "code": "reportAttributeAccessIssue",
                 "range": {
                     "startColumn": 47,
                     "endColumn": 50,
                     "lineCount": 1
-                }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 16,
-                    "endColumn": 21,
-                    "lineCount": 10
                 }
             },
             {

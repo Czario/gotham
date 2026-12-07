@@ -59,7 +59,15 @@
     "src/gotham/application/normalization/restatements/evidence.py": 86.8,
     "src/gotham/application/normalization/restatements/revision_tracker.py": 88.7,
     "src/gotham/application/normalization/runtime.py": 100.0,
-    "src/gotham/application/normalization/service.py": 56.3,
+    "src/gotham/application/normalization/service.py": 99.1,
+    "src/gotham/application/normalization/service_base.py": 100.0,
+    "src/gotham/application/normalization/service_bundle.py": 72.2,
+    "src/gotham/application/normalization/service_concepts.py": 82.5,
+    "src/gotham/application/normalization/service_dimensions.py": 59.2,
+    "src/gotham/application/normalization/service_persist.py": 49.0,
+    "src/gotham/application/normalization/service_restatement.py": 62.9,
+    "src/gotham/application/normalization/service_segments.py": 43.8,
+    "src/gotham/application/normalization/service_values.py": 68.3,
     "src/gotham/application/ports.py": 100.0,
     "src/gotham/application/reporting/run_records.py": 100.0,
     "src/gotham/application/reporting/run_report.py": 93.8,
@@ -131,7 +139,7 @@
     "src/gotham/harness/tracing/context.py": 100.0,
     "src/gotham/harness/tracing/failures.py": 100.0,
     "src/gotham/harness/tracing/hooks.py": 95.2,
-    "src/gotham/harness/tracing/progress.py": 22.1,
+    "src/gotham/harness/tracing/progress.py": 33.8,
     "src/gotham/harness/tracing/redaction.py": 97.7,
     "src/gotham/harness/tracing/status.py": 84.4,
     "src/gotham/harness/tracing/transcripts.py": 96.4,
@@ -220,5 +228,5 @@
     "src/gotham/interface/workers/run_all.py": 78.6,
     "src/gotham/interface/workers/xbrl_worker.py": 82.2
   },
-  "total": 73.2
+  "total": 73.8
 }
