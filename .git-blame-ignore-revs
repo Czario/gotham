@@ -1,4 +1,4 @@
 # Formatting-only commits, skipped by `git blame` (git config blame.ignoreRevsFile .git-blame-ignore-revs).
 
 # style: format the whole repository with ruff (decisions D-24)
-29b364c6873bd94fa1bdd916e43440ab5287d954
+85f2bbace4b1c4efb52a42902b891891661fdd1c

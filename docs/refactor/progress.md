@@ -34,22 +34,22 @@ Everything left except Stage 6. Owner decisions in D-128. Order and status:
 
 | Step | Status | Commit | Decision |
 |---|---|---|---|
-| Dead code / deps (deptry, vulture) | done | `5e01eb8` | D-129 |
-| F12 hierarchy step↔tools cycle | done | `4130950` | D-130 |
-| KB-27 one shared SEC rate limiter | done | `705a6c7` | D-131 |
-| F8 one Mongo client factory, one SEC User-Agent default | done (run_report → F2) | `504f7d7` | D-132 |
-| D3 / SH-1 tighten the HTML-recovered gate path | done | `8c9ee7b` | D-133 |
-| D6 verified derivation (deaccumulated / Q4) + the 8 KB-2 tests | done; quarantine empty | `de6882c` | D-134 |
-| C8c resume ledger behind ADK session service | done | `bb66ac9` | D-135 |
-| F2 application → ports; import-linter exemptions down | part 1: reporting, guidance, company_profile (137 → 125) `a6827bd`; part 2: evidence, status log, progress (125 → 119); rest recorded as follow-up (owner) | `a6827bd`, `f377084` | D-137, D-138 |
-| F10 split the god files | `xbrl/parser.py` split (4,038 → 620 lines + 4 mixins); `sec_scraper.py`, `normalization/service.py` recorded as follow-up (owner) | `f04ba11` | D-139 |
-| Record D5 / SEC-6b as kept behavior | done | `a95d7f6` | D-136 |
+| Dead code / deps (deptry, vulture) | done | `f013a9d` | D-129 |
+| F12 hierarchy step↔tools cycle | done | `93d2f94` | D-130 |
+| KB-27 one shared SEC rate limiter | done | `ea9bd17` | D-131 |
+| F8 one Mongo client factory, one SEC User-Agent default | done (run_report → F2) | `43a5cd0` | D-132 |
+| D3 / SH-1 tighten the HTML-recovered gate path | done | `9e23826` | D-133 |
+| D6 verified derivation (deaccumulated / Q4) + the 8 KB-2 tests | done; quarantine empty | `ba80122` | D-134 |
+| C8c resume ledger behind ADK session service | done | `9281571` | D-135 |
+| F2 application → ports; import-linter exemptions down | part 1: reporting, guidance, company_profile (137 → 125) `bbc5bea`; part 2: evidence, status log, progress (125 → 119); rest recorded as follow-up (owner) | `bbc5bea`, `2d0f8ec` | D-137, D-138 |
+| F10 split the god files | `xbrl/parser.py` split (4,038 → 620 lines + 4 mixins); `sec_scraper.py`, `normalization/service.py` recorded as follow-up (owner) | `bd01d92` | D-139 |
+| Record D5 / SEC-6b as kept behavior | done | `27a7cec` | D-136 |
 
 Exemption counts: the "137 → 125 → 119" in D-137/D-138 count `.importlinter`
 lines. Import-linter's own count is **146 → 126 ignored imports**
 (layers 64, ports 60, pipelines 2).
 
-Last gate (after `f04ba11`): `make check: OK`; hermetic 2598 passed, 3
+Last gate (after `bd01d92`): `make check: OK`; hermetic 2598 passed, 3
 skipped, 0 xfailed (quarantine empty); TOTAL 72.4% (floor 72.4%);
 import-linter 5 kept (126 ignored imports); integration 54 passed, 2
 skipped; e2e 19 passed; pip-audit clean; `make eval` 5 passed. Nothing
@@ -76,19 +76,19 @@ F12. One commit per fix, `make check: OK` after each (outcomes in
 
 | Finding | Commit | Decision |
 |---|---|---|
-| F1 combined worker starts | `efe96ed` | D-117 |
-| F4 root shims, `run_tests.py`, packaging | `d39a51c` | D-118 |
-| F11 filings CLI `.env` | `fa62d8e` | D-119 |
-| F9 dependencies | `91b8039` | D-120 |
-| F7 dead code | `a3fa44a` | D-121 (corrected in D-122) |
-| F3a taxonomy lookup + 42 MB data deleted | `5f2b320` | D-122 |
-| F3b processing tracker → storage layer | `11b4700` | D-123 |
-| F3c `earnings_agents/` deleted | `34ece9d` | D-124 |
-| F3d `normalization/` folded in, package removed | `0afbba7` | D-125 |
-| F6 15 KB-1/KB-3 tests unquarantined | `33d1792` | D-126 |
-| F5 agent docs | `384554d` | D-127 |
+| F1 combined worker starts | `0a8fa3b` | D-117 |
+| F4 root shims, `run_tests.py`, packaging | `511ce3c` | D-118 |
+| F11 filings CLI `.env` | `0f74888` | D-119 |
+| F9 dependencies | `ba279d5` | D-120 |
+| F7 dead code | `f9476be` | D-121 (corrected in D-122) |
+| F3a taxonomy lookup + 42 MB data deleted | `f8c2a87` | D-122 |
+| F3b processing tracker → storage layer | `cdcce66` | D-123 |
+| F3c `earnings_agents/` deleted | `4fd1a78` | D-124 |
+| F3d `normalization/` folded in, package removed | `23dc401` | D-125 |
+| F6 15 KB-1/KB-3 tests unquarantined | `55a50c1` | D-126 |
+| F5 agent docs | `268fa10` | D-127 |
 
-Last gate (after `384554d`): `make check: OK`; hermetic 2514 passed, 3 skipped,
+Last gate (after `268fa10`): `make check: OK`; hermetic 2514 passed, 3 skipped,
 8 xfailed (the KB-2 tests, waiting on D6); TOTAL coverage 68.6% (floor 68.6%);
 integration 54 passed, 2 skipped; e2e 19 passed; `make eval` 5 passed.
 Nothing pushed. Before any push, the owner must rotate the DeepSeek key that
@@ -119,59 +119,59 @@ gate fails closed since SH-2/SH-3) and stopped Docker; restored with
 
 | Item | Before → after | Decision | Commit |
 |---|---|---|---|
-| SEC-3 (KB-8) | queue-supplied upload id joined unchecked, file read and deleted → `<uuid>.pdf` only, resolved path jailed, bad id dead-lettered | D-71 | `fb8e756` |
-| SEC-2 | URLs fetched with no scheme/host/IP rule, redirects unchecked, no size cap, `"sec.gov" in url` → https + public addresses only (optional host allow list), every hop checked, curl pinned, browser route guard, 50 MB cap | D-72 | `2a7a332` |
-| FA-1 | `--fix-hierarchy` applied LLM merges (deleting values) and overwrote placements unchecked → dry run by default; `--apply` writes only a validated plan after a backup; restore function | D-73 | `dd53b65` |
-| FA-2 | hierarchy step deleted polluted rows before the gate and swallowed errors; failed read seeded a fresh tree → deletions recorded and done in persist only for allowed statements, reported; failed read raises to the degraded path | D-74 | `675b8e5` |
-| EA-3 / EA-4 (KB-9, KB-10) | earnings limiter deadlocked on an oversize request; `LLM_CACHE=1` broke every earnings agent loop → one limiter behaviour, one tool-capable cache wrapper | D-75 | `fe3a5c0` |
-| HAR-3 (KB-18) | overflow became a plain provider error and the earnings worker retried it → `AgentContextOverflowError`, non-retryable, dead-lettered | D-76 | `e9ea7ea` |
-| FA-3 (KB-21) | filings workflows kept one ADK session per run forever → session deleted after every run; option removed | D-77 | `6656cd2` |
-| SH-2 | static HTML silently rendered in an unsandboxed Chromium as root / on sandbox failure → `REQUIRE_CHROMIUM_SANDBOX` (default on): no fallback, startup aborts | D-78 | `e3a45e1` |
-| SH-3 | Chromium unable to start only logged at startup, then every value withheld → probe raises and startup stops; `withheld_ratio` in the receipt, ERROR above 50% | D-79 | `f6e451b` |
-| OBS-1 | no token/latency/cost/model tracking → `UsageRecord` per model call with a run id; workers store them in `llm_usage`; optional `LLM_PRICES` | D-80 | `1fef5e8` |
-| OBS-2 | prompts, replies and tool results never stored → `TranscriptRecord` per loop run (messages, tool I/O, usage, prompt hash, outcome); workers store them in `agent_transcripts` | D-81 | `181e96d` |
-| OBS-3 | failed/retried/dead-lettered jobs left no record; `earnings-failures` read a dead collection → run record per terminal job state in `pipeline_runs` (shared run id); CLI reads it | D-82 | `0f13b45` |
+| SEC-3 (KB-8) | queue-supplied upload id joined unchecked, file read and deleted → `<uuid>.pdf` only, resolved path jailed, bad id dead-lettered | D-71 | `cb57e09` |
+| SEC-2 | URLs fetched with no scheme/host/IP rule, redirects unchecked, no size cap, `"sec.gov" in url` → https + public addresses only (optional host allow list), every hop checked, curl pinned, browser route guard, 50 MB cap | D-72 | `d61e62c` |
+| FA-1 | `--fix-hierarchy` applied LLM merges (deleting values) and overwrote placements unchecked → dry run by default; `--apply` writes only a validated plan after a backup; restore function | D-73 | `16b9c23` |
+| FA-2 | hierarchy step deleted polluted rows before the gate and swallowed errors; failed read seeded a fresh tree → deletions recorded and done in persist only for allowed statements, reported; failed read raises to the degraded path | D-74 | `b8e775d` |
+| EA-3 / EA-4 (KB-9, KB-10) | earnings limiter deadlocked on an oversize request; `LLM_CACHE=1` broke every earnings agent loop → one limiter behaviour, one tool-capable cache wrapper | D-75 | `b0513ea` |
+| HAR-3 (KB-18) | overflow became a plain provider error and the earnings worker retried it → `AgentContextOverflowError`, non-retryable, dead-lettered | D-76 | `28260e4` |
+| FA-3 (KB-21) | filings workflows kept one ADK session per run forever → session deleted after every run; option removed | D-77 | `6ca3a23` |
+| SH-2 | static HTML silently rendered in an unsandboxed Chromium as root / on sandbox failure → `REQUIRE_CHROMIUM_SANDBOX` (default on): no fallback, startup aborts | D-78 | `474636a` |
+| SH-3 | Chromium unable to start only logged at startup, then every value withheld → probe raises and startup stops; `withheld_ratio` in the receipt, ERROR above 50% | D-79 | `8cc5c9e` |
+| OBS-1 | no token/latency/cost/model tracking → `UsageRecord` per model call with a run id; workers store them in `llm_usage`; optional `LLM_PRICES` | D-80 | `3037db4` |
+| OBS-2 | prompts, replies and tool results never stored → `TranscriptRecord` per loop run (messages, tool I/O, usage, prompt hash, outcome); workers store them in `agent_transcripts` | D-81 | `8bd8e6c` |
+| OBS-3 | failed/retried/dead-lettered jobs left no record; `earnings-failures` read a dead collection → run record per terminal job state in `pipeline_runs` (shared run id); CLI reads it | D-82 | `d37efef` |
 | EVAL-1 | held: needs ≈50 real documents run live (`make eval-live`, keys, cost) and owner-labelled expected outputs; cannot be produced offline without inventing expectations. OBS-2 transcripts (`agent_transcripts`) now capture each run's inputs/replies for building cases | — | — |
-| HAR-1 | history only grew until the provider refused → token estimate + `LLM_CONTEXT_TOKENS` budget; consumed tool results stubbed oldest first; typed overflow before sending | D-83 | `1d9a915` |
-| HAR-2 | Ollama window 4096 < prompts (silent truncation) → default 32768, refused below 16384, agent budget capped to the window | D-84 | `a6a34cc` |
-| HAR-4 (KB-12) | a text reply with `{`/"finalize" ended the loop and skipped the validator; earnings recovery missed `__evidence__` → nudged to finalize; recovered JSON validated; nested-object recovery | D-85 | `ab3366b` |
-| HAR-6 | no job deadline or budget; a hung job was never recovered → `job_budget` checked before every model call and step, `JobBudgetExceededError` dead-lettered, heartbeat stops past the deadline | D-86 | `1bfd5f8` |
-| HAR-7 (KB-16) | recovery matched message substrings (429 in accession numbers; type patterns never matched; stale markers) → exception-type classification, markers cleared | D-87 | `667e268` |
-| HAR-8 | persist (deletes before writes) was retried by recovery → run once; the job retry restarts the filing | D-88 | `bd5e31a` |
-| HAR-9 | orphan guidance thread (cancelled on one route only, no join timeout, no run context) → BackgroundTask: context copy, stop event, cancel on every END, 600 s join | D-89 | `f45cb68` |
-| HAR-10 (KB-22) | hierarchy swallowed errors (deadline included) and identity check failed open → `agent_failures` records, fatal errors re-raised, agent error in plan/finding, identity fails closed (retryable) | D-90 | `4a9cb26` |
-| HAR-15a | no output cap on any request → `LLM_MAX_OUTPUT_TOKENS` (8192) on every provider path; Ollama budget reserves it | D-91 | `1d67673` |
-| HAR-15b | finalize/hierarchy/extract tools took JSON in a string → typed array/object schemas, validated before the tool runs; strings still parsed | D-92 | `fe5c352` |
-| HAR-16 | Gemini/missing model → every agent silently "no result" → ConfigError, workers refuse to start, job dead-lettered | D-93 | `1e7d64b` |
-| HAR-17 | DeepSeek reasoning_content dropped in thinking-mode tool loops → kept and sent back with the tool-calling turn | D-94 | `a826982` |
-| HAR-14 | dev cache key ignored bound tools → tools' schema digest in the key | D-95 | `cfc5cfe` |
+| HAR-1 | history only grew until the provider refused → token estimate + `LLM_CONTEXT_TOKENS` budget; consumed tool results stubbed oldest first; typed overflow before sending | D-83 | `e8843e1` |
+| HAR-2 | Ollama window 4096 < prompts (silent truncation) → default 32768, refused below 16384, agent budget capped to the window | D-84 | `80c38b2` |
+| HAR-4 (KB-12) | a text reply with `{`/"finalize" ended the loop and skipped the validator; earnings recovery missed `__evidence__` → nudged to finalize; recovered JSON validated; nested-object recovery | D-85 | `1639a80` |
+| HAR-6 | no job deadline or budget; a hung job was never recovered → `job_budget` checked before every model call and step, `JobBudgetExceededError` dead-lettered, heartbeat stops past the deadline | D-86 | `aa61899` |
+| HAR-7 (KB-16) | recovery matched message substrings (429 in accession numbers; type patterns never matched; stale markers) → exception-type classification, markers cleared | D-87 | `7e57478` |
+| HAR-8 | persist (deletes before writes) was retried by recovery → run once; the job retry restarts the filing | D-88 | `159c705` |
+| HAR-9 | orphan guidance thread (cancelled on one route only, no join timeout, no run context) → BackgroundTask: context copy, stop event, cancel on every END, 600 s join | D-89 | `ad6498c` |
+| HAR-10 (KB-22) | hierarchy swallowed errors (deadline included) and identity check failed open → `agent_failures` records, fatal errors re-raised, agent error in plan/finding, identity fails closed (retryable) | D-90 | `2d10a80` |
+| HAR-15a | no output cap on any request → `LLM_MAX_OUTPUT_TOKENS` (8192) on every provider path; Ollama budget reserves it | D-91 | `b8728ee` |
+| HAR-15b | finalize/hierarchy/extract tools took JSON in a string → typed array/object schemas, validated before the tool runs; strings still parsed | D-92 | `421b6aa` |
+| HAR-16 | Gemini/missing model → every agent silently "no result" → ConfigError, workers refuse to start, job dead-lettered | D-93 | `b91ef90` |
+| HAR-17 | DeepSeek reasoning_content dropped in thinking-mode tool loops → kept and sent back with the tool-calling turn | D-94 | `391c9c9` |
+| HAR-14 | dev cache key ignored bound tools → tools' schema digest in the key | D-95 | `d6379f1` |
 | HAR-11 / HAR-12 / HAR-13 | **held** — prompt/context changes need live evals (with EVAL-1) | D-95 | — |
-| EA-6 (KB-14) | memory written mid-run, in the period prompt, oldest kept → staged, committed after save with provenance/expiry, `$push`/`$slice`, out of the period agent | D-96 | `e4cbfd2` |
-| SEC-1a | filer text undelimited in tool results; findings in decide's system prompt → framed untrusted results + rule; findings in the user turn | D-97 | `55839ec` |
-| SEC-1b | cited evidence lines never checked → deterministic check, `evidence_verified` + medium `evidence_not_in_source` finding | D-98 | `03b0ee4` |
-| SEC-4 | model regex in profile `grep` (ReDoS) → bounded patterns, literal fallback, 2,000-char line bound | D-99 | `909d4fe` |
-| SEC-5 | provider error bodies (may echo keys) logged, published and raised unmasked; no egress policy → one redactor (registered keys + key shapes) for loop errors and every log record; `docs/egress-policy.md` | D-100 | `ae00c41` |
-| SEC-6a | tool permission marks never checked; dead `AGENT_MODE` promised approvals → registry refuses ungranted tools (`destructive` needs an explicit run grant); flag deleted | D-101 | `758e702` |
-| CONC-1a | write phases of one company could overlap across workers/pipelines → per-company lease lock (Redis in workers, in-process default) around filings persist, earnings save and Q4; busy lock = retryable failure, nothing written | D-102 | `9d2da95` |
-| CONC-1b | hierarchy plan written over stored rows that changed after it was read → per-statement fingerprint recorded at the hierarchy read, re-checked under the lock in persist; mismatch = retryable failure, nothing written | D-103 | `06882a4` |
-| CONC-2 | thread-local hooks lost in the hierarchy pool and ADK thread; per-loop diagnostics handler cross-reported → hooks are context variables, `bind_context` at both thread hand-offs, one shared reference-counted diagnostics handler | D-104 | `7716a8f` |
-| CONC-3 | ledgers appended under a thread lock only; resume index cached per process and keyed by accession only → locked O_APPEND line writes, index reads new complete lines each query, `resume_version` (pipeline source digest) required for a skip | D-105 | `9df992f` |
-| CONC-4 | unlocked ticker-map load published before the Mongo overrides (wrong CIK for a concurrent reader); fixed retry sleep → locked load published when complete; retry delay doubles per attempt (cap 300 s, ±20% jitter) | D-106 | `66986fe` |
-| OBS-4 | audit.jsonl unrotated; curl trace at INFO; status loggers missing from the run log → locked size rotation (50 MB x 5), trace at DEBUG, status records handed to root file handlers | D-107 | `95b57e8` |
-| OBS-5 | no tracing; ADK spans had no provider → `OTEL_TRACING=1` installs a provider writing JSON-lines spans (`OTEL_TRACES_FILE`); `gotham.job` span per job with ADK spans nested; OTLP exporter TODO (cloud stage) | D-108 | `4584199` |
-| FA-5 (KB-20) | 9 phantom flags (env.example / Settings / config exports read by nothing) → deleted; KB-20 test fixed to scan real code | D-109 | `c925197` |
-| EVAL-2 | tests kept dead code alive → 11 dead functions/constants deleted with their tests (25 test-only names reviewed; ports, errors, accessors, entry point and SecHttpClient kept with reasons); live parsers gained tests so no floor dropped | D-110 | `cc5c77c` |
-| KB-6 | scraper dedup/--replace collections hard-coded to `normalize_data` while writes go to `DATABASE_NAME` → both use `DATABASE_NAME` | D-111 | `4899f38` |
-| KB-11 | amended 10-Q got no quarter → 10-Q/A treated as 10-Q | D-112 | e16d00a |
-| KB-17 | calculator returned a ParenExpr AttributeError → names the unsupported expression | D-113 | 8cd456a |
-| KB-19 | invalid statement leaked job settings to the next job → validated before the app is changed | D-114 | 9d9ff55 |
-| KB-23 | SEC requests ignored SEC_USER_AGENT → every SEC request site uses it (caller defaults kept when unset) | D-115 | ce7b603 |
-| KB-24 | 12 undefined names (NameError/UnboundLocalError) → fixed or dead code deleted; F821/F823 out of the ruff baseline | D-116 | `8069941` |
+| EA-6 (KB-14) | memory written mid-run, in the period prompt, oldest kept → staged, committed after save with provenance/expiry, `$push`/`$slice`, out of the period agent | D-96 | `4e48a1f` |
+| SEC-1a | filer text undelimited in tool results; findings in decide's system prompt → framed untrusted results + rule; findings in the user turn | D-97 | `1657f2f` |
+| SEC-1b | cited evidence lines never checked → deterministic check, `evidence_verified` + medium `evidence_not_in_source` finding | D-98 | `9476db7` |
+| SEC-4 | model regex in profile `grep` (ReDoS) → bounded patterns, literal fallback, 2,000-char line bound | D-99 | `0e7de6f` |
+| SEC-5 | provider error bodies (may echo keys) logged, published and raised unmasked; no egress policy → one redactor (registered keys + key shapes) for loop errors and every log record; `docs/egress-policy.md` | D-100 | `f0fc645` |
+| SEC-6a | tool permission marks never checked; dead `AGENT_MODE` promised approvals → registry refuses ungranted tools (`destructive` needs an explicit run grant); flag deleted | D-101 | `79d7821` |
+| CONC-1a | write phases of one company could overlap across workers/pipelines → per-company lease lock (Redis in workers, in-process default) around filings persist, earnings save and Q4; busy lock = retryable failure, nothing written | D-102 | `4e6654b` |
+| CONC-1b | hierarchy plan written over stored rows that changed after it was read → per-statement fingerprint recorded at the hierarchy read, re-checked under the lock in persist; mismatch = retryable failure, nothing written | D-103 | `317e64f` |
+| CONC-2 | thread-local hooks lost in the hierarchy pool and ADK thread; per-loop diagnostics handler cross-reported → hooks are context variables, `bind_context` at both thread hand-offs, one shared reference-counted diagnostics handler | D-104 | `7d26bbd` |
+| CONC-3 | ledgers appended under a thread lock only; resume index cached per process and keyed by accession only → locked O_APPEND line writes, index reads new complete lines each query, `resume_version` (pipeline source digest) required for a skip | D-105 | `79896e4` |
+| CONC-4 | unlocked ticker-map load published before the Mongo overrides (wrong CIK for a concurrent reader); fixed retry sleep → locked load published when complete; retry delay doubles per attempt (cap 300 s, ±20% jitter) | D-106 | `002ee44` |
+| OBS-4 | audit.jsonl unrotated; curl trace at INFO; status loggers missing from the run log → locked size rotation (50 MB x 5), trace at DEBUG, status records handed to root file handlers | D-107 | `9c46ff4` |
+| OBS-5 | no tracing; ADK spans had no provider → `OTEL_TRACING=1` installs a provider writing JSON-lines spans (`OTEL_TRACES_FILE`); `gotham.job` span per job with ADK spans nested; OTLP exporter TODO (cloud stage) | D-108 | `8403380` |
+| FA-5 (KB-20) | 9 phantom flags (env.example / Settings / config exports read by nothing) → deleted; KB-20 test fixed to scan real code | D-109 | `9274989` |
+| EVAL-2 | tests kept dead code alive → 11 dead functions/constants deleted with their tests (25 test-only names reviewed; ports, errors, accessors, entry point and SecHttpClient kept with reasons); live parsers gained tests so no floor dropped | D-110 | `6269342` |
+| KB-6 | scraper dedup/--replace collections hard-coded to `normalize_data` while writes go to `DATABASE_NAME` → both use `DATABASE_NAME` | D-111 | `b7cd738` |
+| KB-11 | amended 10-Q got no quarter → 10-Q/A treated as 10-Q | D-112 | 7bf4250 |
+| KB-17 | calculator returned a ParenExpr AttributeError → names the unsupported expression | D-113 | 6004d87 |
+| KB-19 | invalid statement leaked job settings to the next job → validated before the app is changed | D-114 | 5058426 |
+| KB-23 | SEC requests ignored SEC_USER_AGENT → every SEC request site uses it (caller defaults kept when unset) | D-115 | e32d3a6 |
+| KB-24 | 12 undefined names (NameError/UnboundLocalError) → fixed or dead code deleted; F821/F823 out of the ruff baseline | D-116 | `fcbde5c` |
 | SEC-6b | concept promotions hard-delete a concept row in every run, no approval → **held: owner decision** (default on, or approval required) | — | — |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 
 **Stage 5 STOP (2026-12-07).** All items not held are committed. Last gate at
-`8069941`: `make check: OK` (unit 2489 passed, 3 skipped, 23 xfailed;
+`fcbde5c`: `make check: OK` (unit 2489 passed, 3 skipped, 23 xfailed;
 coverage 67.1% ≥ floor; import-linter 5 kept; integration 58 passed, 2
 skipped; e2e 19 passed; audit/semgrep/gitleaks passed); `make eval` 5 passed.
 Waiting for the owner:
@@ -246,7 +246,7 @@ Go-ahead for C6 given by the owner ("complete implementation as planned").
 documented `# nosemgrep` comments added); no coverage floor lowered; no test
 skipped or xfailed; C1 config values identical under 4 env profiles; C4 close
 semantics; S3.16 deletions had no live importers. Problems found:
-- Gate red at 7dc9d9d (total 59.6% < 60.0%, 5 files below floor).
+- Gate red at 4e078ec (total 59.6% < 60.0%, 5 files below floor).
 - F7: C5 regression in the earnings chat fallback (D-45).
 - F2: C1 left env reads in 5 application modules (TEMPORARY_EXCEPTIONS "→ C1").
 - F5: C2 logging bootstrap has no per-entry-point handler test; F8: C2/C3
@@ -256,7 +256,7 @@ semantics; S3.16 deletions had no live importers. Problems found:
   builds its own limiter instead of checking the production one.
 
 **Done:**
-- `480903d` gate green again with characterization tests (floors untouched);
+- `a4f45e7` gate green again with characterization tests (floors untouched);
   de-flaked a retry test that recorded another thread's `time.sleep` calls.
 - F7 fixed with a failing test first (D-45).
 - F9 fixed: EDGAR keeps its own `EDGAR_RATE_LIMIT` bucket (D-46, KB-27).
@@ -721,7 +721,7 @@ passed, 2 skipped; e2e 18 passed; pip-audit no new advisories; gitleaks passed.
 - Tooling first: `make move` (`tools/quality/move.py`) does the `git mv`, writes
   the alias stub, re-keys the ruff/basedpyright/coverage ratchets, rewrites
   production importers to the new path and re-wraps them. Coverage floors are
-  per file (185 files). The whole repo was formatted once (`3c83d26`, listed in
+  per file (185 files). The whole repo was formatted once (`85f2bba`, listed in
   `.git-blame-ignore-revs`; formatting only, proven by AST comparison).
 - Moved (code identical except 3 relative-import lines):
   `cli/forms.py` → `domain/forms.py`; `utilities/helpers/period_utils.py` →
