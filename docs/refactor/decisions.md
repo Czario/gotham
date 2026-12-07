@@ -9,6 +9,37 @@ One entry per decision: date, decision, reason, alternatives considered.
 The owner asked to finish everything left except Stage 6 (cloud), and answered
 the held decisions:
 
+**D-133. D3 / SH-1: one strict gate path for values with no iXBRL fact id.
+Behavior change (fewer values verified).** Before: an item whose
+self-declared `source` was one of three HTML-agent names went to
+`verify_rendered_table_cell`, which matched labels fuzzily, tried the scales
+1, 1000 and 1e6 when none was declared (and also 1 when one was), checked the
+column year only when the header had one, returned the first match, and for
+cost concepts kept a negative sign from the input. Any other item with no
+`fact_id` failed. After (owner D3: "tighten it"): every item with no
+`fact_id` takes that path, whatever `source` says (`_HTML_RECOVERED_SOURCES`
+deleted), and is verified only when
+
+- exactly one visible cell matches; an exact label is preferred over a fuzzy
+  one, and two matching cells are rejected as ambiguous;
+- the cell's column header names a year of the reporting period (end year or
+  fiscal year); no reporting period, or no year in the header, is a rejection;
+- the value equals the cell at the declared scale only (table header, then
+  document); no declaration means the number as written;
+- the sign is the cell's (parentheses or minus); `_COST_EXPENSE_CONCEPTS`
+  deleted;
+- no other claim used the cell: the verifier records cell → (concept, label,
+  value); the same claim again (a retry) is allowed, a different one is
+  rejected, and cells used by other claims are left out before the
+  uniqueness check.
+
+Effect: some HTML-recovered breakdown values that passed before are now
+withheld (ambiguous, a column without a year, an undeclared scale, or a
+reused cell), and an item from another source with no fact id can now pass
+on the same strict evidence. Tests: `tests/unit/agent/test_sh1_html_recovered_gate.py`.
+Alternative: retire the path (rejected by the owner: it would withhold every
+untagged segment breakdown).
+
 **D-132. F8: one Mongo client factory, one SEC User-Agent default. Behavior
 change (default User-Agent only).** Every `MongoClient(...)` built outside
 `storage/mongo/client.py` (CLI `earnings` and `sec_scraper`, both workers and
