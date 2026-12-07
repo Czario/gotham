@@ -1,0 +1,32 @@
+{
+  "GuidanceRuntime": {
+    "init": "(settings: 'GuidanceSettings', mda_provider: 'Callable[[dict], Optional[str]]') -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "GuidanceSettings": {
+    "init": "(*args, **kwargs)",
+    "kind": "class",
+    "methods": {}
+  },
+  "configure_guidance": {
+    "kind": "function",
+    "signature": "(runtime: 'GuidanceRuntime') -> 'None'"
+  },
+  "filing_currency": {
+    "kind": "function",
+    "signature": "(bundles: 'Iterable[Any]') -> 'str'"
+  },
+  "filing_period": {
+    "kind": "function",
+    "signature": "(state: 'dict') -> 'Optional[DetectedPeriod]'"
+  },
+  "make_guidance_extract_node": {
+    "kind": "function",
+    "signature": "(*, chat_llm: 'Any' = None, mda_provider: 'Optional[Callable[[dict], Optional[str]]]' = None, on_event: 'Any' = None, force_enabled: 'bool' = False) -> 'Callable[[dict], dict]'"
+  },
+  "normalize_guidance_records": {
+    "kind": "function",
+    "signature": "(raw_records: 'Any', filing_period: 'Any', doc_currency: 'str | None' = None, *, max_records: 'int' = 15) -> 'tuple[list[dict[str, Any]], list[str]]'"
+  }
+}

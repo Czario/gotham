@@ -190,6 +190,9 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> None:
+    from gotham.interface.composition import install_runtime
+
+    install_runtime()  # D-140: adapters behind the application's ports
     args = _build_parser().parse_args(argv)
 
     if args.fiscal_quarter is not None and args.fiscal_year is None:

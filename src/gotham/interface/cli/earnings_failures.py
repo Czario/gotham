@@ -101,6 +101,9 @@ def _default_store() -> Any:
 
 
 def main(argv: list[str] | None = None, *, store: Any = None) -> None:
+    from gotham.interface.composition import install_runtime
+
+    install_runtime()  # D-140: adapters behind the application's ports
     args = _parse_args(argv)
     query = _build_query(args)
 

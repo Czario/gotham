@@ -13,6 +13,14 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 
+#: Description of the terminal ``finalize_*`` tool when a caller gives none;
+#: each pipeline passes its own contract (D-140).
+DEFAULT_FINALIZE_DESCRIPTION = (
+    "Call this when you are done. Pass a single JSON object string containing "
+    "your final result (decisions, findings, or records)."
+)
+
+
 @dataclass
 class LoopState:
     """What the engine knows about the run so far."""

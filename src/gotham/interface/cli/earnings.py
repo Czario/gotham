@@ -644,6 +644,9 @@ def _dry_run_company_parallel(args: tuple) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
+    from gotham.interface.composition import install_runtime
+
+    install_runtime()  # D-140: adapters behind the application's ports
     parser = argparse.ArgumentParser(
         description="Run the earnings scraping pipeline for one or more companies.",
         formatter_class=argparse.RawDescriptionHelpFormatter,

@@ -43,7 +43,7 @@ def test_build_guidance_only_graph_runs_only_guidance_even_when_disabled(monkeyp
             return_value={"guidance": [fake_record]},
         ),
         patch(
-            "gotham.application.filings.agents.guidance.agent.normalize_guidance_records",
+            "gotham.application.guidance.node.normalize_guidance_records",
             return_value=([fake_record], []),
         ),
         patch(

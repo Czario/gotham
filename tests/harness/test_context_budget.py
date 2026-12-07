@@ -84,15 +84,17 @@ def big(n: int) -> str:
 
 
 def _run(loop, llm, monkeypatch, context_tokens):
+    from gotham.harness.loop.model import loop_model
+
+    # the installed settings are read on each run (D-140)
+    monkeypatch.setattr(loop_model(loop).settings, "LLM_CONTEXT_TOKENS", context_tokens)
     if loop == "filings":
         from gotham.harness.loop import filings_loop as mod
 
-        monkeypatch.setattr(mod, "LLM_CONTEXT_TOKENS", context_tokens)
         return mod.run_agent_loop("S", "START", [big], chat_llm=llm, ticker="T")
     from gotham.harness.loop import earnings_loop as mod
 
     monkeypatch.setattr(mod, "build_chat_llm", lambda: llm)
-    monkeypatch.setattr(mod.config, "LLM_CONTEXT_TOKENS", context_tokens)
     return mod.run_agent_loop(
         "S",
         "START",

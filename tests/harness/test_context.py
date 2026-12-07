@@ -204,7 +204,7 @@ def test_earnings_indexer_truncates_head_first():
 
 
 def test_filings_guidance_prompt_golden():
-    from gotham.application.filings.steps.guidance import make_guidance_extract_node
+    from gotham.application.guidance.node import make_guidance_extract_node
 
     llm = ScriptedChatModel([finalize({"guidance": []}, "finalize_guidance")])
     node = make_guidance_extract_node(chat_llm=llm, force_enabled=True)

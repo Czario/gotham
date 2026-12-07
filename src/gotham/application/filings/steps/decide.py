@@ -57,7 +57,7 @@ def _ask_decision_agent(
 ) -> Any:
     """Ask the LLM judge for a write plan (returns a dict or None)."""
     from gotham.harness.loop.filings_loop import run_agent_loop
-    from gotham.application.filings.agents.guidance.prompts import (
+    from gotham.application.filings.prompts import (
         DECISION_FINALIZE_DESCRIPTION,
         decision_system_prompt_TEMPLATE,
     )

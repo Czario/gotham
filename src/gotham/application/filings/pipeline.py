@@ -28,10 +28,8 @@ from gotham.harness.orchestration.background import (
 from gotham.harness.orchestration.recovery import DEFAULT_MAX_ATTEMPTS, with_recovery
 from gotham.application.filings.steps.decide import make_decide_node
 from gotham.application.filings.steps.fetch_filing import make_fetch_filing_node
-from gotham.application.filings.steps.guidance import (
-    make_guidance_extract_node,
-    make_guidance_save_node,
-)
+from gotham.application.filings.steps.guidance import make_guidance_save_node
+from gotham.application.guidance.node import make_guidance_extract_node
 from gotham.application.filings.steps.hierarchy import make_hierarchy_agent_node
 from gotham.application.filings.steps.normalize import make_normalize_node
 from gotham.application.filings.steps.persist import make_persist_node

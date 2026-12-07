@@ -4,6 +4,21 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-07: Architecture finish (owner: "first do it, split properly"), in progress
+
+Goal: every `.importlinter` ignore list empty (Stage 7 standard), and split
+`interface/cli/sec_scraper.py` and `application/normalization/service.py`.
+Mechanism: D-140 (installed slots, `install_runtime`). One commit per step,
+`make check: OK` before each.
+
+| Step | Status | Ignored imports after (layers + ports + pipelines) |
+|---|---|---|
+| Harness loops + shared guidance node (D-140) | done | 57 + 55 + 0 = 112 |
+| Earnings runtime (config, values store, LLM, documents, backfill) | next | |
+| Filings runtime (config, guidance store, mda, gate, presentation, SEC) | todo | |
+| Normalization runtime + `service.py` split | todo | |
+| `sec_scraper.py` split | todo | |
+
 ## 2026-12-07: Completion pass (owner: "complete all"), done
 
 Everything left except Stage 6. Owner decisions in D-128. Order and status:

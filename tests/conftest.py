@@ -11,6 +11,14 @@ from unittest.mock import MagicMock, patch
 import pandas as pd
 from pathlib import Path
 
+
+def pytest_configure(config):
+    """Install the production wiring, as every entry point does (D-140)."""
+    from gotham.interface.composition import install_runtime
+
+    install_runtime()
+
+
 # ---------------------------------------------------------------------------
 # Test environment
 # ---------------------------------------------------------------------------

@@ -3958,6 +3958,9 @@ def _run_mixed_forms_cli(
 
 
 def main(argv: Optional[Sequence[str]] = None):
+    from gotham.interface.composition import install_runtime
+
+    install_runtime()  # D-140: adapters behind the application's ports
     import argparse
     from pathlib import Path
 
@@ -5189,6 +5192,9 @@ def create_load_statement_parser() -> argparse.ArgumentParser:
 
 def load_statement_cli(argv: Optional[Sequence[str]] = None) -> int:
     """Dedicated CLI entrypoint for loading a specific statement for a specific quarter."""
+    from gotham.interface.composition import install_runtime
+
+    install_runtime()  # D-140: adapters behind the application's ports
     parser = create_load_statement_parser()
     args = parser.parse_args(argv)
 

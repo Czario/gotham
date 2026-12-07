@@ -4,6 +4,39 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 <!-- Newest entries first. -->
 
+## 2026-12-07: Architecture finish (owner: "first do it, split properly")
+
+The owner asked for the Stage 7 standard: every `.importlinter` ignore list
+empty, and `sec_scraper.py` and `normalization/service.py` split.
+
+**D-140. Adapters reach application and harness code through installed slots.**
+The composition root (`interface/composition.py::install_runtime`) installs
+every adapter; every entry point (`main` of each CLI, worker and script)
+calls it first, and `tests/conftest.py` calls it in `pytest_configure`.
+`tests/unit/interface/test_runtime_install.py` checks every entry point.
+- Harness loops: `harness/loop/model.py` holds one `LoopModel` per profile
+  (`earnings`, `filings`): the settings object, read on each run, and the
+  chat-model factory. The loops no longer import infrastructure config,
+  the LLM factory or application prompts. The loops' default finalize text
+  is the generic one (`harness/loop/policies.DEFAULT_FINALIZE_DESCRIPTION`);
+  earnings extraction now passes its contract explicitly. No production
+  caller relied on the old earnings default, and the provider-request
+  goldens are unchanged.
+- Application pipelines: `application/runtime.Slot` holds one runtime per
+  pipeline. An empty slot raises `ConfigError` naming `install_runtime`.
+  This extends the `configure_company_lock` pattern (D-102).
+- Shared guidance: the guidance extraction node is used by both pipelines,
+  so it moved to `application/guidance/node.py`, with its prompts in
+  `application/guidance/prompts.py`. Its settings and MD&A source come from
+  `GuidanceRuntime`. The filings decision prompt moved to
+  `application/filings/prompts.py`. Three prompts nothing used were deleted
+  (`HIERARCHY_SYSTEM_PROMPT`, `HIERARCHY_FINALIZE_DESCRIPTION`,
+  `CONCEPT_SYSTEM_PROMPT`/`CONCEPT_FINALIZE_DESCRIPTION`). This closes the
+  earnings → filings independence edge (D-19).
+- Alternatives: constructor-inject every node (would change every node
+  signature and the graph builders); keep module-level imports and
+  relabel them (a shuffle, not a fix).
+
 ## 2026-12-07: Completion pass (owner: "complete all")
 
 The owner asked to finish everything left except Stage 6 (cloud), and answered
