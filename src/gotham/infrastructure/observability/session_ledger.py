@@ -17,6 +17,11 @@ CONC-3 (D-105): writes are process-safe (one locked ``O_APPEND`` write per
 line, ``jsonl.append_line``); the resume index reads new complete lines on
 every query, so saves by other processes count; a save counts for resume only
 when it was made by the same pipeline version (``resume_version``).
+
+C8c (D-135): the file is the store of an ADK session service
+(``jsonl_session_service.JsonlSessionService``); ``RunSession`` reads and
+writes through it, and ``session_service`` exposes it to ADK. One run is one
+ADK session (id = ``run_id``); one line is one event.
 """
 
 from __future__ import annotations
@@ -32,7 +37,10 @@ from pathlib import Path
 from typing import Any, Optional
 
 from gotham.infrastructure.config.settings import env_str
-from gotham.infrastructure.observability.jsonl import append_line, read_complete_lines
+from gotham.infrastructure.observability.jsonl import read_complete_lines
+from gotham.infrastructure.observability.jsonl_session_service import (
+    JsonlSessionService,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +84,7 @@ class RunSession:
     def __init__(self, path: str | Path):
         self.run_id = uuid.uuid4().hex
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.session_service = JsonlSessionService(self.path)
         self._lock = threading.Lock()
         # accession -> (latest status, resume version of that record)
         self._index: dict[str, tuple[str, Optional[str]]] = {}
@@ -90,9 +98,8 @@ class RunSession:
             "event": event,
             **fields,
         }
-        line = json.dumps(entry, default=str, ensure_ascii=False)
         try:
-            append_line(self.path, line)
+            self.session_service.write_record(entry)
         except OSError as exc:  # session logging is best-effort
             logger.warning("session write failed (%s): %s", self.path, exc)
         return entry
@@ -119,18 +126,7 @@ class RunSession:
 
     # ── reading ────────────────────────────────────────────────────────────
     def records(self) -> list[dict]:
-        if not self.path.is_file():
-            return []
-        out: list[dict] = []
-        for line in self.path.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                out.append(json.loads(line))
-            except json.JSONDecodeError:
-                continue
-        return out
+        return self.session_service.read_records()
 
     def _ensure_index(self) -> dict[str, tuple[str, Optional[str]]]:
         """The index, brought up to date with lines added since the last call

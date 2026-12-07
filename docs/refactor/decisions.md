@@ -9,6 +9,25 @@ One entry per decision: date, decision, reason, alternatives considered.
 The owner asked to finish everything left except Stage 6 (cloud), and answered
 the held decisions:
 
+**D-135. C8c: the run ledger behind ADK's session-service interface. No
+behavior change.** `infrastructure/observability/jsonl_session_service.py`
+adds `JsonlSessionService`, a `google.adk.sessions.BaseSessionService` whose
+store is the ledger file (`session.jsonl`). One run is one ADK session (id =
+`run_id`, app `gotham.filings`, user `ledger`); one line is one event, with
+the record in `actions.state_delta["ledger_record"]`, so `session.state`
+holds the latest record. `append_event` writes a ledger record as one line
+(`run_id` = the session id; `ts` filled in when missing); other events write
+nothing. `get_session` supports `num_recent_events` and `after_timestamp`;
+`list_sessions` returns one session per `run_id`; `delete_session` refuses,
+because the ledger is append-only. `RunSession` now reads and writes through
+`session_service.write_record` / `read_records`. The line format,
+process-safe append (CONC-3), resume index and `resume_version` rule are
+unchanged, and the existing ledger tests pass as they were; the one
+fault-injection test now patches `append_line` in the module that calls it.
+`RunSession.session_service` can be given to an ADK `Runner`. Alternative:
+ADK's `DatabaseSessionService` (rejected: it would add a database for what
+is a greppable append-only file). C8 is done.
+
 **D-134. D6: verified derivation; KB-2 and KB-7 fixed. Behavior change
 (derived values are written again, with evidence).** Before: every derived
 value was refused. `quarterly._save_period_data` (cash-flow de-accumulation)
