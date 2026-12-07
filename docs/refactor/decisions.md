@@ -8,6 +8,34 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-109. FA-5 / KB-20: the phantom kill switches are deleted. Behavior change (configuration surface).**
+Before: these were defined, exported or documented but read by nothing, so
+operators believed they had controls they did not have:
+`HIERARCHY_AGENT_ENABLED`, `CONCEPT_AGENT_ENABLED` and
+`CONCEPT_AGENT_FAILURE_POLICY` (documented in `env.example`, in no code; the
+first was also set by the hermetic test env), `AGENT_REVIEW_ENABLED`,
+`NODE_MAX_RETRIES`, `AGENT_SESSION_ENABLED`, `AGENT_BATCH_RESUME`,
+`AGENT_AUDIT_DIR` (Settings fields exported by `config.filings`, never
+read), and `MEMORY_ENABLED` exported by `config.filings` (filings has no
+memory). `AGENT_MODE` was already deleted in SEC-6a; `HIERARCHY_AGENT_FAILURE_POLICY`
+survived only in a test docstring.
+After: all deleted, not wired. Each either duplicates a working control or
+has nothing to control: the batch has `--no-resume`; the ledgers are placed
+by `AGENT_STATE_DIR` / `AGENT_SESSION_FILE` / `AGENT_AUDIT_LOG`; node
+recovery is bounded at 3 attempts inside the harness (wiring an
+infrastructure setting into it would mean plumbing config through every
+pipeline builder for a flag that never worked); the hierarchy and concept
+agents have no off switch and are not meant to (FA-2/HAR-10 made them
+authoritative). `MEMORY_ENABLED` stays for earnings, which reads it.
+`env.example` lost those three entries and their comment blocks (19 lines;
+no other values touched).
+KB-20's test scanned pre-refactor package paths, so after the Stage 3 moves
+it passed without looking at any code; it now scans `src/gotham` (asserting
+it sees >100 files) and `env.example`.
+Tests: `tests/unit/infrastructure/test_no_phantom_flags.py` (21). Before: 14
+failed; after: all pass. `test_settings.py` lost its `node_max_retries`
+assertion with the field.
+
 **D-108. OBS-5: OpenTelemetry tracing, enabled by a setting. Behavior change (new optional output).**
 Before: no tracing. ADK creates spans for agent runs, model calls and tool
 calls, but no tracer provider was ever installed, so they went nowhere;

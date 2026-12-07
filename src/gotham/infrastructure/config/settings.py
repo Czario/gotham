@@ -165,7 +165,6 @@ class Settings(BaseModel):
 
     # ── Retries, loop caps, cache ──────────────────────────────────────────
     llm_chat_max_retries: int = 1
-    node_max_retries: int = 3
     agent_max_retries: int = 3
     agent_max_steps: int = 8
     llm_cache_enabled: bool = False
@@ -174,7 +173,6 @@ class Settings(BaseModel):
     # ── Pipeline flags ─────────────────────────────────────────────────────
     strict_accuracy: bool = False
     agent_decision_enabled: bool = False
-    agent_review_enabled: bool = True
     guidance_enabled: bool = True
     guidance_llm_enabled: bool = True
     guidance_max_records: int = 15
@@ -205,12 +203,9 @@ class Settings(BaseModel):
     sixk_report_body_min_kb: int = 512
     edgar_rate_limit: float = 8.0
     agent_audit_enabled: bool = True
-    agent_audit_dir: str = "logs/agent_audit"
     agent_audit_log: Optional[str] = None
     agent_state_dir: str = ".filings_agent"
-    agent_session_enabled: bool = True
     agent_session_file: Optional[str] = None
-    agent_batch_resume: bool = True
 
     def get_model_name(self, provider: str, role: str | None = None) -> str:
         """Return the configured model name for *provider* and optional *role*."""
@@ -298,9 +293,6 @@ class Settings(BaseModel):
             llm_chat_max_retries=min(
                 MAX_RETRY_LIMIT, max(0, int(os.getenv("LLM_CHAT_MAX_RETRIES", "1")))
             ),
-            node_max_retries=min(
-                MAX_RETRY_LIMIT, max(0, int(os.getenv("NODE_MAX_RETRIES", "3")))
-            ),
             agent_max_retries=min(
                 MAX_RETRY_LIMIT, max(1, int(os.getenv("AGENT_MAX_RETRIES", "3")))
             ),
@@ -309,7 +301,6 @@ class Settings(BaseModel):
             llm_cache_dir=os.getenv("LLM_CACHE_DIR", ".llm_cache"),
             strict_accuracy=env_bool("STRICT_ACCURACY", default=is_earnings),
             agent_decision_enabled=env_bool("AGENT_DECISION_ENABLED", default=False),
-            agent_review_enabled=env_bool("AGENT_REVIEW_ENABLED", default=True),
             guidance_enabled=env_bool("GUIDANCE_ENABLED", default=True),
             guidance_llm_enabled=env_bool("GUIDANCE_LLM_ENABLED", default=True),
             guidance_max_records=int(os.getenv("GUIDANCE_MAX_RECORDS", "15")),
@@ -351,12 +342,9 @@ class Settings(BaseModel):
             sixk_report_body_min_kb=int(os.getenv("SIXK_REPORT_BODY_MIN_KB", "512")),
             edgar_rate_limit=float(os.getenv("EDGAR_RATE_LIMIT", "8.0")),
             agent_audit_enabled=env_bool("AGENT_AUDIT_ENABLED", default=True),
-            agent_audit_dir=os.getenv("AGENT_AUDIT_DIR", "logs/agent_audit"),
             agent_audit_log=os.getenv("AGENT_AUDIT_LOG") or None,
             agent_state_dir=os.getenv("AGENT_STATE_DIR") or ".filings_agent",
-            agent_session_enabled=env_bool("AGENT_SESSION_ENABLED", default=True),
             agent_session_file=os.getenv("AGENT_SESSION_FILE") or None,
-            agent_batch_resume=env_bool("AGENT_BATCH_RESUME", default=True),
         )
         # SEC-5 (D-100): mask the keys in logs, progress and job errors.
         for secret in (

@@ -58,7 +58,6 @@ class TestSettingsProfiles:
         assert s.agent_max_steps == 8
         assert s.memory_enabled is False
         assert s.llm_chat_max_retries == 1
-        assert s.node_max_retries == 3
         assert s.agent_max_retries == 3
 
     def test_earnings_profile_defaults(self, monkeypatch) -> None:

@@ -385,22 +385,21 @@ def test_kb18_fixed_context_overflow_is_not_retried(err):
     assert job_is_retryable(err) is False
 
 
-def test_kb20_hierarchy_agent_enabled_flag_is_not_read_anywhere():
-    """KB-20: HIERARCHY_AGENT_ENABLED (env.example, old conftest) is a phantom."""
+def test_kb20_fixed_hierarchy_agent_enabled_flag_is_gone():
+    """KB-20 fixed (FA-5, D-109): HIERARCHY_AGENT_ENABLED was documented in
+    env.example and set by the test env but read nowhere; it is deleted. The
+    old version of this test scanned pre-refactor package paths, so after the
+    moves it passed without looking at any code."""
     root = Path(__file__).resolve().parents[2]
-    hits = []
-    for pkg in (
-        "filings_agent",
-        "earnings_agents",
-        "shared",
-        "core",
-        "workers",
-        "normalization/src",
-    ):
-        for p in (root / pkg).rglob("*.py"):
-            if "HIERARCHY_AGENT_ENABLED" in p.read_text(errors="ignore"):
-                hits.append(str(p))
+    scanned = list((root / "src" / "gotham").rglob("*.py"))
+    assert len(scanned) > 100  # it looks at the real code
+    hits = [
+        str(p)
+        for p in scanned
+        if "HIERARCHY_AGENT_ENABLED" in p.read_text(errors="ignore")
+    ]
     assert hits == []
+    assert "HIERARCHY_AGENT_ENABLED" not in (root / "env.example").read_text()
 
 
 def test_kb21_fixed_filings_workflows_drop_their_sessions(monkeypatch):

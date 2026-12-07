@@ -67,7 +67,6 @@ def get_model_name(provider: str, role: str | None = None) -> str:
 
 # ── Retries & caps ─────────────────────────────────────────────────────────
 LLM_CHAT_MAX_RETRIES: int = _S.llm_chat_max_retries
-NODE_MAX_RETRIES: int = _S.node_max_retries
 AGENT_MAX_RETRIES: int = _S.agent_max_retries
 AGENT_MAX_STEPS: int = _S.agent_max_steps
 
@@ -78,7 +77,6 @@ LLM_CACHE_DIR: str = _S.llm_cache_dir
 # ── Save gate & validation behaviour ───────────────────────────────────────
 STRICT_ACCURACY: bool = _S.strict_accuracy
 AGENT_DECISION_ENABLED: bool = _S.agent_decision_enabled
-AGENT_REVIEW_ENABLED: bool = _S.agent_review_enabled
 
 # ── Forward-looking MD&A guidance ──────────────────────────────────────────
 GUIDANCE_ENABLED: bool = _S.guidance_enabled
@@ -87,22 +85,14 @@ GUIDANCE_MAX_RECORDS: int = _S.guidance_max_records
 GUIDANCE_MAX_CHARS: int = _S.guidance_max_chars
 
 # ── Advisory long-term memory & audit/session ──────────────────────────────
-MEMORY_ENABLED: bool = _S.memory_enabled
 PROMPT_HISTORY_PERIODS: int = _S.prompt_history_periods
 AGENT_AUDIT_ENABLED: bool = _S.agent_audit_enabled
-AGENT_AUDIT_DIR: str = _S.agent_audit_dir
-AGENT_SESSION_ENABLED: bool = _S.agent_session_enabled
-AGENT_BATCH_RESUME: bool = _S.agent_batch_resume
 
 __all__ = [
-    "AGENT_AUDIT_DIR",
     "AGENT_AUDIT_ENABLED",
-    "AGENT_BATCH_RESUME",
     "AGENT_DECISION_ENABLED",
     "AGENT_MAX_RETRIES",
     "AGENT_MAX_STEPS",
-    "AGENT_REVIEW_ENABLED",
-    "AGENT_SESSION_ENABLED",
     "DATABASE_NAME",
     "DEEPSEEK_API_KEY",
     "DEEPSEEK_BASE_URL",
@@ -127,10 +117,8 @@ __all__ = [
     "LLM_CHAT_MAX_RETRIES",
     "LLM_PROVIDER",
     "MAX_RETRY_LIMIT",
-    "MEMORY_ENABLED",
     "MODEL_NAME",
     "MONGODB_URI",
-    "NODE_MAX_RETRIES",
     "OLLAMA_BASE_URL",
     "OLLAMA_NUM_CTX",
     "LLM_CONTEXT_TOKENS",
