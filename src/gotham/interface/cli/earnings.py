@@ -130,9 +130,9 @@ def _check_llm() -> tuple[bool, str]:
 def _check_mongodb() -> tuple[bool, str]:
     """Return (ok, detail) for MongoDB reachability."""
     try:
-        from pymongo import MongoClient  # local import — only needed in dry-run path
+        from gotham.infrastructure.storage.mongo.client import create_mongo_client
 
-        client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=3000)
+        client = create_mongo_client(MONGODB_URI, server_selection_timeout_ms=3000)
         client.admin.command("ping")
         return True, f"MongoDB OK — {MONGODB_DB}.{MONGODB_COLLECTION}"
     except Exception as exc:  # noqa: BLE001

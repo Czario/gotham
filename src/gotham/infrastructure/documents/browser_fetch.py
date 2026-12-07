@@ -19,7 +19,6 @@ from gotham.infrastructure.config.settings import sec_user_agent_or
 
 logger = logging.getLogger(__name__)
 
-_SEC_USER_AGENT = "earning-agents data-pipeline@truegrids.com"
 
 _BROWSER_HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
@@ -240,7 +239,7 @@ def fetch_binary_curl(url: str, *, sec: bool = False) -> bytes:
             ]
             if sec:
                 # KB-23: SEC_USER_AGENT when set
-                command.extend(["--user-agent", sec_user_agent_or(_SEC_USER_AGENT)])
+                command.extend(["--user-agent", sec_user_agent_or()])
             command.extend(["--", url])
             result = subprocess.run(
                 command,

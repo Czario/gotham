@@ -22,6 +22,7 @@ from typing import Optional
 import requests
 from bs4 import BeautifulSoup
 
+from gotham.domain.filings.sec_identity import DEFAULT_SEC_USER_AGENT
 from gotham.infrastructure.documents.url_policy import is_sec_url
 from gotham.infrastructure.config.earnings import HTTP_TIMEOUT
 from gotham.infrastructure.config.settings import env_str
@@ -42,14 +43,14 @@ _EDGAR_INDEX_HTML = _EDGAR_ARCHIVES_BASE + "/{acc}-index.htm"
 
 # SEC requires a descriptive User-Agent with contact info for automated access
 _HEADERS = {
-    "User-Agent": "earning-agents data-pipeline@truegrids.com",
+    "User-Agent": DEFAULT_SEC_USER_AGENT,
     "Accept-Encoding": "gzip, deflate",
 }
 
 
 def _sec_headers() -> dict[str, str]:
     """``_HEADERS`` with ``SEC_USER_AGENT`` when set (KB-23, D-115)."""
-    return {**_HEADERS, "User-Agent": sec_user_agent_or(_HEADERS["User-Agent"])}
+    return {**_HEADERS, "User-Agent": sec_user_agent_or()}
 
 
 _EX99_TYPES = frozenset(

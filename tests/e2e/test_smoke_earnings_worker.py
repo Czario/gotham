@@ -32,7 +32,7 @@ def worker_env(monkeypatch, fake_redis):
         }
     )
     monkeypatch.setattr(normalize, "_client", client)
-    monkeypatch.setattr(worker, "MongoClient", lambda *a, **k: client)
+    monkeypatch.setattr(worker, "create_mongo_client", lambda *a, **k: client)
     import gotham.application.reporting.run_report as run_report
 
     monkeypatch.setattr(

@@ -315,7 +315,9 @@ def test_load_request_status_update(monkeypatch, module):
             calls.append(["db", name])
             return {"stock_load_requests": Coll()}
 
-    monkeypatch.setattr(w, "MongoClient", Mongo)
+    # F8: the worker builds its client through create_mongo_client, which
+    # calls pymongo.MongoClient; patch there so the recorded call is unchanged.
+    monkeypatch.setattr("pymongo.MongoClient", Mongo)
     monkeypatch.delenv("MONGODB_URI", raising=False)
     monkeypatch.delenv("DATABASE_NAME", raising=False)
     oid = str(ObjectId(b"123456789012"))

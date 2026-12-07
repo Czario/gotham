@@ -30,7 +30,7 @@ import sys
 from collections import Counter, defaultdict
 from typing import Optional
 
-from pymongo import MongoClient
+from gotham.infrastructure.storage.mongo.client import create_mongo_client
 
 COLLECTIONS = ("normalized_concepts_annual", "normalized_concepts_quarterly")
 
@@ -117,7 +117,7 @@ def main() -> int:
         print("MONGODB_URI and DATABASE_NAME must be set", file=sys.stderr)
         return 2
 
-    db = MongoClient(uri)[db_name]
+    db = create_mongo_client(uri)[db_name]
     stats = backfill(db, cik=args.cik, apply=args.apply)
     mode = "APPLIED" if args.apply else "DRY-RUN"
     print(f"[{mode}] {stats}")

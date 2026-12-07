@@ -146,7 +146,7 @@ class SECDataScraperApp:
                     f"Could not create HTML download directory {self.html_download_path}: {e}"
                 )
         # Lightweight dedup tracker — only stores accession_number + metadata, no raw data
-        from pymongo import MongoClient as _MongoClient
+        from gotham.infrastructure.storage.mongo.client import create_mongo_client
 
         _mongo_uri = os.getenv("MONGODB_URI")
         if not _mongo_uri:
@@ -160,7 +160,7 @@ class SECDataScraperApp:
             )
 
         # Dedup is derived from the actual concept_values collections — no separate tracker needed.
-        _mongo_client = _MongoClient(_mongo_uri)
+        _mongo_client = create_mongo_client(_mongo_uri)
         # KB-6 (D-111): the same database the normalizer writes to.
         _norm_db = _mongo_client[_database_name]
         self._cv_annual_col = _norm_db["concept_values_annual"]
@@ -598,12 +598,12 @@ class SECDataScraperApp:
     def _build_reconciliation_service(self):
         """Lazily build the SEC companyfacts reconciliation service."""
         if self._reconciliation_service is None:
-            from pymongo import MongoClient as _MongoClient
+            from gotham.infrastructure.storage.mongo.client import create_mongo_client
             from gotham.application.normalization.companyfacts import (
                 CompanyFactsReconciliationService as _ReconService,
             )
 
-            recon_db = _MongoClient(self._reconciliation_db_uri)[
+            recon_db = create_mongo_client(self._reconciliation_db_uri)[
                 self._reconciliation_db_name
             ]
             self._reconciliation_service = _ReconService(recon_db, self.sec_client)
@@ -4901,12 +4901,12 @@ def main(argv: Optional[Sequence[str]] = None):
             sys.exit(0)
 
         if args.fix_hierarchy:
-            from pymongo import MongoClient
+            from gotham.infrastructure.storage.mongo.client import create_mongo_client
             from gotham.application.filings.agents.fix_hierarchy.agent import (
                 fix_company_statement_hierarchy,
             )
 
-            target_db = MongoClient(app._reconciliation_db_uri)[
+            target_db = create_mongo_client(app._reconciliation_db_uri)[
                 app._reconciliation_db_name
             ]
             stmts = (

@@ -3,6 +3,8 @@ Database connection and repository classes.
 """
 
 from pymongo import MongoClient
+
+from gotham.infrastructure.storage.mongo.client import create_mongo_client
 from pymongo.collection import Collection
 from pymongo.database import Database
 from bson import ObjectId
@@ -49,7 +51,7 @@ class DatabaseConnection:
         """Get source database connection."""
         if self._source_db is None:
             if self._source_client is None:
-                self._source_client = MongoClient(self.config.mongodb_uri)
+                self._source_client = create_mongo_client(self.config.mongodb_uri)
             # Type checker doesn't understand we've verified _source_client is not None
             source_client = self._source_client
             assert source_client is not None
@@ -61,7 +63,7 @@ class DatabaseConnection:
         """Get target database connection."""
         if self._target_db is None:
             if self._target_client is None:
-                self._target_client = MongoClient(self.config.mongodb_uri)
+                self._target_client = create_mongo_client(self.config.mongodb_uri)
             # Type checker doesn't understand we've verified _target_client is not None
             target_client = self._target_client
             assert target_client is not None

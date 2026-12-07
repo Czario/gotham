@@ -21,6 +21,7 @@ from __future__ import annotations
 import copy
 import gzip
 import json
+from gotham.domain.filings.sec_identity import DEFAULT_SEC_USER_AGENT
 from gotham.harness.tools.documents import MAX_SEARCH_LINE_CHARS, compile_search_pattern
 import logging
 import re
@@ -33,15 +34,13 @@ from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_SEC_USER_AGENT = "TrueGridsGotham/1.0 admin@truegrids.com"
-
 
 def _sec_headers(user_agent: Optional[str] = None) -> dict[str, str]:
     """Headers for SEC requests. *user_agent* is the configured
     ``SEC_USER_AGENT`` passed in by the caller; ``None`` (unset) means the
     default, an empty value is sent as it is (C12b, D-68)."""
     return {
-        "User-Agent": _DEFAULT_SEC_USER_AGENT if user_agent is None else user_agent,
+        "User-Agent": DEFAULT_SEC_USER_AGENT if user_agent is None else user_agent,
         "Accept-Encoding": "gzip, deflate",
     }
 

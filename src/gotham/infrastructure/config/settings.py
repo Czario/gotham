@@ -14,6 +14,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, SecretStr
 
+from gotham.domain.filings.sec_identity import DEFAULT_SEC_USER_AGENT
 from gotham.harness.tracing.redaction import register_secret
 
 Profile = Literal["filings", "earnings"]
@@ -120,11 +121,12 @@ def sec_rate_limit() -> float:
     return rate if rate > 0 else 8.0
 
 
-def sec_user_agent_or(default: str) -> str:
+def sec_user_agent_or(default: str = DEFAULT_SEC_USER_AGENT) -> str:
     """The User-Agent for a request to SEC (KB-23, D-115).
 
     ``SEC_USER_AGENT`` when set and not blank, else the caller's *default*
-    (each caller keeps the one it had). Read on each call.
+    (:data:`DEFAULT_SEC_USER_AGENT` unless a caller passes one). Read on
+    each call.
     """
     return (os.getenv("SEC_USER_AGENT") or "").strip() or default
 
