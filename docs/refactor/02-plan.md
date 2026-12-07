@@ -385,7 +385,7 @@ and the public-API goldens keep working.
 | SEC-4 | Literal search or bounded regex | `H/tools/documents.py` |
 | SEC-5 | `SecretStr` settings; provider error bodies redacted in logs/pubsub; written egress policy | `I/config`, `docs/` |
 | SEC-6 | Explicit `--apply`/approval for destructive ops (replace, fix-hierarchy, promotions, memory) via `destructive` tool permission | `H/tools/permissions.py`, `X/cli` |
-| SH-1 | Owner policy decision first (D3); then unique-cell + period mapping + consumed-cell tracking, or retire the path | `I/verification/sec_html_gate.py` |
+| SH-1 | **Done (D-133).** Owner policy decision first (D3); then unique-cell + period mapping + consumed-cell tracking, or retire the path | `I/verification/sec_html_gate.py` |
 | SH-2 | `REQUIRE_CHROMIUM_SANDBOX` fail-closed | `I/verification/browser_pool.py` |
 | SH-3 | Startup health check fails fast; withheld-ratio metric | `X/workers/health.py`, `H/tracing` |
 | FA-5 | Each phantom flag wired or deleted (KB-20) | `I/config/settings.py` |

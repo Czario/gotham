@@ -67,25 +67,6 @@ class SignVerificationError(ValueError):
     """The source cell cannot establish the value's displayed sign."""
 
 
-_HTML_RECOVERED_SOURCES = frozenset(
-    {
-        "html_breakdown_agent",
-        "html_agent_extraction",
-        "html_extract_agent",
-    }
-)
-
-_COST_EXPENSE_CONCEPTS = frozenset(
-    {
-        "CostOfRevenue",
-        "CostOfGoodsAndServicesSold",
-        "CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization",
-        "CostOfGoodsSold",
-        "CostOfServices",
-        "DirectOperatingCosts",
-    }
-)
-
 _SNAPSHOT_CACHE_LOCK = threading.Lock()
 _SNAPSHOT_CACHE: OrderedDict[str, dict[str, Any]] = OrderedDict()
 _SNAPSHOT_CACHE_MAX = 6
@@ -900,6 +881,8 @@ class SecHtmlSignVerifier:
         if not isinstance(html, str) or not html.strip():
             raise SignVerificationError("SEC HTML is unavailable")
         html = strip_sec_cdn_telemetry(html)
+        # SH-1 (D-133): a rendered cell verifies one claim; cell id -> claim
+        self._consumed_cells: dict[str, tuple[str, str, str]] = {}
         soup = BeautifulSoup(html, "html.parser")
         scripts = soup.find_all("script")
         if any(
@@ -1256,7 +1239,14 @@ class SecHtmlSignVerifier:
         reporting_period: dict[str, Any] | None = None,
         table_id: int | None = None,
     ) -> VerifiedSign:
-        """Verify an untagged HTML-recovered fact against a visible rendered Chromium table cell."""
+        """Verify a value with no iXBRL fact id against one visible rendered cell.
+
+        SH-1 (D3, D-133). Verified only when exactly one visible cell matches
+        (an exact label beats a fuzzy one), the cell's column header names a
+        year of *reporting_period*, the value equals the cell at the scale the
+        table or document declares (no guessing), and no other claim already
+        used the cell. The sign is the one the cell shows.
+        """
         if not label or not str(label).strip():
             raise SignVerificationError(
                 "missing label for HTML table cell verification"
@@ -1290,14 +1280,17 @@ class SecHtmlSignVerifier:
             if fy is not None and str(fy).isdigit():
                 target_years.add(str(fy))
 
+        if not target_years:
+            raise SignVerificationError(
+                "no reporting period to map an HTML table column to"
+            )
+
         doc_blob = " ".join(self._visible_lines[:160]).lower()
         is_per_share = str(unit or "").lower() in {
             "usd/shares",
             "per_share",
             "shares_per",
         }
-        local_concept = str(concept or "").split(":")[-1]
-        is_cost_concept = local_concept in _COST_EXPENSE_CONCEPTS
 
         candidates = (
             [t for t in self._tables if t.get("table_id") == table_id]
@@ -1305,6 +1298,7 @@ class SecHtmlSignVerifier:
             else self._tables
         )
 
+        found: list[tuple[bool, str, str, float, str]] = []
         for tbl in candidates:
             dom_idx = tbl.get("dom_index")
             if isinstance(dom_idx, int) and 0 <= dom_idx < len(self._dom_tables):
@@ -1329,20 +1323,21 @@ class SecHtmlSignVerifier:
                 + " "
                 + " ".join(" ".join(r) for r in rows[:3])
             ).lower()
+            # The declared scale only; undeclared means as written (no guess).
             if is_per_share:
-                scales = (Decimal("1"),)
+                sc = Decimal("1")
             elif "in billions" in hdr_text:
-                scales = (Decimal("1000000000"), Decimal("1"))
+                sc = Decimal("1000000000")
             elif "in millions" in hdr_text:
-                scales = (Decimal("1000000"), Decimal("1"))
+                sc = Decimal("1000000")
             elif "in thousands" in hdr_text:
-                scales = (Decimal("1000"), Decimal("1"))
+                sc = Decimal("1000")
             elif "in millions" in doc_blob and "in thousands" not in doc_blob:
-                scales = (Decimal("1000000"), Decimal("1"))
+                sc = Decimal("1000000")
             elif "in thousands" in doc_blob and "in millions" not in doc_blob:
-                scales = (Decimal("1000"), Decimal("1"))
+                sc = Decimal("1000")
             else:
-                scales = (Decimal("1"), Decimal("1000"), Decimal("1000000"))
+                sc = Decimal("1")
 
             header_rows = rows[: min(3, len(rows))]
 
@@ -1368,15 +1363,15 @@ class SecHtmlSignVerifier:
                     if not raw_cell:
                         continue
                     # Column-year guard: reject columns explicitly labeled for a different year
-                    if target_years:
-                        col_hdr = " ".join(
-                            str(hr[c_idx])
-                            for hr in header_rows
-                            if c_idx < len(hr) and hr[c_idx]
-                        )
-                        col_years = set(re.findall(r"\b(20\d{2})\b", col_hdr))
-                        if col_years and not (col_years & target_years):
-                            continue
+                    # Column <-> period: the header must name the period's year.
+                    col_hdr = " ".join(
+                        str(hr[c_idx])
+                        for hr in header_rows
+                        if c_idx < len(hr) and hr[c_idx]
+                    )
+                    col_years = set(re.findall(r"\b((?:19|20)\d{2})\b", col_hdr))
+                    if not (col_years & target_years):
+                        continue
 
                     compact = re.sub(r"[\s$€£¥]", "", raw_cell)
                     parenthesized = compact.startswith("(") and compact.endswith(")")
@@ -1406,35 +1401,45 @@ class SecHtmlSignVerifier:
                     except InvalidOperation:
                         continue
 
-                    for sc in scales:
-                        displayed = base_dec * sc
-                        # Exact match (or within 0.01% when rounded decimals exist)
-                        exact = abs(supplied) == displayed
-                        if not exact and "." in num_str and abs(supplied) > 0:
-                            exact = (
-                                abs(abs(supplied) - displayed) <= Decimal("0.005") * sc
-                            )
-                        if exact:
-                            if negative:
-                                signed = -abs(float(value))
-                            elif is_cost_concept and float(value) < 0:
-                                signed = -abs(float(value))
-                            else:
-                                signed = abs(float(value))
-                            cell_id = (
-                                f"html-cell:{tbl.get('table_id', 0)}:{r_idx}:{c_idx}"
-                            )
-                            return VerifiedSign(
-                                signed,
-                                cell_id,
-                                f"table:{tbl.get('table_id', 0)}",
-                                str(concept or label),
-                                raw_cell,
-                            )
+                    displayed = base_dec * sc
+                    # Exact match (or within half a displayed unit when the
+                    # cell shows decimals, i.e. was rounded)
+                    exact = abs(supplied) == displayed
+                    if not exact and "." in num_str and abs(supplied) > 0:
+                        exact = abs(abs(supplied) - displayed) <= Decimal("0.005") * sc
+                    if not exact:
+                        continue
+                    found.append(
+                        (
+                            row_norm == target_norm,
+                            f"html-cell:{tbl.get('table_id', 0)}:{r_idx}:{c_idx}",
+                            f"table:{tbl.get('table_id', 0)}",
+                            -abs(float(value)) if negative else abs(float(value)),
+                            raw_cell,
+                        )
+                    )
 
-        raise SignVerificationError(
-            "HTML-recovered value has no matching visible rendered table cell"
-        )
+        claim = (str(concept or ""), target_norm, str(supplied))
+        found = [
+            f for f in found if self._consumed_cells.get(f[1], claim) == claim
+        ] or found
+        exact_label = [f for f in found if f[0]]
+        found = exact_label or found
+        if not found:
+            raise SignVerificationError(
+                "HTML-recovered value has no matching visible rendered table cell"
+            )
+        if len({f[1] for f in found}) != 1:
+            raise SignVerificationError(
+                "no unique visible rendered table cell matches the value"
+            )
+        _, cell_id, table_ref, signed, raw_cell = found[0]
+        if self._consumed_cells.get(cell_id, claim) != claim:
+            raise SignVerificationError(
+                "the rendered table cell already verified another value"
+            )
+        self._consumed_cells[cell_id] = claim
+        return VerifiedSign(signed, cell_id, table_ref, str(concept or label), raw_cell)
 
 
 _DERIVED_IDENTITY_OPERANDS: dict[str, tuple[tuple[str, ...], tuple[str, ...], str]] = {
@@ -1531,10 +1536,9 @@ def verify_statement_bundle(
                 raise SignVerificationError(
                     "calculated or non-numeric value has no source cell"
                 )
-            if (
-                not item.get("fact_id")
-                and str(item.get("source") or "") in _HTML_RECOVERED_SOURCES
-            ):
+            if not item.get("fact_id"):
+                # SH-1 (D-133): no iXBRL fact id -> the strict rendered-cell
+                # path, whatever the item's self-declared ``source`` says.
                 lbl = (
                     item.get("label")
                     or item.get("fact_label")
