@@ -9,6 +9,21 @@ One entry per decision: date, decision, reason, alternatives considered.
 Owner approved F1, F3, F4, F5, F6 (KB-1/KB-3 tests), F7, F9, F11; F2 and F10
 recorded as follow-up work; F8 and F12 left (`03-review.md`).
 
+**D-127. F5: the agent docs describe the current tree. Docs only (plus two dead lines in the test plugin).**
+`AGENTS.md`: the intro no longer says files are still moving; the "Legacy code
+(until it moves)" section is replaced by "Entry points" (console scripts, the
+`run_all` Docker command, repair scripts); the alias/`make move` rule is replaced
+by the manual move recipe; the ports rule and the layer-exemption ratchet now
+state today's state (160 `ignore_imports`, F2 follow-up; never add one); the
+gate path is `infrastructure/verification/sec_html_gate.py`; `make test` no
+longer names `normalization/tests`. `src/gotham/application/AGENTS.md`: full
+paths to `infrastructure/` and `composition.py`, and the F2 note.
+`CONTRIBUTING.md` and `tests/README.md`: the move recipe without `make move`
+(its stub needs `gotham._compat`, removed in S3.17). `tests/support/plugin.py`:
+the `/normalization/tests/` marker rule removed (the folder is gone, D-125).
+Correction to the review: F5 said `.basedpyright/baseline.json` was a stale
+reference; that file exists and is the type baseline, so the reference stays.
+
 **D-126. F6: the 15 KB-1/KB-3 quarantined tests rewritten and unquarantined. Test-only change.**
 The review said 14; the real count is 15 (10 KB-1 + 5 KB-3). KB-1: the
 e2e "router" fake model moved to `tests/support/router_model.py`

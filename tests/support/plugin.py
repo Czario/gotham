@@ -114,7 +114,7 @@ guards.install_network_guard()
 # ── 4. options, markers, auto-markers ────────────────────────────────────────
 
 MARKERS = {
-    "unit": "fast isolated test (auto-applied under tests/unit and normalization/tests)",
+    "unit": "fast isolated test (auto-applied under tests/unit)",
     "characterization": "pins CURRENT behavior, right or wrong (auto-applied under tests/characterization)",
     "harness": "agent harness: loop, tools, context (auto-applied under tests/harness)",
     "architecture": "layer rules of src/gotham (auto-applied under tests/architecture)",
@@ -139,7 +139,6 @@ _DIR_MARKERS = [
     ("/tests/e2e/", "e2e"),
     ("/tests/evals/", "eval"),
     ("/tests/unit/", "unit"),
-    ("/normalization/tests/", "unit"),
 ]
 
 

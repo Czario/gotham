@@ -66,7 +66,7 @@ Never delete or weaken a failing test to make the suite green.
 `make test` writes `.coverage` and runs `tests/support/coverage_floor.py`,
 which fails if the total or any source FILE drops below `tests/coverage_floor.json`
 (the per-package table is a report only). A floored file that disappears fails the
-check: moves go through `make move` (re-keys the floor), deliberate deletions are
+check: a move re-keys the floor entry to the new path, deliberate deletions are
 recorded with `make coverage-floor-update`.
 After raising coverage, run `make coverage-floor-update` (it only ever raises
 floors). Lowering a floor needs a hand edit and a `decisions.md` entry.
