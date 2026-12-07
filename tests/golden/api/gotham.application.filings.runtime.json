@@ -1,0 +1,29 @@
+{
+  "FilingsGuidanceStore": {
+    "init": "(*args, **kwargs)",
+    "kind": "class",
+    "methods": {}
+  },
+  "FilingsRuntime": {
+    "init": "(settings: 'FilingsSettings', guidance: 'FilingsGuidanceStore', database: 'Callable[[], Optional[DocumentDatabase]]', sec_client: 'Callable[[], Any]', statement_processor: 'Callable[[], Any]') -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "FilingsSettings": {
+    "init": "(*args, **kwargs)",
+    "kind": "class",
+    "methods": {}
+  },
+  "configure_filings": {
+    "kind": "function",
+    "signature": "(rt: 'FilingsRuntime') -> 'None'"
+  },
+  "runtime": {
+    "kind": "function",
+    "signature": "() -> 'FilingsRuntime'"
+  },
+  "settings": {
+    "kind": "function",
+    "signature": "() -> 'FilingsSettings'"
+  }
+}

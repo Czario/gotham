@@ -18,11 +18,6 @@
       "verify_unique": "(self, *, concept: 'str', value: 'float', reporting_period: 'dict[str, Any]', form_type: 'str', statement_type: 'str', dimensions: 'dict[str, Any]') -> 'VerifiedSign'"
     }
   },
-  "SignVerificationError": {
-    "init": "<no signature>",
-    "kind": "class",
-    "methods": {}
-  },
   "VerifiedSign": {
     "init": "(value: 'float', fact_id: 'str', context_id: 'str', concept: 'str', displayed_text: 'str') -> None",
     "kind": "class",
@@ -39,10 +34,6 @@
   "log_chromium_sandbox_status": {
     "kind": "function",
     "signature": "(context: 'str' = 'startup', *, keep_warm: 'bool' = False) -> 'bool'"
-  },
-  "reject_unverified_value": {
-    "kind": "function",
-    "signature": "(description: 'str') -> 'None'"
   },
   "render_filing_dom_snapshot": {
     "kind": "function",

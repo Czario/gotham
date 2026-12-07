@@ -1,0 +1,25 @@
+{
+  "SecSources": {
+    "init": "(*args, **kwargs)",
+    "kind": "class",
+    "methods": {
+      "build_sec_presentation_snapshot": "(self, *args: 'Any', **kwargs: 'Any') -> 'Any'",
+      "find_local_html": "(self, *args: 'Any', **kwargs: 'Any') -> 'Optional[Path]'",
+      "format_sec_presentation_tree": "(self, *args: 'Any', **kwargs: 'Any') -> 'str'",
+      "parse_rendered_sec_html_tables": "(self, *args: 'Any', **kwargs: 'Any') -> 'Any'",
+      "read_html_file": "(self, *args: 'Any', **kwargs: 'Any') -> 'Optional[str]'",
+      "render_filing_dom_snapshot": "(self, html: 'str') -> 'dict[str, Any]'",
+      "resolve_html_dir": "(self, *args: 'Any', **kwargs: 'Any') -> 'Any'",
+      "sign_verifier": "(self, *args: 'Any', **kwargs: 'Any') -> 'Any'",
+      "verify_statement_bundle": "(self, bundle: 'Any', verifier: 'Any') -> 'dict[str, Any]'"
+    }
+  },
+  "configure_sec_sources": {
+    "kind": "function",
+    "signature": "(sources: 'SecSources') -> 'None'"
+  },
+  "sec_sources": {
+    "kind": "function",
+    "signature": "() -> 'SecSources'"
+  }
+}

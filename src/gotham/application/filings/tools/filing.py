@@ -10,6 +10,7 @@ import logging
 from typing import Any, Optional
 
 from gotham.harness.tools.schema import tool
+from gotham.application.filings.runtime import runtime
 
 logger = logging.getLogger(__name__)
 
@@ -25,9 +26,7 @@ def check_filing_exists_in_db(
 
     if db_collections is None:
         try:
-            from gotham.infrastructure.config.mongodb import DatabaseConfig
-
-            db = DatabaseConfig().get_database()
+            db = runtime().database()
             if db is not None:
                 db_collections = (
                     db["company_values_annual"],
@@ -67,9 +66,7 @@ def download_html_filing(
 ) -> str:
     """Download HTML filing for a given CIK and accession number."""
     try:
-        from gotham.infrastructure.sec.submissions import SECAPIClient
-
-        client = SECAPIClient()
+        client = runtime().sec_client()
         success = client.download_html_filing(
             cik, accession_number, filing_date, target_dir
         )

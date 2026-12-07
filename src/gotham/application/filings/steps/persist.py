@@ -25,6 +25,9 @@ from gotham.domain.concepts.hierarchy_version import fingerprint_rows, statement
 from gotham.domain.errors import StoredHierarchyChangedError
 from gotham.harness.tracing.hooks import report_call
 from gotham.domain.filings.validation.findings import blocking_findings
+from gotham.application.filings.runtime import settings
+from gotham.application.sec_sources import sec_sources
+from gotham.domain.errors import SignVerificationError
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +60,6 @@ def _persist_unlocked(
     norm_service: Any, enforce_allowed_types: bool, state: dict
 ) -> dict:
     """The persist step itself; ``persist_node`` runs it under the company lock."""
-    from gotham.infrastructure.config.filings import STRICT_ACCURACY
     from gotham.domain.filings.decision import ACTION_SKIP, policy_decision
 
     bundles = state.get("bundles") or []
@@ -68,7 +70,7 @@ def _persist_unlocked(
         plan = policy_decision(
             bundles,
             state.get("findings") or [],
-            strict_accuracy=STRICT_ACCURACY,
+            strict_accuracy=settings().STRICT_ACCURACY,
         ).to_dict()
 
     if plan.get("action") == ACTION_SKIP or not plan.get("statements"):
@@ -101,14 +103,8 @@ def _persist_unlocked(
     write_errors: list[dict] = []
     restatements_recorded: list[dict] = []
 
-    from gotham.infrastructure.verification.sec_html_gate import (
-        SecHtmlSignVerifier,
-        SignVerificationError,
-        verify_statement_bundle,
-    )
-
     try:
-        verifier = SecHtmlSignVerifier(
+        verifier = sec_sources().sign_verifier(
             state.get("html_text"),
             cik=state.get("cik"),
             accession_number=state.get("accession_number"),
@@ -130,7 +126,7 @@ def _persist_unlocked(
                 sorted(drops),
             )
     sign_results = [
-        verify_statement_bundle(bundle, verifier)
+        sec_sources().verify_statement_bundle(bundle, verifier)
         for bundle in bundles
         if _allows(plan, getattr(bundle, "statement_type", None))
     ]

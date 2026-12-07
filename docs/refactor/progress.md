@@ -15,8 +15,8 @@ Mechanism: D-140 (installed slots, `install_runtime`). One commit per step,
 |---|---|---|
 | Harness loops + shared guidance node (D-140) | done | 57 + 55 + 0 = 112 |
 | Earnings runtime (config, values store, LLM, documents, backfill) (D-141) | done | 30 + 29 + 0 = 59 |
-| Filings runtime (config, guidance store, mda, gate, presentation, SEC) | next | |
-| Normalization runtime + `service.py` split | todo | |
+| Filings runtime + shared SEC sources (D-142) | done | 8 + 10 + 0 = 18 |
+| Normalization runtime + `service.py` split | next | |
 | `sec_scraper.py` split | todo | |
 
 ## 2026-12-07: Completion pass (owner: "complete all"), done

@@ -23,6 +23,9 @@ from bson import ObjectId
 
 from gotham.domain.periods.fiscal import FiscalYearCalculator, is_annual_form
 
+from gotham.application.sec_sources import sec_sources
+from gotham.domain.errors import SignVerificationError
+
 logger = logging.getLogger(__name__)
 
 _AMENDMENT_COMPANIONS = {
@@ -156,17 +159,7 @@ def backfill_restated_values_for_company(
     all_restatements: List[Dict[str, Any]] = []
     filings_scanned = 0
 
-    from gotham.infrastructure.documents.mda import (
-        find_local_html,
-        read_html_file,
-        resolve_html_dir,
-    )
-    from gotham.infrastructure.verification.sec_html_gate import (
-        SecHtmlSignVerifier,
-        SignVerificationError,
-    )
-
-    html_base = resolve_html_dir(
+    html_base = sec_sources().resolve_html_dir(
         getattr(app, "html_download_path", None), honor_no_download=False
     )
 
@@ -178,7 +171,7 @@ def backfill_restated_values_for_company(
         # Locate or download the SEC HTML filing first so pre-iXBRL legacy
         # filings (without <ix:nonFraction> cells) are skipped cleanly and
         # SecHtmlSignVerifier is constructed only once per filing.
-        html_file = find_local_html(
+        html_file = sec_sources().find_local_html(
             accession_number, ticker=display, html_dir=html_base
         )
         if (
@@ -195,7 +188,7 @@ def backfill_restated_values_for_company(
                     display,
                     reload=False,
                 )
-                html_file = find_local_html(
+                html_file = sec_sources().find_local_html(
                     accession_number, ticker=display, html_dir=html_base
                 )
             except Exception as dl_exc:
@@ -205,7 +198,11 @@ def backfill_restated_values_for_company(
                     dl_exc,
                 )
 
-        html_text = read_html_file(html_file, max_bytes=None) if html_file else None
+        html_text = (
+            sec_sources().read_html_file(html_file, max_bytes=None)
+            if html_file
+            else None
+        )
         if not html_text or "nonfraction" not in html_text.lower():
             logger.info(
                 "fill-restated: skipping %s (%s %s) — no inline-XBRL HTML cells available",
@@ -216,7 +213,7 @@ def backfill_restated_values_for_company(
             continue
 
         try:
-            filing_verifier = SecHtmlSignVerifier(
+            filing_verifier = sec_sources().sign_verifier(
                 html_text, cik=cik, accession_number=accession_number
             )
         except SignVerificationError as ver_exc:

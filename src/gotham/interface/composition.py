@@ -69,6 +69,8 @@ def install_runtime() -> None:
     )
     _install_guidance(filings_config)
     _install_earnings(earnings_config, factory)
+    _install_filings(filings_config)
+    _install_sec_sources()
 
 
 def _install_earnings(earnings_config: Any, factory: Any) -> None:
@@ -86,6 +88,33 @@ def _install_earnings(earnings_config: Any, factory: Any) -> None:
             build_llm=lambda **kw: factory.build_earnings_llm(**kw),
         )
     )
+
+
+def _install_filings(filings_config: Any) -> None:
+    from gotham.application.filings.runtime import FilingsRuntime, configure_filings
+    from gotham.infrastructure.config import mongodb
+    from gotham.infrastructure.sec import submissions
+    from gotham.infrastructure.storage.mongo import filings_guidance
+    from gotham.infrastructure.xbrl import statement_processor
+
+    configure_filings(
+        FilingsRuntime(
+            settings=filings_config,
+            guidance=filings_guidance,
+            database=lambda: mongodb.DatabaseConfig().get_database(),
+            sec_client=lambda: submissions.SECAPIClient(),
+            statement_processor=lambda: (
+                statement_processor.EnhancedFinancialStatementProcessor()
+            ),
+        )
+    )
+
+
+def _install_sec_sources() -> None:
+    from gotham.application.sec_sources import configure_sec_sources
+    from gotham.infrastructure.verification.sec_sources import SecFilingSources
+
+    configure_sec_sources(SecFilingSources())
 
 
 def _install_guidance(filings_config: Any) -> None:

@@ -10,6 +10,7 @@ import logging
 from typing import Any
 
 from gotham.domain.concepts.aliases import INCOME_STATEMENT_MARKERS
+from gotham.application.filings.runtime import runtime
 
 logger = logging.getLogger(__name__)
 
@@ -94,11 +95,7 @@ def execute_xbrl_extraction(
     """
     if financial_processor is None:
         try:
-            from gotham.infrastructure.xbrl.statement_processor import (
-                EnhancedFinancialStatementProcessor,
-            )
-
-            financial_processor = EnhancedFinancialStatementProcessor()
+            financial_processor = runtime().statement_processor()
         except ImportError:
             logger.error("Could not import EnhancedFinancialStatementProcessor")
             return {"error": "financial_processor unavailable", "statements": {}}

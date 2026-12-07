@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable
 
+from gotham.application.filings.runtime import runtime
 from gotham.application.guidance.node import filing_period
 
 logger = logging.getLogger(__name__)
@@ -20,11 +21,10 @@ def make_guidance_save_node(*, force_enabled: bool = False) -> Callable[[dict], 
     """Build the ``save_guidance`` node (upsert + score; never fails the run)."""
 
     def save_guidance_node(state: dict) -> dict:
-        from gotham.infrastructure.config import filings as config
-        from gotham.infrastructure.storage.mongo.filings_guidance import (
-            score_guidance_for_cik,
-            upsert_guidance_records,
-        )
+        rt = runtime()
+        config = rt.settings
+        upsert_guidance_records = rt.guidance.upsert_guidance_records
+        score_guidance_for_cik = rt.guidance.score_guidance_for_cik
 
         if not force_enabled and not config.GUIDANCE_ENABLED:
             return {**state, "guidance_save": {"status": "disabled"}}

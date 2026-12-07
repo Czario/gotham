@@ -15,6 +15,7 @@ from collections import OrderedDict
 from typing import Any, Optional
 
 from gotham.harness.tools.schema import Tool
+from gotham.application.sec_sources import sec_sources
 
 _HTML_INDEX_LOCK = threading.Lock()
 _HTML_INDEX_CACHE: OrderedDict[str, tuple[list[dict[str, Any]], list[str]]] = (
@@ -36,20 +37,14 @@ def load_filing_html(
     if not accession_number:
         return None
     try:
-        from gotham.infrastructure.documents.mda import (
-            find_local_html,
-            read_html_file,
-            resolve_html_dir,
-        )
-
-        resolved_dir = resolve_html_dir(html_dir)
-        path = find_local_html(
+        resolved_dir = sec_sources().resolve_html_dir(html_dir)
+        path = sec_sources().find_local_html(
             str(accession_number),
             ticker=str(ticker or ""),
             html_dir=resolved_dir,
         )
         if path:
-            return read_html_file(path, max_bytes=None)
+            return sec_sources().read_html_file(path, max_bytes=None)
     except Exception:
         return None
     return None
@@ -127,11 +122,7 @@ def _format_table_row(tbl: dict[str, Any], r_idx: int) -> str:
 def _index_html_tables(html_text: str) -> tuple[list[dict[str, Any]], list[str]]:
     """Render ``<table>`` elements in headless Chromium (2D grid + CSS cues), falling back to BeautifulSoup."""
     try:
-        from gotham.infrastructure.verification.sec_html_gate import (
-            render_filing_dom_snapshot,
-        )
-
-        snap = render_filing_dom_snapshot(html_text)
+        snap = sec_sources().render_filing_dom_snapshot(html_text)
         if snap and (snap.get("tables") or snap.get("lines")):
             return list(snap.get("tables") or []), list(snap.get("lines") or [])
     except Exception:

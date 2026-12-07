@@ -38,6 +38,7 @@ from gotham.application.filings.agents.breakdowns.agent import (
 )
 from gotham.application.filings.steps.validate import make_validate_node
 from gotham.application.filings.steps.xbrl_extract import make_xbrl_extract_node
+from gotham.application.filings.runtime import settings
 
 logger = logging.getLogger(__name__)
 
@@ -127,7 +128,7 @@ def build_filing_graph(
     def _normalize_and_start_guidance(state: dict) -> dict:
         out = _norm_node(state)
         if out.get("status") == "normalized":
-            from gotham.infrastructure.config import filings as config
+            config = settings()
 
             if config.GUIDANCE_ENABLED:
                 out["_guidance_future"] = BackgroundTask(
