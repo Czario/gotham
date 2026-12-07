@@ -106,6 +106,15 @@ def sec_user_agent() -> Optional[str]:
     return os.getenv("SEC_USER_AGENT")
 
 
+def sec_user_agent_or(default: str) -> str:
+    """The User-Agent for a request to SEC (KB-23, D-115).
+
+    ``SEC_USER_AGENT`` when set and not blank, else the caller's *default*
+    (each caller keeps the one it had). Read on each call.
+    """
+    return (os.getenv("SEC_USER_AGENT") or "").strip() or default
+
+
 class Settings(BaseModel):
     """Typed application settings loaded from process environment variables."""
 

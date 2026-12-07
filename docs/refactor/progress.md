@@ -61,7 +61,8 @@ gate fails closed since SH-2/SH-3) and stopped Docker; restored with
 | KB-6 | scraper dedup/--replace collections hard-coded to `normalize_data` while writes go to `DATABASE_NAME` → both use `DATABASE_NAME` | D-111 | `63cbbb2` |
 | KB-11 | amended 10-Q got no quarter → 10-Q/A treated as 10-Q | D-112 | 5b5a060 |
 | KB-17 | calculator returned a ParenExpr AttributeError → names the unsupported expression | D-113 | 5d2cdbf |
-| KB-19 | invalid statement leaked job settings to the next job → validated before the app is changed | D-114 | (this commit) |
+| KB-19 | invalid statement leaked job settings to the next job → validated before the app is changed | D-114 | 6c73d8f |
+| KB-23 | SEC requests ignored SEC_USER_AGENT → every SEC request site uses it (caller defaults kept when unset) | D-115 | (this commit) |
 | SEC-6b | concept promotions hard-delete a concept row in every run, no approval → **held: owner decision** (default on, or approval required) | — | — |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 

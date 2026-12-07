@@ -82,12 +82,14 @@ def test_submissions_are_parsed_and_filtered(sec):
     assert_golden_json("integration/sec_submissions_parsed.json", summary)
 
 
-def test_requests_carry_the_hardcoded_user_agent(sec):
-    """SEC_USER_AGENT is set in the test env, but SECAPIClient ignores it."""
+def test_kb23_fixed_requests_carry_sec_user_agent(sec):
+    """KB-23 (D-115): SECAPIClient sends SEC_USER_AGENT (set in the test env)."""
+    import os
+
     client, http = sec
     client.get_company_submissions("320193")
     assert any("submissions" in r["url"] for r in http.requests)
-    assert client.session.headers["User-Agent"] == "statements@colab.net"
+    assert client.session.headers["User-Agent"] == os.environ["SEC_USER_AGENT"]
 
 
 def test_http_429_is_not_retried_and_returns_none(fake_http, monkeypatch):

@@ -19,6 +19,7 @@ from gotham.infrastructure.xbrl.arelle_logging import (  # noqa: E402
     ArelleTransformationWarningFilter,
     silence_arelle_loggers,
 )
+from gotham.infrastructure.config.settings import sec_user_agent_or
 
 
 logger = logging.getLogger(__name__)
@@ -33,9 +34,9 @@ class SECURLDetector:
     # Cutoff date for modern vs legacy filing structure
     MODERN_FILING_CUTOFF = datetime(2019, 1, 1)
 
-    def __init__(
-        self, user_agent: str = "statements@colab.net", rate_limit_delay: float = 0.1
-    ):
+    def __init__(self, user_agent: str | None = None, rate_limit_delay: float = 0.1):
+        # KB-23: SEC_USER_AGENT unless an agent is passed in
+        user_agent = user_agent or sec_user_agent_or("statements@colab.net")
         self.user_agent = user_agent
         self.rate_limit_delay = rate_limit_delay
         self.session = requests.Session()

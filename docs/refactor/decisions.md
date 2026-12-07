@@ -8,6 +8,30 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-115. KB-23: SEC requests send `SEC_USER_AGENT`. Behavior change (User-Agent header on SEC traffic).**
+Before: only the company-profile and restatement-evidence paths read
+`SEC_USER_AGENT`. The submissions client and URL detector (default
+`statements@colab.net`), both ticker resolvers, the EDGAR client and the
+earnings document fetchers (`earning-agents data-pipeline@truegrids.com`),
+curl SEC downloads, the XBRL directory lookup (`Financial Research Tool 1.0
+(contact@example.com)`) and the gate's asset fetch each sent their own
+hard-coded agent, so an operator could not put their contact on the
+pipeline's SEC traffic.
+After: one helper, `config.settings.sec_user_agent_or(default)`, used by all
+of them: `SEC_USER_AGENT` when set and not blank, else that caller's previous
+default (unset → nothing changes). An explicit `user_agent=` argument to
+`SECAPIClient` / `SECURLDetector` still wins (their default is now `None`;
+API golden updated for that one signature).
+Not in this change: KB-27 (two SEC rate limiters) stays as it is; merging
+them changes throughput (D-46) and is listed for the owner at the Stage 5 STOP.
+Tests: `tests/unit/infrastructure/test_sec_user_agent.py` (12: the helper,
+and each request site with the variable set; before the fix 11 failed, 1
+passed (the unset default), after 12 passed). Flipped:
+`test_kb23_fixed_requests_carry_sec_user_agent` (was
+`test_requests_carry_the_hardcoded_user_agent`), the SEC header assertions in
+`test_document_fetch_guards`, `test_company_registry` and
+`test_ticker_resolver_cache` (they pinned the hard-coded agents).
+
 **D-114. KB-19: a bad `statement` no longer leaks one job's settings into the next. Behavior change (XBRL worker state after an invalid message).**
 Before: `_process_payload` saved the app's settings, installed this job's
 progress manager and write mode (`replace`/`reload`), and only then called

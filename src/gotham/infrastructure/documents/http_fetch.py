@@ -35,6 +35,7 @@ from gotham.infrastructure.documents.url_policy import (
     default_policy,
     is_sec_url,
 )
+from gotham.infrastructure.config.settings import sec_user_agent_or
 
 __all__ = ["BlockedUrlError", "get", "get_binary", "head", "is_sec_url"]
 
@@ -63,6 +64,14 @@ BROWSER_HEADERS: dict[str, str] = {
 PDF_HEADERS: dict[str, str] = {
     "Accept": "application/pdf,application/octet-stream;q=0.9,*/*;q=0.8",
 }
+
+
+def _sec_headers() -> dict[str, str]:
+    """``SEC_HEADERS`` with ``SEC_USER_AGENT`` when set (KB-23, D-115)."""
+    return {
+        **SEC_HEADERS,
+        "User-Agent": sec_user_agent_or(SEC_HEADERS["User-Agent"]),
+    }
 
 
 def _request(method: str, url: str, *, headers: dict[str, str]) -> requests.Response:
@@ -128,7 +137,7 @@ def get(url: str, *, sec: bool = False) -> requests.Response:
     Raises ``requests.RequestException`` on network errors and
     ``BlockedUrlError`` for a URL the policy refuses.
     """
-    headers = SEC_HEADERS if sec else BROWSER_HEADERS
+    headers = _sec_headers() if sec else BROWSER_HEADERS
     return _request("GET", url, headers=headers)
 
 
@@ -139,7 +148,7 @@ def get_binary(url: str, *, sec: bool = False) -> requests.Response:
     JavaScript, cookies, or a spoofed browser identity.  Keeping this separate
     from :func:`get` also avoids changing the HTML fetching behavior.
     """
-    headers = SEC_HEADERS if sec else PDF_HEADERS
+    headers = _sec_headers() if sec else PDF_HEADERS
     response = _request("GET", url, headers=headers)
     response.raise_for_status()
     return response

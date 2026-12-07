@@ -1,6 +1,6 @@
 {
   "SECAPIClient": {
-    "init": "(user_agent='statements@colab.net', rate_limit_delay=0.1, database=None)",
+    "init": "(user_agent=None, rate_limit_delay=0.1, database=None)",
     "kind": "class",
     "methods": {
       "download_html_filing": "(self, cik: str, accession_number: str, filing_date: str, download_path: str, ticker: Optional[str] = None, reload: bool = False) -> bool",

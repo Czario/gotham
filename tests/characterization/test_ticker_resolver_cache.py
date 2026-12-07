@@ -6,6 +6,7 @@ coverage moved between runs; this test resets the cache and covers it fully.
 
 from __future__ import annotations
 
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -78,7 +79,8 @@ def test_sec_list_then_db_override(fresh_cache, monkeypatch):
     assert tr.get_ticker_to_cik()["XOM.B"] == "0000034088"
     assert tr.get_cik_to_ticker()["0000320193"] == "AAPL"
     assert calls == [
-        (tr._SEC_TICKERS_URL, {"User-Agent": "statements@colab.net"}, 30)
+        # KB-23 (D-115): SEC_USER_AGENT (set in the test env), not the default
+        (tr._SEC_TICKERS_URL, {"User-Agent": os.environ["SEC_USER_AGENT"]}, 30)
     ]  # loaded once
 
 
