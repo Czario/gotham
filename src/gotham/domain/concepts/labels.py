@@ -168,3 +168,43 @@ def label_match_key(s: str) -> str:
     D-66). *s* must be a string (``None`` raises ``TypeError``).
     """
     return re.sub(r"\s+", " ", s).strip().lower()
+
+
+# ── Raw labels with an appended XBRL member (earnings concept rows) ─────────
+
+_CONCEPT_PREFIX_RX = re.compile(r"(?:us-gaap|system|ifrs-full|dei|srt):", re.IGNORECASE)
+_MEMBER_RX = re.compile(
+    r"(?:us-gaap|system|ifrs-full|dei|srt):([A-Za-z0-9_]+)", re.IGNORECASE
+)
+_CAMEL_SPLIT_RX = re.compile(r"(?<!^)(?=[A-Z])")
+
+
+def split_member_label(raw: str) -> tuple[str, str]:
+    """Split a raw concept label into ``(base_label, member_qualifier)``.
+
+    Some upstream rows store ``label`` as a multi-line string with an XBRL
+    axis member appended after blank lines, e.g.::
+
+        "Net sales\\n\\n\\n\\nus-gaap:ProductMember"
+
+    Splitting it lets us:
+      * use ``base_label`` (``"Net sales"``) so the LLM can match the document
+        text directly when the breakdown labels are already unique;
+      * fall back to ``"Net sales (Product)"`` only when another row in the
+        same statement collapses to the same ``base_label``.
+
+    Returns ``("", "")`` when the raw string is empty or contains nothing but
+    a concept reference.
+    """
+    if not raw:
+        return "", ""
+    parts = _CONCEPT_PREFIX_RX.split(raw, maxsplit=1)
+    head = re.sub(r"\s+", " ", parts[0]).strip()
+    if not head:
+        return "", ""
+    member = ""
+    m = _MEMBER_RX.search(raw)
+    if m:
+        token = re.sub(r"Member$", "", m.group(1))
+        member = _CAMEL_SPLIT_RX.sub(" ", token).strip()
+    return head, member

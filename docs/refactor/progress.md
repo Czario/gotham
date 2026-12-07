@@ -14,8 +14,8 @@ Mechanism: D-140 (installed slots, `install_runtime`). One commit per step,
 | Step | Status | Ignored imports after (layers + ports + pipelines) |
 |---|---|---|
 | Harness loops + shared guidance node (D-140) | done | 57 + 55 + 0 = 112 |
-| Earnings runtime (config, values store, LLM, documents, backfill) | next | |
-| Filings runtime (config, guidance store, mda, gate, presentation, SEC) | todo | |
+| Earnings runtime (config, values store, LLM, documents, backfill) (D-141) | done | 30 + 29 + 0 = 59 |
+| Filings runtime (config, guidance store, mda, gate, presentation, SEC) | next | |
 | Normalization runtime + `service.py` split | todo | |
 | `sec_scraper.py` split | todo | |
 

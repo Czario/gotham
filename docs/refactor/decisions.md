@@ -9,6 +9,28 @@ One entry per decision: date, decision, reason, alternatives considered.
 The owner asked for the Stage 7 standard: every `.importlinter` ignore list
 empty, and `sec_scraper.py` and `normalization/service.py` split.
 
+**D-141. Earnings pipeline behind `EarningsRuntime`; its raw reads go through a
+`DocumentDatabase` port.** `application/earnings/runtime.py` holds the
+settings (a protocol the config module satisfies), the value store and
+guidance store (`ValueRepo`/`GuidanceRepo` shaped protocols, the Mongo store
+modules as adapters), `FilingDocuments` (`infrastructure/documents/
+filing_documents.py`, the HTTP/browser fetchers) and the LLM builder.
+- The pipeline's own reads (resume lookups, prior values, Q4 inputs, memory)
+  use `runtime.database()`, a `DocumentDatabase` (`application/ports.py`).
+  Application code no longer imports pymongo, the Mongo client or the
+  database name. The queries themselves stay where the logic is. Moving
+  every query into a repository method is a larger change with no layer
+  effect, left for later.
+- `split_member_label` (was `earnings_values._clean_label`) is pure and
+  moved to `domain/concepts/labels.py`.
+- `run_backfill` takes `state_builder` (required). The CLI passes its own
+  `_build_initial_state`; backfill clears the progress callbacks itself, so
+  the application never imports the CLI (S3.15/C13 edge closed).
+- Settings are read at call time, not bound at import. Production behavior is
+  the same; a changed setting now takes effect on the next call.
+- Tests patch the adapters (`infrastructure.storage.mongo.earnings_values.*`,
+  `q4._database`), not names copied into application modules.
+
 **D-140. Adapters reach application and harness code through installed slots.**
 The composition root (`interface/composition.py::install_runtime`) installs
 every adapter; every entry point (`main` of each CLI, worker and script)

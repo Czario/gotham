@@ -36,10 +36,9 @@ from __future__ import annotations
 import logging
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Any, Optional
+from typing import Any
 
 from bson import ObjectId
-from pymongo import MongoClient
 
 from gotham.domain.earnings.currency import is_currency_code
 from gotham.domain.earnings.deaccumulate import q4_from_annual
@@ -48,22 +47,15 @@ from gotham.application.earnings.deaccumulate import (
     is_ending_cash_concept,
 )
 from gotham.domain.earnings.period import DetectedPeriod
-from gotham.infrastructure.storage.mongo.earnings_values import (
-    _NORMALIZE_DB,
-    _clean_label,
-    _get_client as _get_shared_client,
-)
+from gotham.application.earnings.runtime import database
+from gotham.domain.concepts.labels import split_member_label as _clean_label
 
 logger = logging.getLogger(__name__)
 
-_client: Optional[MongoClient] = None  # type: ignore[type-arg]
 
-
-def _get_client() -> MongoClient:  # type: ignore[type-arg]
-    """Shared MongoClient delegated to the centralized storage factory."""
-    if _client is not None:
-        return _client
-    return _get_shared_client()
+def _database() -> Any:
+    """The normalize database, from the earnings runtime (D-140)."""
+    return database()
 
 
 # Point-in-time concept patterns — ported verbatim from the calculations
@@ -461,7 +453,7 @@ def calculate_q4_for_period(
     Never raises for per-concept failures — they are collected in the
     returned summary (observability only).
     """
-    db = _get_client()[_NORMALIZE_DB]
+    db = _database()
     fiscal_year = period.fiscal_year
     a_col = db["normalized_concepts_annual"]
     av_col = db["concept_values_annual"]

@@ -534,11 +534,11 @@ def test_check_period_node_protects_official_xbrl_and_checks_target_quarter():
         patch("earnings_agents.cli.check.fiscal_period_exists", return_value=True)
         if False
         else patch(
-            "gotham.application.earnings.steps.check.fiscal_period_exists",
+            "gotham.infrastructure.storage.mongo.earnings_values.fiscal_period_exists",
             return_value=True,
         ),
         patch(
-            "gotham.application.earnings.steps.check.official_filing_period_exists",
+            "gotham.infrastructure.storage.mongo.earnings_values.official_filing_period_exists",
             return_value=True,
         ),
     ):

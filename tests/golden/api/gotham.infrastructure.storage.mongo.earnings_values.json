@@ -23,6 +23,10 @@
     "kind": "function",
     "signature": "(cik: 'str', statement_types: 'list[str] | None' = None, *, period: 'DetectedPeriod', concept_ids: 'list[str] | None' = None) -> 'list[dict[str, Any]]'"
   },
+  "normalize_database": {
+    "kind": "function",
+    "signature": "() -> 'Any'"
+  },
   "normalize_form_type": {
     "kind": "function",
     "signature": "(form_type: 'str | None') -> 'str | None'"
@@ -38,5 +42,9 @@
   "upsert_concept_values": {
     "kind": "function",
     "signature": "(cik: 'str', company_name: 'str', concept_metrics: 'dict[str, float]', period: 'DetectedPeriod', statement_type: 'str' = 'income', target_statements: 'list[str] | None' = None, derived_concept_ids: 'set[str] | None' = None, value_metadata_by_id: 'dict[str, dict] | None' = None, accession_number: 'str | None' = None, source_form_type: 'str | None' = None, hard_replace: 'bool' = False) -> 'int'"
+  },
+  "values_collection": {
+    "kind": "function",
+    "signature": "(period: 'DetectedPeriod') -> 'str'"
   }
 }

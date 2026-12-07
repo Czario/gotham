@@ -26,8 +26,9 @@ import logging
 import time
 from typing import Any
 
-from gotham.infrastructure.config.earnings import LLM_PROVIDER
 from gotham.harness.models.llm_json import parse_llm_json
+
+from gotham.application.earnings.runtime import runtime, settings
 
 logger = logging.getLogger(__name__)
 
@@ -135,14 +136,9 @@ def _build_indexer_llm() -> Any:
     falling back to the default provider when the routed provider's API key is
     missing — the indexer must never fail a run on its own.
     """
-    from gotham.infrastructure.config.earnings import (
-        INDEX_LLM_MODEL,
-        INDEX_LLM_PROVIDER,
-    )
-    from gotham.infrastructure.llm.factory import build_earnings_llm as build_llm
 
-    provider = (INDEX_LLM_PROVIDER or "").strip().lower() or None
-    model = (INDEX_LLM_MODEL or "").strip() or None
+    provider = (settings().INDEX_LLM_PROVIDER or "").strip().lower() or None
+    model = (settings().INDEX_LLM_MODEL or "").strip() or None
     if provider:
         logger.info(
             "section indexer routed to provider=%s model=%s",
@@ -150,7 +146,7 @@ def _build_indexer_llm() -> Any:
             model or "(provider default)",
         )
     try:
-        return build_llm(
+        return runtime().build_llm(
             format_json=True, max_retries=0, provider=provider, model=model
         )
     except ValueError as exc:
@@ -158,7 +154,7 @@ def _build_indexer_llm() -> Any:
             "section indexer provider unavailable (%s) — using default provider",
             exc,
         )
-        return build_llm(format_json=True, max_retries=0)
+        return runtime().build_llm(format_json=True, max_retries=0)
 
 
 def build_section_index(
@@ -179,7 +175,7 @@ def build_section_index(
     if max_chars is None:
         max_chars = (
             _OLLAMA_MAX_CHARS
-            if (LLM_PROVIDER or "").strip().lower() == "ollama"
+            if (settings().LLM_PROVIDER or "").strip().lower() == "ollama"
             else _DEFAULT_MAX_CHARS
         )
 

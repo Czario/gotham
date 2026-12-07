@@ -106,3 +106,21 @@ def test_cli_help_runs_after_the_runtime_is_installed(module, monkeypatch, capsy
         importlib.import_module(module).main(["--help"])
     assert exc.value.code == 0 and calls == [1]
     assert "usage" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--ticker", "ACME", "--fiscal-quarter", "2"],
+        ["--ticker", "ACME", "--from-year", "2025", "--to-year", "2024"],
+    ],
+)
+def test_backfill_rejects_inconsistent_ranges(argv, monkeypatch, capsys):
+    from gotham.interface import composition
+    from gotham.interface.cli import earnings_backfill
+
+    monkeypatch.setattr(composition, "install_runtime", lambda: None)
+    with pytest.raises(SystemExit) as exc:
+        earnings_backfill.main(argv)
+    assert exc.value.code == 2
+    assert "error:" in capsys.readouterr().out

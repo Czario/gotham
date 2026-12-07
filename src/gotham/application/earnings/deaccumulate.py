@@ -35,10 +35,7 @@ from bson import ObjectId
 
 from gotham.domain.earnings.deaccumulate import quarter_from_ytd
 
-from gotham.infrastructure.storage.mongo.earnings_values import (
-    _get_client,
-    _NORMALIZE_DB,
-)
+from gotham.application.earnings.runtime import database
 
 logger = logging.getLogger(__name__)
 
@@ -259,7 +256,7 @@ def load_prior_quarter_values(
         )
     except Exception:
         oid = concept_id
-    db = _get_client()[_NORMALIZE_DB]
+    db = database()
     rows = db["concept_values_quarterly"].find(
         {
             "concept_id": oid,
@@ -312,7 +309,7 @@ def load_prior_quarter_ending_cash(
 
     if not ending_cids:
         try:
-            db = _get_client()[_NORMALIZE_DB]
+            db = database()
             docs = list(
                 db["normalized_concepts_quarterly"].find(
                     {
@@ -353,7 +350,7 @@ def load_prior_quarter_ending_cash(
 
     if ending_cids:
         try:
-            db = _get_client()[_NORMALIZE_DB]
+            db = database()
             oids = []
             for cid in ending_cids:
                 try:

@@ -20,6 +20,7 @@ from gotham.domain.concepts.row_identity import (
     POLLUTED_PATH_RX,
     POLLUTED_PATH_SEGMENTS,
 )
+from gotham.domain.concepts.labels import split_member_label
 from gotham.domain.earnings.currency import is_currency_code
 from gotham.domain.earnings.period import DetectedPeriod, format_period_label
 from gotham.infrastructure.config.earnings import MONGODB_URI, NORMALIZE_DB_NAME
@@ -35,6 +36,11 @@ def _get_client() -> MongoClient:  # type: ignore[type-arg]
     if _client is not None:
         return _client
     return get_mongo_client(MONGODB_URI)
+
+
+def normalize_database() -> Any:
+    """The normalize database (the earnings pipeline's ``DocumentDatabase``)."""
+    return _get_client()[_NORMALIZE_DB]
 
 
 # ── Company lookup ───────────────────────────────────────────────────────────
@@ -127,6 +133,10 @@ def _values_collection(period: DetectedPeriod) -> str:
     if period.period_type == "quarterly":
         return "concept_values_quarterly"
     raise ValueError(f"Unsupported period_type: {period.period_type!r}")
+
+
+#: public name of the period's values collection (D-140)
+values_collection = _values_collection
 
 
 def bootstrap_quarterly_concepts_from_annual(cik: str) -> int:
@@ -265,35 +275,8 @@ def _extract_member_tag(raw: str) -> str:
     return m.group(1) if m else ""
 
 
-def _clean_label(raw: str) -> tuple[str, str]:
-    """Split a raw concept label into ``(base_label, member_qualifier)``.
-
-    Some upstream rows store ``label`` as a multi-line string with an XBRL
-    axis member appended after blank lines, e.g.::
-
-        "Net sales\\n\\n\\n\\nus-gaap:ProductMember"
-
-    Splitting it lets us:
-      * use ``base_label`` (``"Net sales"``) so the LLM can match the document
-        text directly when the breakdown labels are already unique;
-      * fall back to ``"Net sales (Product)"`` only when another row in the
-        same statement collapses to the same ``base_label``.
-
-    Returns ``("", "")`` when the raw string is empty or contains nothing but
-    a concept reference.
-    """
-    if not raw:
-        return "", ""
-    parts = _CONCEPT_PREFIX_RX.split(raw, maxsplit=1)
-    head = re.sub(r"\s+", " ", parts[0]).strip()
-    if not head:
-        return "", ""
-    member = ""
-    m = _MEMBER_RX.search(raw)
-    if m:
-        token = re.sub(r"Member$", "", m.group(1))
-        member = _CAMEL_SPLIT_RX.sub(" ", token).strip()
-    return head, member
+#: (D-140) the pure label split lives in the domain
+_clean_label = split_member_label
 
 
 def _ancestor_labels(path: str, path_to_head: dict[str, str]) -> list[str]:

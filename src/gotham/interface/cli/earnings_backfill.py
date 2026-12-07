@@ -326,6 +326,7 @@ def main(argv: list[str] | None = None) -> None:
     )
 
     from gotham.application.earnings.backfill import run_backfill
+    from gotham.interface.cli.earnings import _build_initial_state
     from gotham.interface.cli.earnings_ui import RunPresenter
     from gotham.application.earnings.pipeline import (
         build_graph,
@@ -396,6 +397,7 @@ def main(argv: list[str] | None = None) -> None:
             run_id=run_id,
             printer=lambda _msg: None,
             presenter=presenter,
+            state_builder=_build_initial_state,
             on_filing_start=_before_filing,
             on_filing_end=_after_filing,
         )
