@@ -827,8 +827,9 @@ class FiscalYearCalculator:
         if form_type in ("20-F", "20-F/A"):
             return None
 
-        # For 10-Q filings, use centralized quarter determination
-        if form_type == "10-Q":
+        # 10-Q filings and their amendments (KB-11, D-112: 10-Q/A used to get
+        # no quarter) use the centralized quarter determination.
+        if form_type in ("10-Q", "10-Q/A"):
             return FiscalYearCalculator.determine_quarter_from_date(
                 end_date, fiscal_year_end_code
             )
