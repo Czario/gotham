@@ -12,9 +12,6 @@ from gotham.domain.periods.fiscal import (
     PeriodMatcher,
     is_annual_form,
 )
-from gotham.domain.periods.selectors import (
-    validate_period_selection,
-)
 
 
 @pytest.mark.parametrize("form", ["20-F", "20-F/A"])
@@ -45,8 +42,8 @@ def test_foreign_annual_forms_use_twelve_month_duration(form):
 @pytest.mark.parametrize("form", ["20-F", "20-F/A"])
 def test_foreign_annual_forms_prefer_and_validate_annual_statement_periods(form):
     periods = ["Three Months Ended December 31, 2025", "Year Ended December 31, 2025"]
-    assert validate_period_selection(periods[1], form)[0]
-    assert not validate_period_selection(periods[0], form)[0]
+    assert PeriodMatcher.validate_period_selection(periods[1], form)[0]
+    assert not PeriodMatcher.validate_period_selection(periods[0], form)[0]
 
 
 def test_domestic_10k_still_uses_existing_annual_q4_convention():

@@ -9,6 +9,29 @@ One entry per decision: date, decision, reason, alternatives considered.
 Owner approved F1, F3, F4, F5, F6 (KB-1/KB-3 tests), F7, F9, F11; F2 and F10
 recorded as follow-up work; F8 and F12 left (`03-review.md`).
 
+**D-121. F7: dead code removed. No behavior change in production paths.**
+- `infrastructure/xbrl/parser.py`: the JSON/Excel export and demo path
+  (`export_to_json`, `export_to_excel`, `extract_and_export_enhanced`, the
+  `__main__` demo and 10 helpers reachable only from them; DEAD-2), 913 lines;
+  five imports only it used. Removing `__main__`'s module-level `result`
+  exposed 4 unreachable lines after a `return` in
+  `_extract_single_dimensional_fact_detailed` (they read an undefined
+  `result`); deleted.
+- `infrastructure/sec/http.SecHttpClient` (no importer since KB-23 was fixed
+  without it) and its 3 tests; the 2 EDGAR tests in that file stay.
+- `storage/mongo/dimensional_config.py` (test-only; plan: delete if unused).
+- `domain/concepts/hierarchy_identity.py` (a re-export of `row_identity`; its
+  test imports `row_identity`).
+- `domain/periods/selectors.py` (aliases of `PeriodClassifier` plus its own
+  unused 10-Q validator). Its characterization table now calls
+  `PeriodClassifier` / `PeriodMatcher` (`test_period_label_table`); the golden
+  differs only in the 4 cells where the deleted validator rejected a 10-Q
+  label that is both quarterly and cumulative. The annual-form test uses
+  `PeriodMatcher.validate_period_selection` (same rule for annual forms).
+Baselines pruned with `make lint-baseline-prune` (11 entries, some left by
+earlier deletions) and `make typecheck-baseline-prune` (−14); floor entries of
+the deleted files removed. Coverage 67.1% → 68.0%.
+
 **D-120. F9: dependencies match the imports. No behavior change.**
 Dropped `streamlit` and `xlrd` (declared, never imported; `uv lock` removed 15
 packages with them, none imported by `src` or `tests`). Declared the six

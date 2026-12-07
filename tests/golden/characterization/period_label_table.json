@@ -276,8 +276,8 @@
         "WARNING: Selected quarterly period for annual filing - should use 12-month period"
       ],
       "10-Q": [
-        false,
-        "STRICT REJECTION: 3-month quarterly period \u2705 for quarterly filing - MUST use exactly 3-month period"
+        true,
+        "Period selection is appropriate"
       ],
       "20-F/A": [
         false,
@@ -450,8 +450,8 @@
         "WARNING: Selected quarterly period for annual filing - should use 12-month period"
       ],
       "10-Q": [
-        false,
-        "STRICT REJECTION: 3-month quarterly period \u2705 for quarterly filing - MUST use exactly 3-month period"
+        true,
+        "Period selection is appropriate"
       ],
       "20-F/A": [
         false,
@@ -508,8 +508,8 @@
         "Period selection is appropriate"
       ],
       "10-Q": [
-        false,
-        "STRICT REJECTION: 3-month quarterly period \u2705 for quarterly filing - MUST use exactly 3-month period"
+        true,
+        "Period selection is appropriate"
       ],
       "20-F/A": [
         true,
@@ -653,8 +653,8 @@
         "WARNING: Selected quarterly period for annual filing - should use 12-month period"
       ],
       "10-Q": [
-        false,
-        "STRICT REJECTION: 3-month quarterly period \u2705 for quarterly filing - MUST use exactly 3-month period"
+        true,
+        "Period selection is appropriate"
       ],
       "20-F/A": [
         false,
