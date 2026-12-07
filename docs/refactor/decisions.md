@@ -9,10 +9,21 @@ One entry per decision: date, decision, reason, alternatives considered.
 Owner approved F1, F3, F4, F5, F6 (KB-1/KB-3 tests), F7, F9, F11; F2 and F10
 recorded as follow-up work; F8 and F12 left (`03-review.md`).
 
+**D-122. F3a: the US-GAAP taxonomy label lookup and its 42 MB data deleted (DEAD-7). No behavior change.**
+`FinancialNormalizationService` set `taxonomy_manager = None` ("not supported")
+in `__init__`, so `lookup_concept_label` never ran; the only link to
+`data_normalization_service/utils/taxonomy.py` was the import. Deleted that
+module, the legacy `utils/__init__.py` (re-exports only, no importer), the
+`normalization/us-gaap-taxonomy/` data (3 label linkbases + label cache,
+42 MB), the dead branch and the attribute; label = source label else concept
+name, as before. Tests: dropped `test_service_initialization_without_taxonomy`
+(it asserted the disabled option) and one `taxonomy_manager` assert.
+Also corrects D-121: 924 parser lines were deleted, not 913.
+
 **D-121. F7: dead code removed. No behavior change in production paths.**
 - `infrastructure/xbrl/parser.py`: the JSON/Excel export and demo path
   (`export_to_json`, `export_to_excel`, `extract_and_export_enhanced`, the
-  `__main__` demo and 10 helpers reachable only from them; DEAD-2), 913 lines;
+  `__main__` demo and 10 helpers reachable only from them; DEAD-2), 924 lines;
   five imports only it used. Removing `__main__`'s module-level `result`
   exposed 4 unreachable lines after a `return` in
   `_extract_single_dimensional_fact_detailed` (they read an undefined
