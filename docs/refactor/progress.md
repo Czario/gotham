@@ -6,7 +6,12 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 ## 2026-12-06: Refactor Stage 5 (harness fixes), in progress
 
-Owner OK for Stage 5 ("continue"). Order from `02-plan.md` §5; one
+Owner OK for Stage 5 ("continue").
+2026-12-07: resumed after the machine was off (owner: start it again). The
+restart had cleared Playwright's Chromium shell (68 gate failures: the SEC
+gate fails closed since SH-2/SH-3) and stopped Docker; restored with
+`uv run playwright install --only-shell chromium` and Docker Desktop, then
+`make check` green. The interrupted SEC-4 step was verified and committed. Order from `02-plan.md` §5; one
 `fix(...)!: ... [behavior change]` commit each; before/after in decisions.
 
 | Item | Before → after | Decision | Commit |
@@ -41,7 +46,8 @@ Owner OK for Stage 5 ("continue"). Order from `02-plan.md` §5; one
 | EA-6 (KB-14) | memory written mid-run, in the period prompt, oldest kept → staged, committed after save with provenance/expiry, `$push`/`$slice`, out of the period agent | D-96 | `6aa6f27` |
 | SEC-1a | filer text undelimited in tool results; findings in decide's system prompt → framed untrusted results + rule; findings in the user turn | D-97 | `9757336` |
 | SEC-1b | cited evidence lines never checked → deterministic check, `evidence_verified` + medium `evidence_not_in_source` finding | D-98 | `c044aab` |
-| SEC-4 | model regex in profile `grep` (ReDoS) → bounded patterns, literal fallback, 2,000-char line bound | D-99 | (this commit) |
+| SEC-4 | model regex in profile `grep` (ReDoS) → bounded patterns, literal fallback, 2,000-char line bound | D-99 | `a9db822` |
+| SEC-5 | provider error bodies (may echo keys) logged, published and raised unmasked; no egress policy → one redactor (registered keys + key shapes) for loop errors and every log record; `docs/egress-policy.md` | D-100 | (this commit) |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 
 ## 2026-12-05: Refactor Stage 4 C8 (orchestration on ADK), in progress

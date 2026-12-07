@@ -14,6 +14,8 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, SecretStr
 
+from gotham.harness.tracing.redaction import register_secret
+
 Profile = Literal["filings", "earnings"]
 
 _TRUTHY = frozenset({"1", "true", "yes", "on"})
@@ -240,7 +242,7 @@ class Settings(BaseModel):
         else:
             agent_max_steps = min(10, max(1, int(os.getenv("AGENT_MAX_STEPS", "8"))))
 
-        return cls(
+        settings = cls(
             profile=profile,
             mongodb_uri=os.getenv("MONGODB_URI", "mongodb://localhost:27017"),
             database_name=os.getenv("DATABASE_NAME", "normalize_data"),
@@ -352,3 +354,11 @@ class Settings(BaseModel):
             agent_session_file=os.getenv("AGENT_SESSION_FILE") or None,
             agent_batch_resume=env_bool("AGENT_BATCH_RESUME", default=True),
         )
+        # SEC-5 (D-100): mask the keys in logs, progress and job errors.
+        for secret in (
+            settings.deepseek_api_key,
+            settings.groq_api_key,
+            settings.gemini_api_key,
+        ):
+            register_secret(secret.get_secret_value())
+        return settings
