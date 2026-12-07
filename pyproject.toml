@@ -58,9 +58,8 @@ earnings-failures = "gotham.interface.cli.earnings_failures:main"
 package = true
 
 [tool.setuptools.packages.find]
-# "src" = gotham; "." = remaining Stage-4-held-back legacy modules (earnings_agents).
-where = [".", "src"]
-include = ["gotham*", "earnings_agents*"]
+where = ["src"]
+include = ["gotham*"]
 
 [tool.uv.sources]
 data-normalization-service = { path = "./normalization", editable = true }
@@ -88,7 +87,6 @@ branch = true
 concurrency = ["thread", "greenlet"]
 source = [
     "src/gotham",
-    "earnings_agents",
     "normalization/src/data_normalization_service",
 ]
 omit = ["*/tests/*", "*/__pycache__/*"]
