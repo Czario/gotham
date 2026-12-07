@@ -9,6 +9,15 @@ One entry per decision: date, decision, reason, alternatives considered.
 Owner approved F1, F3, F4, F5, F6 (KB-1/KB-3 tests), F7, F9, F11; F2 and F10
 recorded as follow-up work; F8 and F12 left (`03-review.md`).
 
+**D-119. F11: the filings CLI loads the repo-root `.env` again. Behavior change (filings-agent CLI start-up).**
+Before: `load_dotenv(Path(__file__).resolve().parent / ".env")`, written when
+the file was `main_filing_agent.py` at the repo root, pointed at
+`src/gotham/interface/cli/.env` after S3.15 (no such file), so the root `.env`
+was loaded only later, when a config module was imported. After:
+`load_dotenv()` (searched upward from the file, as `sec_scraper.py` does)
+loads the root `.env` first again; variables already set are never overridden.
+No test: verified that the upward search resolves to the repo-root `.env`.
+
 **D-118. F4: root shims removed; ticker list moved. No behavior change for the documented entry points.**
 Deleted `worker_10kq.py`, `redis_worker.py`, `redis_queue.py` (wrappers
 re-exporting `gotham.interface.workers.xbrl_worker:main` and the Redis queue

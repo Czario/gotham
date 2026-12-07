@@ -41,10 +41,11 @@ from typing import Any, Optional
 
 from dotenv import load_dotenv
 
-# Load the repo-root .env before anything reads the environment.  The
-# normalization package's own loader looks next to its package directory, so we
-# mirror sec_scraper_cli.py here.
-load_dotenv(Path(__file__).resolve().parent / ".env")
+# Load the repo-root .env before anything reads the environment (searched
+# upward from this file, as sec_scraper.py does). F11 (D-119): the old
+# ``Path(__file__).parent / ".env"`` pointed into ``interface/cli/`` after the
+# S3.15 move.
+load_dotenv()
 
 from gotham.application.filings.state import new_state, state_summary
 
