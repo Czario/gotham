@@ -1,0 +1,9 @@
+{
+  "ConceptMixin": {
+    "init": "()",
+    "kind": "class",
+    "methods": {
+      "promote_concept": "(self, cik: str, statement_type: str, form_type: str, from_concept: str, to_concept: str, *, winner_item: Optional[dict] = None, children: Optional[list] = None) -> dict"
+    }
+  }
+}

@@ -17,8 +17,8 @@ Mechanism: D-140 (installed slots, `install_runtime`). One commit per step,
 | Earnings runtime (config, values store, LLM, documents, backfill) (D-141) | done | 30 + 29 + 0 = 59 |
 | Filings runtime + shared SEC sources (D-142) | done | 8 + 10 + 0 = 18 |
 | Normalization runtime (D-143): **all exemptions gone** | done | 0 + 0 + 0 = 0 |
-| `normalization/service.py` split | next | 0 |
-| `sec_scraper.py` split | todo | |
+| `normalization/service.py` split, 4,527 → 557 lines + 7 mixins (D-144) | done | 0 |
+| `sec_scraper.py` split | next | 0 |
 
 ## 2026-12-07: Completion pass (owner: "complete all"), done
 

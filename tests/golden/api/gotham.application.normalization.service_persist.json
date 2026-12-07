@@ -1,0 +1,11 @@
+{
+  "PersistMixin": {
+    "init": "()",
+    "kind": "class",
+    "methods": {
+      "apply_hierarchy_updates": "(self, updates: list[dict]) -> None",
+      "persist_statement_bundle": "(self, bundle: Optional[gotham.domain.statements.models.StatementBundle], *, enforce_allowed_types: bool = True, replace_existing: bool = False, allow_new_concepts: bool = True, enable_restatements: bool = True, only_if_restated: bool = False, source_html: Optional[str] = None, verifier: Any = None) -> bool",
+      "update_hierarchy_seed_metadata": "(self, cik: str, hierarchy_plan: dict) -> None"
+    }
+  }
+}

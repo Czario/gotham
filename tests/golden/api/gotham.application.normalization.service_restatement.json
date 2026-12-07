@@ -1,0 +1,11 @@
+{
+  "RestatementContextMixin": {
+    "init": "()",
+    "kind": "class",
+    "methods": {
+      "register_filing_dates": "(self, mapping: Dict[str, str]) -> None",
+      "register_item_402_filings": "(self, cik: str, submissions_filings: Any) -> None",
+      "register_primary_documents": "(self, mapping: Dict[str, str]) -> None"
+    }
+  }
+}

@@ -1,23 +1,10 @@
 {
-  "DimensionalConceptInfo": {
-    "init": "(parent_concept: str, segment_type: str, concept: str)",
-    "kind": "class",
-    "methods": {}
-  },
   "FinancialNormalizationService": {
     "init": "(config: gotham.application.normalization.runtime.NormalizationConfig, *, http: Optional[Any] = None)",
     "kind": "class",
     "methods": {
-      "apply_hierarchy_updates": "(self, updates: list[dict]) -> None",
       "generate_period_report": "(self, company_cik: str, fiscal_year: int) -> Dict",
-      "normalize_data": "(self) -> None",
-      "normalize_statement_to_bundle": "(self, statement_doc: dict, filing_doc: dict, company_doc: dict) -> Optional[gotham.domain.statements.models.StatementBundle]",
-      "persist_statement_bundle": "(self, bundle: Optional[gotham.domain.statements.models.StatementBundle], *, enforce_allowed_types: bool = True, replace_existing: bool = False, allow_new_concepts: bool = True, enable_restatements: bool = True, only_if_restated: bool = False, source_html: Optional[str] = None, verifier: Any = None) -> bool",
-      "promote_concept": "(self, cik: str, statement_type: str, form_type: str, from_concept: str, to_concept: str, *, winner_item: Optional[dict] = None, children: Optional[list] = None) -> dict",
-      "register_filing_dates": "(self, mapping: Dict[str, str]) -> None",
-      "register_item_402_filings": "(self, cik: str, submissions_filings: Any) -> None",
-      "register_primary_documents": "(self, mapping: Dict[str, str]) -> None",
-      "update_hierarchy_seed_metadata": "(self, cik: str, hierarchy_plan: dict) -> None"
+      "normalize_data": "(self) -> None"
     }
   }
 }

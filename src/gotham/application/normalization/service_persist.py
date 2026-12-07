@@ -1,0 +1,753 @@
+"""``FinancialNormalizationService``: persisting a bundle: statement rows, comparative periods, period-date alignment, hierarchy updates (D-144).
+
+Methods moved verbatim from ``service.py``; the service class there combines
+this mixin with the others.
+"""
+
+from datetime import datetime
+from typing import Any, Dict, Optional
+
+from bson import ObjectId
+
+from gotham.application.normalization.service_base import (
+    _ALLOWED_STATEMENT_TYPES,
+    ServiceMixinBase,
+    _is_annual_form_type,
+    logger,
+)
+from gotham.application.sec_sources import sec_sources
+from gotham.domain.statements.models import (
+    StatementBundle,
+)
+
+
+class PersistMixin(ServiceMixinBase):
+    """Mixin of ``FinancialNormalizationService``: persisting a bundle: statement rows, comparative periods, period-date alignment, hierarchy updates."""
+
+    def persist_statement_bundle(
+        self,
+        bundle: Optional[StatementBundle],
+        *,
+        enforce_allowed_types: bool = True,
+        replace_existing: bool = False,
+        allow_new_concepts: bool = True,
+        enable_restatements: bool = True,
+        only_if_restated: bool = False,
+        source_html: Optional[str] = None,
+        verifier: Any = None,
+    ) -> bool:
+        """WRITES: persist an approved bundle to the target database.
+
+        The only in-memory entry point that mutates the database.  Mirrors the
+        historical write order exactly: ensure company -> resolve concept paths
+        -> create/reuse concepts -> create/reuse dimensional concepts -> write
+        values.
+
+        Args:
+            bundle: The bundle to persist (``None`` is a no-op).
+            enforce_allowed_types: When True (merged pipeline) statements
+                outside ``_ALLOWED_STATEMENT_TYPES`` are skipped.  The legacy
+                source-DB path passes False to preserve its historical
+                behaviour of processing every statement type.
+            replace_existing: True for a ``--reload``: an existing row for the
+                same period is overwritten instead of skipped, so the reload
+                actually replaces the period's values.
+
+        Returns:
+            True when the bundle was written, False when it was skipped.
+        """
+        if bundle is None:
+            return False
+
+        if (
+            enforce_allowed_types
+            and bundle.statement_type not in _ALLOWED_STATEMENT_TYPES
+        ):
+            if not only_if_restated:
+                self._ensure_company_in_target_from_dict(bundle.company_doc)
+            logger.debug(
+                f"Skipping statement_type='{bundle.statement_type}' (not in allowed set)"
+            )
+            return False
+
+        active_verifier = verifier or sec_sources().sign_verifier(
+            source_html,
+            cik=bundle.company_cik,
+            accession_number=bundle.accession_number,
+        )
+        self._active_verifier = active_verifier
+        result = sec_sources().verify_statement_bundle(bundle, active_verifier)
+        if result["withheld"]:
+            logger.warning(
+                "persist: withholding unverified SEC values: %s",
+                result["withheld"][:10],
+            )
+        if not result["verified"]:
+            raise ValueError("No value has a verified SEC HTML cell")
+
+        # Recorded (never raised) per-item write defects for THIS call so the
+        # caller can surface them without the statement being lost.
+        self.last_write_failures: list[dict] = []
+        self.last_restatements: list[dict] = []
+
+        if only_if_restated:
+            allow_new_concepts = False
+
+        # Companies are ensured before the statement-type filter (historical
+        # behaviour).  A bundle with an empty company_doc is a safe no-op.
+        if not only_if_restated:
+            self._ensure_company_in_target_from_dict(bundle.company_doc)
+
+        from gotham.domain.statements.models import (
+            Filing as _Filing,
+        )
+        from gotham.domain.statements.models import (
+            FinancialStatement as _FS,
+        )
+
+        filing = _Filing(
+            id=bundle.filing_id,
+            form_type=bundle.form_type,
+            accession_number=bundle.accession_number,
+            filing_date=getattr(bundle, "filing_date", None),
+        )
+        statement = _FS(
+            id=bundle.statement_id,
+            company_cik=bundle.company_cik,
+            filing_id=bundle.filing_id,
+            statement_type=bundle.statement_type,
+            reporting_period=bundle.reporting_period,
+            created_at=bundle.created_at,
+            financial_data=bundle.source_items,
+        )
+
+        logger.debug(
+            f"Persisting bundle: {statement.statement_type} for CIK {statement.company_cik}"
+        )
+
+        concept_repo = self._get_concept_repo_by_form_type(filing.form_type)
+        concept_mapping: dict = {}
+
+        # P5 hierarchy resolution normally runs before this method. Resolved
+        # bundles keep their approved company-specific path/order_key. The
+        # fallback below preserves the P1/legacy behavior for direct callers
+        # that bypass the graph.
+        def _promote(item: dict, index: int) -> dict:
+            """Resolve an item's hierarchy placement.
+
+            The hierarchy agent owns placement.  A resolved item keeps the
+            agent's path/order_key/level.  An UNRESOLVED item is left unplaced
+            (path/order_key stay as-is, i.e. None) — the agent's structural
+            critic reports unplaced rows so they are fixed before finalize.
+            We never invent a path or copy a reference from another company
+            here: that silently corrupted the tree (wrong parents, duplicate
+            slots, broken parent references).
+            """
+            promoted_item = item.copy()
+            if item.get("_hierarchy_resolved"):
+                promoted_item["level"] = item.get(
+                    "hierarchy_level", item.get("level", 0)
+                )
+            return promoted_item
+
+        # Do NOT insert abstract wrapper concepts into the database (matching production reference
+        # companies TSLA, GOOGL, META, MSFT which have 0 abstract concepts in the DB).
+        # Exception: ``custom:`` prefixed grouping headers (e.g. custom:ProductSegmentation)
+        # are deliberately abstract rows inserted by the hierarchy agent to group multi-
+        # dimensional segment breakdowns.  They must be stored with abstract=True so the
+        # agent and UI can distinguish them from financial line items.
+        all_concepts_to_persist = [
+            item
+            for item in (list(bundle.concepts) + list(bundle.abstract_concepts or []))
+            if not item.get("concept", "").split(":")[-1].endswith("Abstract")
+        ]
+        promoted_concepts = [
+            _promote(item, i) for i, item in enumerate(all_concepts_to_persist)
+        ]
+        promoted_ids: list = []
+        for item in promoted_concepts:
+            # Preserve abstract=True for custom: grouping headers; force False for everything else.
+            if not item.get("concept", "").startswith("custom:"):
+                item["abstract"] = False
+            try:
+                concept_id = self._get_or_create_concept(
+                    statement.company_cik,
+                    statement.statement_type,
+                    item,
+                    filing.form_type,
+                    allow_create=allow_new_concepts,
+                )
+            except Exception as exc:  # noqa: BLE001 — one bad row must not lose the statement
+                logger.error(
+                    "persist: could not place concept %r (%s); skipping its values",
+                    item.get("concept"),
+                    exc,
+                    exc_info=True,
+                )
+                self.last_write_failures.append(
+                    {
+                        "concept": item.get("concept"),
+                        "stage": "concept",
+                        "error": str(exc),
+                    }
+                )
+                concept_id = None
+            promoted_ids.append(concept_id)
+            if concept_id:
+                concept_mapping[item["concept"]] = concept_id
+
+        # Parent linkage can only be resolved after every row exists (a parent
+        # may be created after its child).  Without this a moved/duplicated
+        # parent silently orphans its subtree, because the tree would then be
+        # reconstructable only by string-prefix on ``path``.
+        path_by_concept = {
+            item["concept"]: item.get("path")
+            for item in promoted_concepts
+            if item.get("concept") and item.get("path")
+        }
+        if allow_new_concepts:
+            for item, concept_id in zip(promoted_concepts, promoted_ids):
+                parent = item.get("parent_concept")
+                if not concept_id or not parent:
+                    continue
+                parent_id = concept_mapping.get(parent)
+                if parent_id is None:
+                    continue
+                try:
+                    concept_repo.collection.update_one(
+                        {"_id": concept_id},
+                        {
+                            "$set": {
+                                "parent_concept": parent,
+                                "parent_concept_id": parent_id,
+                                "parent_path": path_by_concept.get(parent),
+                            }
+                        },
+                    )
+                except Exception as exc:  # noqa: BLE001 — dangling link is reported, not fatal
+                    logger.warning(
+                        "persist: could not link parent for %r -> %r: %s",
+                        item.get("concept"),
+                        parent,
+                        exc,
+                    )
+                    self.last_write_failures.append(
+                        {
+                            "concept": item.get("concept"),
+                            "stage": "parent_link",
+                            "error": str(exc),
+                        }
+                    )
+
+        logger.info(
+            f"Promotion: promoted {len(promoted_concepts)} concept(s) (abstract wrappers skipped)"
+        )
+
+        # PHASE 3: Dimensional concepts
+        dimensional_concept_mapping: dict = {}
+        for dim in bundle.dimensional_concepts:
+            parent_concept_name = dim["parent_concept"]
+            parent_concept_id = concept_mapping.get(parent_concept_name)
+            if not parent_concept_id and dim.get("container_concept"):
+                parent_concept_id = concept_mapping.get(dim["container_concept"])
+                parent_concept_name = dim["container_concept"]
+            if parent_concept_id:
+                try:
+                    dim_concept_id = self._get_or_create_dimensional_concept(
+                        concept_id=parent_concept_id,
+                        company_cik=statement.company_cik,
+                        statement_type=statement.statement_type,
+                        dimension_data=dim["dimension_data"],
+                        form_type=filing.form_type,
+                        assigned_path=dim.get("path"),
+                        assigned_order_key=dim.get("order_key"),
+                        parent_header=dim.get(
+                            "parent_header"
+                        ),  # NEW: grouping header awareness
+                        alias_target=dim.get("_concept_target"),
+                        allow_create=allow_new_concepts,
+                    )
+                    if dim_concept_id:
+                        dimensional_concept_mapping[
+                            (dim["parent_concept"], dim["concept"])
+                        ] = dim_concept_id
+                        if dim.get("container_concept"):
+                            dimensional_concept_mapping[
+                                (dim["container_concept"], dim["concept"])
+                            ] = dim_concept_id
+                except Exception as e:
+                    logger.warning(
+                        f"Error creating dimensional concept {dim['concept']}: {e}"
+                    )
+
+        # PHASE 4: Values
+        for item in promoted_concepts:
+            if item.get("abstract", False):
+                continue
+            concept_id = concept_mapping.get(item["concept"])
+            if not concept_id:
+                if allow_new_concepts:
+                    logger.warning(f"Concept ID not found for: {item['concept']}")
+                continue
+            time_period_values = self._extract_time_period_values(item)
+            for _, value in time_period_values.items():
+                if value is not None:
+                    try:
+                        self._create_value_record(
+                            concept_id=concept_id,
+                            statement=statement,
+                            filing=filing,
+                            item=item,
+                            value=value,
+                            is_calculated=bool(item.get("calculated", False)),
+                            replace_existing=replace_existing,
+                            only_if_restated=only_if_restated,
+                        )
+                    except Exception as exc:  # noqa: BLE001 — skip the value, keep the row
+                        logger.error(
+                            "persist: value write failed for %r: %s",
+                            item.get("concept"),
+                            exc,
+                            exc_info=True,
+                        )
+                        self.last_write_failures.append(
+                            {
+                                "concept": item.get("concept"),
+                                "stage": "value",
+                                "error": str(exc),
+                            }
+                        )
+            if "dimensional_facts" in item:
+                try:
+                    self._process_dimensional_data_enhanced(
+                        concept_id=concept_id,
+                        statement=statement,
+                        filing=filing,
+                        item=item,
+                        dimensional_concept_mapping=dimensional_concept_mapping,
+                        replace_existing=replace_existing,
+                        allow_new_concepts=allow_new_concepts,
+                        concept_mapping=concept_mapping,
+                        only_if_restated=only_if_restated,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    logger.error(
+                        "persist: dimensional value write failed for %r: %s",
+                        item.get("concept"),
+                        exc,
+                        exc_info=True,
+                    )
+                    self.last_write_failures.append(
+                        {
+                            "concept": item.get("concept"),
+                            "stage": "dimensional",
+                            "error": str(exc),
+                        }
+                    )
+
+        if self.last_write_failures:
+            logger.error(
+                "persist: %s %s wrote with %d non-fatal item defect(s): %s",
+                statement.company_cik,
+                statement.statement_type,
+                len(self.last_write_failures),
+                [f["concept"] for f in self.last_write_failures][:10],
+            )
+
+        # PHASE 5: Comparative prior-period restatements (enabled by default)
+        if enable_restatements and getattr(bundle, "comparative_periods", None):
+            try:
+                self._persist_comparative_period_slices(
+                    bundle=bundle,
+                    filing=filing,
+                    statement=statement,
+                    concept_mapping=concept_mapping,
+                    dimensional_concept_mapping=dimensional_concept_mapping,
+                    allow_new_concepts=allow_new_concepts,
+                    only_if_restated=only_if_restated,
+                )
+            except Exception as exc:  # noqa: BLE001 — comparative defect never fails primary statement
+                logger.warning(
+                    "persist: comparative restatement pass failed for %s %s: %s",
+                    statement.company_cik,
+                    statement.statement_type,
+                    exc,
+                    exc_info=True,
+                )
+
+        # Align dates and accession numbers across the fiscal period so older/divergent rows in the DB
+        # (e.g. from 8-K or 6-K earnings releases with off-by-one dates or separate accession numbers)
+        # do not produce split columns and use a unified canonical accession number.
+        rp = statement.reporting_period or {}
+        fy = rp.get("fiscal_year")
+        pd = rp.get("period_date")
+        ed = rp.get("end_date")
+        q = rp.get("quarter") if not _is_annual_form_type(filing.form_type) else None
+        if not only_if_restated and fy and pd:
+            self._align_period_dates_for_fiscal_period(
+                company_cik=statement.company_cik,
+                fiscal_year=fy,
+                quarter=q,
+                canonical_period_date=pd,
+                canonical_end_date=ed,
+                form_type=filing.form_type,
+                canonical_accession_number=filing.accession_number,
+            )
+
+        self._active_verifier = None
+        return True
+
+    def _persist_comparative_period_slices(
+        self,
+        *,
+        bundle: StatementBundle,
+        filing: Any,
+        statement: Any,
+        concept_mapping: Dict[str, ObjectId],
+        dimensional_concept_mapping: Dict[tuple, ObjectId],
+        allow_new_concepts: bool = True,
+        only_if_restated: bool = False,
+    ) -> None:
+        """Persist comparative prior-period facts against stored periods to capture restatements."""
+        from gotham.domain.statements.models import FinancialStatement as _FS
+
+        same_cadence_annual = _is_annual_form_type(filing.form_type)
+
+        for sl in getattr(bundle, "comparative_periods", None) or []:
+            target_ft = sl.get("target_form_type") or filing.form_type
+            p_kind = sl.get("period_kind") or ""
+            comp_rp = dict(sl.get("reporting_period") or {})
+            comp_fy = comp_rp.get("fiscal_year")
+            comp_q = comp_rp.get("quarter")
+            if not comp_fy:
+                continue
+
+            target_is_annual = _is_annual_form_type(target_ft)
+            value_repo = self._get_value_repo_by_form_type(target_ft)
+            concept_repo = self._get_concept_repo_by_form_type(target_ft)
+
+            # Only apply comparative updates to historical periods that have already been loaded
+            # in the database (prevents single-period --fiscal-year runs from creating unloaded years).
+            period_probe: Dict[str, Any] = {
+                "cik": statement.company_cik,
+                "statement_type": statement.statement_type,
+                "reporting_period.fiscal_year": comp_fy,
+            }
+            if not target_is_annual and comp_q is not None:
+                period_probe["reporting_period.quarter"] = comp_q
+            if value_repo.collection.find_one(period_probe, {"_id": 1}) is None:
+                continue
+
+            comp_stmt = _FS(
+                id=statement.id,
+                company_cik=statement.company_cik,
+                filing_id=filing.id,
+                statement_type=statement.statement_type,
+                reporting_period=comp_rp,
+                created_at=statement.created_at,
+                financial_data=[],
+            )
+
+            def _resolve_target_cid(
+                c_name: str, lbl: Optional[str] = None
+            ) -> Optional[ObjectId]:
+                if (
+                    target_is_annual == same_cadence_annual
+                    and c_name in concept_mapping
+                ):
+                    return concept_mapping[c_name]
+                existing = concept_repo.find_existing(
+                    statement.company_cik,
+                    statement.statement_type,
+                    c_name,
+                    dimension_concept=False,
+                    label=lbl,
+                )
+                return existing["_id"] if existing else None
+
+            if (
+                p_kind in ("ytd_6m", "ytd_9m")
+                and statement.statement_type == "cashflow"
+                and comp_q in (2, 3)
+            ):
+                prior_qs = [1] if comp_q == 2 else [1, 2]
+                for c_item in sl.get("concepts") or []:
+                    cid = _resolve_target_cid(c_item["concept"], c_item.get("label"))
+                    if not cid:
+                        continue
+                    prior_docs = list(
+                        value_repo.collection.find(
+                            {
+                                "cik": statement.company_cik,
+                                "concept_id": cid,
+                                "reporting_period.fiscal_year": comp_fy,
+                                "reporting_period.quarter": {"$in": prior_qs},
+                                "dimension_value": {"$ne": True},
+                            }
+                        )
+                    )
+                    by_q = {
+                        (d.get("reporting_period") or {}).get("quarter"): float(
+                            d["value"]
+                        )
+                        for d in prior_docs
+                        if isinstance(d.get("value"), (int, float))
+                    }
+                    if not all(pq in by_q for pq in prior_qs):
+                        continue
+                    standalone_val = round(
+                        float(c_item["value"]) - sum(by_q[pq] for pq in prior_qs), 6
+                    )
+                    self._create_value_record(
+                        concept_id=cid,
+                        statement=comp_stmt,
+                        filing=filing,
+                        item=c_item,
+                        value=standalone_val,
+                        is_calculated=True,
+                        is_comparative=True,
+                        only_if_restated=only_if_restated,
+                        target_form_override=target_ft,
+                    )
+                continue
+
+            if p_kind not in ("annual", "quarterly"):
+                continue
+
+            for c_item in sl.get("concepts") or []:
+                cid = _resolve_target_cid(c_item["concept"], c_item.get("label"))
+                if not cid:
+                    continue
+                self._create_value_record(
+                    concept_id=cid,
+                    statement=comp_stmt,
+                    filing=filing,
+                    item=c_item,
+                    value=float(c_item["value"]),
+                    is_calculated=bool(c_item.get("calculated", False)),
+                    is_comparative=True,
+                    only_if_restated=True,
+                    target_form_override=target_ft,
+                )
+
+            for df_entry in sl.get("dimensional_facts") or []:
+                p_concept = df_entry.get("parent_concept")
+                dim_data = df_entry.get("dimension_data") or {}
+                if not p_concept or dim_data.get("value") is None:
+                    continue
+                seg_type, dim_concept = self._determine_segment_info(dim_data)
+                if seg_type == "unknown" and dim_concept == "unknown":
+                    continue
+                dim_cid = None
+                if target_is_annual == same_cadence_annual:
+                    dim_cid = dimensional_concept_mapping.get((p_concept, dim_concept))
+                if not dim_cid:
+                    p_cid = _resolve_target_cid(p_concept)
+                    if p_cid:
+                        dim_cid = self._get_or_create_dimensional_concept(
+                            concept_id=p_cid,
+                            company_cik=statement.company_cik,
+                            statement_type=statement.statement_type,
+                            dimension_data=dim_data,
+                            form_type=target_ft,
+                            allow_create=False,
+                        )
+                if not dim_cid:
+                    continue
+                self._create_dimensional_value_record(
+                    dimensional_concept_id=dim_cid,
+                    statement=comp_stmt,
+                    filing=filing,
+                    dimension_data=dim_data,
+                    is_comparative=True,
+                    only_if_restated=True,
+                    target_form_override=target_ft,
+                )
+
+    def _align_period_dates_for_fiscal_period(
+        self,
+        company_cik: str,
+        fiscal_year: int,
+        quarter: Optional[int],
+        canonical_period_date: str,
+        canonical_end_date: Any,
+        form_type: str = "10-Q",
+        canonical_accession_number: Optional[str] = None,
+    ) -> None:
+        """Align all existing records for this fiscal period to the canonical filing period date and accession number.
+
+        When a filing is processed, its period_date, end_date, and accession_number are canonical. Any pre-existing
+        records for the same company and fiscal period (e.g. from 8-K or 6-K earnings releases with slightly
+        different dates or accession numbers) must be aligned to the canonical period date, end date, and accession
+        number so that duplicate/split period columns do not appear and a single unified accession number is used
+        for the complete column.
+        """
+        value_repo = self._get_value_repo_by_form_type(form_type)
+        query: Dict[str, Any] = {
+            "cik": company_cik,
+            "reporting_period.fiscal_year": fiscal_year,
+            "is_restated": {"$ne": True},
+        }
+        if quarter is not None:
+            query["reporting_period.quarter"] = quarter
+
+        or_conditions: list[Dict[str, Any]] = [
+            {"reporting_period.period_date": {"$ne": canonical_period_date}},
+            {"dimensional_concept_id": {"$exists": True}},
+        ]
+        if canonical_end_date:
+            or_conditions.append(
+                {"reporting_period.end_date": {"$ne": canonical_end_date}}
+            )
+        if canonical_accession_number:
+            or_conditions.append(
+                {"accession_number": {"$ne": canonical_accession_number}}
+            )
+            or_conditions.append(
+                {
+                    "reporting_period.accession_number": {
+                        "$exists": True,
+                        "$ne": canonical_accession_number,
+                    }
+                }
+            )
+
+        query["$or"] = or_conditions
+
+        update_set: Dict[str, Any] = {
+            "reporting_period.period_date": canonical_period_date,
+        }
+        if canonical_end_date:
+            update_set["reporting_period.end_date"] = canonical_end_date
+        if canonical_accession_number:
+            update_set["accession_number"] = canonical_accession_number
+
+        try:
+            res = value_repo.collection.update_many(
+                query,
+                {
+                    "$set": update_set,
+                    "$unset": {
+                        "reporting_period.start_date": "",
+                        "dimensional_concept_id": "",
+                    },
+                },
+            )
+            if res.modified_count > 0:
+                logger.info(
+                    "Aligned %d existing record(s) for %s FY%s Q%s to canonical period date %s, accession %s",
+                    res.modified_count,
+                    company_cik,
+                    fiscal_year,
+                    quarter,
+                    canonical_period_date,
+                    canonical_accession_number,
+                )
+        except Exception as exc:
+            logger.warning(
+                "Failed to align period dates/accession for %s FY%s Q%s: %s",
+                company_cik,
+                fiscal_year,
+                quarter,
+                exc,
+            )
+
+    def _process_financial_statement_with_filing(self, statement, filing) -> None:
+        """Legacy source-DB path: build a bundle from model objects, then persist.
+
+        Preserves the historical behaviour of processing every statement type
+        (no allowed-type filter) and not touching the company doc here (the
+        caller ensures the company before processing).
+        """
+        bundle = self._build_bundle(statement, filing, None)
+        self.persist_statement_bundle(bundle, enforce_allowed_types=False)
+
+    def apply_hierarchy_updates(self, updates: list[dict]) -> None:
+        """Apply agent-approved repairs to existing concept hierarchy metadata.
+
+        The hierarchy agent owns these fields (path/order_key/parent/level) via
+        its tool calls; this is a dumb writer that persists exactly what the
+        agent finalized.
+        """
+        for update in updates or []:
+            concept_id = update.get("_id")
+            if not concept_id:
+                continue
+            repo = self._get_concept_repo_by_form_type(
+                "10-Q" if update.get("form_type") == "10-Q" else "10-K"
+            )
+            fields = {
+                key: update[key]
+                for key in (
+                    "path",
+                    "order_key",
+                    "hide",
+                    "abstract",
+                    "hierarchy_level",
+                    "level",
+                    "parent_concept",
+                )
+                if update.get(key) is not None
+            }
+            if fields:
+                # User rule: don't hide any concept, instead put in path 555
+                if fields.get("path") == "555":
+                    fields["hide"] = False
+                fields["hierarchy_repaired_at"] = datetime.utcnow()
+                fields["hierarchy_repair_reason"] = update.get("reason", "agent_repath")
+                res = repo.collection.update_one({"_id": concept_id}, {"$set": fields})
+                if res.matched_count == 0:
+                    other_repo = (
+                        self.annual_concept_repo
+                        if repo == self.quarterly_concept_repo
+                        else self.quarterly_concept_repo
+                    )
+                    other_repo.collection.update_one(
+                        {"_id": concept_id}, {"$set": fields}
+                    )
+
+    def update_hierarchy_seed_metadata(self, cik: str, hierarchy_plan: dict) -> None:
+        """Persist P5 hierarchy seed metadata after financial data writes."""
+        if not cik or not hierarchy_plan:
+            return
+        seeded_types = hierarchy_plan.get("seeded_statement_types") or []
+        now = datetime.utcnow()
+        update = {
+            "hierarchy_seed_version": 1,
+            "hierarchy_last_updated_at": now,
+        }
+        if seeded_types:
+            update["hierarchy_seeded_at"] = now
+            self.company_repo.target_collection.update_one(
+                {"cik": str(cik)},
+                {
+                    "$set": update,
+                    "$addToSet": {
+                        "hierarchy_seeded_statement_types": {"$each": seeded_types}
+                    },
+                },
+                upsert=False,
+            )
+        else:
+            self.company_repo.target_collection.update_one(
+                {"cik": str(cik)},
+                {"$set": update},
+                upsert=False,
+            )
+
+    def _ensure_company_in_target_from_dict(self, company_doc: dict) -> None:
+        """Write company to target DB from an in-memory dict (no source DB read)."""
+        cik = company_doc.get("cik")
+        if not cik:
+            return
+        try:
+            existing = self.company_repo.find_by_cik_target(cik)
+            if existing:
+                return
+            from gotham.domain.statements.models import Company as _Company
+
+            company = _Company.from_dict(company_doc)
+            self.company_repo.insert_target(company)
+            logger.info(f"Inserted company {cik} into target DB")
+        except Exception as e:
+            logger.error(f"Failed to insert company {cik}: {e}", exc_info=True)
