@@ -9,6 +9,23 @@ One entry per decision: date, decision, reason, alternatives considered.
 The owner asked to finish everything left except Stage 6 (cloud), and answered
 the held decisions:
 
+**D-136. D5 and SEC-6b: kept behavior, recorded as intended. No code
+change.** Owner decisions (D-128):
+- **D5 (EA-1/EA-2, KB-4/KB-5): keep today's behavior.** The earnings
+  `--replace`/`--upsert` flags stay unwired (KB-4: the save node reads
+  `force_replace`, which only the backfill sets). The dormant hard-replace
+  path, whose delete filter also matches official 10-K/10-Q rows (KB-5),
+  stays unreachable from the CLI and the worker because of that. The
+  characterization tests `test_kb4_*` and `test_kb5_*` pin both, so wiring
+  `force_replace` without first fixing EA-2 turns them red. Changing this
+  needs a new owner decision.
+- **SEC-6b (concept promotions): keep automatic.** A concept promotion in
+  the normalization service still hard-deletes the losing concept row
+  during a filing run, without an approval step. This is intended. The
+  other approval points from SEC-6 are already in place: `--fix-hierarchy`
+  needs `--apply` (FA-1), memory writes commit only after a save (EA-6),
+  and tool permissions are enforced (SEC-6a).
+
 **D-135. C8c: the run ledger behind ADK's session-service interface. No
 behavior change.** `infrastructure/observability/jsonl_session_service.py`
 adds `JsonlSessionService`, a `google.adk.sessions.BaseSessionService` whose
