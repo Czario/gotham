@@ -203,8 +203,7 @@
     "src/gotham/interface/workers/earnings_progress.py": 85.7,
     "src/gotham/interface/workers/earnings_worker.py": 86.1,
     "src/gotham/interface/workers/run_all.py": 78.6,
-    "src/gotham/interface/workers/xbrl_worker.py": 82.1,
-    "worker_10kq.py": 77.8
+    "src/gotham/interface/workers/xbrl_worker.py": 82.1
   },
   "total": 67.1
 }

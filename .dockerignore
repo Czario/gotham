@@ -25,4 +25,3 @@ diagnose/
 *.swp
 
 # Data files that don't belong in the image
-stocks_download.txt

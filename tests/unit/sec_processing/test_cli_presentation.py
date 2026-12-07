@@ -137,7 +137,7 @@ def test_winner_worker_subclass_still_constructs():
     """WorkerProgressManager overrides status/set_status/error; construction
     must keep working after the Rich rewrite."""
     sys.argv = ["main"]
-    import worker_10kq  # noqa: F401  (import must not fail)
+    import gotham.interface.workers.xbrl_worker  # noqa: F401  (import must not fail)
 
     from gotham.interface.cli.sec_scraper import ProgressManager
 
