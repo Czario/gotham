@@ -1,8 +1,8 @@
 """LLM client wiring — retry policy and the dev response cache.
 
-The hierarchy agent is authoritative and ``HIERARCHY_AGENT_FAILURE_POLICY=block``
-means an unretried provider timeout blocks the whole filing, so the retry count
-actually reaching the OpenAI client is a correctness property, not a tuning detail.
+The hierarchy agent is authoritative, so an unretried provider timeout blocks
+the whole filing: the retry count actually reaching the OpenAI client is a
+correctness property, not a tuning detail.
 """
 
 from __future__ import annotations
