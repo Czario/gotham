@@ -9,6 +9,14 @@ One entry per decision: date, decision, reason, alternatives considered.
 Owner approved F1, F3, F4, F5, F6 (KB-1/KB-3 tests), F7, F9, F11; F2 and F10
 recorded as follow-up work; F8 and F12 left (`03-review.md`).
 
+**D-120. F9: dependencies match the imports. No behavior change.**
+Dropped `streamlit` and `xlrd` (declared, never imported; `uv lock` removed 15
+packages with them, none imported by `src` or `tests`). Declared the six
+packages `src/gotham` imports directly but had only transitively, at their
+locked versions: `numpy`, `opentelemetry-api`, `opentelemetry-sdk` (used since
+OBS-5), `pypdfium2`, `soupsieve`, `typing-extensions`, `urllib3`. pip-audit
+now ignores 91 advisories instead of 127 (the removed packages' entries).
+
 **D-119. F11: the filings CLI loads the repo-root `.env` again. Behavior change (filings-agent CLI start-up).**
 Before: `load_dotenv(Path(__file__).resolve().parent / ".env")`, written when
 the file was `main_filing_agent.py` at the repo root, pointed at
