@@ -22,7 +22,11 @@ Mechanism: D-140 (installed slots, `install_runtime`). One commit per step,
 
 Gate: `make check: OK`; hermetic 2673 passed, 3 skipped; TOTAL 73.9%
 (floor 73.9%); import-linter 5 kept, 0 ignored imports; integration 54 passed,
-2 skipped; e2e 19 passed. Nothing pushed.
+2 skipped; e2e 19 passed.
+
+Pushed `refactor/architecture` to `origin` (not merged). Open: revoke the
+DeepSeek key from commit `1819290`. That commit is not in this branch, but it is
+on `filings-extractor/main` on GitHub.
 
 ## 2026-12-07: Completion pass (owner: "complete all"), done
 
@@ -55,8 +59,8 @@ pushed.
 - F2 and F10 remainders: done (D-140…D-145).
 - Owner actions:
   - Rotate the DeepSeek key committed in `env.example` (`1819290`) before
-    any push.
-  - Push or merge `refactor/architecture`.
+    any push. (Branch since pushed; the key still needs revoking.)
+  - Merge `refactor/architecture` (pushed).
   - The stray untracked file under `tests/fixtures/xbrl/tiny/` is
     deliberately not committed.
   - Check `REDIS_URL` in `.env` if it points away from localhost.
