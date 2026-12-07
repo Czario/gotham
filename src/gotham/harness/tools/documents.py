@@ -17,6 +17,101 @@ from typing import Any, Callable, Optional, Sequence
 
 from gotham.harness.tools.schema import tool
 
+
+# ── model-supplied search patterns (SEC-4, D-99) ────────────────────────────
+
+#: Longest pattern kept as a regex; longer ones are searched literally.
+MAX_PATTERN_CHARS = 200
+#: Only this much of each line is searched with a model-supplied pattern.
+MAX_SEARCH_LINE_CHARS = 2_000
+
+_LOOKAROUND_OPENERS = ("(?=", "(?!", "(?<=", "(?<!", "(?P=")
+
+
+def _quantifier_at(pattern: str, i: int) -> tuple[int, bool]:
+    """Length and variability of a quantifier starting at *i* (0 if none)."""
+    if i >= len(pattern):
+        return 0, False
+    ch = pattern[i]
+    if ch in "*+":
+        return 1, True
+    if ch == "?":
+        return 1, False  # zero-or-one is bounded
+    if ch == "{":
+        m = re.match(r"\{(\d*)(,?)(\d*)\}", pattern[i:])
+        if m:
+            low, comma, high = m.groups()
+            return m.end(), bool(comma) and low != high
+    return 0, False
+
+
+def _is_backtracking_risk(pattern: str) -> bool:
+    """True for a backreference, a lookaround, or a group holding a variable
+    quantifier or an alternation that is itself repeated a variable number of
+    times: the shapes that backtrack exponentially (``(a+)+``, ``(a|aa)*``)."""
+    stack: list[dict[str, bool]] = [{"var": False, "alt": False}]
+    i, n = 0, len(pattern)
+    while i < n:
+        ch = pattern[i]
+        if ch == "\\":
+            if i + 1 < n and pattern[i + 1].isdigit() and pattern[i + 1] != "0":
+                return True  # backreference
+            i += 2
+            size, variable = _quantifier_at(pattern, i)
+            stack[-1]["var"] = stack[-1]["var"] or variable
+            i += size
+        elif ch == "[":
+            j = i + 1
+            if j < n and pattern[j] == "^":
+                j += 1
+            if j < n and pattern[j] == "]":
+                j += 1
+            while j < n and pattern[j] != "]":
+                j += 2 if pattern[j] == "\\" else 1
+            i = j + 1
+            size, variable = _quantifier_at(pattern, i)
+            if variable:
+                stack[-1]["var"] = True
+            i += size
+        elif ch == "(":
+            if pattern.startswith(_LOOKAROUND_OPENERS, i):
+                return True
+            stack.append({"var": False, "alt": False})
+            i += 1
+        elif ch == ")":
+            inner = stack.pop() if len(stack) > 1 else {"var": False, "alt": False}
+            size, variable = _quantifier_at(pattern, i + 1)
+            if variable and (inner["var"] or inner["alt"]):
+                return True
+            stack[-1]["var"] = stack[-1]["var"] or inner["var"] or variable
+            i += 1 + size
+        elif ch == "|":
+            stack[-1]["alt"] = True
+            i += 1
+        else:
+            i += 1
+            size, variable = _quantifier_at(pattern, i)
+            if size and ch not in "*+?}":
+                stack[-1]["var"] = stack[-1]["var"] or variable
+                i += size
+    return False
+
+
+def compile_search_pattern(pattern: str) -> tuple["re.Pattern[str]", bool]:
+    """Compile a model-supplied search pattern, case-insensitive.
+
+    Returns ``(compiled, is_regex)``. A pattern that is invalid, longer than
+    ``MAX_PATTERN_CHARS`` or shaped for catastrophic backtracking is
+    searched as literal text instead.
+    """
+    if len(pattern) <= MAX_PATTERN_CHARS and not _is_backtracking_risk(pattern):
+        try:
+            return re.compile(pattern, re.IGNORECASE), True
+        except re.error:
+            pass
+    return re.compile(re.escape(pattern), re.IGNORECASE), False
+
+
 _WORD = re.compile(r"[a-zA-Z]{4,}")
 
 

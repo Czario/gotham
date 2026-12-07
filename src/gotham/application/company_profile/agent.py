@@ -22,6 +22,7 @@ import copy
 import gzip
 import json
 from gotham.harness.models.llm_json import strip_json_fences
+from gotham.harness.tools.documents import MAX_SEARCH_LINE_CHARS, compile_search_pattern
 import logging
 import re
 from datetime import datetime, timezone
@@ -647,12 +648,13 @@ def build_profile_document_tools(
         pat = str(pattern or "").strip()
         if not pat:
             return "Empty pattern — provide a regex or search phrase."
-        try:
-            rx = re.compile(pat, re.IGNORECASE)
-        except re.error:
-            rx = re.compile(re.escape(pat), re.IGNORECASE)
+        # SEC-4 (D-99): risky or invalid patterns are searched literally, and
+        # only the start of each line is searched.
+        rx, _is_regex = compile_search_pattern(pat)
 
-        matched_idxs = [i for i, ln in enumerate(lines) if rx.search(ln)]
+        matched_idxs = [
+            i for i, ln in enumerate(lines) if rx.search(ln, 0, MAX_SEARCH_LINE_CHARS)
+        ]
         if not matched_idxs:
             return f"No lines found matching '{pat}'."
 
