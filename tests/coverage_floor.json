@@ -1,6 +1,5 @@
 {
   "files": {
-    "earnings_agents/nodes/detect.py": 50.0,
     "normalization/src/data_normalization_service/__init__.py": 100.0,
     "src/gotham/application/company_lock.py": 100.0,
     "src/gotham/application/company_profile/agent.py": 62.7,
@@ -182,7 +181,7 @@
     "src/gotham/infrastructure/xbrl/sec_data_extractors.py": 55.6,
     "src/gotham/infrastructure/xbrl/statement_processor.py": 8.0,
     "src/gotham/infrastructure/xbrl/transformers.py": 86.2,
-    "src/gotham/interface/cli/earnings.py": 23.1,
+    "src/gotham/interface/cli/earnings.py": 28.5,
     "src/gotham/interface/cli/earnings_backfill.py": 8.5,
     "src/gotham/interface/cli/earnings_failures.py": 95.1,
     "src/gotham/interface/cli/earnings_ui.py": 34.3,
@@ -198,5 +197,5 @@
     "src/gotham/interface/workers/run_all.py": 78.6,
     "src/gotham/interface/workers/xbrl_worker.py": 82.1
   },
-  "total": 68.3
+  "total": 68.4
 }

@@ -9,6 +9,17 @@ One entry per decision: date, decision, reason, alternatives considered.
 Owner approved F1, F3, F4, F5, F6 (KB-1/KB-3 tests), F7, F9, F11; F2 and F10
 recorded as follow-up work; F8 and F12 left (`03-review.md`).
 
+**D-124. F3c: the last `earnings_agents` module deleted (DEAD-11). No behavior change except one log line.**
+`earnings_agents/nodes/detect.py` was used once, by the earnings CLI's dry-run
+report, to set `file_type` to `"html"` for a found URL (it always did); the
+CLI now sets it directly. The node's INFO line `File type: html — <url>` is no
+longer logged in dry runs. Deleted the package (`__init__.py`, `detect.py`)
+and its exemption (`interface.cli.earnings -> earnings_agents`; 161 → 160);
+packaging finds only `src/gotham`; coverage `source` drops it. The removed
+covered lines put `interface/cli/earnings.py` 0.1 point under its floor:
+`tests/unit/interface/test_earnings_cli_checks.py` (4) covers the readiness
+checks (`_check_llm`, `_check_ollama`) instead.
+
 **D-123. F3b: the normalization tracker moved into `src/gotham`; its broken index method deleted. No behavior change.**
 `normalization/src/data_normalization_service/database/tracker.py` →
 `infrastructure/storage/mongo/processing_tracker.py` (`make move`: history

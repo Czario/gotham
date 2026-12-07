@@ -48,7 +48,6 @@ from gotham.infrastructure.config.earnings import (  # noqa: E402
     OLLAMA_MODEL,
     TARGET_STATEMENTS,
 )
-from earnings_agents.nodes.detect import detect_document_type_node  # noqa: E402
 from gotham.application.earnings.pipeline import build_graph  # noqa: E402
 from gotham.infrastructure.sec.ticker_resolver import (  # noqa: E402
     lookup_by_cik,
@@ -584,8 +583,9 @@ def _dry_run_company(
     file_type: str | None = None
     url_blocked = state.get("status") == "failed"
     if not url_blocked and state.get("discovered_file_url"):
-        dt = detect_document_type_node(state)
-        file_type = dt.get("file_type")
+        # SEC 8-K press releases are HTML; the legacy detect node said only
+        # that (F3c, D-124).
+        file_type = "html"
 
     if state.get("status") == "skipped":
         verdict = "skipped"

@@ -296,4 +296,3 @@ forbidden_modules =
     redis_worker
 ignore_imports =
     # legacy modules still held back for Stage 4 (D-27, D-28, D-38; earnings_worker dropped in C13, D-69)
-    gotham.interface.cli.earnings -> earnings_agents
