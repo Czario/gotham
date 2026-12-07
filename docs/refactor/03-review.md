@@ -109,3 +109,20 @@ the config modules load `.env` from the working directory. Fix: remove it.
   `infrastructure/llm/`; `harness` imports only `google.genai.types` (allowed).
 - No env reads in `domain`, `harness`, `application`.
 - `CLAUDE.md` and `GEMINI.md` are pointers to `AGENTS.md`, consistent.
+
+## Outcome (owner: "go with your recommendation")
+
+| ID | Result |
+|---|---|
+| F1 | Fixed `1a37b16` (D-117): Dockerfile CMD and `run_all` children are `gotham.interface.workers.*`; test checks every CMD and child. |
+| F2 | **Follow-up work**, not done. 160 `ignore_imports` remain; `AGENTS.md` now states this and forbids new entries. |
+| F3 | Fixed in four commits: `170bd1c` (taxonomy lookup + data deleted, D-122), `1b51bb2` (tracker moved, its F821 deleted, D-123), `73ae33d` (`earnings_agents/` deleted, D-124), `2cf5fa3` (`normalization/` folded in, package removed, D-125). |
+| F4 | Fixed `62e5076` (D-118). Correction: the shims did work, and `stocks_download.txt` was not empty (moved to `data/reference/`). |
+| F5 | Fixed `bfaeea3` (D-127). Correction: `.basedpyright/baseline.json` exists; that reference was right. |
+| F6 | Fixed `8f1b159` (D-126). Correction: 15 tests (10 KB-1 + 5 KB-3), not 14; KB-2 is 8, not 9. |
+| F7 | Fixed `e9fb643` (D-121; 924 parser lines, not ~1,250, D-122). |
+| F8 | Left as is (owner). |
+| F9 | Fixed `41cf9b1` (D-120). |
+| F10 | **Follow-up work**, not done. |
+| F11 | Fixed `340b217` (D-119). |
+| F12 | Left as is (owner). |
