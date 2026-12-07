@@ -145,10 +145,10 @@ def test_processing_exception_restores_app_and_propagates(qw):
     assert app.replace is False and app.progress == "original-progress"
 
 
-def test_kb19_invalid_statement_raises_and_leaks_job_settings(qw):
-    """KB-19: canonicalize_statement_type raises AFTER the app was mutated and
-    BEFORE the try/restore block, so the long-lived app keeps this job's
-    progress manager / replace flag for the next job."""
+def test_kb19_fixed_invalid_statement_leaves_the_shared_app_unchanged(qw):
+    """KB-19 (D-114): the statement is validated before the long-lived app is
+    changed, so a bad message cannot hand its progress manager / replace flag
+    to the next job. It still fails with the same error."""
     app = RecorderApp()
     with pytest.raises(ValueError, match="Invalid statement type"):
         qw._process_payload(
@@ -161,8 +161,38 @@ def test_kb19_invalid_statement_raises_and_leaks_job_settings(qw):
             },
         )
     assert app.seen == []
-    assert app.replace is True
-    assert app.progress != "original-progress"
+    assert app.progress == "original-progress"
+    assert (app.replace, app.reload, app.target_statement, app.target_forms) == (
+        False,
+        False,
+        None,
+        None,
+    )
+
+
+def test_kb19_fixed_next_job_after_a_bad_statement_runs_with_its_own_settings(qw):
+    app = RecorderApp()
+    with pytest.raises(ValueError):
+        qw._process_payload(
+            app,
+            {
+                "ticker": "AAPL",
+                "load_request_id": "65f000000000000000000001",
+                "mode": "replace",
+                "statement": "balance sheet",
+            },
+        )
+    assert qw._process_payload(
+        app,
+        {
+            "load_request_id": "65f000000000000000000002",
+            "ticker": "AAPL",
+            "accession_number": "0000320193-24-000081",
+        },
+    )
+    (job,) = app.seen
+    assert job["replace"] is False and job["reload"] is False
+    assert app.progress == "original-progress"
 
 
 @pytest.mark.parametrize(
