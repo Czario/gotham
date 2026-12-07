@@ -40,6 +40,7 @@ from gotham.harness.context.budget import agent_context_tokens
 from gotham.harness.loop.agent import run_loop
 from gotham.harness.loop.policies import LoopPolicy, LoopState
 from gotham.harness.tracing.hooks import report_call
+from gotham.harness.tracing.redaction import redact
 from gotham.infrastructure.llm.factory import build_earnings_chat_llm as build_chat_llm
 from gotham.harness.models.llm_json import LastJsonObject, parse_llm_json
 
@@ -531,7 +532,9 @@ class EarningsLoopPolicy(LoopPolicy):
             # Preserve the provider's exact status/body (e.g. DeepSeek 402
             # Insufficient Balance) so operators and the worker can act on the
             # real cause instead of seeing only "no result produced".
-            detail = f"{type(exc).__name__}: {exc}"
+            # SEC-5 (D-100): provider errors can echo keys; mask before the
+            # detail is logged, published or raised.
+            detail = redact(f"{type(exc).__name__}: {exc}")
             logger.error(
                 "Agent LLM call failed at step %d for %s — %s",
                 step,

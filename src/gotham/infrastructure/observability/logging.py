@@ -12,6 +12,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+from gotham.harness.tracing.redaction import install_log_redaction
+
 
 class LoggerConfig:
     """Centralized logger configuration class"""
@@ -293,6 +295,7 @@ def configure_basic(**kwargs) -> None:
     ``force=True``. Entry points call this instead of ``basicConfig`` so all
     logging setup goes through this module.
     """
+    install_log_redaction()  # SEC-5 (D-100)
     logging.basicConfig(**kwargs)
 
 
@@ -309,6 +312,7 @@ def configure(
     stream=None,
 ) -> logging.Logger:
     """Single logging bootstrap entry point (Stage 4, C2; called from ``interface/``)."""
+    install_log_redaction()  # SEC-5 (D-100)
     level_name = (
         logging.getLevelName(level) if isinstance(level, int) else str(level).upper()
     )

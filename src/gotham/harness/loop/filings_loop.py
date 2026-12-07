@@ -35,6 +35,7 @@ from gotham.infrastructure.config import filings as filings_config
 from gotham.infrastructure.config.filings import LLM_CONTEXT_TOKENS, LLM_PROVIDER
 from gotham.harness.context.budget import agent_context_tokens
 from gotham.harness.tracing.hooks import report_call, report_detail
+from gotham.harness.tracing.redaction import redact
 from gotham.harness.context.untrusted import (
     frame_untrusted,
     is_untrusted_tool,
@@ -373,7 +374,9 @@ class FilingsLoopPolicy(LoopPolicy):
             self.elapsed = time.perf_counter() - _t0
         except Exception as exc:
             # Preserve the provider's exact status/body for the operator.
-            detail = f"{type(exc).__name__}: {exc}"
+            # SEC-5 (D-100): provider errors can echo keys; mask before the
+            # detail is logged, published or raised.
+            detail = redact(f"{type(exc).__name__}: {exc}")
             logger.error(
                 "Agent LLM call failed for %s — %s",
                 self.ticker,

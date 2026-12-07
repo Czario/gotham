@@ -8,7 +8,30 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
-**D-99. SEC-4: model-supplied search patterns are bounded. Behavior change (tool).**
+**D-100. SEC-5: secrets are masked in logs, progress and job errors; written egress policy. Behavior change (log/progress/error text).**
+Before: both agent loops built `detail = f"{type(exc).__name__}: {exc}"` from
+the raw provider exception and sent it, unmasked, to the log (with
+traceback), to `report_call` (published to Redis progress), to the filings
+`provider_error` event and into the `AgentProviderError` message (job error,
+run record, dead letter). Provider SDK errors can echo key fragments
+(`Incorrect API key provided: sk-…`), `?key=` URLs and auth headers. No
+written policy said what data leaves the system.
+After: `gotham.harness.tracing.redaction` masks registered secret values
+and the usual key/token shapes (`sk-…` incl. masked `sk-proj-****…`,
+`gsk_…`, `AIza…`, Authorization values, `key=`/`api_key=`/`token=` query
+parameters, `api_key`/`x-api-key`/`access_token` fields). `Settings.from_env`
+registers the DeepSeek/Groq/Gemini keys; both loops redact `detail` before
+any use; the logging bootstraps (`configure`, `configure_basic`) install a
+redacting record factory, so every record (message and traceback) from any
+logger to any handler is masked. Ordinary provider messages ("402 Insufficient
+Balance", "HTTP 503") are unchanged. `docs/egress-policy.md` lists every
+destination, what is sent, and the controls; the cloud parts are TODO
+(Stage 6 skipped). Secret-manager use in deployment is documented there.
+Tests: `tests/harness/test_redaction.py` (24: shapes, ordinary text kept,
+registered values, tracebacks, idempotent install, bootstrap installs it,
+Settings registers keys, both loops' error/progress/event text).
+
+ model-supplied search patterns are bounded. Behavior change (tool).**
 Before: the company-profile `grep` tool compiled the model's pattern with
 `re` and ran it on every line; `(a+)+$` on a long line backtracks
 exponentially and stalls the worker (no timeout is possible inside `re`).
