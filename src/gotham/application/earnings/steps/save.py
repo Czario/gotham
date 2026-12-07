@@ -14,6 +14,8 @@ from gotham.domain.earnings.period import (
 )
 from gotham.application.company_lock import run_locked
 
+from gotham.application.earnings.runtime import runtime
+
 logger = logging.getLogger(__name__)
 
 # Findings that concern metrics ABSENT from the extraction (the agent searched
@@ -62,11 +64,6 @@ def _save_unlocked(state: EarningsAgentState) -> EarningsAgentState:
     """Upsert extracted concept metrics into normalize_data."""
     from gotham.harness.tracing.hooks import report_call
 
-    # Read the flag LAZILY from the config module so a runtime override (the
-    # CLI's --allow-inconsistent flag sets config.STRICT_ACCURACY = False)
-    # takes effect here — an import-time copy would silently ignore it.
-    from gotham.infrastructure.config import earnings as _config
-
     ticker = state["ticker"]
     findings = state.get("findings") or []
     high_unresolved = [
@@ -85,7 +82,7 @@ def _save_unlocked(state: EarningsAgentState) -> EarningsAgentState:
     currency_meta = state.get("currency_metadata") or {}
     currency = str(currency_meta.get("currency") or "").strip().upper() or None
 
-    if _config.STRICT_ACCURACY and high_unresolved:
+    if runtime().settings.STRICT_ACCURACY and high_unresolved:
         parts: list[str] = [
             f"{len(high_unresolved)} unresolved high-severity finding(s): "
             + "; ".join(str(f.get("message"))[:80] for f in high_unresolved[:5])
@@ -171,10 +168,6 @@ def _save_unlocked(state: EarningsAgentState) -> EarningsAgentState:
         if pending.get("cik"):
             replace_note = f"replacing {format_period_label(period)}; "
 
-        from gotham.infrastructure.storage.mongo.earnings_values import (
-            upsert_concept_values,
-        )
-
         n_mapped = len(concept_metrics) - len(derived_ids)
         n_derived = len(derived_ids)
         report_call(
@@ -182,7 +175,7 @@ def _save_unlocked(state: EarningsAgentState) -> EarningsAgentState:
             f"concept(s) for CIK {cik} — {period_str or sec_rd.isoformat()}"
         )
         try:
-            n = upsert_concept_values(
+            n = runtime().values.upsert_concept_values(
                 cik=cik,
                 company_name=state["company_name"],
                 concept_metrics=concept_metrics,

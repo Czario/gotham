@@ -22,15 +22,13 @@ from __future__ import annotations
 
 import logging
 
-from gotham.infrastructure.storage.mongo.earnings_values import (
-    fiscal_period_exists,
-    official_filing_period_exists,
-)
 from gotham.application.earnings.state import EarningsAgentState
 from gotham.domain.earnings.period import (
     format_period_label,
     require_detected_period,
 )
+
+from gotham.application.earnings.runtime import runtime
 
 logger = logging.getLogger(__name__)
 
@@ -90,13 +88,13 @@ def check_period_node(state: EarningsAgentState) -> EarningsAgentState:
 
     period_label = period.period_label or ""
 
-    if fiscal_period_exists(cik, period):
+    if runtime().values.fiscal_period_exists(cik, period):
         label = format_period_label(period)
         # Never allow an 8-K / 6-K press release to overwrite official 10-K/10-Q/20-F XBRL data
         # unless the caller explicitly passed --replace.
-        if not state.get("force_replace") and official_filing_period_exists(
-            cik, period
-        ):
+        if not state.get(
+            "force_replace"
+        ) and runtime().values.official_filing_period_exists(cik, period):
             reason = f"period {label} already has official 10-K/10-Q/20-F data — skipping 8-K/6-K overwrite"
             report_call(f"  [check]  skipped — {reason}")
             return {

@@ -1,0 +1,43 @@
+{
+  "EarningsDocuments": {
+    "init": "(*args, **kwargs)",
+    "kind": "class",
+    "methods": {}
+  },
+  "EarningsGuidanceStore": {
+    "init": "(*args, **kwargs)",
+    "kind": "class",
+    "methods": {}
+  },
+  "EarningsRuntime": {
+    "init": "(settings: 'EarningsSettings', values: 'EarningsValueStore', guidance: 'EarningsGuidanceStore', documents: 'EarningsDocuments', build_llm: 'Callable[..., Any]') -> None",
+    "kind": "class",
+    "methods": {}
+  },
+  "EarningsSettings": {
+    "init": "(*args, **kwargs)",
+    "kind": "class",
+    "methods": {}
+  },
+  "EarningsValueStore": {
+    "init": "(*args, **kwargs)",
+    "kind": "class",
+    "methods": {}
+  },
+  "configure_earnings": {
+    "kind": "function",
+    "signature": "(rt: 'EarningsRuntime') -> 'None'"
+  },
+  "database": {
+    "kind": "function",
+    "signature": "() -> 'DocumentDatabase'"
+  },
+  "runtime": {
+    "kind": "function",
+    "signature": "() -> 'EarningsRuntime'"
+  },
+  "settings": {
+    "kind": "function",
+    "signature": "() -> 'EarningsSettings'"
+  }
+}

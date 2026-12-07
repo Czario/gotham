@@ -39,6 +39,8 @@ from gotham.application.earnings.agents.indexer import (
     format_section_index,
 )
 
+from gotham.application.earnings.runtime import database
+
 logger = logging.getLogger(__name__)
 
 
@@ -573,12 +575,7 @@ def build_pi_tools(
         # Fallback — callers that built the toolset without a cached profile
         # (or with an empty one) get the full document lookup.
         try:
-            from gotham.infrastructure.storage.mongo.earnings_values import (
-                _get_client,
-                _NORMALIZE_DB,
-            )
-
-            db = _get_client()[_NORMALIZE_DB]
+            db = database()
             doc = db["companies"].find_one({"cik": cik}) if cik else None
             if not doc:
                 return f"Company not found in database. CIK: {cik or 'unknown'}"

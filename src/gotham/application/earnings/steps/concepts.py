@@ -23,15 +23,10 @@ from __future__ import annotations
 import logging
 import re
 
-from gotham.infrastructure.config.earnings import PROMPT_HISTORY_PERIODS
-from gotham.infrastructure.storage.mongo.earnings_values import (
-    bootstrap_quarterly_concepts_from_annual,
-    get_company_by_ticker,
-    get_recently_valued_concept_ids,
-    get_statement_concepts,
-)
 from gotham.domain.earnings.period import require_detected_period
 from gotham.application.earnings.state import EarningsAgentState
+
+from gotham.application.earnings.runtime import runtime, settings
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +80,7 @@ def load_company_concepts_node(state: EarningsAgentState) -> EarningsAgentState:
         return skipped  # type: ignore[return-value]
 
     try:
-        company = get_company_by_ticker(ticker)
+        company = runtime().values.get_company_by_ticker(ticker)
     except Exception as exc:  # noqa: BLE001
         return _skip(
             f"No historical data for {ticker}: normalize_data lookup failed "
@@ -139,7 +134,7 @@ def load_company_concepts_node(state: EarningsAgentState) -> EarningsAgentState:
         # CIK. The extraction target is then loaded from the quarterly
         # collection as usual; annual values are never used as quarter data.
         try:
-            bootstrap_quarterly_concepts_from_annual(cik)
+            runtime().values.bootstrap_quarterly_concepts_from_annual(cik)
         except Exception as exc:  # noqa: BLE001
             return _skip(
                 f"Quarterly concept bootstrap failed for {ticker} ({exc}).",
@@ -150,7 +145,7 @@ def load_company_concepts_node(state: EarningsAgentState) -> EarningsAgentState:
             )
 
     try:
-        concepts = get_statement_concepts(
+        concepts = runtime().values.get_statement_concepts(
             cik,
             statement_types=target_statements,
             period=period,
@@ -203,10 +198,10 @@ def load_company_concepts_node(state: EarningsAgentState) -> EarningsAgentState:
 
     # ── 2. Recent-value window → prioritization (best-effort) ─────────────
     try:
-        recent = get_recently_valued_concept_ids(
+        recent = runtime().values.get_recently_valued_concept_ids(
             cik,
             period=period,
-            n_periods=PROMPT_HISTORY_PERIODS,
+            n_periods=settings().PROMPT_HISTORY_PERIODS,
             statement_types=target_statements,
         )
     except Exception as exc:  # noqa: BLE001

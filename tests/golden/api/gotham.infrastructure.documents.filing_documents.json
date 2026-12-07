@@ -1,0 +1,15 @@
+{
+  "FilingDocuments": {
+    "init": "()",
+    "kind": "class",
+    "methods": {
+      "fetch_binary": "(self, *args: 'Any', **kwargs: 'Any') -> 'Any'",
+      "fetch_binary_curl": "(self, *args: 'Any', **kwargs: 'Any') -> 'Any'",
+      "fetch_page_js": "(self, *args: 'Any', **kwargs: 'Any') -> 'Any'",
+      "get": "(self, *args: 'Any', **kwargs: 'Any') -> 'Any'",
+      "get_binary": "(self, *args: 'Any', **kwargs: 'Any') -> 'Any'",
+      "is_sec_url": "(self, url: 'str') -> 'bool'",
+      "strip_sgml_wrapper": "(self, text: 'str') -> 'str'"
+    }
+  }
+}

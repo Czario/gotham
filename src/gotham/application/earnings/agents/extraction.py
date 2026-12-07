@@ -46,11 +46,7 @@ from gotham.application.earnings.prompts import (
     build_concept_list,
 )
 from gotham.application.earnings.tools import build_pi_tools
-from gotham.infrastructure.config.earnings import (
-    EXTRACTION_MAX_CHARS,
-    DEACCUMULATE_YTD_CASHFLOW,
-    GUIDANCE_MAX_RECORDS,
-)
+from gotham.application.earnings.runtime import runtime, settings
 from gotham.application.earnings.state import EarningsAgentState
 from gotham.harness.models.llm_json import NoJSONObjectError, parse_llm_json
 
@@ -200,9 +196,8 @@ def _semantically_verify_same_company(
         from gotham.harness.tracing.hooks import report_call
 
         report_call("  [llm]  semantic company identity check → calling llm")
-        from gotham.infrastructure.llm.factory import build_earnings_llm as build_llm
 
-        response = build_llm(format_json=True, max_retries=0).invoke(prompt)
+        response = runtime().build_llm(format_json=True, max_retries=0).invoke(prompt)
         if not isinstance(response, str):
             response = str(getattr(response, "content", response))
         try:
@@ -389,9 +384,7 @@ def _run_extraction_pass(
     # Only build the index when the best exhibit is missing a target statement
     # or no hint exists.  (state.document_sections is never populated by the
     # period agent anymore, so this is the only index build site.)
-    from gotham.infrastructure.config.earnings import TARGET_STATEMENTS
-
-    target_statements = state.get("target_statements") or TARGET_STATEMENTS
+    target_statements = state.get("target_statements") or settings().TARGET_STATEMENTS
     is_multi_statement = any(
         s in target_statements for s in ("balancesheet", "cashflow")
     )
@@ -521,10 +514,8 @@ def _run_extraction_pass(
     # line in the base system prompt and teaches the agent the
     # __guidance__ JSON contract.  Disabled → the agent ignores guidance
     # exactly as before (no extra LLM work, no contract in context).
-    from gotham.infrastructure.config.earnings import GUIDANCE_ENABLED
-
     guidance_block = ""
-    if GUIDANCE_ENABLED:
+    if settings().GUIDANCE_ENABLED:
         from gotham.application.earnings.prompts import GUIDANCE_CONTRACT_BLOCK
 
         guidance_block = GUIDANCE_CONTRACT_BLOCK
@@ -548,9 +539,7 @@ def _run_extraction_pass(
     memory_draft = None  # EA-6: learnings staged here, committed by the save step
     if cik:
         try:
-            from gotham.infrastructure.config.earnings import MEMORY_ENABLED
-
-            if MEMORY_ENABLED:
+            if settings().MEMORY_ENABLED:
                 from gotham.application.earnings.memory import (
                     MemoryDraft,
                     build_remember_alias_tool,
@@ -656,7 +645,7 @@ def _run_extraction_pass(
             "bracketed key.  List every computed key in __derived__ "
             "(comma-separated bracketed keys).\n" + calc_block
         )
-    if DEACCUMULATE_YTD_CASHFLOW and "cashflow" in target_statements:
+    if settings().DEACCUMULATE_YTD_CASHFLOW and "cashflow" in target_statements:
         from gotham.application.earnings.prompts import CF_DEACCUMULATION_BLOCK
 
         system_prompt += f"\n\n{CF_DEACCUMULATION_BLOCK}"
@@ -724,7 +713,7 @@ def _run_extraction_pass(
                 )
             # Cash-flow de-accumulation step (inlined into PHASE 1 so it is
             # followed — the agent ignores late system-prompt blocks).
-            if DEACCUMULATE_YTD_CASHFLOW and "cashflow" in target_statements:
+            if settings().DEACCUMULATE_YTD_CASHFLOW and "cashflow" in target_statements:
                 from gotham.application.earnings.deaccumulate import (
                     detect_cashflow_statement_basis,
                 )
@@ -893,7 +882,7 @@ def _run_extraction_pass(
             "printed rows, and list every computed key in __derived__."
         )
 
-    if DEACCUMULATE_YTD_CASHFLOW and "cashflow" in target_statements:
+    if settings().DEACCUMULATE_YTD_CASHFLOW and "cashflow" in target_statements:
         from gotham.application.earnings.deaccumulate import (
             detect_cashflow_statement_basis,
         )
@@ -1052,7 +1041,7 @@ def _run_extraction_pass(
                 agent_guidance,
                 period,
                 currency_meta.get("currency"),
-                max_records=GUIDANCE_MAX_RECORDS,
+                max_records=settings().GUIDANCE_MAX_RECORDS,
             )
             if guidance_issues:
                 logger.info(
@@ -1070,7 +1059,7 @@ def _run_extraction_pass(
             f"  [guidance]  {len(guidance_records)} guidance record(s) extracted "
             f"for {ticker}"
         )
-    elif GUIDANCE_ENABLED and agent_guidance:
+    elif settings().GUIDANCE_ENABLED and agent_guidance:
         # ALWAYS visible: the agent reported guidance but nothing usable
         # survived normalization.  Print the drop reasons — the CLI runs at
         # WARNING level, so logger.info is invisible to operators.
@@ -1082,7 +1071,7 @@ def _run_extraction_pass(
             f"  [guidance]  ⚠ {len(guidance_issues)} of {n_reported} reported "
             f"record(s) dropped: {brief}"
         )
-    elif GUIDANCE_ENABLED:
+    elif settings().GUIDANCE_ENABLED:
         report_call(f"  [guidance]  no guidance reported by agent for {ticker}")
 
     concept_metrics, _reverse_map, mapped_keys = map_concepts(metrics, target_concepts)
@@ -1325,7 +1314,7 @@ def _run_extraction_pass(
     }
 
     # ── 6. Return state ──────────────────────────────────────────────────
-    raw_text = plain_text[:EXTRACTION_MAX_CHARS]
+    raw_text = plain_text[: settings().EXTRACTION_MAX_CHARS]
 
     mapped_ids = set(concept_metrics.keys()) - derived_ids
     all_target_ids = {c["_id"] for c in target_concepts}
@@ -1602,7 +1591,6 @@ def agent_document_pipeline_node(state: EarningsAgentState) -> EarningsAgentStat
     no retry loop — metrics that are not present in the filing are recorded
     as observability (``missing_concept``) and never re-extracted.
     """
-    from gotham.infrastructure.config.earnings import LLM_PROVIDER as _LLM_PROVIDER
     from gotham.harness.tracing.hooks import report_call
 
     ticker = state["ticker"]
@@ -1623,6 +1611,8 @@ def agent_document_pipeline_node(state: EarningsAgentState) -> EarningsAgentStat
             "error": "No document text in state (fetch_filing missing?)",
         }
 
-    report_call(f"  [pipeline]  🧠 AGENT extraction  ({_LLM_PROVIDER or 'llm'})")
+    report_call(
+        f"  [pipeline]  🧠 AGENT extraction  ({settings().LLM_PROVIDER or 'llm'})"
+    )
 
     return _run_extraction_pass(state, plain_text, target_concepts)

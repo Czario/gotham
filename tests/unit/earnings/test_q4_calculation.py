@@ -182,9 +182,9 @@ class Q4EngineTestBase(unittest.TestCase):
     def setUp(self):
         self.db = _FakeDb()
         self.client = _FakeClient(self.db)
-        patcher = patch("gotham.application.earnings.q4._get_client")
+        patcher = patch("gotham.application.earnings.q4._database")
         self.mock_get_client = patcher.start()
-        self.mock_get_client.return_value = self.client
+        self.mock_get_client.return_value = self.db
         self.addCleanup(patcher.stop)
 
     def _seed(

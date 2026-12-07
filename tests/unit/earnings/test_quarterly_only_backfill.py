@@ -43,7 +43,7 @@ class TestQuarterlyOnlyBackfill(unittest.TestCase):
                 ),
             ),
             patch(
-                "gotham.application.earnings.steps.check.fiscal_period_exists"
+                "gotham.infrastructure.storage.mongo.earnings_values.fiscal_period_exists"
             ) as exists,
         ):
             out = check_period_node(state)
@@ -72,7 +72,7 @@ class TestQuarterlyOnlyBackfill(unittest.TestCase):
                 ),
             ),
             patch(
-                "gotham.application.earnings.steps.check.fiscal_period_exists",
+                "gotham.infrastructure.storage.mongo.earnings_values.fiscal_period_exists",
                 return_value=False,
             ) as exists,
         ):

@@ -114,11 +114,13 @@ class TestPhase2MultiStatementHierarchy(unittest.TestCase):
 
 
 class TestPhase2ConceptLoading(unittest.TestCase):
-    @patch("gotham.application.earnings.steps.concepts.get_company_by_ticker")
-    @patch("gotham.application.earnings.steps.concepts.get_statement_concepts")
-    @patch("gotham.application.earnings.steps.concepts.get_recently_valued_concept_ids")
+    @patch("gotham.infrastructure.storage.mongo.earnings_values.get_company_by_ticker")
+    @patch("gotham.infrastructure.storage.mongo.earnings_values.get_statement_concepts")
     @patch(
-        "gotham.application.earnings.steps.concepts.bootstrap_quarterly_concepts_from_annual"
+        "gotham.infrastructure.storage.mongo.earnings_values.get_recently_valued_concept_ids"
+    )
+    @patch(
+        "gotham.infrastructure.storage.mongo.earnings_values.bootstrap_quarterly_concepts_from_annual"
     )
     def test_load_company_concepts_passes_target_statements(
         self, mock_bootstrap, mock_get_recent, mock_get_concepts, mock_get_company

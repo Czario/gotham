@@ -311,7 +311,7 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
         }
         with (
             patch(
-                "gotham.application.earnings.steps.concepts.get_company_by_ticker",
+                "gotham.infrastructure.storage.mongo.earnings_values.get_company_by_ticker",
                 return_value={
                     "cik": "000123",
                     "name": "Test Co",
@@ -321,17 +321,17 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
                 },
             ),
             patch(
-                "gotham.application.earnings.steps.concepts.bootstrap_quarterly_concepts_from_annual",
+                "gotham.infrastructure.storage.mongo.earnings_values.bootstrap_quarterly_concepts_from_annual",
                 side_effect=lambda cik: events.append(("bootstrap", cik)) or 3,
             ),
             patch(
-                "gotham.application.earnings.steps.concepts.get_statement_concepts",
+                "gotham.infrastructure.storage.mongo.earnings_values.get_statement_concepts",
                 side_effect=lambda *args, **kwargs: (
                     events.append(("load", kwargs["period"].period_type)) or concepts
                 ),
             ),
             patch(
-                "gotham.application.earnings.steps.concepts.get_recently_valued_concept_ids",
+                "gotham.infrastructure.storage.mongo.earnings_values.get_recently_valued_concept_ids",
                 return_value=set(),
             ),
         ):
@@ -367,7 +367,7 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
         }
         with (
             patch(
-                "gotham.application.earnings.steps.concepts.get_company_by_ticker",
+                "gotham.infrastructure.storage.mongo.earnings_values.get_company_by_ticker",
                 return_value={
                     "cik": "000123",
                     "name": "Test Co",
@@ -377,15 +377,15 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
                 },
             ),
             patch(
-                "gotham.application.earnings.steps.concepts.bootstrap_quarterly_concepts_from_annual",
+                "gotham.infrastructure.storage.mongo.earnings_values.bootstrap_quarterly_concepts_from_annual",
                 side_effect=lambda cik: events.append(("bootstrap", cik)),
             ) as bootstrap,
             patch(
-                "gotham.application.earnings.steps.concepts.get_statement_concepts",
+                "gotham.infrastructure.storage.mongo.earnings_values.get_statement_concepts",
                 side_effect=lambda *args, **kwargs: concepts,
             ),
             patch(
-                "gotham.application.earnings.steps.concepts.get_recently_valued_concept_ids",
+                "gotham.infrastructure.storage.mongo.earnings_values.get_recently_valued_concept_ids",
                 return_value=set(),
             ),
         ):

@@ -26,19 +26,18 @@ from typing import Any
 
 from gotham.application.earnings.state import EarningsAgentState
 
+from gotham.application.earnings.runtime import runtime
+
 logger = logging.getLogger(__name__)
 
 
 def save_guidance_node(state: EarningsAgentState) -> EarningsAgentState:
     from gotham.harness.tracing.hooks import report_call
-    from gotham.infrastructure.config.earnings import (
-        GUIDANCE_ENABLED as _GUIDANCE_ENABLED,
-    )
 
     ticker = state["ticker"]
     summary: dict[str, Any] = {"status": "skipped"}
 
-    if not state.get("guidance_only") and not _GUIDANCE_ENABLED:
+    if not state.get("guidance_only") and not runtime().settings.GUIDANCE_ENABLED:
         report_call(f"  [guidance]  disabled (GUIDANCE_ENABLED=0) — nothing to save")
         return {**state, "guidance_save": summary}
 
@@ -70,13 +69,8 @@ def save_guidance_node(state: EarningsAgentState) -> EarningsAgentState:
     # historical default so existing guidance docs are unchanged.
     form_type = str(state.get("source_form_type") or state.get("form_type") or "8-K")
 
-    from gotham.infrastructure.storage.mongo.earnings_guidance import (
-        upsert_guidance_records,
-        score_guidance_for_cik,
-    )
-
     try:
-        upsert_summary = upsert_guidance_records(
+        upsert_summary = runtime().guidance.upsert_guidance_records(
             cik,
             records,
             accession_number=accession,
@@ -101,7 +95,7 @@ def save_guidance_node(state: EarningsAgentState) -> EarningsAgentState:
     # Score current guidance whose covered period has arrived with actuals.
     if summary["status"] == "saved":
         try:
-            score_summary = score_guidance_for_cik(cik, period)
+            score_summary = runtime().guidance.score_guidance_for_cik(cik, period)
             summary["score"] = score_summary
             if score_summary["scored"]:
                 report_call(

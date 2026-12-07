@@ -22,19 +22,7 @@ from urllib.parse import unquote, urlparse
 
 from bs4 import BeautifulSoup
 
-from gotham.infrastructure.config.earnings import (
-    FETCH_EXHIBIT_MAX_CHARS,
-    FETCH_TOTAL_MAX_CHARS,
-)
-from gotham.infrastructure.documents.html import MIN_CONTENT_CHARS, strip_sgml_wrapper
-from gotham.infrastructure.documents.http_fetch import get as _http_get
-from gotham.infrastructure.documents.http_fetch import get_binary as _http_get_binary
-from gotham.infrastructure.documents.http_fetch import is_sec_url
-from gotham.infrastructure.documents.browser_fetch import (
-    fetch_binary,
-    fetch_binary_curl,
-    fetch_page_js,
-)
+from gotham.application.earnings.runtime import runtime
 from gotham.application.earnings.state import EarningsAgentState
 
 logger = logging.getLogger(__name__)
@@ -70,7 +58,7 @@ def _html_to_plain_text(html: str) -> str:
 
     Mechanical format conversion, not intelligent extraction.
     """
-    html = strip_sgml_wrapper(html)
+    html = runtime().documents.strip_sgml_wrapper(html)
     _hidden_rx = re.compile(
         r"(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse))", re.I
     )
@@ -337,13 +325,13 @@ def fetch_filing_node(state: EarningsAgentState) -> EarningsAgentState:
                     if not pdf_bytes.lstrip().startswith(b"%PDF"):
                         raise ValueError("local file is not a PDF")
                 else:
-                    is_sec = is_sec_url(u)
+                    is_sec = runtime().documents.is_sec_url(u)
                     direct_exc: Exception | None = None
                     try:
                         # Start with a narrow static-asset request. In
                         # particular, do not force the HTML browser User-Agent.
                         report_call(f"  [http]  PDF download  {u[:80]}")
-                        response = _http_get_binary(u, sec=is_sec)
+                        response = runtime().documents.get_binary(u, sec=is_sec)
                         pdf_bytes = response.content
                         if not pdf_bytes:
                             raise ValueError("empty PDF response")
@@ -355,13 +343,13 @@ def fetch_filing_node(state: EarningsAgentState) -> EarningsAgentState:
 
                     if not pdf_bytes:
                         report_call(f"  [curl]  PDF fallback  {u[:80]}")
-                        pdf_bytes = fetch_binary_curl(u, sec=is_sec)
+                        pdf_bytes = runtime().documents.fetch_binary_curl(u, sec=is_sec)
                         if pdf_bytes and not pdf_bytes.lstrip().startswith(b"%PDF"):
                             pdf_bytes = b""
 
                     if not pdf_bytes:
                         report_call(f"  [playwright]  PDF fallback  {u[:80]}")
-                        pdf_bytes = fetch_binary(u)
+                        pdf_bytes = runtime().documents.fetch_binary(u)
                         if not pdf_bytes:
                             if direct_exc is not None:
                                 raise direct_exc
@@ -372,14 +360,14 @@ def fetch_filing_node(state: EarningsAgentState) -> EarningsAgentState:
                 text = _pdf_to_plain_text(pdf_bytes)
                 any_pdf = True
             else:
-                is_sec = is_sec_url(u)
-                response = _http_get(u, sec=is_sec)
+                is_sec = runtime().documents.is_sec_url(u)
+                response = runtime().documents.get(u, sec=is_sec)
                 html = response.text
                 if not is_sec:
                     quick_text = BeautifulSoup(html, "lxml").get_text(strip=True)
-                    if len(quick_text) < MIN_CONTENT_CHARS:
+                    if len(quick_text) < runtime().documents.MIN_CONTENT_CHARS:
                         report_call(f"  [playwright]  JS render  {u[:80]}")
-                        html = fetch_page_js(u)
+                        html = runtime().documents.fetch_page_js(u)
                 text = _html_to_plain_text(html)
         except Exception as exc:
             logger.error("fetch exhibit %s (%s): %s", label, u, exc)
@@ -426,10 +414,10 @@ def fetch_filing_node(state: EarningsAgentState) -> EarningsAgentState:
             continue
 
         truncated = False
-        if len(text) > FETCH_EXHIBIT_MAX_CHARS:
-            text = text[:FETCH_EXHIBIT_MAX_CHARS]
+        if len(text) > runtime().settings.FETCH_EXHIBIT_MAX_CHARS:
+            text = text[: runtime().settings.FETCH_EXHIBIT_MAX_CHARS]
             truncated = True
-        remaining_budget = FETCH_TOTAL_MAX_CHARS - total_chars
+        remaining_budget = runtime().settings.FETCH_TOTAL_MAX_CHARS - total_chars
         if remaining_budget <= 0:
             budget_exhausted = True
             document_map.append(

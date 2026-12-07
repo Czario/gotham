@@ -25,6 +25,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable
 
+from gotham.application.earnings.runtime import database
+
 logger = logging.getLogger(__name__)
 
 # The two collections that hold saved extraction results.  A filing is
@@ -38,12 +40,7 @@ def _value_collections() -> list[Any]:
     Imported lazily so tests can patch the client without a live connection at
     module import time.
     """
-    from gotham.infrastructure.storage.mongo.earnings_values import (
-        _NORMALIZE_DB,
-        _get_client,
-    )
-
-    db = _get_client()[_NORMALIZE_DB]
+    db = database()
     return [db[name] for name in _VALUE_COLLECTIONS]
 
 
@@ -77,12 +74,7 @@ def processed_guidance_accessions(cik: str) -> set[str]:
     """Return the accessions that already have guidance in ``guidance_values`` for *cik*."""
     out: set[str] = set()
     try:
-        from gotham.infrastructure.storage.mongo.earnings_values import (
-            _NORMALIZE_DB,
-            _get_client,
-        )
-
-        col = _get_client()[_NORMALIZE_DB]["guidance_values"]
+        col = database()["guidance_values"]
         cik_vars = list(
             dict.fromkeys([str(cik), str(cik).zfill(10), str(cik).lstrip("0") or "0"])
         )
@@ -96,6 +88,19 @@ def processed_guidance_accessions(cik: str) -> set[str]:
         logger.warning("guidance-only resume lookup failed for CIK %s: %s", cik, exc)
         return set()
     return out
+
+
+def _clear_progress_callbacks() -> None:
+    """Clear the thread-local progress callbacks a presenter installed."""
+    from gotham.harness.tracing.hooks import (
+        set_call_callback,
+        set_detail_callback,
+        set_node_callback,
+    )
+
+    set_node_callback(None)
+    set_detail_callback(None)
+    set_call_callback(None)
 
 
 def run_backfill(
@@ -114,8 +119,8 @@ def run_backfill(
     target_fiscal_year: int | None = None,
     target_fiscal_quarter: int | None = None,
     run_id: str | None = None,
+    state_builder: Callable[..., dict],
     printer: Callable[[str], None] = print,
-    state_builder: Callable[..., dict] | None = None,
     presenter: Any | None = None,
     on_filing_start: Callable[[dict, int, int], None] | None = None,
     on_filing_end: Callable[[dict, dict], None] | None = None,
@@ -130,6 +135,9 @@ def run_backfill(
     accession already appears on a saved value document is skipped — the value
     collections *are* the resume record, so no ledger collection is written.
 
+    *state_builder* builds one filing's initial graph state (the CLI's
+    ``_build_initial_state``, so a backfill runs exactly like a live run).
+
     *presenter* is a ``cli.run_ui.RunPresenter`` — the SAME object the
     single-ticker CLI uses.  Its hooks callbacks are installed around each graph
     invocation, so a backfill prints byte-identical stage / step-summary /
@@ -142,12 +150,6 @@ def run_backfill(
     existing guardrails (period agent authority, save gate, atomic replace)
     apply unchanged.
     """
-    if state_builder is None:
-        from gotham.interface.cli.earnings import _build_initial_state
-
-        state_builder = _build_initial_state
-    from gotham.interface.cli.earnings_ui import RunPresenter as _RunPresenter
-
     info = {"ticker": ticker, "company_name": company_name, "cik": cik}
     processed: set[str] = set()
     if resume and not reload and not replace and not dry_run:
@@ -253,7 +255,7 @@ def run_backfill(
             finally:
                 # Callbacks are thread-local; clear them so nothing leaks into
                 # the next filing (or a later single-run path).
-                _RunPresenter.uninstall()
+                _clear_progress_callbacks()
 
             status = str(final.get("status") or "?")
             period_label = None

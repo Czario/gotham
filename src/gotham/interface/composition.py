@@ -68,6 +68,24 @@ def install_runtime() -> None:
         ),
     )
     _install_guidance(filings_config)
+    _install_earnings(earnings_config, factory)
+
+
+def _install_earnings(earnings_config: Any, factory: Any) -> None:
+    from gotham.application.earnings.runtime import EarningsRuntime, configure_earnings
+    from gotham.infrastructure.documents.filing_documents import FilingDocuments
+    from gotham.infrastructure.storage.mongo import earnings_guidance, earnings_values
+
+    configure_earnings(
+        EarningsRuntime(
+            settings=earnings_config,
+            # module adapters: their functions are looked up per call
+            values=earnings_values,
+            guidance=earnings_guidance,
+            documents=FilingDocuments(),
+            build_llm=lambda **kw: factory.build_earnings_llm(**kw),
+        )
+    )
 
 
 def _install_guidance(filings_config: Any) -> None:

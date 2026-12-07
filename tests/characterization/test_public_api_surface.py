@@ -52,6 +52,8 @@ MODULES = [
     "gotham.application.guidance.extraction",
     "gotham.application.guidance.node",
     "gotham.application.runtime",
+    "gotham.application.earnings.runtime",
+    "gotham.infrastructure.documents.filing_documents",
     "gotham.harness.loop.model",
     "gotham.application.reporting.run_report",
     "gotham.application.company_profile.agent",

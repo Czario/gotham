@@ -41,11 +41,11 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from gotham.harness.tools.permissions import ToolPermission, mark
-from gotham.infrastructure.config.earnings import NORMALIZE_DB_NAME
+
+from gotham.application.earnings.runtime import database
 
 logger = logging.getLogger(__name__)
 
-_MEMORY_DB = NORMALIZE_DB_NAME
 _COMPANY_COL = "agent_memory_company"
 _MAX_LEARNINGS = 30
 #: How long a learning is recalled after it was learned (EA-6).
@@ -85,9 +85,7 @@ def _now() -> str:
 
 
 def _get_db():
-    from gotham.infrastructure.storage.mongo.earnings_values import _get_client
-
-    return _get_client()[_MEMORY_DB]
+    return database()
 
 
 # ── Recall (read path) ──────────────────────────────────────────────────────

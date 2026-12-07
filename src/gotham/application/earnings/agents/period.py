@@ -38,6 +38,8 @@ from gotham.domain.earnings.period import (  # moved (S3.3); same objects
 )
 from gotham.harness.models.llm_json import parse_llm_json
 
+from gotham.application.earnings.runtime import runtime
+
 logger = logging.getLogger(__name__)
 
 _PERIOD_RECOVERY_RX = re.compile(r'\{[^{}]*"period_type"[^{}]*\}', re.DOTALL)
@@ -349,12 +351,9 @@ def detect_period_node(state: EarningsAgentState) -> EarningsAgentState:
     raw_text = state.get("raw_text") or ""
 
     # The period agent needs the company's fiscal year-end as an anchor.
-    from gotham.infrastructure.storage.mongo.earnings_values import (
-        get_company_by_ticker,
-    )
 
     try:
-        company = get_company_by_ticker(ticker)
+        company = runtime().values.get_company_by_ticker(ticker)
     except Exception as exc:  # noqa: BLE001
         company = None
         report_call(f"  [period]  ✗ company lookup failed — {str(exc)[:60]}")

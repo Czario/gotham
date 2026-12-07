@@ -10,6 +10,8 @@ from typing import Any
 from gotham.domain.concepts.labels import label_match_key
 from gotham.harness.models.llm_json import parse_llm_json
 
+from gotham.application.earnings.runtime import database, runtime
+
 logger = logging.getLogger(__name__)
 
 
@@ -895,9 +897,8 @@ Return strict JSON only:
         from gotham.harness.tracing.hooks import report_call
 
         report_call("  [llm]  semantic concept mapping  → calling llm")
-        from gotham.infrastructure.llm.factory import build_earnings_llm as build_llm
 
-        response = build_llm(format_json=True, max_retries=0).invoke(prompt)
+        response = runtime().build_llm(format_json=True, max_retries=0).invoke(prompt)
         if not isinstance(response, str):
             response = str(response)
         # JSON mode normally returns the object directly, but tolerate a
@@ -1073,15 +1074,10 @@ def load_prior_values(
     if not cik or not target_concepts:
         return {}
     try:
-        from gotham.infrastructure.storage.mongo.earnings_values import (
-            _get_client,
-            _NORMALIZE_DB,
-            _values_collection,
-        )
         from gotham.domain.earnings.period import parse_iso_period_end
 
-        db = _get_client()[_NORMALIZE_DB]
-        col_name = _values_collection(period)
+        db = database()
+        col_name = runtime().values.values_collection(period)
 
         statement_types = sorted(
             list(

@@ -286,10 +286,8 @@ class TestPhase4CalculateQ4MultiStatement(unittest.TestCase):
         }
 
     def test_multi_statement_q4_calculation(self):
-        with patch("gotham.application.earnings.q4._get_client") as mock_client:
-            mock_client.return_value.__getitem__.side_effect = lambda k: (
-                self.db if k == "normalize_data" else None
-            )
+        with patch("gotham.application.earnings.q4._database") as mock_db:
+            mock_db.return_value = self.db
 
             summary = calculate_q4_for_period(
                 cik=self.cik,
