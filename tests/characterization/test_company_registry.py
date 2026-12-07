@@ -83,7 +83,7 @@ def test_lookups_fetch_once_and_write_the_cache(registry):
     assert len(calls) == 1
     assert calls[0]["url"] == "https://www.sec.gov/files/company_tickers.json"
     assert calls[0]["headers"] == {
-        "User-Agent": "earning-agents data-pipeline@truegrids.com",
+        "User-Agent": os.environ["SEC_USER_AGENT"],  # KB-23 (D-115)
         "Accept-Encoding": "gzip, deflate",
     }
     assert json.loads(cache.read_text()) == SEC

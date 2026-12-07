@@ -29,6 +29,7 @@ import requests
 
 from gotham.infrastructure.config.earnings import HTTP_TIMEOUT
 from gotham.infrastructure.sec.edgar import normalize_cik
+from gotham.infrastructure.config.settings import sec_user_agent_or
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +71,7 @@ def _load_unlocked() -> bool:
         _global_rate_limiter.acquire()
         response = requests.get(
             _SEC_TICKERS_URL,
-            headers={"User-Agent": _USER_AGENT},
+            headers={"User-Agent": sec_user_agent_or(_USER_AGENT)},  # KB-23
             timeout=30,
         )
         response.raise_for_status()
@@ -190,7 +191,10 @@ def _fetch_from_sec() -> dict:
     logger.info("Fetching SEC company tickers from %s", _SEC_COMPANY_TICKERS_URL)
     resp = requests.get(
         _SEC_COMPANY_TICKERS_URL,
-        headers=_SEC_HEADERS,
+        headers={  # KB-23
+            **_SEC_HEADERS,
+            "User-Agent": sec_user_agent_or(_SEC_HEADERS["User-Agent"]),
+        },
         timeout=HTTP_TIMEOUT,
     )
     resp.raise_for_status()

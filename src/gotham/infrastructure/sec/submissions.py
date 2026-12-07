@@ -17,6 +17,7 @@ from gotham.domain.forms import DEFAULT_XBRL_FORMS
 from gotham.domain.periods.fiscal import FiscalYearCalculator
 from gotham.infrastructure.sec.url_detector import SECURLDetector
 from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
+from gotham.infrastructure.config.settings import sec_user_agent_or
 
 logger = logging.getLogger(__name__)
 
@@ -58,9 +59,9 @@ class SECAPIClient:
 
     BASE_URL = "https://data.sec.gov"
 
-    def __init__(
-        self, user_agent="statements@colab.net", rate_limit_delay=0.1, database=None
-    ):
+    def __init__(self, user_agent=None, rate_limit_delay=0.1, database=None):
+        # KB-23: SEC_USER_AGENT unless an agent is passed in
+        user_agent = user_agent or sec_user_agent_or("statements@colab.net")
         self.user_agent = user_agent
         self.rate_limit_delay = rate_limit_delay
         self.database = database

@@ -8,6 +8,7 @@ request. No network: the policy's resolver and the transports are faked.
 
 from __future__ import annotations
 
+import os
 import socket
 import subprocess
 from types import SimpleNamespace
@@ -144,7 +145,7 @@ def test_requests_head_and_sec_headers(monkeypatch):
     http_fetch.head("https://ir.acme.com/")
     assert http_fetch.get("https://www.sec.gov/x", sec=True).text == "<html>"
     assert calls[0][0] == "HEAD"
-    assert calls[1][1] == http_fetch.SEC_HEADERS["User-Agent"]
+    assert calls[1][1] == os.environ["SEC_USER_AGENT"]  # KB-23 (D-115)
 
 
 def _curl(monkeypatch, outcomes):

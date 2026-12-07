@@ -15,6 +15,7 @@ from gotham.infrastructure.documents.url_policy import (
     UrlPolicy,
     default_policy,
 )
+from gotham.infrastructure.config.settings import sec_user_agent_or
 
 logger = logging.getLogger(__name__)
 
@@ -238,7 +239,8 @@ def fetch_binary_curl(url: str, *, sec: bool = False) -> bytes:
                 "Accept-Language: en-US,en;q=0.9",
             ]
             if sec:
-                command.extend(["--user-agent", _SEC_USER_AGENT])
+                # KB-23: SEC_USER_AGENT when set
+                command.extend(["--user-agent", sec_user_agent_or(_SEC_USER_AGENT)])
             command.extend(["--", url])
             result = subprocess.run(
                 command,

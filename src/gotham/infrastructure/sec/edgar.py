@@ -29,6 +29,7 @@ from gotham.infrastructure.documents.url_policy import is_sec_url
 from gotham.infrastructure.config.earnings import HTTP_TIMEOUT
 from gotham.infrastructure.config.settings import env_str
 from gotham.infrastructure.sec.rate_limiter import RateLimiter as _TokenBucket
+from gotham.infrastructure.config.settings import sec_user_agent_or
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,12 @@ _HEADERS = {
     "User-Agent": "earning-agents data-pipeline@truegrids.com",
     "Accept-Encoding": "gzip, deflate",
 }
+
+
+def _sec_headers() -> dict[str, str]:
+    """``_HEADERS`` with ``SEC_USER_AGENT`` when set (KB-23, D-115)."""
+    return {**_HEADERS, "User-Agent": sec_user_agent_or(_HEADERS["User-Agent"])}
+
 
 _EX99_TYPES = frozenset(
     {
@@ -248,7 +255,7 @@ def _edgar_get(url: str, **kwargs) -> requests.Response:
     for attempt in range(_EDGAR_MAX_RETRIES + 1):
         _EDGAR_RATE_LIMITER.acquire()
         try:
-            resp = requests.get(url, headers=_HEADERS, **kwargs)
+            resp = requests.get(url, headers=_sec_headers(), **kwargs)
             if (
                 resp.status_code not in _EDGAR_RETRY_STATUSES
                 or attempt == _EDGAR_MAX_RETRIES

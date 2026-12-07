@@ -27,6 +27,7 @@ from gotham.domain.concepts.aliases import (
 from gotham.domain.periods.fiscal import ANNUAL_REPORT_FORMS
 from gotham.domain.errors import ConfigError
 from gotham.infrastructure.config.settings import require_chromium_sandbox
+from gotham.infrastructure.config.settings import sec_user_agent_or
 
 logger = logging.getLogger(__name__)
 
@@ -720,7 +721,9 @@ def _render_dom_snapshot(
                     session.trust_env = False
                     with session.get(
                         url,
-                        headers={"User-Agent": "statements@colab.net"},
+                        headers={  # KB-23: SEC_USER_AGENT when set
+                            "User-Agent": sec_user_agent_or("statements@colab.net")
+                        },
                         timeout=15,
                         allow_redirects=False,
                         stream=True,
