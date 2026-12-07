@@ -8,6 +8,20 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-112. KB-11: an amended 10-Q gets its fiscal quarter. Behavior change (period metadata of 10-Q/A filings).**
+Before: `FiscalYearCalculator.determine_quarter_from_form_and_date` gave
+`10-Q` its quarter from the end date but returned `None` for `10-Q/A`, so the
+period standardizer left amended quarterlies without a quarter (when XBRL did
+not give one). The duplicate copy named in the audit was already merged in
+C11 (the transformer delegates).
+After: `10-Q/A` is treated as `10-Q`. The one production caller
+(`EnhancedFinancialDataTransformer.standardize_reporting_period`) only fills
+a missing quarter of a quarterly period, so the change is exactly that.
+Tests: `test_quarter_from_form_and_date[10-Q/A-3]` (flipped from `None`) and
+`test_kb11_fixed_amended_quarterly_period_gets_its_quarter` (through the
+standardizer, 10-Q and 10-Q/A). Before the fix: the two 10-Q/A cases fail;
+after: pass.
+
 **D-111. KB-6: the scraper's dedup and replace collections use DATABASE_NAME. Behavior change (which database dedup reads and --replace deletes).**
 Before: `SECDataScraperApp` bound `concept_values_annual` /
 `concept_values_quarterly` (the "already loaded?" dedup check and the

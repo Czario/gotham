@@ -97,7 +97,7 @@
     "src/gotham/domain/periods/filing_period.py": 81.7,
     "src/gotham/domain/periods/fiscal.py": 81.3,
     "src/gotham/domain/periods/fiscal_year_extractor.py": 41.6,
-    "src/gotham/domain/periods/normalizer.py": 20.0,
+    "src/gotham/domain/periods/normalizer.py": 45.0,
     "src/gotham/domain/periods/selectors.py": 69.7,
     "src/gotham/domain/statements/models.py": 89.8,
     "src/gotham/domain/statements/statement_type.py": 100.0,
@@ -188,7 +188,7 @@
     "src/gotham/infrastructure/xbrl/presentation.py": 81.2,
     "src/gotham/infrastructure/xbrl/sec_data_extractors.py": 55.6,
     "src/gotham/infrastructure/xbrl/statement_processor.py": 5.9,
-    "src/gotham/infrastructure/xbrl/transformers.py": 70.6,
+    "src/gotham/infrastructure/xbrl/transformers.py": 86.2,
     "src/gotham/interface/cli/earnings.py": 20.7,
     "src/gotham/interface/cli/earnings_backfill.py": 8.5,
     "src/gotham/interface/cli/earnings_failures.py": 95.1,
@@ -206,5 +206,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 81.8,
     "worker_10kq.py": 77.8
   },
-  "total": 66.7
+  "total": 66.8
 }

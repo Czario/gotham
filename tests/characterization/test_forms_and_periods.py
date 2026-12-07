@@ -157,8 +157,8 @@ def test_fiscal_year_and_quarter_matrix():
         ("20-F", None),
         ("20-F/A", None),
         ("10-Q", 3),
-        # CURRENT behavior: amendments get no quarter (KB-11).
-        ("10-Q/A", None),
+        # KB-11 fixed (D-112): an amended quarterly gets its quarter.
+        ("10-Q/A", 3),
         ("8-K", None),
     ],
 )
@@ -198,3 +198,22 @@ def test_annual_form_and_period_classifier_table():
             },
         },
     )
+
+
+@pytest.mark.parametrize("form", ["10-Q", "10-Q/A"])
+def test_kb11_fixed_amended_quarterly_period_gets_its_quarter(form):
+    """KB-11 fixed (D-112): the period standardizer fills the quarter of an
+    amended 10-Q from its form and end date, as it does for a 10-Q."""
+    from gotham.infrastructure.xbrl.transformers import (
+        EnhancedFinancialDataTransformer,
+    )
+
+    period = EnhancedFinancialDataTransformer().standardize_reporting_period(
+        {
+            "period_type": "quarterly",
+            "end_date": "2023-09-30",
+            "form_type": form,
+            "fiscal_year_end_code": "1231",
+        }
+    )
+    assert period.get("quarter") == 3
