@@ -101,9 +101,6 @@ class WriteDecision:
     def allows(self, statement_type: Optional[str]) -> bool:
         return statement_type in set(self.statements)
 
-    def drops_for(self, statement_type: Optional[str]) -> set[str]:
-        return set(self.drop_concepts.get(statement_type) or [])
-
     def to_dict(self) -> dict[str, Any]:
         return {
             "action": self.action,

@@ -6,7 +6,6 @@ Provides consistent logging setup across all modules
 
 import logging
 import logging.handlers
-import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -208,51 +207,12 @@ class LoggerConfig:
 
 
 # Convenience functions for quick setup
-def setup_basic_logging(level: str = "INFO") -> logging.Logger:
-    """Quick setup for basic logging"""
-    return LoggerConfig.setup_logging(level=level)
-
-
-def setup_production_logging(
-    log_dir: str = "logs",
-) -> tuple[logging.Logger, logging.Logger, logging.Logger]:
-    """
-    Setup comprehensive logging for production environment
-
-    Returns:
-        tuple: (main_logger, performance_logger, error_logger)
-    """
-    main_logger = LoggerConfig.setup_logging(
-        level="INFO", log_dir=log_dir, detailed=True, console_output=True
-    )
-
-    perf_logger = LoggerConfig.setup_performance_logger(log_dir)
-    error_logger = LoggerConfig.setup_error_logger(log_dir)
-
-    return main_logger, perf_logger, error_logger
-
-
-def setup_development_logging() -> logging.Logger:
-    """Setup logging optimized for development"""
-    return LoggerConfig.setup_logging(
-        level="DEBUG", detailed=True, console_output=True, log_file="development.log"
-    )
 
 
 # Module-level loggers for common use cases
 def get_module_logger(module_name: str) -> logging.Logger:
     """Get a logger for a specific module"""
     return LoggerConfig.get_logger(module_name)
-
-
-def get_performance_logger() -> logging.Logger:
-    """Get the performance logger"""
-    return logging.getLogger("performance")
-
-
-def get_error_logger() -> logging.Logger:
-    """Get the error logger"""
-    return logging.getLogger("errors")
 
 
 class StatusLoggingHandler(logging.Handler):

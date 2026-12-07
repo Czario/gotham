@@ -5,10 +5,8 @@ from __future__ import annotations
 import logging
 import os
 import threading
-import time
 from datetime import datetime
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
 from rich.console import Console
 from rich.panel import Panel
@@ -301,63 +299,6 @@ class ProcessingSummary:
         self.report_file = report_file
         self.company_count = 0
 
-    def write_header(self, total_companies: int):
-        """Write header to report file at start"""
-        if not self.report_file:
-            return
-
-        try:
-            with open(self.report_file, "w", buffering=1) as f:
-                f.write("=" * 80 + "\n")
-                f.write("SEC DATA SCRAPER - PROCESSING SUMMARY\n")
-                f.write("=" * 80 + "\n\n")
-                f.write(
-                    f"Start Time: {self.start_time.strftime('%Y-%m-%d %H:%M:%S')}\n"
-                )
-                f.write(f"Total Companies to Process: {total_companies}\n\n")
-                f.write("PROCESSING PROGRESS\n")
-                f.write("-" * 80 + "\n\n")
-                f.flush()
-        except Exception as e:
-            logger.error(f"Failed to write header to report file: {e}")
-
-    def update_company(
-        self,
-        cik: str,
-        ticker: str,
-        total_filings: int,
-        filings_processed: int,
-        filings_skipped: int,
-        filings_failed: int,
-    ):
-        """Record and stream company stats to file"""
-        self.company_count += 1
-        self.companies_stats[cik] = {
-            "ticker": ticker,
-            "total_filings": total_filings,
-            "processed": filings_processed,
-            "skipped": filings_skipped,
-            "failed": filings_failed,
-            "status": "success" if filings_failed == 0 else "partial",
-        }
-
-        # Stream update to file with immediate flush
-        if self.report_file:
-            try:
-                with open(self.report_file, "a", buffering=1) as f:
-                    f.write(f"[{self.company_count}] Company: {ticker} (CIK: {cik})\n")
-                    f.write(f"    Total Filings: {total_filings}\n")
-                    f.write(
-                        f"    Processed: {filings_processed} | Skipped: {filings_skipped} | Failed: {filings_failed}\n"
-                    )
-                    f.write(
-                        f"    Status: {self.companies_stats[cik]['status'].upper()}\n\n"
-                    )
-                    f.flush()
-                    os.fsync(f.fileno())  # Force disk write
-            except Exception as e:
-                logger.error(f"Failed to update report file: {e}")
-
     def log_filing_progress(
         self,
         ticker: str,
@@ -379,40 +320,3 @@ class ProcessingSummary:
                 os.fsync(f.fileno())  # Force disk write
         except Exception as e:
             logger.error(f"Failed to log filing progress: {e}")
-
-    def write_final_summary(self):
-        """Write final summary statistics at end"""
-        if not self.report_file:
-            return
-
-        try:
-            total_companies = len(self.companies_stats)
-            successful_companies = sum(
-                1 for s in self.companies_stats.values() if s["status"] == "success"
-            )
-            total_filings = sum(
-                s["total_filings"] for s in self.companies_stats.values()
-            )
-            total_processed = sum(s["processed"] for s in self.companies_stats.values())
-            total_skipped = sum(s["skipped"] for s in self.companies_stats.values())
-            total_failed = sum(s["failed"] for s in self.companies_stats.values())
-            duration = (datetime.now() - self.start_time).total_seconds()
-
-            with open(self.report_file, "a", buffering=1) as f:
-                f.write("=" * 80 + "\n")
-                f.write("FINAL SUMMARY\n")
-                f.write("-" * 80 + "\n")
-                f.write(f"End Time: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
-                f.write(f"Total Duration: {duration:.1f}s\n\n")
-                f.write(f"Companies Processed: {total_companies}\n")
-                f.write(f"  Successful: {successful_companies}\n")
-                f.write(f"  With Errors: {total_companies - successful_companies}\n\n")
-                f.write(f"Total Filings: {total_filings}\n")
-                f.write(f"  Processed: {total_processed}\n")
-                f.write(f"  Skipped: {total_skipped}\n")
-                f.write(f"  Failed: {total_failed}\n\n")
-                f.write("=" * 80 + "\n")
-                f.flush()
-                os.fsync(f.fileno())  # Force disk write
-        except Exception as e:
-            logger.error(f"Failed to write final summary: {e}")

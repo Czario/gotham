@@ -10,7 +10,6 @@ import logging
 from typing import Any
 
 from gotham.domain.concepts.aliases import INCOME_STATEMENT_MARKERS
-from gotham.harness.tools.schema import tool
 
 logger = logging.getLogger(__name__)
 
@@ -83,16 +82,6 @@ def validate_statement_classification_logic(
     }
 
 
-@tool
-def validate_statement_classification(
-    statement_type: str,
-    line_items: list[dict[str, Any]],
-) -> str:
-    """Validate whether an extracted statement's concepts match its expected classification."""
-    result = validate_statement_classification_logic(statement_type, line_items)
-    return str(result)
-
-
 def execute_xbrl_extraction(
     filing_info: dict[str, Any],
     cik: str,
@@ -120,28 +109,3 @@ def execute_xbrl_extraction(
     except Exception as exc:
         logger.error(f"XBRL extraction failed for CIK {cik}: {exc}")
         return {"error": str(exc), "statements": {}}
-
-
-@tool
-def xbrl_extract(
-    cik: str,
-    accession_number: str,
-    form_type: str,
-) -> str:
-    """Extract financial statements from XBRL for a given filing accession."""
-    filing_info = {
-        "accessionNumber": accession_number,
-        "form": form_type,
-    }
-    result = execute_xbrl_extraction(filing_info, cik)
-    stmt_keys = list(result.get("statements", {}).keys())
-    return f"Extracted {len(stmt_keys)} statements: {stmt_keys}"
-
-
-@tool
-def xbrl_extract_fallback(
-    cik: str,
-    accession_number: str,
-) -> str:
-    """Attempt fallback extraction (e.g. from SEC companyfacts JSON) when primary XBRL fails."""
-    return f"Fallback extraction triggered for {cik} / {accession_number}."

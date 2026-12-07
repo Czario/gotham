@@ -8,7 +8,6 @@
     "init": "(config: gotham.infrastructure.config.normalization.AppConfig, db_tracker=None)",
     "kind": "class",
     "methods": {
-      "cleanup_original_cumulative_values": "(self, company_cik: Optional[str] = None) -> None",
       "deaccumulate_company_cashflow_in_db": "(self, company_cik: str, fiscal_year: Optional[int] = None) -> int",
       "generate_period_report": "(self, company_cik: str, fiscal_year: int) -> Dict[str, Any]",
       "process_all_companies": "(self) -> None",

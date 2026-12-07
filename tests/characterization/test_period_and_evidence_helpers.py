@@ -50,48 +50,6 @@ def test_is_period_match(form, months, target, end, out):
     assert got is out
 
 
-@pytest.mark.parametrize(
-    ("period", "form", "out"),
-    [
-        ("", "10-Q", (False, "No period selected")),
-        ("2024-03-31 (Q1)", "10-Q", (True, "Period selection is appropriate")),
-        (
-            "2024-06-30 (6M YTD)",
-            "10-Q",
-            (
-                False,
-                "STRICT REJECTION: Period ending 2024-06-30 for quarterly filing"
-                " - MUST use exactly 3-month period",
-            ),
-        ),
-        (
-            "2024-06-30 (Q2)",
-            "10-K",
-            (
-                False,
-                "WARNING: Selected quarterly period for annual filing"
-                " - should use 12-month period",
-            ),
-        ),
-        ("2024-12-31 (FY)", "10-K", (True, "Period selection is appropriate")),
-        ("x", "8-K", (True, "Period selection is appropriate")),
-    ],
-)
-def test_validate_period_selection(period, form, out):
-    assert PeriodMatcher.validate_period_selection(period, form) == out
-
-
-def test_log_strict_rejection_prints_the_verdict(capsys):
-    PeriodMatcher.log_strict_rejection(5.0, "p", "10-Q", "why")
-    PeriodMatcher.log_strict_rejection(3.0, "p", "10-Q")
-    out = capsys.readouterr().out
-    assert "Deviation: 2.000 months" in out
-    assert "Reason: why" in out
-    assert out.count("Reason:") == 1
-    assert "Status: 🚫 Rejected" in out
-    assert "Status: ✅ Would accept" in out
-
-
 # ── restatements/evidence.py ────────────────────────────────────────────────
 
 

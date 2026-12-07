@@ -40,7 +40,6 @@ from gotham.application.filings.agents.breakdowns.agent import (
 )
 from gotham.application.filings.steps.validate import make_validate_node
 from gotham.application.filings.steps.xbrl_extract import make_xbrl_extract_node
-from gotham.application.filings.state import FilingAgentState
 
 logger = logging.getLogger(__name__)
 

@@ -18,7 +18,7 @@ from typing import Any, Optional
 
 from gotham.domain.statements.statement_type import canonical_statement_type
 from .common import statement_label
-from .findings import HIGH, LOW, MEDIUM, Finding
+from .findings import HIGH, MEDIUM, Finding
 
 
 def check_sec_presentation_diff(

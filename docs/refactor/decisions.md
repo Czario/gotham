@@ -4,6 +4,85 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 <!-- Newest entries first. -->
 
+## 2026-12-07: Completion pass (owner: "complete all")
+
+The owner asked to finish everything left except Stage 6 (cloud), and answered
+the held decisions:
+
+**D-129. Dead-code sweep with deptry and vulture. No behavior change.**
+deptry (in the project env: `uv run --with deptry deptry src`): 3 hits, all
+runtime-only dependencies (`litellm` via ADK `LiteLlm`, `lxml` as the
+BeautifulSoup parser name, `zstandard` per D-57), now listed in
+`[tool.deptry]` with reasons; after this sweep `numpy` and `openpyxl` had no
+direct import and were removed from the dependencies (pandas still brings
+numpy). deptry: "No dependency issues found".
+vulture (`uvx vulture src`): every flagged name was checked against all of
+`src` and `tests` (no `getattr` dispatch on built names exists).
+- 75 definitions with no reference anywhere deleted (2,212 lines), e.g. the
+  parser's Excel sheet helpers, 9 Mongo repo finders, 6 tracker/service
+  batch methods, `filings.tools.filing.fetch_company_filings`,
+  `SECAPIClient.search_companies`, logging presets, `ValidationUtils`,
+  `PeriodStandardizer`. Kept: the `application/ports.py` Protocols (F2) and
+  three ADK framework overrides (`generate_content_async`,
+  `_get_declaration`, `_run_async_impl`).
+- 26 names used only by tests deleted with those tests/assertions:
+  `HierarchyManager` insert/validate/pattern helpers, the tracker's lookups,
+  `PeriodMatcher.validate_period_selection`, `PeriodClassifier.
+  get_cumulative_penalty`/`log_strict_rejection`, `row_identity.is_dimensional/
+  same_parent/parent_scoped_concept`, `canonical.is_canonicalized`,
+  `CurrentPeriodFilter.remove_prior_period_facts`,
+  `service.normalize_statement_in_memory`. Kept (with D-110's reasons or
+  pending work): ports, typed errors, `get_company_lock`, `get_cik_to_name`,
+  `load_statement_cli`, the harness public API, the session-ledger accessors
+  (C8c) and `sec_html_gate.verify_unique` (D3).
+- Unused imports removed in 33 files (105), outside `__init__` files. One
+  was a re-export: `workers/earnings_progress.py` now imports
+  `NODE_LABELS`/`format_step_line` from `cli/earnings_ui.py`, where they are
+  defined. Every `from gotham… import name` in src and tests was checked to
+  resolve.
+- Also dead: `xbrl/dimensional_filters.py` (its only importer never used it;
+  module deleted, floor entry removed), the filings `xbrl_extract` tool (no
+  tool set used it), `fiscal.create_period_query_filter` (a duplicate of
+  `periods/normalizer.py`'s), the parser's always-true
+  `ENHANCED_DIMENSIONAL_AVAILABLE` probe, an `if True:` block and an
+  unreachable `return`.
+- `duplicate_prevention.main()` (CLI code in the application layer, left by
+  D-45) moved to `interface/scripts/normalization/duplicates.py`
+  (`python -m …duplicates check|resolve|create-indexes`, `main(argv)`), and
+  its unused `_generate_next_order_key` deleted.
+Left on purpose (vulture 100%): signature-required parameters (`__exit__`
+args, a signal handler's `frame`, an ADK callback's `callback_context`) and
+two ignored keyword parameters kept for API compatibility
+(`build_concept_list(calculated_concepts=)`, documented as such;
+`upsert_company_profile(force_replace=)`: the profile is always merged,
+pinned by the public-API golden).
+Goldens: only the deleted names/keys left them (checked by comparing old and
+new JSON with those keys removed). Coverage: TOTAL 68.6 → 71.4%. Deleting
+covered imports and tested dead code lowered 14 per-file percentages; no
+floor was lowered: `tests/unit/test_d129_live_paths.py`,
+`tests/unit/interface/test_duplicates_script.py` and new tests in
+`test_guidance.py` / `test_processing_tracker.py` cover live code instead.
+Baselines shrank: ruff −43 file/rule entries (24 files gone), basedpyright
+−5 errors.
+
+**D-128. Owner decisions for the completion pass.**
+- **D6 (derived values): verified derivation.** A derived value (deaccumulated
+  quarter, computed Q4) may be written only when every input it is computed
+  from passed the SEC gate; it is stored marked as derived, with its inputs.
+- **D5 (earnings deletes, EA-2/EA-1, KB-4/KB-5): keep today's behavior.**
+  KB-4/KB-5 stay as documented known behavior (not fixed).
+- **KB-27: one shared SEC rate limiter** for all SEC requests in a process
+  (8 req/s); `EDGAR_RATE_LIMIT` stays as an override.
+- **SEC-6b (concept promotions): keep automatic**; documented as intended.
+- **D3 / SH-1: tighten the HTML-recovered gate path**: unique cell,
+  column↔period mapping, sign from the cell, consumed-cell tracking, no trust
+  in a self-declared `source`.
+- **C8c: do it**: the resume ledger behind ADK's session-service interface,
+  JSONL backend, behavior unchanged.
+- **deptry / vulture: run them** (via `uvx`).
+- **Live evals (EVAL-1, HAR-11/12/13): skipped**; left for `make eval-live`.
+Then: F12, F8, F2 (exemptions → ports, a ratchet), F10 (god files).
+
 ## 2026-12-07: Refactor Stage 7 (fixes of the approved review findings)
 
 Owner approved F1, F3, F4, F5, F6 (KB-1/KB-3 tests), F7, F9, F11; F2 and F10

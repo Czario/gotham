@@ -1,33 +1,20 @@
 #!/usr/bin/env python3
 """Enhanced Financial statement processor with dimensions support using Arelle"""
 
-import pandas as pd
-import numpy as np
-import time
 import re
 import requests
-import os
-import json
 import logging
-from pathlib import Path
-from datetime import datetime, timedelta
-from dateutil.relativedelta import relativedelta
-from typing import Dict, List, Optional, Any, Union, Sequence
-from bs4 import BeautifulSoup
+from datetime import datetime
+from typing import Dict, List, Optional
 from gotham.infrastructure.xbrl.sec_data_extractors import (
     extract_period_info_from_sec_api,
 )
 from gotham.domain.periods.fiscal import (
     PeriodConfig,
     PeriodParser,
-    PeriodClassifier,
     PeriodMatcher,
     FiscalYearCalculator,
     is_annual_form,
-)
-from gotham.infrastructure.xbrl.dimensional_filters import (
-    filter_dimensional_data_by_period_length,
-    get_target_duration_for_form,
 )
 from gotham.infrastructure.xbrl.dimensional_context_filters import (
     apply_dimensional_context_filters,
@@ -1417,40 +1404,6 @@ class EnhancedFinancialStatementProcessor:
 
         return final_facts
 
-    def _normalize_dimension_member(self, member: str) -> str:
-        """
-        Normalize dimension member names for consistency
-
-        Args:
-            member: Raw dimension member name
-
-        Returns:
-            Normalized member name
-        """
-        if not member:
-            return member
-
-        # Convert to title case and clean up
-        normalized = member.replace("_", " ").replace("-", " ")
-        normalized = " ".join(word.capitalize() for word in normalized.split())
-
-        # Handle common abbreviations
-        replacements = {
-            "Usa": "USA",
-            "Usd": "USD",
-            "Us": "US",
-            "Nyse": "NYSE",
-            "Llc": "LLC",
-            "Inc": "Inc.",
-            "Corp": "Corp.",
-            "Ltd": "Ltd.",
-        }
-
-        for old, new in replacements.items():
-            normalized = normalized.replace(old, new)
-
-        return normalized
-
     def _discover_xbrl_url(self, filing_info: Dict, company_cik: str) -> Optional[str]:
         """
         Discover the correct XBRL file URL using unified URL detector
@@ -1508,7 +1461,6 @@ class EnhancedFinancialStatementProcessor:
         4. Directory URL for Arelle to handle
         """
         import requests
-        import re
 
         logger.debug(
             f"Discovering optimal XBRL files in SEC directory for: {filing_url}"

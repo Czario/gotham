@@ -36,20 +36,6 @@ def test_current_period_filter() -> None:
     )
     assert [f["value"] for f in kept] == [10, 5]
 
-    items = [
-        {
-            "period": "2025-01-01 to 2025-03-31",
-            "dimensional_facts": [
-                {"period": "2025-01-01 to 2025-03-31", "value": 1},
-                {"period": "2023-01-01 to 2023-03-31", "value": 2},
-            ],
-        },
-        {"period": "2023-01-01 to 2023-03-31", "dimensional_facts": []},
-    ]
-    filtered = CurrentPeriodFilter.remove_prior_period_facts(items, current_year=2025)
-    assert len(filtered) == 1
-    assert [f["value"] for f in filtered[0]["dimensional_facts"]] == [1]
-
 
 def test_dimensional_data_cleaner() -> None:
     assert DimensionalDataCleaner.clean_dimensional_facts([]) == []

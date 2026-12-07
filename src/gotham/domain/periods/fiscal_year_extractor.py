@@ -27,64 +27,6 @@ class FiscalYearExtractor:
     """
 
     @classmethod
-    def extract_fiscal_year_from_multiple_sources(
-        cls,
-        entity_info: Dict[str, Any],
-        end_date: Optional[datetime] = None,
-        document_uri: Optional[str] = None,
-        company_info: Optional[Dict[str, Any]] = None,
-        fiscal_year_convention: str = "end",
-        weekday: Optional[object] = None,
-    ) -> Optional[int]:
-        """
-        Extract fiscal year trying multiple sources with fallback chain.
-
-        Args:
-            entity_info: Dictionary with XBRL entity information
-            end_date: Document period end date
-            document_uri: URI of the XBRL document
-            company_info: Company information (may contain fiscalYearEnd)
-            fiscal_year_convention: 'end' (default) or 'start' naming used by the
-                date-based fallback calculation (see FiscalYearCalculator).
-            weekday: Optional weekday for 52/53-week filers (see FiscalYearCalculator).
-
-        Returns:
-            Fiscal year as integer, or None if absolutely no source available
-        """
-
-        # Method 1: XBRL DocumentFiscalYearFocus field
-        fiscal_year = cls._extract_from_xbrl_field(entity_info)
-        if fiscal_year:
-            logger.debug(f"✓ Fiscal year from XBRL field: {fiscal_year}")
-            return fiscal_year
-
-        # Method 2: Calculate from fiscal year end code
-        fiscal_year = cls._extract_from_calculation(
-            entity_info, end_date, company_info, fiscal_year_convention, weekday
-        )
-        if fiscal_year:
-            logger.debug(f"✓ Fiscal year from calculation: {fiscal_year}")
-            return fiscal_year
-
-        # Method 3: Extract from document URI pattern
-        fiscal_year = cls._extract_from_uri_pattern(document_uri)
-        if fiscal_year:
-            logger.debug(f"✓ Fiscal year from URI pattern: {fiscal_year}")
-            return fiscal_year
-
-        # Method 4: Use calendar year from end date (last resort)
-        fiscal_year = cls._extract_from_calendar_year(end_date)
-        if fiscal_year:
-            logger.warning(
-                f"⚠ Using calendar year as fiscal year fallback: {fiscal_year}"
-            )
-            return fiscal_year
-
-        # No source available
-        logger.error("✗ Could not extract fiscal year from any source")
-        return None
-
-    @classmethod
     def _extract_from_xbrl_field(cls, entity_info: Dict[str, Any]) -> Optional[int]:
         """
         Extract fiscal year from XBRL DocumentFiscalYearFocus field.

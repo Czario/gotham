@@ -23,10 +23,6 @@
     "kind": "function",
     "signature": "(document_text: 'str', *, ticker: 'str', company_name: 'str', form_type: 'str', accession: 'str', max_steps: 'int' = 20, chat_llm: 'Any' = None) -> 'dict[str, Any]'"
   },
-  "extract_profile_with_llm": {
-    "kind": "function",
-    "signature": "(sections: 'dict[str, str]', *, ticker: 'str', company_name: 'str', form_type: 'str', accession: 'str') -> 'dict[str, Any]'"
-  },
   "extract_proxy_profile_with_agent": {
     "kind": "function",
     "signature": "(document_text: 'str', *, ticker: 'str', company_name: 'str', form_type: 'str' = 'DEF 14A', accession: 'str' = '', max_steps: 'int' = 14, chat_llm: 'Any' = None) -> 'dict[str, Any]'"

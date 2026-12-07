@@ -498,16 +498,6 @@ def _materialize(
                         pass
         return default_idx
 
-    def _order_key_to_pos(key: Optional[str]) -> Optional[int]:
-        if not key or not isinstance(key, str):
-            return None
-        key = key.strip().lower()
-        if len(key) == 1 and "a" <= key <= "z":
-            return ord(key) - ord("a") + 1
-        if len(key) == 2 and "a" <= key[0] <= "z" and "a" <= key[1] <= "z":
-            return 26 + (ord(key[0]) - ord("a") + 1) * 26 + (ord(key[1]) - ord("a")) + 1
-        return None
-
     def _explicit_pos(r: dict) -> Optional[int]:
         if r.get("_is_stored"):
             return None
@@ -1222,52 +1212,6 @@ def _canonical_header_for_segment_type(segment_type: Optional[str]) -> Optional[
     return None
 
 
-def _infer_dim_parent_header(
-    parent_concept: str,
-    segment_type: Optional[str],
-    stored: list[dict],
-) -> Optional[str]:
-    """Reuse an existing grouping header under ``parent_concept`` or infer the canonical custom header."""
-    # 1. Check existing stored dims under the same parent_concept
-    parent_dims = [
-        s
-        for s in stored
-        if s.get("dimension_concept") and s.get("parent_concept") == parent_concept
-    ]
-    if segment_type:
-        for s in parent_dims:
-            if s.get("segment_type") == segment_type and s.get("parent_header"):
-                return str(s["parent_header"])
-
-    # 2. Check existing custom headers stored under parent_concept
-    parent_headers = [
-        str(s["concept"])
-        for s in stored
-        if not s.get("dimension_concept")
-        and str(s.get("concept") or "").startswith("custom:")
-        and s.get("parent_concept") == parent_concept
-    ]
-    seg_low = (segment_type or "").strip().lower()
-    if seg_low:
-        # Match against any stored custom header whose tokens overlap segment_type
-        seg_tokens = _concept_tokens(seg_low, seg_low)
-        for h in parent_headers:
-            h_low = h.lower()
-            if seg_low in h_low or (seg_tokens and (seg_tokens & _concept_tokens(h))):
-                return h
-        canon_h = _canonical_header_for_segment_type(segment_type)
-        if canon_h:
-            return canon_h
-
-    if len(parent_headers) == 1:
-        return parent_headers[0]
-    if len(parent_headers) == 0:
-        for s in parent_dims:
-            if s.get("parent_header"):
-                return str(s["parent_header"])
-    return None
-
-
 _POLLUTED_EQUITY_ROLLFORWARD_CONCEPTS = {
     "us-gaap:RetainedEarningsMember",
     "RetainedEarningsMember",
@@ -1560,80 +1504,79 @@ def make_hierarchy_agent_node(
                         f"3. Call propose_hierarchy(rows_json, dims_json) passing ONLY the new concept(s) with their parent and sibling position (it auto-checks structural rules inline);\n"
                         f'4. Fix any FINDINGS if reported, then immediately call finalize_hierarchy({{"status": "done"}}).'
                     )
-                if True:
 
-                    def _validate_all_placed(_parsed: dict) -> Optional[str]:
-                        if no_new_concept:
-                            return None
-                        prev = proposal.get("_preview")
-                        if not prev or not prev.get("rows"):
-                            return "Call propose_hierarchy(rows_json, dims_json) before finalizing."
-                        if stored and new_concepts:
-                            merged_keys = set((proposal.get("merges") or {}).keys())
-                            placed_main = {
-                                str(r.get("concept"))
-                                for r in (prev.get("rows") or [])
-                                if r.get("concept")
-                            }
-                            placed_dims = {
-                                (d.get("parent_concept"), d.get("concept"))
-                                for d in (prev.get("dims") or [])
-                                if d.get("concept")
-                            }
-                            missing: list[str] = []
-                            for nc in filing_rows:
-                                if not isinstance(nc, dict):
-                                    continue
-                                nc_c = str(nc.get("concept") or "")
-                                if not nc_c or nc_c in merged_keys:
-                                    continue
-                                if nc.get("dimension_concept"):
-                                    nc_p = nc.get("parent_concept") or nc.get("parent")
-                                    if (nc_p, nc_c) in new_dim_identities and (
-                                        nc_p,
-                                        nc_c,
-                                    ) not in placed_dims:
-                                        missing.append(f"{nc_p} -> {nc_c}")
-                                elif nc_c in new_main and nc_c not in placed_main:
-                                    missing.append(nc_c)
-                            if missing:
-                                return (
-                                    f"Incomplete: you omitted {len(missing)} new item(s): {', '.join(missing[:8])}. "
-                                    f"Include them in propose_hierarchy(rows_json, dims_json) or merge via decide_mapping."
-                                )
+                def _validate_all_placed(_parsed: dict) -> Optional[str]:
+                    if no_new_concept:
                         return None
+                    prev = proposal.get("_preview")
+                    if not prev or not prev.get("rows"):
+                        return "Call propose_hierarchy(rows_json, dims_json) before finalizing."
+                    if stored and new_concepts:
+                        merged_keys = set((proposal.get("merges") or {}).keys())
+                        placed_main = {
+                            str(r.get("concept"))
+                            for r in (prev.get("rows") or [])
+                            if r.get("concept")
+                        }
+                        placed_dims = {
+                            (d.get("parent_concept"), d.get("concept"))
+                            for d in (prev.get("dims") or [])
+                            if d.get("concept")
+                        }
+                        missing: list[str] = []
+                        for nc in filing_rows:
+                            if not isinstance(nc, dict):
+                                continue
+                            nc_c = str(nc.get("concept") or "")
+                            if not nc_c or nc_c in merged_keys:
+                                continue
+                            if nc.get("dimension_concept"):
+                                nc_p = nc.get("parent_concept") or nc.get("parent")
+                                if (nc_p, nc_c) in new_dim_identities and (
+                                    nc_p,
+                                    nc_c,
+                                ) not in placed_dims:
+                                    missing.append(f"{nc_p} -> {nc_c}")
+                            elif nc_c in new_main and nc_c not in placed_main:
+                                missing.append(nc_c)
+                        if missing:
+                            return (
+                                f"Incomplete: you omitted {len(missing)} new item(s): {', '.join(missing[:8])}. "
+                                f"Include them in propose_hierarchy(rows_json, dims_json) or merge via decide_mapping."
+                            )
+                    return None
 
-                    try:
-                        _ = run_agent_loop(
-                            AGENTIC_HIERARCHY_SYSTEM_PROMPT,
-                            task,
-                            tools,
-                            ticker=str(state.get("ticker") or state.get("cik") or "?"),
-                            finalize_name="finalize_hierarchy",
-                            finalize_description='Call when the full hierarchy is decided. Pass {"status": "done"}.',
-                            chat_llm=chat_llm,
-                            max_steps=6 if no_new_concept else 10,
-                            role="hierarchy",
-                            on_event=on_event,
-                            finalize_validator=_validate_all_placed,
-                        )
-                    except FATAL_ERRORS:
-                        raise
-                    except Exception as exc:  # noqa: BLE001 — degrade, but record it
-                        logger.warning(
-                            "hierarchy agent failed for %s/%s: %s",
-                            bundle.company_cik,
-                            bundle.statement_type,
-                            exc,
-                        )
-                        record_failure(
-                            "hierarchy_agent_loop",
-                            exc,
-                            degraded=True,
-                            ticker=state.get("ticker"),
-                        )
-                        # KB-22: the statement is blocked; say why
-                        bundle._agent_error = f"{type(exc).__name__}: {exc}"[:300]
+                try:
+                    _ = run_agent_loop(
+                        AGENTIC_HIERARCHY_SYSTEM_PROMPT,
+                        task,
+                        tools,
+                        ticker=str(state.get("ticker") or state.get("cik") or "?"),
+                        finalize_name="finalize_hierarchy",
+                        finalize_description='Call when the full hierarchy is decided. Pass {"status": "done"}.',
+                        chat_llm=chat_llm,
+                        max_steps=6 if no_new_concept else 10,
+                        role="hierarchy",
+                        on_event=on_event,
+                        finalize_validator=_validate_all_placed,
+                    )
+                except FATAL_ERRORS:
+                    raise
+                except Exception as exc:  # noqa: BLE001 — degrade, but record it
+                    logger.warning(
+                        "hierarchy agent failed for %s/%s: %s",
+                        bundle.company_cik,
+                        bundle.statement_type,
+                        exc,
+                    )
+                    record_failure(
+                        "hierarchy_agent_loop",
+                        exc,
+                        degraded=True,
+                        ticker=state.get("ticker"),
+                    )
+                    # KB-22: the statement is blocked; say why
+                    bundle._agent_error = f"{type(exc).__name__}: {exc}"[:300]
 
                 if no_new_concept:
                     # Strictly keep the stored hierarchy untouched in --no-new-concept mode:

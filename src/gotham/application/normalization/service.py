@@ -13,7 +13,6 @@ from gotham.domain.statements.models import (
     ConceptKey,
     ConceptDocument,
     ValueDocument,
-    Company,
     FinancialStatement,
     StatementBundle,
 )
@@ -28,7 +27,6 @@ from gotham.infrastructure.storage.mongo.normalization_repos import (
 from gotham.infrastructure.storage.mongo.processing_tracker import DatabaseTracker
 from gotham.infrastructure.storage.mongo.normalization_repos import (
     is_polluted_path,
-    _POLLUTED_PATH_RX,
 )
 from gotham.infrastructure.config.normalization import (
     AppConfig,
@@ -310,110 +308,6 @@ class FinancialNormalizationService:
             self.status_logger.info("=" * 50)
 
             logger.info("Normalization completed successfully.")
-
-        except Exception as e:
-            logger.error(f"Error during normalization: {e}", exc_info=True)
-            raise
-        finally:
-            self.db_tracker.close()
-            self.db_connection.close()
-
-    def normalize_data_without_quarterly(self) -> None:
-        """Main method to normalize financial data without quarterly calculations using database tracker."""
-        logger.info(
-            "Starting normalization service with database tracker (skipping quarterly calculations)..."
-        )
-
-        try:
-            # First, copy companies from source to target database
-            self.status_logger.info(
-                "🏢 Step 1: Copying companies from source to target database..."
-            )
-            self._copy_companies()
-
-            # Initialize and refresh the database tracker
-            self.status_logger.info("🔍 Step 2: Analyzing database status...")
-            self.db_tracker.refresh_cache()
-
-            # Show database summary in console
-            summary = self.db_tracker.get_processing_summary()
-            self.status_logger.info(
-                f"📋 Found {summary.total_companies} companies in source database"
-            )
-            self.status_logger.info(
-                f"📋 {summary.processed_companies} companies already processed"
-            )
-            self.status_logger.info(
-                f"📋 Current progress: {summary.overall_percentage:.1f}%"
-            )
-
-            self.db_tracker.log_summary()
-
-            # Get companies that need processing
-            companies_to_process = self.db_tracker.get_companies_to_process()
-
-            if len(companies_to_process) == 0:
-                self.status_logger.info("✅ All companies are already processed!")
-                return
-
-            self.status_logger.info(
-                f"📊 Step 3: Processing {len(companies_to_process)} companies..."
-            )
-
-            # Use progress bar for company processing
-            with create_progress_bar(
-                total=len(companies_to_process),
-                desc="Processing Companies",
-                disable=False,
-            ) as pbar:
-                for company_cik in companies_to_process:
-                    unprocessed_statements = (
-                        self.db_tracker.get_unprocessed_statements_for_company(
-                            company_cik
-                        )
-                    )
-                    if unprocessed_statements:
-                        logger.debug(
-                            f"Processing company {company_cik} with {len(unprocessed_statements)} unprocessed statements"
-                        )
-                        # Update progress bar description to show current company and statement count
-                        pbar.set_description(
-                            f"Processing Companies - {company_cik} ({len(unprocessed_statements)} statements)"
-                        )
-                        self._process_company_statements_with_tracker(
-                            company_cik, unprocessed_statements
-                        )
-                    else:
-                        logger.debug(
-                            f"No unprocessed statements for company {company_cik}"
-                        )
-                        # Update progress bar description to show current company (no statements)
-                        pbar.set_description(
-                            f"Processing Companies - {company_cik} (0 statements)"
-                        )
-                    pbar.update(1)
-
-            # Final summary
-            self.status_logger.info("📋 Step 4: Generating final summary...")
-            self.db_tracker.refresh_cache()
-            summary = self.db_tracker.get_processing_summary()
-
-            # Display final results
-            self.status_logger.info("=" * 50)
-            self.status_logger.info("📊 PROCESSING SUMMARY")
-            self.status_logger.info("=" * 50)
-            self.status_logger.info(f"Companies Total: {summary.total_companies}")
-            self.status_logger.info(
-                f"Companies Processed: {summary.processed_companies}"
-            )
-            self.status_logger.info(
-                f"Overall Progress: {summary.overall_percentage:.1f}%"
-            )
-            self.status_logger.info("=" * 50)
-
-            logger.info(
-                "Normalization completed successfully (without quarterly calculations)."
-            )
 
         except Exception as e:
             logger.error(f"Error during normalization: {e}", exc_info=True)
@@ -1434,24 +1328,6 @@ class FinancialNormalizationService:
                 quarter,
                 exc,
             )
-
-    def normalize_statement_in_memory(
-        self,
-        statement_doc: dict,
-        filing_doc: dict,
-        company_doc: dict,
-    ) -> None:
-        """Backward-compatible wrapper: compute a bundle, then persist it.
-
-        Equivalent to ``normalize_statement_to_bundle`` followed by
-        ``persist_statement_bundle``.  Kept so existing callers/tests keep
-        working; new code should call the two methods explicitly so a
-        validation/repair agent can sit between compute and persist.
-        """
-        bundle = self.normalize_statement_to_bundle(
-            statement_doc, filing_doc, company_doc
-        )
-        self.persist_statement_bundle(bundle)
 
     def _process_financial_statement_with_filing(self, statement, filing) -> None:
         """Legacy source-DB path: build a bundle from model objects, then persist.
@@ -2949,37 +2825,6 @@ class FinancialNormalizationService:
                 f"(dimensional: {processed_dimensional_count}, metadata: {processed_metadata_count})"
             )
 
-    def _group_statements_by_company(self) -> Dict[str, list]:
-        """Group financial statements by company CIK."""
-        statements_by_company = {}
-
-        for statement in self.financial_repo.find_all():
-            company_cik = statement.company_cik
-            if company_cik not in statements_by_company:
-                statements_by_company[company_cik] = []
-            statements_by_company[company_cik].append(statement)
-
-        logger.info(f"Found statements for {len(statements_by_company)} companies")
-        return statements_by_company
-
-    def _process_company_statements(self, company_cik: str, statements: list) -> None:
-        """Process all statements for a single company."""
-        logger.info(
-            f"Processing {len(statements)} statements for company {company_cik}"
-        )
-
-        for statement in statements:
-            logger.debug(
-                f"Processing statement {statement.id} for company {company_cik}"
-            )
-
-            try:
-                self._process_financial_statement(statement)
-
-            except Exception as e:
-                logger.error(f"Error processing statement {statement.id}: {e}")
-                continue
-
     def _process_company_statements_with_tracker(
         self, company_cik: str, unprocessed_statements: List[FinancialStatement]
     ) -> None:
@@ -3042,63 +2887,6 @@ class FinancialNormalizationService:
                 self.status_logger.info(
                     f"✅ Company {company_cik} completed ({status.processing_percentage:.1f}% processed)"
                 )
-
-    def show_processing_summary(self) -> None:
-        """Display current processing summary using database tracker."""
-        if not hasattr(self, "db_tracker"):
-            logger.warning(
-                "Database tracker not initialized. Call normalize_data() first."
-            )
-            return
-
-        self.db_tracker.refresh_cache()
-        self.db_tracker.log_summary()
-
-    def get_companies_needing_processing(self) -> List[str]:
-        """Get list of companies that still need processing."""
-        if not hasattr(self, "db_tracker"):
-            logger.warning(
-                "Database tracker not initialized. Call normalize_data() first."
-            )
-            return []
-
-        self.db_tracker.refresh_cache()
-        return self.db_tracker.get_companies_to_process()
-
-    def process_specific_company(self, company_cik: str) -> None:
-        """Process a specific company using database tracker."""
-        if not hasattr(self, "db_tracker"):
-            logger.warning(
-                "Database tracker not initialized. Call normalize_data() first."
-            )
-            return
-
-        logger.info(f"Processing specific company: {company_cik}")
-
-        try:
-            self.db_tracker.refresh_cache()
-            unprocessed_statements = (
-                self.db_tracker.get_unprocessed_statements_for_company(company_cik)
-            )
-
-            if not unprocessed_statements:
-                logger.info(f"Company {company_cik} is already fully processed")
-                return
-
-            self._process_company_statements_with_tracker(
-                company_cik, unprocessed_statements
-            )
-
-            # Show final status for this company
-            status = self.db_tracker.get_company_status(company_cik)
-            if status:
-                logger.info(
-                    f"Company {company_cik} processing completed. Final progress: {status.processing_percentage:.1f}%"
-                )
-
-        except Exception as e:
-            logger.error(f"Error processing company {company_cik}: {e}")
-            raise
 
     def _sync_missing_accession_numbers(self, company_cik: str) -> Dict[str, int]:
         """
@@ -3264,46 +3052,9 @@ class FinancialNormalizationService:
         # Fallback: return the original period if no date pattern found
         return period
 
-    def process_quarterly_calculations(self) -> None:
-        """Process quarterly financial calculations for all companies."""
-        logger.info("Starting quarterly financial calculations...")
-
-        try:
-            self.quarterly_service.process_all_companies()
-            logger.info("Quarterly financial calculations completed successfully")
-
-        except Exception as e:
-            logger.error(f"Error during quarterly calculations: {e}")
-            raise
-
     def generate_period_report(self, company_cik: str, fiscal_year: int) -> Dict:
         """Generate period calculation report for a specific company and year."""
         return self.quarterly_service.generate_period_report(company_cik, fiscal_year)
-
-    def _process_cashflow_statement_with_normalization(self, statement, filing) -> None:
-        """Process cashflow statement with cumulative-to-individual normalization."""
-        # For cashflow statements, we need to normalize cumulative quarterly data to individual quarters
-        # This integrates the quarterly service logic directly into the main normalization
-
-        # Build hierarchy data for cashflow
-        hierarchy_data = self.hierarchy_manager.build_hierarchy_data(
-            statement.financial_data
-        )
-
-        # Group concepts by their base name (without time periods)
-        concepts_by_name = {}
-        for item in hierarchy_data:
-            concept_name = item.get("concept")
-            if concept_name:
-                if concept_name not in concepts_by_name:
-                    concepts_by_name[concept_name] = []
-                concepts_by_name[concept_name].append(item)
-
-        # Process each concept across all time periods for normalization
-        for concept_name, concept_items in concepts_by_name.items():
-            self._process_cashflow_concept_normalization(
-                statement, filing, concept_name, concept_items
-            )
 
     def _process_cashflow_concept_normalization(
         self, statement, filing, concept_name: str, concept_items: list
@@ -3542,25 +3293,9 @@ class FinancialNormalizationService:
             f"Inserted new normalized cashflow Q{quarter} {fiscal_year}: {concept_id}"
         )
 
-    def _get_quarter_start_date(self, fiscal_year: int, quarter: int):
-        """Get start date for a quarter."""
-        from datetime import datetime
-
-        # Standard calendar quarters
-        quarter_starts = {
-            1: (1, 1),  # Q1: Jan 1
-            2: (4, 1),  # Q2: Apr 1
-            3: (7, 1),  # Q3: Jul 1
-            4: (10, 1),  # Q4: Oct 1
-        }
-
-        month, day = quarter_starts.get(quarter, (1, 1))
-        return datetime(fiscal_year, month, day)
-
     def _get_quarter_end_date(self, fiscal_year: int, quarter: int):
         """Get end date for a quarter."""
         from datetime import datetime
-        import calendar
 
         # Standard calendar quarters
         quarter_ends = {
@@ -3715,54 +3450,6 @@ class FinancialNormalizationService:
         self._validate_no_fact_loss(
             item, processed_dimensional_count, processed_metadata_count
         )
-
-    def _process_dimensional_data(
-        self, concept_id: ObjectId, statement, filing, item: dict
-    ) -> None:
-        """Process dimensional breakdown data for a concept."""
-        if "dimensional_facts" not in item:
-            return
-
-        dimensional_facts = item["dimensional_facts"]
-        if not isinstance(dimensional_facts, list):
-            logger.warning(
-                f"Dimensional facts is not a list for concept {item['concept']}"
-            )
-            return
-
-        logger.debug(
-            f"Processing {len(dimensional_facts)} dimensional facts for concept {item['concept']}"
-        )
-
-        for dimension_data in dimensional_facts:
-            if not isinstance(dimension_data, dict):
-                logger.warning(
-                    f"Invalid dimensional data structure (not dict): {dimension_data}"
-                )
-                continue
-
-            # Only process if there's a value (skip metadata-only dimensional facts in legacy mode)
-            if "value" not in dimension_data:
-                logger.debug(
-                    f"Skipping dimensional data without value in legacy mode: {dimension_data}"
-                )
-                continue
-
-            # Get or create dimensional concept
-            dimensional_concept_id = self._get_or_create_dimensional_concept(
-                concept_id=concept_id,
-                company_cik=statement.company_cik,
-                statement_type=statement.statement_type,
-                dimension_data=dimension_data,
-            )
-
-            # Create dimensional value record
-            self._create_dimensional_value_record(
-                dimensional_concept_id=dimensional_concept_id,
-                statement=statement,
-                filing=filing,
-                dimension_data=dimension_data,
-            )
 
     def _get_or_create_dimensional_concept(
         self,

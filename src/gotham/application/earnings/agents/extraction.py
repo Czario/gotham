@@ -21,7 +21,6 @@ from gotham.application.earnings.industry import (
 )
 from gotham.application.earnings.derive import (
     build_calc_derivation_block,
-    build_extraction_summary,
     build_no_scale_keys,
     extract_financial_statements_section,
     extract_is_section,

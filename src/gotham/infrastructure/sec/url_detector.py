@@ -7,7 +7,6 @@ Works for both XBRL data extraction and HTML filing downloads
 
 import requests
 import re
-import time
 from typing import Optional, Dict, Tuple, List, Union
 from datetime import datetime
 import logging
@@ -16,7 +15,6 @@ from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
 
 # The Arelle log filter is shared (C11f, D-66).
 from gotham.infrastructure.xbrl.arelle_logging import (  # noqa: E402
-    ArelleTransformationWarningFilter,
     silence_arelle_loggers,
 )
 from gotham.infrastructure.config.settings import sec_user_agent_or

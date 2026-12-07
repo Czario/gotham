@@ -14,7 +14,6 @@ skipped, matching the admin panel which filters them from the visible log.
 from __future__ import annotations
 
 import logging
-import re
 import threading
 from datetime import datetime
 from pathlib import Path

@@ -2,11 +2,10 @@
 
 Verifies that normalization was split into a pure compute phase
 (``normalize_statement_to_bundle`` — no DB access) and an explicit write phase
-(``persist_statement_bundle`` — the only writer), with the legacy
-``normalize_statement_in_memory`` retained as a compute+persist wrapper.
+(``persist_statement_bundle`` — the only writer).
 """
 
-from unittest.mock import Mock, MagicMock
+from unittest.mock import Mock
 from datetime import datetime
 
 import pytest
@@ -206,18 +205,6 @@ def test_persist_allowed_type_enforced_off_writes_everything(service):
 
 
 # ── backward-compatible wrapper ─────────────────────────────────────────────
-
-
-def test_wrapper_is_compute_then_persist(service):
-    service.normalize_statement_to_bundle = Mock(return_value=MagicMock())
-    service.persist_statement_bundle = Mock()
-
-    service.normalize_statement_in_memory(_statement_doc(), FILING_DOC, COMPANY_DOC)
-
-    service.normalize_statement_to_bundle.assert_called_once()
-    service.persist_statement_bundle.assert_called_once_with(
-        service.normalize_statement_to_bundle.return_value
-    )
 
 
 # ── legacy source-DB path ───────────────────────────────────────────────────

@@ -130,12 +130,6 @@ class ConceptDocument:
 
         return result
 
-    def get_segment_identifier(self) -> str:
-        """Get the primary segment identifier for dimensional concepts."""
-        if self.dimension_concept:
-            return self.concept or "unknown"
-        return self.concept or "unknown"
-
 
 @dataclass
 class ValueDocument:

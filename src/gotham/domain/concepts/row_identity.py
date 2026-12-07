@@ -161,17 +161,6 @@ def parent_anchor(row: Mapping[str, Any]) -> tuple[Optional[Any], Optional[str]]
     return parent_id, (str(parent_concept) if parent_concept else None)
 
 
-def is_dimensional(row: Mapping[str, Any]) -> bool:
-    """True when the row is a dimensional slice rather than a line item."""
-    if row.get("dimension_concept"):
-        return True
-    if dimension_signature(row.get("dimensions"), row.get("dimension_details")):
-        return True
-    # A dimensional row always has a parent anchor; a root line item does not.
-    parent_id, _ = parent_anchor(row)
-    return parent_id is not None and bool(row.get("concept_name"))
-
-
 def _parent_component(row: Mapping[str, Any]) -> str:
     """The parent half of the identity.
 
@@ -235,29 +224,6 @@ def row_key(
 def row_key_str(row: Mapping[str, Any], **kwargs: Any) -> str:
     """Flattened, indexable form of :func:`row_key` (``SEPARATOR``-joined)."""
     return SEPARATOR.join(row_key(row, **kwargs))
-
-
-def same_parent(left: Mapping[str, Any], right: Mapping[str, Any]) -> bool:
-    """True when two rows hang under the same parent row.
-
-    The guard for every merge/alias/dedup decision: two rows that share a
-    concept name but not a parent must never be combined.
-    """
-    left_id, left_name = parent_anchor(left)
-    right_id, right_name = parent_anchor(right)
-    if left_id is not None and right_id is not None:
-        return str(left_id) == str(right_id)
-    return bool(left_name) and left_name == right_name
-
-
-def parent_scoped_concept(row: Mapping[str, Any]) -> tuple[Optional[str], str]:
-    """``(parent_concept, concept)`` — the key an alias must be scoped by.
-
-    ``us-gaap:Revenues`` + ``dhi:HomeBuildingOpsMember`` and
-    ``us-gaap:CostOfRevenue`` + ``dhi:HomeBuildingOpsMember`` are distinct keys.
-    """
-    _, parent_concept = parent_anchor(row)
-    return parent_concept, str(row.get("concept") or "")
 
 
 # ── Polluted hierarchy paths (C11f, D-66) ─────────────────────────────────────

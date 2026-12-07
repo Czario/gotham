@@ -4,8 +4,7 @@ Progress bar utilities for the data normalization service.
 
 import sys
 import time
-from typing import Optional, Any, Iterator
-from contextlib import contextmanager
+from typing import Optional, Any
 
 try:
     from tqdm import tqdm
@@ -115,51 +114,6 @@ def create_progress_bar(
         return SimpleProgressBar(total=total, desc=desc, disable=False)
 
 
-@contextmanager
-def progress_bar(
-    iterable=None,
-    total: Optional[int] = None,
-    desc: str = "",
-    disable: bool = False,
-    **kwargs,
-):
-    """
-    Context manager for progress bars.
-
-    Args:
-        iterable: Iterable to wrap (if provided)
-        total: Total number of iterations
-        desc: Description to show
-        disable: Whether to disable the progress bar
-        **kwargs: Additional arguments
-
-    Yields:
-        Progress bar instance or wrapped iterable
-    """
-    if iterable is not None:
-        if hasattr(iterable, "__len__") and total is None:
-            total = len(iterable)
-
-    pbar = create_progress_bar(total=total, desc=desc, disable=disable, **kwargs)
-
-    try:
-        if iterable is not None:
-            if TQDM_AVAILABLE:
-                yield pbar
-                for item in iterable:
-                    yield item
-                    pbar.update(1)
-            else:
-                yield pbar
-                for i, item in enumerate(iterable):
-                    yield item
-                    pbar.update(1)
-        else:
-            yield pbar
-    finally:
-        pbar.close()
-
-
 def progress_wrapper(iterable, desc: str = "", disable: bool = False, **kwargs):
     """
     Wrap an iterable with a progress bar.
@@ -202,29 +156,3 @@ def progress_wrapper(iterable, desc: str = "", disable: bool = False, **kwargs):
                 pbar.close()
 
         return _wrapped_iterator()
-
-
-def format_time(seconds: float) -> str:
-    """Format seconds into a human-readable time string."""
-    if seconds < 60:
-        return f"{seconds:.1f}s"
-    elif seconds < 3600:
-        minutes = int(seconds // 60)
-        secs = int(seconds % 60)
-        return f"{minutes}m {secs}s"
-    else:
-        hours = int(seconds // 3600)
-        minutes = int((seconds % 3600) // 60)
-        return f"{hours}h {minutes}m"
-
-
-def format_rate(count: int, elapsed: float) -> str:
-    """Format processing rate."""
-    if elapsed <= 0:
-        return "0 items/s"
-
-    rate = count / elapsed
-    if rate >= 1:
-        return f"{rate:.1f} items/s"
-    else:
-        return f"{60 / rate:.1f} items/min" if rate > 0 else "0 items/s"

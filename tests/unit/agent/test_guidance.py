@@ -638,3 +638,59 @@ def test_resolve_concept_unknown_company_returns_none():
         "period": {"fiscal_year": 2025, "period_type": "annual"},
     }
     assert _resolve_concept(db, doc) is None
+
+
+def _guidance_graph(monkeypatch, events):
+    from gotham.application.filings.pipeline import build_filing_graph
+
+    monkeypatch.setattr(
+        "gotham.infrastructure.storage.mongo.filings_guidance.upsert_guidance_records",
+        lambda cik, records, **k: (
+            events.append("save-guidance")
+            or {"upserted": len(records), "skipped_manual": 0, "demoted": 0}
+        ),
+    )
+    monkeypatch.setattr(
+        "gotham.infrastructure.storage.mongo.filings_guidance.score_guidance_for_cik",
+        lambda cik, period: {"checked": 0, "scored": 0},
+    )
+    return build_filing_graph(
+        _FakeNormService(_bundle()),
+        guidance_chat_llm=_StubChat(GUIDANCE_JSON),
+        mda_provider=lambda state: "We expect fiscal 2025 revenue of $108.0 billion.",
+    )
+
+
+def test_failed_background_guidance_falls_back_to_a_sync_run(
+    hierarchy_router, monkeypatch
+):
+    """D-129: a background guidance task that raises (not a timeout) is
+    retried once synchronously after the save."""
+    import gotham.application.filings.pipeline as pipeline
+
+    class _FailingTask:
+        def __init__(self, fn, state, name=None):
+            pass
+
+        def result(self, timeout=None):
+            raise RuntimeError("worker died")
+
+        def cancel(self):
+            pass
+
+    monkeypatch.setattr(pipeline, "BackgroundTask", _FailingTask)
+    events = []
+    final = _guidance_graph(monkeypatch, events).invoke(_graph_state())
+    assert final["status"] == "saved"
+    assert events == ["save-guidance"]
+    assert len(final["guidance_records"]) == 1
+
+
+def test_guidance_disabled_runs_it_inline_after_save(hierarchy_router, monkeypatch):
+    import gotham.infrastructure.config.filings as config
+
+    monkeypatch.setattr(config, "GUIDANCE_ENABLED", False)
+    events = []
+    final = _guidance_graph(monkeypatch, events).invoke(_graph_state())
+    assert final["status"] == "saved"
+    assert "_guidance_future" not in final

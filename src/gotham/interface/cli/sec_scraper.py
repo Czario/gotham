@@ -4,11 +4,10 @@ import sys
 import os
 import time
 import logging
-import threading
 import argparse
 from datetime import datetime
 from pathlib import Path
-from typing import List, Dict, Any, Optional, Sequence, Union
+from typing import List, Dict, Any, Optional, Sequence
 from dotenv import load_dotenv
 
 # Ensure the project root is on sys.path when running as an installed entry point
@@ -22,7 +21,7 @@ load_dotenv()
 # Setup logging first
 from gotham.interface.composition import company_profile_kwargs
 from gotham.domain.concepts.aliases import INCOME_STATEMENT_MARKERS
-from gotham.infrastructure.observability.logging import LoggerConfig, get_module_logger
+from gotham.infrastructure.observability.logging import LoggerConfig
 
 # Initialize loggers - only main logger, no separate error/performance logs
 # Change module-level logger to WARNING/no-console — main() reconfigures per --verbose/--debug
@@ -49,20 +48,6 @@ from gotham.infrastructure.observability.error_handling import (
     log_operation_result,
     format_filing_log_message,
 )
-import re
-from rich.console import Console
-from rich.panel import Panel
-from rich.progress import (
-    BarColumn,
-    MofNCompleteColumn,
-    Progress,
-    SpinnerColumn,
-    TaskID,
-    TextColumn,
-    TimeElapsedColumn,
-)
-from rich.table import Column, Table
-from rich.text import Text
 
 from gotham.interface.cli.progress_ui import (  # noqa: F401
     _RichFilingBar,
@@ -736,34 +721,6 @@ class SECDataScraperApp:
                 f"Error checking existing guidance for {cik}/{accession_number}: {e}"
             )
             return False
-
-    def filter_latest_filings(
-        self, filings_list: List[Dict], cik: str, latest_date: str
-    ) -> List[Dict]:
-        """Filter filings to only include those with reporting periods newer than the latest in database"""
-        try:
-            latest_dt = datetime.strptime(latest_date, "%Y-%m-%d")
-
-            filtered_filings = []
-            for filing in filings_list:
-                # Use reportDate (reporting period end date) for comparison
-                filing_date_str = filing.get("reportDate") or filing.get("filingDate")
-                if not filing_date_str:
-                    continue
-
-                filing_dt = datetime.strptime(filing_date_str, "%Y-%m-%d")
-                # Only include filings that have a newer reporting period
-                if filing_dt > latest_dt:
-                    filtered_filings.append(filing)
-
-            logger.info(
-                f"📊 Latest filtering: {len(filtered_filings)} new filings found after {latest_date}"
-            )
-            return filtered_filings
-
-        except Exception as e:
-            logger.error(f"Error filtering latest filings: {e}")
-            return filings_list
 
     @staticmethod
     def _make_filing_id(accession_number: str):
@@ -3216,13 +3173,6 @@ class SECDataScraperApp:
             return f"Filing agent failed: {outcome['reason']}"
         return "No financial statements extracted from XBRL data (parsing failed or no recognized statement types found)"
 
-    def update_company_statistics(self, cik: str):
-        """Update company statistics based on stored data"""
-        try:
-            logger.info(f"Statistics update requested for CIK: {cik}")
-        except Exception as e:
-            logger.error(f"Error updating company statistics for CIK {cik}: {e}")
-
     def process_multiple_companies(
         self, ciks: List[str], resume: bool = True
     ) -> Dict[str, bool]:
@@ -3302,59 +3252,6 @@ class SECDataScraperApp:
         self.progress.finish_companies()
 
         return results
-
-    def get_company_summary(self, cik: str) -> Dict[str, Any]:
-        """Get comprehensive summary for a company"""
-        try:
-            accessions = sorted(
-                {
-                    doc.get("accession_number")
-                    or doc.get("reporting_period", {}).get("accession_number")
-                    for col in (self._cv_annual_col, self._cv_quarterly_col)
-                    for doc in col.find(
-                        {
-                            "cik": cik,
-                            "$or": [
-                                {"accession_number": {"$exists": True}},
-                                {
-                                    "reporting_period.accession_number": {
-                                        "$exists": True
-                                    }
-                                },
-                            ],
-                        },
-                        projection={
-                            "accession_number": 1,
-                            "reporting_period.accession_number": 1,
-                            "reporting_period.end_date": 1,
-                        },
-                    )
-                    if doc.get("accession_number")
-                    or doc.get("reporting_period", {}).get("accession_number")
-                }
-            )
-            latest_end = None
-            for col in (self._cv_annual_col, self._cv_quarterly_col):
-                doc = col.find_one(
-                    {"cik": cik},
-                    sort=[("reporting_period.end_date", -1)],
-                    projection={"reporting_period.end_date": 1},
-                )
-                if doc:
-                    ed = doc.get("reporting_period", {}).get("end_date")
-                    if ed and (latest_end is None or ed > latest_end):
-                        latest_end = ed
-            return {
-                "cik": cik,
-                "processed_filings": len(accessions),
-                "recent_accessions": list(accessions)[-10:],
-                "last_updated": latest_end.strftime("%Y-%m-%d")
-                if latest_end and hasattr(latest_end, "strftime")
-                else (str(latest_end)[:10] if latest_end else None),
-            }
-        except Exception as e:
-            logger.error(f"Error getting company summary for CIK {cik}: {e}")
-            return {}
 
     def cleanup(self):
         """Clean up resources"""
@@ -3581,33 +3478,6 @@ def should_process_filing_for_download_period(
     except Exception as e:
         print(f"Error parsing filing date {filing_date}: {e}")
         return False
-
-    return True
-
-
-def download_xbrl_file_if_needed(
-    sec_client, cik: str, accession_number: str, args
-) -> bool:
-    """
-    Download XBRL file if it doesn't already exist locally.
-    This is a placeholder for XBRL download logic.
-    """
-    # For now, we'll just log that we would download the XBRL file
-    # In a real implementation, you would:
-    # 1. Check if XBRL file already exists locally
-    # 2. If not, download it using SEC client's XBRL discovery logic
-    # 3. Save it to a designated directory
-
-    print(f"    📥 XBRL file download check: {accession_number}")
-
-    # TODO: Implement actual XBRL file download logic
-    # This would involve:
-    # - Using the SEC client's _discover_xbrl_url method
-    # - Downloading the XBRL file to a local directory
-    # - Handling file naming and organization
-
-    # For now, return True to indicate successful processing
-    return True
 
 
 def _collect_company_tokens(args: argparse.Namespace) -> list[str]:
@@ -4767,7 +4637,6 @@ def main(argv: Optional[Sequence[str]] = None):
             if companies_file.exists():
                 if is_verbose:
                     print(f"Loading companies/tickers from {args.file}...")
-                import json
                 import re
 
                 # Load ticker -> CIK mapping once (case-insensitive keys)

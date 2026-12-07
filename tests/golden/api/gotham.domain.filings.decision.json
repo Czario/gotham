@@ -4,7 +4,6 @@
     "kind": "class",
     "methods": {
       "allows": "(self, statement_type: 'Optional[str]') -> 'bool'",
-      "drops_for": "(self, statement_type: 'Optional[str]') -> 'set[str]'",
       "to_dict": "(self) -> 'dict[str, Any]'"
     }
   },

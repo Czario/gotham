@@ -59,27 +59,6 @@ def check_filing_exists_in_db(
 
 
 @tool
-def fetch_company_filings(
-    cik: str,
-    start_year: int = 2010,
-    end_year: Optional[int] = None,
-) -> str:
-    """Fetch recent submissions and filing metadata for a company CIK."""
-    try:
-        from gotham.infrastructure.sec.submissions import SECAPIClient
-
-        client = SECAPIClient()
-        submissions, _ = client.get_company_submissions(
-            cik, start_year=start_year, end_year=end_year
-        )
-        filings = (submissions or {}).get("filings", {}).get("recent", {})
-        forms = filings.get("form", [])
-        return f"Found {len(forms)} filings for CIK {cik}."
-    except Exception as exc:
-        return f"Error fetching filings: {exc}"
-
-
-@tool
 def download_html_filing(
     cik: str,
     accession_number: str,

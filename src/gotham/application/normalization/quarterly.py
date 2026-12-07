@@ -33,9 +33,8 @@ from gotham.infrastructure.storage.mongo.normalization_repos import (
     ValueRepository,
     FilingRepository,
 )
-from gotham.domain.statements.models import ConceptDocument, ValueDocument
+from gotham.domain.statements.models import ValueDocument
 from gotham.infrastructure.observability.normalization_progress import (
-    progress_wrapper,
     create_progress_bar,
 )
 
@@ -952,7 +951,6 @@ class PeriodBasedFinancialCalculationService:
             "period": "2024-12-29 00:00:00"
         }
         """
-        import re
         from datetime import datetime
 
         values = {}
@@ -1737,33 +1735,3 @@ class PeriodBasedFinancialCalculationService:
             "fiscal_year": fiscal_year,
             "status": "Report generation not implemented in lean version",
         }
-
-    def cleanup_original_cumulative_values(
-        self, company_cik: Optional[str] = None
-    ) -> None:
-        """Remove original cumulative values from target database, keeping only deaccumulated values.
-
-        WARNING: This performs a bulk delete_many() and is NOT safe to run concurrently
-        with active ingestion for the same company — a concept saved by another process
-        after count_documents() but before delete_many() completes will still match the
-        query and be deleted, and if that same process re-saves afterwards you can end up
-        with the row missing until the next full run. Only run this as an offline/maintenance
-        step when no ingestion is in progress for the target company_cik.
-        """
-        query: Dict[str, Any] = {"calculated": False}
-        if company_cik:
-            query["cik"] = company_cik
-
-        # Clean up from quarterly repository (where quarterly calculations are stored)
-        original_count = self.quarterly_value_repo.collection.count_documents(query)
-        logger.info(
-            f"Found {original_count} original cumulative values to remove from quarterly repository"
-        )
-
-        if original_count > 0:
-            result = self.quarterly_value_repo.collection.delete_many(query)
-            logger.info(
-                f"Removed {result.deleted_count} original cumulative values from quarterly repository"
-            )
-        else:
-            logger.info("No original cumulative values found to remove")

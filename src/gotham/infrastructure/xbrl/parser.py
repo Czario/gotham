@@ -1,35 +1,19 @@
 import time
 import logging
-import requests
 from typing import Dict, List, Optional, Any, Set, Tuple
 from decimal import Decimal
-import pandas as pd
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field
 import re
-from bs4 import BeautifulSoup
 from gotham.domain.periods.fiscal import is_annual_form
 
 
 # The Arelle log filter is shared (C11f, D-66).
 from gotham.infrastructure.xbrl.arelle_logging import (  # noqa: E402
-    ArelleTransformationWarningFilter,
     silence_arelle_loggers,
 )
 
 
 logger = logging.getLogger(__name__)
-
-# Optional imports for Excel export
-try:
-    from openpyxl import Workbook
-    from openpyxl.utils.dataframe import dataframe_to_rows
-    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-    from openpyxl.formatting.rule import ColorScaleRule
-
-    EXCEL_AVAILABLE = True
-except ImportError:
-    EXCEL_AVAILABLE = False
-    logger.debug("Excel export dependencies not available. Only JSON export will work.")
 
 # The arelle-release package is the canonical Arelle installation; no manual path needed.
 
@@ -38,19 +22,6 @@ from arelle import Cntlr, ModelManager
 # Import SEC URL Detector for intelligent XBRL file discovery
 from gotham.infrastructure.sec.url_detector import SECURLDetector
 
-# Import enhanced dimensional extractor
-try:
-    from gotham.infrastructure.xbrl.dimensional_extractor import (
-        enhance_dimensional_extraction,
-        EnhancedDimensionalExtractor,
-    )
-
-    ENHANCED_DIMENSIONAL_AVAILABLE = True
-    logger.debug("Enhanced dimensional extractor available")
-except ImportError as e:
-    ENHANCED_DIMENSIONAL_AVAILABLE = False
-    logger.debug(f"Enhanced dimensional extractor not available: {e}")
-from arelle.ModelValue import qname
 from arelle import XbrlConst
 
 
@@ -147,9 +118,7 @@ class FlexibleXBRLExtractor:
             self.taxonomy_preference = taxonomy_preference
 
         # Enhanced dimensional extraction support
-        self.enable_enhanced_dimensions = (
-            enable_enhanced_dimensions and ENHANCED_DIMENSIONAL_AVAILABLE
-        )
+        self.enable_enhanced_dimensions = enable_enhanced_dimensions
         self.enhanced_dimensional_extractor = None
 
         # Company information for fiscal year calculations
@@ -198,7 +167,6 @@ class FlexibleXBRLExtractor:
         the enhanced URL detector to find the best XBRL instance file.
         """
         import re
-        from urllib.parse import urlparse
 
         logger.debug(f"Resolving optimal XBRL URL for: {filing_url}")
 
@@ -2063,7 +2031,6 @@ class FlexibleXBRLExtractor:
         from gotham.domain.periods.fiscal import (
             PeriodParser,
             PeriodMatcher,
-            PeriodClassifier,
         )
 
         scored_facts = []
@@ -2349,66 +2316,6 @@ class FlexibleXBRLExtractor:
                 )
 
         return best_fact
-
-    def _extract_typed_dimensions_enhanced(self, fact):
-        """Enhanced typed dimension extraction using multiple methods"""
-        typed_dimensions = {}
-        typed_details = {}
-
-        if (
-            fact.context is not None
-            and hasattr(fact.context, "qnameDims")
-            and fact.context.qnameDims is not None
-        ):
-            for dim_qname, dim_value in fact.context.qnameDims.items():
-                if hasattr(dim_value, "isTyped") and dim_value.isTyped:
-                    axis_local_name = (
-                        dim_qname.localName
-                        if hasattr(dim_qname, "localName")
-                        else str(dim_qname).split(":")[-1]
-                    )
-
-                    typed_value = None
-                    if (
-                        hasattr(dim_value, "typedMember")
-                        and dim_value.typedMember is not None
-                    ):
-                        typed_member = dim_value.typedMember
-
-                        # Try multiple extraction methods (more than current single method)
-                        for attr_name in [
-                            "textValue",
-                            "stringValue",
-                            "xValue",
-                            "text",
-                            "value",
-                        ]:
-                            try:
-                                attr_value = getattr(typed_member, attr_name, None)
-                                if attr_value is not None:
-                                    typed_value = str(attr_value)
-                                    break
-                            except:
-                                continue
-
-                        # Fallback to string conversion
-                        if not typed_value:
-                            typed_value = str(typed_member)
-
-                    if typed_value and typed_value not in ["None", ""]:
-                        typed_dimensions[axis_local_name] = typed_value
-                        typed_details[axis_local_name] = {
-                            "type": "typed_enhanced",
-                            "axis_qname": str(dim_qname),
-                            "typed_value": typed_value,
-                            "axis_local_name": axis_local_name,
-                            "axis_namespace": dim_qname.namespaceURI
-                            if hasattr(dim_qname, "namespaceURI")
-                            else None,
-                            "source": "enhanced_extraction",
-                        }
-
-        return typed_dimensions, typed_details
 
     def _extract_context_dimensional_elements(self, fact):
         """Extract dimensional info from segment and scenario elements"""
@@ -3346,10 +3253,7 @@ class FlexibleXBRLExtractor:
                 )
 
                 # Initialize the enhanced dimensional extractor if not already done
-                if (
-                    not self.enhanced_dimensional_extractor
-                    and ENHANCED_DIMENSIONAL_AVAILABLE
-                ):
+                if not self.enhanced_dimensional_extractor:
                     from gotham.infrastructure.xbrl.dimensional_extractor import (
                         EnhancedDimensionalExtractor,
                     )
@@ -3359,10 +3263,7 @@ class FlexibleXBRLExtractor:
                     )
 
                 # Use enhanced dimensional extraction with FULL presentation facts list
-                if (
-                    self.enhanced_dimensional_extractor
-                    and ENHANCED_DIMENSIONAL_AVAILABLE
-                ):
+                if self.enhanced_dimensional_extractor:
                     from gotham.infrastructure.xbrl.dimensional_extractor import (
                         enhance_dimensional_extraction,
                     )
@@ -3795,82 +3696,6 @@ class FlexibleXBRLExtractor:
         except Exception as e:
             logger.debug(f"Error extracting dimension defaults: {e}")
 
-    def _extract_unit_measures(self, unit):
-        """Extract comprehensive unit measure information using Arelle's unit model"""
-        if not unit:
-            return None
-
-        try:
-            unit_info = {
-                "id": getattr(unit, "id", None),
-                "value": str(unit.value) if hasattr(unit, "value") else None,
-                "is_divide": unit.isDivide if hasattr(unit, "isDivide") else False,
-                "is_single_measure": unit.isSingleMeasure
-                if hasattr(unit, "isSingleMeasure")
-                else False,
-            }
-
-            # Extract measures using Arelle's measures property
-            if hasattr(unit, "measures"):
-                multiply_measures, divide_measures = unit.measures
-                unit_info["measures"] = {
-                    "multiply": [str(m) for m in multiply_measures]
-                    if multiply_measures
-                    else [],
-                    "divide": [str(m) for m in divide_measures]
-                    if divide_measures
-                    else [],
-                }
-
-                # Add detailed measure information
-                unit_info["multiply_count"] = (
-                    len(multiply_measures) if multiply_measures else 0
-                )
-                unit_info["divide_count"] = (
-                    len(divide_measures) if divide_measures else 0
-                )
-
-                # Extract namespace and local names for measures
-                if multiply_measures:
-                    unit_info["multiply_details"] = []
-                    for measure in multiply_measures:
-                        measure_detail = {
-                            "qname": str(measure),
-                            "local_name": measure.localName
-                            if hasattr(measure, "localName")
-                            else None,
-                            "namespace": measure.namespaceURI
-                            if hasattr(measure, "namespaceURI")
-                            else None,
-                        }
-                        unit_info["multiply_details"].append(measure_detail)
-
-                if divide_measures:
-                    unit_info["divide_details"] = []
-                    for measure in divide_measures:
-                        measure_detail = {
-                            "qname": str(measure),
-                            "local_name": measure.localName
-                            if hasattr(measure, "localName")
-                            else None,
-                            "namespace": measure.namespaceURI
-                            if hasattr(measure, "namespaceURI")
-                            else None,
-                        }
-                        unit_info["divide_details"].append(measure_detail)
-
-            # Add hash information if available
-            if hasattr(unit, "hash"):
-                unit_info["hash"] = unit.hash
-            if hasattr(unit, "md5hash"):
-                unit_info["md5hash"] = unit.md5hash
-
-            return unit_info
-
-        except Exception as e:
-            logger.debug(f"Error extracting unit measures: {e}")
-            return None
-
     def _extract_period_info(self, context):
         """Extract comprehensive period information using Arelle's context model"""
         if not context:
@@ -4112,254 +3937,6 @@ class FlexibleXBRLExtractor:
                     calculations["summation_parents"].append(parent_data)
 
         return calculations
-
-    def _create_summary_sheet(
-        self, writer: pd.ExcelWriter, financial_data: Dict[str, Any]
-    ):
-        """Create summary sheet with overview of all statements"""
-
-        filing_info = financial_data.get("filing_info", {})
-        entity_info = filing_info.get("entity_info", {})
-        statements = financial_data.get("statements", {})
-
-        # Create summary data
-        summary_rows = []
-
-        # Filing information
-        summary_rows.extend(
-            [
-                ["FILING INFORMATION", "", "", "", ""],
-                ["Entity Name", entity_info.get("entity_name", ""), "", "", ""],
-                ["Entity CIK", entity_info.get("entity_cik", ""), "", "", ""],
-                ["Document Type", entity_info.get("document_type", ""), "", "", ""],
-                [
-                    "Period End Date",
-                    entity_info.get("document_period_end", ""),
-                    "",
-                    "",
-                    "",
-                ],
-                ["Fiscal Year", entity_info.get("fiscal_year", ""), "", "", ""],
-                ["Fiscal Period", entity_info.get("fiscal_period", ""), "", "", ""],
-                ["", "", "", "", ""],
-                ["STATEMENTS OVERVIEW", "", "", "", ""],
-                [
-                    "Statement Type",
-                    "Total Items",
-                    "Items with Values",
-                    "Dimensional Items",
-                    "Primary Taxonomy",
-                ],
-            ]
-        )
-
-        # Statement statistics
-        for statement_type, statement_data in statements.items():
-            stats = self._calculate_statement_stats(statement_data["hierarchy"])
-            taxonomy_info = statement_data.get("taxonomy_info", {})
-            primary_taxonomy = taxonomy_info.get("primary_taxonomy", "unknown")
-
-            summary_rows.append(
-                [
-                    statement_type.replace("_", " ").title(),
-                    stats["total_items"],
-                    stats["items_with_values"],
-                    stats["items_with_dimensions"],
-                    primary_taxonomy.upper(),
-                ]
-            )
-
-        # Add taxonomies information
-        summary_rows.extend(
-            [
-                ["", "", "", "", ""],
-                ["DISCOVERED TAXONOMIES", "", "", "", ""],
-                ["Taxonomy", "Status", "", "", ""],
-            ]
-        )
-
-        for taxonomy in financial_data.get("discovered_taxonomies", []):
-            summary_rows.append([taxonomy.upper(), "Discovered", "", "", ""])
-
-        # Create DataFrame and export
-        summary_df = pd.DataFrame(summary_rows)
-        summary_df.to_excel(writer, sheet_name="Summary", index=False, header=False)
-
-    def _format_excel_sheet(self, worksheet):
-        """Apply enhanced formatting to Excel worksheet with period columns"""
-
-        if not EXCEL_AVAILABLE:
-            return
-
-        from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-
-        # Define styles
-        header_font = Font(bold=True, size=14, color="FFFFFF")
-        subheader_font = Font(bold=True, size=11, color="FFFFFF")
-        column_header_font = Font(bold=True, size=10, color="000000")
-        value_font = Font(size=10)
-        dimensional_font = Font(size=9, italic=True, color="666666")
-
-        header_fill = PatternFill(
-            start_color="2F5597", end_color="2F5597", fill_type="solid"
-        )
-        subheader_fill = PatternFill(
-            start_color="4472C4", end_color="4472C4", fill_type="solid"
-        )
-        column_header_fill = PatternFill(
-            start_color="D9E2F3", end_color="D9E2F3", fill_type="solid"
-        )
-        value_fill = PatternFill(
-            start_color="F8F9FA", end_color="F8F9FA", fill_type="solid"
-        )
-
-        thin_border = Border(
-            left=Side(style="thin"),
-            right=Side(style="thin"),
-            top=Side(style="thin"),
-            bottom=Side(style="thin"),
-        )
-
-        thick_border = Border(
-            left=Side(style="thick"),
-            right=Side(style="thick"),
-            top=Side(style="thick"),
-            bottom=Side(style="thick"),
-        )
-
-        # Auto-adjust column widths with improved logic
-        for column in worksheet.columns:
-            max_length = 0
-            column_letter = column[0].column_letter
-
-            for cell in column:
-                try:
-                    if cell.value:
-                        cell_length = len(str(cell.value))
-                        if cell_length > max_length:
-                            max_length = cell_length
-                except:
-                    pass
-
-            # Set minimum and maximum widths
-            if column_letter in ["A", "B"]:  # Concept and Label columns
-                adjusted_width = min(max(max_length + 2, 25), 60)
-            elif column_letter in ["C", "D", "E"]:  # Unit, Level, Abstract
-                adjusted_width = min(max(max_length + 2, 10), 15)
-            else:  # Period value columns
-                adjusted_width = min(max(max_length + 2, 12), 18)
-
-            worksheet.column_dimensions[column_letter].width = adjusted_width
-
-        # Apply formatting to different row types
-        max_row = worksheet.max_row
-        max_col = worksheet.max_column
-
-        for row_num in range(1, max_row + 1):
-            for col_num in range(1, max_col + 1):
-                cell = worksheet.cell(row=row_num, column=col_num)
-
-                # Entity name header (row 1)
-                if row_num == 1:
-                    cell.font = header_font
-                    cell.fill = header_fill
-                    cell.alignment = Alignment(horizontal="center", vertical="center")
-                    cell.border = thick_border
-
-                # Statement title (row 2)
-                elif row_num == 2:
-                    cell.font = subheader_font
-                    cell.fill = subheader_fill
-                    cell.alignment = Alignment(horizontal="center", vertical="center")
-                    cell.border = thick_border
-
-                # Period description (row 3)
-                elif row_num == 3:
-                    cell.font = subheader_font
-                    cell.fill = subheader_fill
-                    cell.alignment = Alignment(horizontal="center", vertical="center")
-                    cell.border = thick_border
-
-                # Column headers (row 5)
-                elif row_num == 5:
-                    cell.font = column_header_font
-                    cell.fill = column_header_fill
-                    cell.alignment = Alignment(
-                        horizontal="center", vertical="center", wrap_text=True
-                    )
-                    cell.border = thin_border
-
-                # Data rows
-                elif row_num > 5:
-                    # Check if this is a dimensional row (indented with └─)
-                    if col_num == 1 and cell.value and "└─" in str(cell.value):
-                        cell.font = dimensional_font
-                    else:
-                        cell.font = value_font
-
-                    # Apply alternating row colors for better readability
-                    if row_num % 2 == 0:
-                        cell.fill = value_fill
-
-                    # Align values appropriately
-                    if col_num <= 2:  # Concept and Label columns
-                        cell.alignment = Alignment(horizontal="left", vertical="center")
-                    elif col_num > 5:  # Value columns
-                        cell.alignment = Alignment(
-                            horizontal="right", vertical="center"
-                        )
-                        # Format numbers with thousands separator
-                        if (
-                            cell.value
-                            and isinstance(cell.value, str)
-                            and cell.value.replace(",", "")
-                            .replace(".", "")
-                            .replace("-", "")
-                            .isdigit()
-                        ):
-                            try:
-                                num_value = float(cell.value.replace(",", ""))
-                                cell.number_format = "#,##0"
-                            except:
-                                pass
-                    else:  # Other columns
-                        cell.alignment = Alignment(
-                            horizontal="center", vertical="center"
-                        )
-
-                    cell.border = thin_border
-
-        # Merge header cells for better appearance
-        if max_col > 1:
-            worksheet.merge_cells(f"A1:{chr(64 + max_col)}1")  # Entity name
-            worksheet.merge_cells(f"A2:{chr(64 + max_col)}2")  # Statement title
-            worksheet.merge_cells(f"A3:{chr(64 + max_col)}3")  # Period description
-
-        # Freeze panes to keep headers visible
-        worksheet.freeze_panes = "A6"  # Freeze above row 6 (after headers)
-
-        # Add auto-filter to column headers
-        if max_row > 5:
-            worksheet.auto_filter.ref = f"A5:{chr(64 + max_col)}{max_row}"
-
-    def _format_consolidated_workbook(self, file_path: str):
-        """Apply formatting to the entire consolidated workbook"""
-
-        if not EXCEL_AVAILABLE:
-            return
-
-        try:
-            from openpyxl import load_workbook
-
-            wb = load_workbook(file_path)
-
-            for sheet_name in wb.sheetnames:
-                ws = wb[sheet_name]
-                self._format_excel_sheet(ws)
-
-            wb.save(file_path)
-        except Exception as e:
-            logger.warning(f"Could not format consolidated workbook: {e}")
 
     def _calculate_statement_stats(
         self, hierarchy: List[FinancialLineItem]

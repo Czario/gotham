@@ -15,11 +15,9 @@ Maintains a single MongoDB document per ``(cik, concept_id, reporting_period)``
 from __future__ import annotations
 
 import re
-from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 from gotham.domain.forms import EARNINGS_RELEASE_FORMS
-from gotham.domain.periods.fiscal import is_annual_form
 
 _AMENDMENT_FORMS = frozenset({"10-K/A", "10-Q/A", "20-F/A", "8-K/A", "6-K/A"})
 _PRELIMINARY_FORMS = EARNINGS_RELEASE_FORMS

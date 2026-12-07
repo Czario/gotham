@@ -209,30 +209,6 @@ def period_arrived(covered: dict, filing_period: DetectedPeriod) -> bool:
     return filing_q is not None and covered_q <= filing_q
 
 
-def _default_next_period(filing: DetectedPeriod) -> dict[str, Any]:
-    """Derive 'the next period after this filing' for label-less guidance."""
-    if filing.period_type == "quarterly" and filing.quarter in (1, 2, 3):
-        nq = filing.quarter + 1
-        if nq <= 3:
-            return {
-                "fiscal_year": filing.fiscal_year,
-                "quarter": nq,
-                "period_type": "quarterly",
-            }
-        # reported Q3 → guidance Q4 of the SAME fiscal year
-        return {
-            "fiscal_year": filing.fiscal_year,
-            "quarter": 4,
-            "period_type": "quarterly",
-        }
-    # annual/Q4 filing → next fiscal year, Q1
-    return {
-        "fiscal_year": filing.fiscal_year + 1,
-        "quarter": 1,
-        "period_type": "quarterly",
-    }
-
-
 def _normalize_period(
     raw: Any,
     filing: DetectedPeriod,

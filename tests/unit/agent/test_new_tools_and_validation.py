@@ -17,7 +17,6 @@ from gotham.domain.filings.validation.cross_statement import (
 )
 from gotham.application.filings.tools.xbrl import (
     validate_statement_classification_logic,
-    xbrl_extract,
 )
 
 

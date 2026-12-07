@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from bson import ObjectId
 
@@ -156,8 +156,6 @@ def backfill_restated_values_for_company(
     all_restatements: List[Dict[str, Any]] = []
     filings_scanned = 0
 
-    from pathlib import Path
-    import os
     from gotham.infrastructure.documents.mda import (
         find_local_html,
         read_html_file,

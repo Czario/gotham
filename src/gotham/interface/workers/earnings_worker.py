@@ -31,7 +31,6 @@ from pathlib import Path
 from time import perf_counter
 from typing import Any
 
-from bson import ObjectId
 from pymongo import MongoClient
 from redis import Redis
 
@@ -57,7 +56,6 @@ from gotham.harness.tracing.hooks import (
 from gotham.domain.forms import canonicalize_statement_type
 from gotham.infrastructure.storage.redis.queue import ReliableQueue
 from gotham.infrastructure.storage.redis.client import (
-    get_redis_client,
     serialize_message,
 )
 from gotham.interface.workers.earnings_progress import (

@@ -74,35 +74,12 @@ def test_hierarchy_manager_outputs():
     m = HierarchyManager()
     leveled = m.build_hierarchy_data([dict(r) for r in LEVELED])
     parented = m.build_hierarchy_data([dict(r) for r in PARENTED])
-    normalized = m.build_hierarchy_data_normalized([dict(r) for r in LEVELED])
     renumbered = m.normalize_hierarchy_levels([dict(r) for r in LEVELED])
-    broken = [
-        {"concept": "a", "path": "001", "level": 0},
-        {"concept": "b", "path": "001.001", "level": 1},
-        {"concept": "c", "path": "002.005", "level": 1},  # parent 002 missing
-        {"concept": "d", "path": "001", "level": 0},  # duplicate path
-        {"concept": "e", "path": "", "level": 0},
-    ]
     out = {
         "leveled": _view(leveled),
         "parented": _view(parented),
-        "normalized": _view(normalized),
         "renumbered": _view(renumbered),
-        "validate_leveled": m.validate_hierarchy_structure(leveled),
-        "validate_broken": m.validate_hierarchy_structure(broken),
-        "orphans": _view(m.get_orphaned_nodes(broken)),
-        "leaves": _view(m.get_leaf_nodes(broken)),
-        "levels": [m.get_hierarchy_level(p) for p in ("", "001", "001.002.003")],
         "parents": [m.get_parent_path(p) for p in ("", "001", "001.002.003")],
-        "patterns": [
-            m.get_children_pattern(""),
-            m.get_children_pattern("001"),
-            m.get_descendants_pattern("001"),
-        ],
-        "insert_after": [m.insert_item_after(k, "001") for k in ("a", "m", "z", "az")],
-        "insert_before": [
-            m.insert_item_before(k, "001") for k in ("b", "m", "a", "ab")
-        ],
         "lexicographic": [m._get_lexicographic_key(i) for i in (0, 1, 25, 26, 27, 700)],
     }
     assert_golden_json(
@@ -113,4 +90,3 @@ def test_hierarchy_manager_outputs():
 def test_empty_input():
     m = HierarchyManager()
     assert m.build_hierarchy_data([]) == []
-    assert m.build_hierarchy_data_normalized([]) == []

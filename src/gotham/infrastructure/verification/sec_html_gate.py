@@ -856,18 +856,6 @@ def _render_dom_snapshot(
     return snap
 
 
-def _rendered_cells(
-    html: str,
-    *,
-    script_urls: set[str],
-    image_urls: set[str],
-    document_url: str,
-) -> dict[str, dict[str, Any]]:
-    return _render_dom_snapshot(
-        html, script_urls=script_urls, image_urls=image_urls, document_url=document_url
-    )["cells"]
-
-
 def render_filing_dom_snapshot(html: str) -> dict[str, Any]:
     """Render static SEC filing HTML in headless Chromium and return 2D tables + visible lines.
 

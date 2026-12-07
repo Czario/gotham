@@ -22,7 +22,6 @@ from gotham.application.filings.steps.company import (
     make_quarterly_node,
 )
 from gotham.application.filings.agents.stock_audit.agent import make_stock_audit_node
-from gotham.application.filings.state import CompanyAgentState
 
 logger = logging.getLogger(__name__)
 
