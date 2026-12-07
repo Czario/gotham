@@ -15,7 +15,7 @@ options:
   --max-attempts MAX_ATTEMPTS
                         Retry limit before moving a job to the dead-letter queue (max 3).
   --retry-delay RETRY_DELAY
-                        Seconds to wait between retries.
+                        Seconds before the first retry; doubles for each later one (max 300).
   --once                Process one message then exit (useful for testing).
   --verbose             Enable info-level logging.
 [exit] 0

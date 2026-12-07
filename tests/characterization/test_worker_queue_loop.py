@@ -85,6 +85,11 @@ def _setup(monkeypatch, w, script, outcomes):
         ),
     )
     monkeypatch.setattr(w.time, "sleep", lambda s: log.append(["sleep", s]))
+    from gotham.interface.workers import base
+
+    # CONC-4 (D-106): jitter at its midpoint, so a first retry waits exactly
+    # --retry-delay, as recorded.
+    monkeypatch.setattr(base, "_jitter_source", lambda: 0.5)
     monkeypatch.setattr(w.time, "time", lambda: 1700000000.0)
     monkeypatch.setattr(w.signal, "signal", lambda *a: None)
     import gotham.infrastructure.verification.sec_html_gate as gate

@@ -8,6 +8,30 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-106. CONC-4: the ticker maps load once and are never read half-built; a failed job waits longer before each retry. Behavior change (ticker resolution under concurrency, retry timing).**
+Lazy singletons: the Mongo client factory has been locked since C4, so that
+part was moot. `infrastructure/sec/ticker_resolver._load` was not locked: it
+fetched SEC's ticker file, set `_loaded`, and only then applied the MongoDB
+`companies` overrides. A second thread could see `_loaded` in between and
+resolve a ticker to SEC's CIK instead of ours (reproduced: XOM gave
+`0000000001` instead of `0000034088`), and threads starting together each
+fetched the file. Now one thread loads under a lock, the others wait, and
+`_loaded` is set only after both sources ran. As before, it stays unset when
+both fail, so the next call retries.
+Re-queue: both workers slept a fixed `--retry-delay` (default 5 s) before
+every retry. Now `interface/workers/base.requeue_delay_s` waits
+`--retry-delay x 2^(attempt-1)`, capped at 300 s, with +-20% jitter, so
+workers that failed together (e.g. on a busy company lock, CONC-1) do not
+retry in lockstep. A first retry still waits about `--retry-delay`.
+Goldens: the worker loop goldens record the same first-retry sleeps (7, now
+as 7.0; jitter pinned at its midpoint in the harness); the four worker help
+goldens show only the new `--retry-delay` help text.
+Tests: `tests/unit/interface/test_requeue_backoff.py` (13, both workers on a
+third attempt wait 28 s for `--retry-delay 7`),
+`tests/unit/infrastructure/test_ticker_resolver_load_lock.py` (2). Before:
+the backoff tests fail at import (no helper); the concurrent-reader test
+failed with `['0000000001', '0000034088']`; after: all pass.
+
 **D-105. CONC-3: the JSONL ledgers are process-safe; resume sees other processes and is versioned. Behavior change (resume skips fewer filings).**
 Before: `session.jsonl` (resume ledger) and `audit.jsonl` were appended
 under an in-process `threading.Lock` only. The resume index was built once

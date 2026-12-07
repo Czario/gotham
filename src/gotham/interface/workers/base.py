@@ -20,12 +20,32 @@ import argparse
 import contextlib
 import logging
 import os
+import random
 import time
 from typing import Any, Callable, Iterator, Optional
 
 from bson import ObjectId
 
 from gotham.infrastructure.storage.redis.client import blocking_redis_client
+
+#: Longest wait before a failed job's next attempt (CONC-4, D-106).
+MAX_REQUEUE_DELAY_S = 300.0
+#: ±share of the delay, so workers that failed together do not retry together.
+REQUEUE_JITTER = 0.2
+_jitter_source: Callable[[], float] = random.random
+
+
+def requeue_delay_s(base_s: float, attempt: int) -> float:
+    """Seconds to wait before re-queuing a job for its *attempt*-th retry.
+
+    ``base_s × 2^(attempt-1)`` (``--retry-delay`` for the first retry, then
+    doubling), capped at :data:`MAX_REQUEUE_DELAY_S`, with ±20% jitter.
+    """
+    if base_s <= 0:
+        return 0.0
+    delay = min(MAX_REQUEUE_DELAY_S, base_s * 2 ** (max(1, attempt) - 1))
+    return delay * (1 - REQUEUE_JITTER + 2 * REQUEUE_JITTER * _jitter_source())
+
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +123,7 @@ def add_queue_arguments(
         "--retry-delay",
         type=int,
         default=int(os.getenv("REDIS_RETRY_DELAY_SECONDS", "5")),
-        help="Seconds to wait between retries.",
+        help="Seconds before the first retry; doubles for each later one (max 300).",
     )
     parser.add_argument(
         "--once",
