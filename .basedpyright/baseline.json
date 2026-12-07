@@ -1134,6 +1134,26 @@
                 }
             }
         ],
+        "./src/gotham/interface/cli/cli_download.py": [
+            {
+                "code": "reportArgumentType",
+                "range": {
+                    "startColumn": 29,
+                    "endColumn": 44,
+                    "lineCount": 1
+                }
+            }
+        ],
+        "./src/gotham/interface/cli/cli_earnings.py": [
+            {
+                "code": "reportOptionalSubscript",
+                "range": {
+                    "startColumn": 26,
+                    "endColumn": 32,
+                    "lineCount": 1
+                }
+            }
+        ],
         "./src/gotham/interface/cli/earnings.py": [
             {
                 "code": "reportAssignmentType",
@@ -1212,15 +1232,7 @@
                 }
             }
         ],
-        "./src/gotham/interface/cli/sec_scraper.py": [
-            {
-                "code": "reportOptionalSubscript",
-                "range": {
-                    "startColumn": 12,
-                    "endColumn": 19,
-                    "lineCount": 1
-                }
-            },
+        "./src/gotham/interface/cli/scraper_agents.py": [
             {
                 "code": "reportArgumentType",
                 "range": {
@@ -1228,7 +1240,9 @@
                     "endColumn": 49,
                     "lineCount": 1
                 }
-            },
+            }
+        ],
+        "./src/gotham/interface/cli/scraper_company.py": [
             {
                 "code": "reportReturnType",
                 "range": {
@@ -1236,15 +1250,9 @@
                     "endColumn": 28,
                     "lineCount": 1
                 }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 34,
-                    "endColumn": 41,
-                    "lineCount": 1
-                }
-            },
+            }
+        ],
+        "./src/gotham/interface/cli/scraper_filing.py": [
             {
                 "code": "reportRedeclaration",
                 "range": {
@@ -1252,23 +1260,9 @@
                     "endColumn": 43,
                     "lineCount": 1
                 }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 20,
-                    "endColumn": 35,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 24,
-                    "endColumn": 39,
-                    "lineCount": 1
-                }
-            },
+            }
+        ],
+        "./src/gotham/interface/cli/scraper_fiscal.py": [
             {
                 "code": "reportArgumentType",
                 "range": {
@@ -1276,55 +1270,9 @@
                     "endColumn": 33,
                     "lineCount": 1
                 }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 24,
-                    "endColumn": 39,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 28,
-                    "endColumn": 43,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportAttributeAccessIssue",
-                "range": {
-                    "startColumn": 21,
-                    "endColumn": 35,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportGeneralTypeIssues",
-                "range": {
-                    "startColumn": 20,
-                    "endColumn": 59,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportArgumentType",
-                "range": {
-                    "startColumn": 29,
-                    "endColumn": 44,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportOptionalSubscript",
-                "range": {
-                    "startColumn": 26,
-                    "endColumn": 32,
-                    "lineCount": 1
-                }
-            },
+            }
+        ],
+        "./src/gotham/interface/cli/sec_scraper.py": [
             {
                 "code": "reportReturnType",
                 "range": {

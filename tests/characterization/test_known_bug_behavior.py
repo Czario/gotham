@@ -83,6 +83,7 @@ def test_kb6_fixed_scraper_dedup_and_replace_collections_use_database_name(
     'normalize_data' whatever DATABASE_NAME said, while the normalizer wrote
     to DATABASE_NAME; a staging run read and deleted production rows. All
     three now use DATABASE_NAME."""
+    from gotham.interface.cli import scraper_app
     from gotham.interface.cli import sec_scraper as sec_scraper_cli
 
     monkeypatch.setenv("DATABASE_NAME", "staging_db")
@@ -90,8 +91,8 @@ def test_kb6_fixed_scraper_dedup_and_replace_collections_use_database_name(
     import pymongo
 
     monkeypatch.setattr(pymongo, "MongoClient", lambda *a, **k: client)
-    monkeypatch.setattr(sec_scraper_cli, "_NormService", MagicMock())
-    monkeypatch.setattr(sec_scraper_cli, "_QuarterlyService", MagicMock())
+    monkeypatch.setattr(scraper_app, "_NormService", MagicMock())
+    monkeypatch.setattr(scraper_app, "_QuarterlyService", MagicMock())
     db_config = MagicMock()
     db_config.connect.return_value = True
     db_config.get_database.return_value = client["staging_db"]

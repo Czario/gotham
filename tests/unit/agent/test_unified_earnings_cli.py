@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from gotham.interface.cli import cli_app, cli_companies, cli_mixed, cli_modes, cli_runs
 from gotham.interface.cli import sec_scraper as sec_scraper_cli
 
 
@@ -14,7 +15,8 @@ def _isolate_logs_and_report_db(monkeypatch, tmp_path):
     """Keep CLI unit tests from writing to repo logs/ or live MongoDB run_reports."""
     from gotham.infrastructure.observability import run_logger
 
-    monkeypatch.setattr(sec_scraper_cli, "_safe_get_report_db", lambda: None)
+    for module in (cli_mixed, cli_modes, cli_runs):
+        monkeypatch.setattr(module, "_safe_get_report_db", lambda: None)
     monkeypatch.setattr(run_logger, "_DEFAULT_LOGS_DIR", tmp_path)
     _orig_init = run_logger.RunLogSession.__init__
 
@@ -123,7 +125,7 @@ def test_main_form_8k_with_fiscal_quarter_and_reload():
 
 
 def test_main_form_10k_10q_passes_target_forms_to_scraper():
-    with patch.object(sec_scraper_cli, "SECDataScraperApp") as app_cls:
+    with patch.object(cli_app, "SECDataScraperApp") as app_cls:
         app = app_cls.return_value
         app.setup_database.return_value = True
         app.process_multiple_companies.return_value = {
@@ -164,8 +166,9 @@ def test_main_combined_form_runs_8k_first_then_10q_10k():
         return app
 
     with (
-        patch.object(sec_scraper_cli, "SECAPIClient", return_value=fake_client),
-        patch.object(sec_scraper_cli, "SECDataScraperApp", side_effect=_make_app),
+        patch.object(cli_mixed, "SECAPIClient", return_value=fake_client),
+        patch.object(cli_companies, "SECAPIClient", return_value=fake_client),
+        patch.object(cli_app, "SECDataScraperApp", side_effect=_make_app),
         patch(
             "gotham.interface.cli.earnings_backfill.main", side_effect=_record_backfill
         ),
@@ -202,8 +205,9 @@ def test_main_foreign_20f_6k_runs_20f_first_then_6k():
         return app
 
     with (
-        patch.object(sec_scraper_cli, "SECAPIClient", return_value=fake_client),
-        patch.object(sec_scraper_cli, "SECDataScraperApp", side_effect=_make_app),
+        patch.object(cli_mixed, "SECAPIClient", return_value=fake_client),
+        patch.object(cli_companies, "SECAPIClient", return_value=fake_client),
+        patch.object(cli_app, "SECDataScraperApp", side_effect=_make_app),
         patch(
             "gotham.interface.cli.earnings_backfill.main", side_effect=_record_backfill
         ),
@@ -297,8 +301,9 @@ def test_main_combined_form_with_latest_picks_single_newest_filing():
         ],
     )
     with (
-        patch.object(sec_scraper_cli, "SECAPIClient", return_value=fake_client),
-        patch.object(sec_scraper_cli, "SECDataScraperApp") as app_cls,
+        patch.object(cli_mixed, "SECAPIClient", return_value=fake_client),
+        patch.object(cli_companies, "SECAPIClient", return_value=fake_client),
+        patch.object(cli_app, "SECDataScraperApp") as app_cls,
         patch("gotham.interface.cli.earnings.main") as mock_earnings,
     ):
         sec_scraper_cli.main(
@@ -325,7 +330,7 @@ def test_main_combined_form_with_latest_picks_single_newest_filing():
 def test_main_without_form_processes_nothing():
     """Calling main without --form must exit with code 1 and process nothing."""
     with (
-        patch.object(sec_scraper_cli, "SECDataScraperApp") as app_cls,
+        patch.object(cli_app, "SECDataScraperApp") as app_cls,
         patch("gotham.interface.cli.earnings.main") as mock_earnings,
         patch("gotham.interface.cli.earnings_backfill.main") as mock_backfill,
     ):
@@ -348,8 +353,9 @@ def test_main_guidance_only_with_combined_forms():
     fake_client = MagicMock()
     fake_client.get_ticker_from_cik.return_value = "ASML"
     with (
-        patch.object(sec_scraper_cli, "SECAPIClient", return_value=fake_client),
-        patch.object(sec_scraper_cli, "SECDataScraperApp") as app_cls,
+        patch.object(cli_mixed, "SECAPIClient", return_value=fake_client),
+        patch.object(cli_companies, "SECAPIClient", return_value=fake_client),
+        patch.object(cli_app, "SECDataScraperApp") as app_cls,
         patch("gotham.interface.cli.earnings_backfill.main") as mock_backfill,
     ):
         app_cls.return_value.setup_database.return_value = True
