@@ -4,6 +4,22 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 <!-- Newest entries first. -->
 
+## 2026-12-07: Refactor Stage 7 (fixes of the approved review findings)
+
+Owner approved F1, F3, F4, F5, F6 (KB-1/KB-3 tests), F7, F9, F11; F2 and F10
+recorded as follow-up work; F8 and F12 left (`03-review.md`).
+
+**D-117. F1: the combined worker starts again. Behavior change (Docker `worker` target).**
+Before: the `worker` image (`docker-compose.yml`) ran `python -m workers.run_all`
+→ `No module named workers.run_all`; the supervisor's children
+`workers.queue_worker` and `earnings_agents.cli.worker` did not exist either
+(paths left by S3.15). After: `CMD` runs `gotham.interface.workers.run_all`,
+which starts `gotham.interface.workers.xbrl_worker` and `…earnings_worker`
+(both checked with `--help`). Tests: `tests/unit/interface/test_deploy_entry_points.py`
+(5: every Dockerfile `CMD` resolves to a runnable module or console script; the
+supervisor's two children resolve and get their queue names). Before: 2 failed;
+after: 5 passed.
+
 ## 2026-12-06: Refactor Stage 5 (harness fixes, behavior changes)
 
 Each entry: before → after, the test that was flipped or added, and the commit.
