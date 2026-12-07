@@ -99,6 +99,25 @@ def _check_ollama() -> tuple[bool, str]:
         return False, f"Ollama unreachable: {exc}"
 
 
+def _llm_label() -> str:
+    """``provider:model`` for the verbose header.
+
+    KB-24 (D-116): ``openai`` named ``OPENAI_MODEL``, which does not exist; it
+    now shows the model the earnings profile resolves for it.
+    """
+    if LLM_PROVIDER == "groq":
+        return f"groq:{GROQ_MODEL}"
+    if LLM_PROVIDER == "gemini":
+        return f"gemini:{GEMINI_MODEL}"
+    if LLM_PROVIDER == "deepseek":
+        return f"deepseek:{DEEPSEEK_MODEL}"
+    if LLM_PROVIDER == "openai":
+        from gotham.infrastructure.llm.factory import resolve_model_spec
+
+        return f"openai:{resolve_model_spec(profile='earnings').model_id}"
+    return f"ollama:{OLLAMA_MODEL}"
+
+
 def _check_llm() -> tuple[bool, str]:
     """Return (ok, detail) for the selected LLM provider configuration."""
     if LLM_PROVIDER == "groq":
@@ -954,16 +973,7 @@ def main(argv: list[str] | None = None) -> None:
         rich_h.setLevel(logging.DEBUG)
         logging.getLogger().addHandler(rich_h)
 
-    if LLM_PROVIDER == "openai":
-        llm_label = f"openai:{OPENAI_MODEL}"
-    elif LLM_PROVIDER == "groq":
-        llm_label = f"groq:{GROQ_MODEL}"
-    elif LLM_PROVIDER == "gemini":
-        llm_label = f"gemini:{GEMINI_MODEL}"
-    elif LLM_PROVIDER == "deepseek":
-        llm_label = f"deepseek:{DEEPSEEK_MODEL}"
-    else:
-        llm_label = f"ollama:{OLLAMA_MODEL}"
+    llm_label = _llm_label()
     if args.verbose and not args.quiet:
         _progress.console.print(f"[bold cyan]LLM[/]      : {llm_label}")
         _progress.console.print(

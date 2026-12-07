@@ -3529,8 +3529,9 @@ class FinancialNormalizationService:
             return
 
         from gotham.domain.statements.models import ValueDocument
-        from datetime import datetime
 
+        # KB-24 (D-116): no local ``datetime`` import here; it made the name
+        # local to the whole function and broke the correction branch above.
         value_doc = ValueDocument(
             concept_id=concept_id,
             company_cik=statement.company_cik,

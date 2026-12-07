@@ -3215,21 +3215,6 @@ class SECDataScraperApp:
         if outcome.get("status") == "failed" and outcome.get("reason"):
             return f"Filing agent failed: {outcome['reason']}"
         return "No financial statements extracted from XBRL data (parsing failed or no recognized statement types found)"
-        items_with_values = 0  # unreachable; kept to preserve method signature
-
-        if total_items == 0:
-            return "Statements extracted but contain no line items (empty statements)"
-
-        if items_with_values == 0:
-            if statements_with_only_abstracts > 0:
-                return f"Statements contain only abstract/structural items with no actual data values ({statements_with_only_abstracts} abstract items, 0 data values)"
-            else:
-                return (
-                    "Statements extracted but all line items have null values (no data)"
-                )
-
-        # This shouldn't happen but just in case
-        return f"Unknown extraction issue (extracted {len(saved_statements)} statements with {items_with_values}/{total_items} items with values)"
 
     def update_company_statistics(self, cik: str):
         """Update company statistics based on stored data"""
