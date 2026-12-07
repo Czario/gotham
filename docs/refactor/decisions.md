@@ -9,6 +9,37 @@ One entry per decision: date, decision, reason, alternatives considered.
 The owner asked to finish everything left except Stage 6 (cloud), and answered
 the held decisions:
 
+**D-139. F10: `xbrl/parser.py` split into mixins. No behavior change.**
+`FlexibleXBRLExtractor` was a single 4,000-line class. Its methods moved
+verbatim into four mixin modules, one concern each:
+- `parser_periods.PeriodMixin`: primary-period selection and period info (5
+  methods).
+- `parser_statements.StatementMixin`: statement roles and classification,
+  presentation hierarchy, calculations and stats (7).
+- `parser_facts.FactMixin`: primary fact selection, labels and values (3).
+- `parser_dimensions.DimensionMixin`: dimensional facts and the
+  revenue/cost sibling harvest, with its two class constants (8).
+
+`parser_models.py` holds `DimensionalContext`, `FinancialLineItem`,
+`_filing_date_from_accession` and `ExtractorMixinBase`. That base's
+`__getattr__` exists only under `TYPE_CHECKING`, so the type checker
+accepts cross-mixin calls, and it adds nothing at runtime. `parser.py`
+(4,038 → 620 lines) keeps the constructor, URL resolution, the
+`extract_financial_statements` entry point, taxonomy discovery and filing
+info. It combines the four mixins and re-exports the models, so every
+import path still works.
+
+Checks: each of the 30 methods has the same AST as before (only docstring
+indentation differs in the comparison), and the XBRL extraction golden is
+unchanged. The ruff and basedpyright baseline entries for the moved code
+were re-keyed to the new files, without new rules or errors (basedpyright
+stays at 161).
+
+**Recorded as follow-up (owner):** splitting `interface/cli/sec_scraper.py`
+(~5,000 lines) and `application/normalization/service.py` (~4,000 lines).
+Do these together with the F2 remainder (D-138): both need the same
+constructor injection and rewritten module-attribute patches in tests.
+
 **D-138. F2 (part 2) and where F2 stops. Import-linter ignore entries
 125 → 119 (64 distinct imports). Small behavior change (restatement evidence
 is fetched only through an injected gateway).** Owner choice: one more

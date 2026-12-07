@@ -1014,14 +1014,6 @@
                     "endColumn": 69,
                     "lineCount": 1
                 }
-            },
-            {
-                "code": "reportOptionalMemberAccess",
-                "range": {
-                    "startColumn": 34,
-                    "endColumn": 43,
-                    "lineCount": 1
-                }
             }
         ],
         "./src/gotham/infrastructure/xbrl/presentation.py": [
@@ -1364,6 +1356,16 @@
                 "range": {
                     "startColumn": 8,
                     "endColumn": 20,
+                    "lineCount": 1
+                }
+            }
+        ],
+        "./src/gotham/infrastructure/xbrl/parser_facts.py": [
+            {
+                "code": "reportOptionalMemberAccess",
+                "range": {
+                    "startColumn": 34,
+                    "endColumn": 43,
                     "lineCount": 1
                 }
             }

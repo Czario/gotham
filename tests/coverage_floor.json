@@ -180,7 +180,12 @@
     "src/gotham/infrastructure/xbrl/data_transformers.py": 36.7,
     "src/gotham/infrastructure/xbrl/dimensional_context_filters.py": 56.7,
     "src/gotham/infrastructure/xbrl/dimensional_extractor.py": 32.5,
-    "src/gotham/infrastructure/xbrl/parser.py": 58.2,
+    "src/gotham/infrastructure/xbrl/parser.py": 77.7,
+    "src/gotham/infrastructure/xbrl/parser_dimensions.py": 57.6,
+    "src/gotham/infrastructure/xbrl/parser_facts.py": 55.4,
+    "src/gotham/infrastructure/xbrl/parser_models.py": 100.0,
+    "src/gotham/infrastructure/xbrl/parser_periods.py": 47.1,
+    "src/gotham/infrastructure/xbrl/parser_statements.py": 57.8,
     "src/gotham/infrastructure/xbrl/presentation.py": 81.2,
     "src/gotham/infrastructure/xbrl/sec_data_extractors.py": 55.6,
     "src/gotham/infrastructure/xbrl/statement_processor.py": 19.6,
@@ -206,5 +211,5 @@
     "src/gotham/interface/workers/run_all.py": 78.6,
     "src/gotham/interface/workers/xbrl_worker.py": 82.1
   },
-  "total": 72.3
+  "total": 72.4
 }
