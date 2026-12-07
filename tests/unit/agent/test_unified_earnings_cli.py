@@ -25,21 +25,23 @@ def _isolate_logs_and_report_db(monkeypatch, tmp_path):
 
 
 def test_parse_form_selection_variants():
+    """Amendments come with their base form (``parse_form_selection`` docs)."""
     assert sec_scraper_cli.parse_form_selection(None) == {
         "mode": "default",
-        "xbrl_forms": ["10-K", "10-Q", "20-F", "20-F/A"],
+        "xbrl_forms": ["10-K", "10-K/A", "10-Q", "10-Q/A", "20-F", "20-F/A"],
         "earnings_forms": [],
     }
     assert sec_scraper_cli.parse_form_selection("10k-10q") == {
         "mode": "explicit",
-        "xbrl_forms": ["10-K", "10-Q"],
+        "xbrl_forms": ["10-K", "10-K/A", "10-Q", "10-Q/A"],
         "earnings_forms": [],
     }
     assert sec_scraper_cli.parse_form_selection("10-K,10-Q,8-K") == {
         "mode": "explicit",
-        "xbrl_forms": ["10-K", "10-Q"],
+        "xbrl_forms": ["10-K", "10-K/A", "10-Q", "10-Q/A"],
         "earnings_forms": ["8-K"],
     }
+    assert sec_scraper_cli.parse_form_selection("10-K/A")["xbrl_forms"] == ["10-K/A"]
     assert sec_scraper_cli.parse_form_selection("20f-6k") == {
         "mode": "explicit",
         "xbrl_forms": ["20-F", "20-F/A"],
@@ -143,7 +145,7 @@ def test_main_form_10k_10q_passes_target_forms_to_scraper():
             ]
         )
         _, kwargs = app_cls.call_args
-        assert kwargs["target_forms"] == ["10-K", "10-Q"]
+        assert kwargs["target_forms"] == ["10-K", "10-K/A", "10-Q", "10-Q/A"]
 
 
 def test_main_combined_form_runs_8k_first_then_10q_10k():

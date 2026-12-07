@@ -465,7 +465,7 @@ def _graph_state():
     return st
 
 
-def test_graph_runs_guidance_after_successful_save(monkeypatch):
+def test_graph_runs_guidance_after_successful_save(hierarchy_router, monkeypatch):
     from gotham.application.filings.pipeline import build_filing_graph
 
     events = []

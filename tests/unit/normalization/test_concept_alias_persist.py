@@ -225,12 +225,17 @@ def test_dimensional_merge_updates_concept_and_label_keeps_everything_else(mocke
     mock_repo = Mock()
     mock_repo.find_dimensional_existing.return_value = existing_doc
     mock_repo.find_dimensional_candidates_by_parent_name.return_value = [existing_doc]
+    parent_id = ObjectId()
+    # The parent row's path: the writer only reuses a row under that branch.
+    parent_doc = {"_id": parent_id, "path": "001.001.001"}
     mock_repo.collection = Mock()
+    mock_repo.collection.find_one.side_effect = lambda q, *a: (
+        parent_doc if q == {"_id": parent_id} else None
+    )
     mocker.patch.object(
         service, "_get_concept_repo_by_form_type", return_value=mock_repo
     )
 
-    parent_id = ObjectId()
     dimension_data = {
         "label": "New Advertising Clean Label",
         "concept_name": "meta:FamilyOfAppsMember",
@@ -264,3 +269,57 @@ def test_dimensional_merge_updates_concept_and_label_keeps_everything_else(mocke
     # CRITICAL: path and order_key must NEVER be overwritten! They must remain as is!
     assert "path" not in combined_set
     assert "order_key" not in combined_set
+
+
+def test_dimensional_row_under_another_parent_branch_is_not_reused(mocker):
+    """The parent-branch guard: a stored member placed under a different parent
+    (here 001.x, parent at 002) is never written into; a new row is created."""
+    service = _service(mocker)
+    existing_id = ObjectId()
+    existing_doc = {
+        "_id": existing_id,
+        "cik": "0001326801",
+        "statement_type": "income",
+        "concept": "meta:FamilyOfAppsMember",
+        "label": "Advertising",
+        "path": "001.001.001.001",
+        "order_key": "b",
+    }
+    parent_id = ObjectId()
+    parent_doc = {"_id": parent_id, "path": "002", "concept": "us-gaap:CostOfRevenue"}
+    mock_repo = Mock()
+    # The first lookup ignores the parent and finds the stored row; the
+    # create path's lookups (filtered by the new parent) find nothing.
+    mock_repo.find_dimensional_existing.side_effect = [existing_doc] + [None] * 5
+    mock_repo.find_existing.return_value = None
+    mock_repo.find_dimensional_candidates_by_parent_name.return_value = [existing_doc]
+    mock_repo.collection = Mock()
+    mock_repo.collection.find_one.side_effect = lambda q, *a: (
+        parent_doc if q == {"_id": parent_id} else None
+    )
+    mocker.patch.object(
+        service, "_get_concept_repo_by_form_type", return_value=mock_repo
+    )
+
+    cid = service._get_or_create_dimensional_concept(
+        concept_id=parent_id,
+        company_cik="0001326801",
+        statement_type="income",
+        dimension_data={
+            "label": "Advertising",
+            "concept_name": "us-gaap:CostOfRevenue",
+            "dimensions": {"ProductOrServiceAxis": "us-gaap:AdvertisingMember"},
+            "dimension_details": {},
+            "period": "2026-07-01 to 2026-10-01",
+        },
+        form_type="10-Q",
+        assigned_path="002.001",
+        assigned_order_key="a",
+    )
+
+    assert cid == mock_repo.insert.return_value and cid != existing_id
+    for call in mock_repo.collection.update_one.call_args_list:
+        assert call[0][0] != {"_id": existing_id}
+    (doc,), _ = mock_repo.insert.call_args
+    assert (doc.path, doc.order_key, doc.parent_path) == ("002.001", "a", "002")
+    assert doc.concept_id == parent_id and doc.dimension_concept

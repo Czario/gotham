@@ -128,7 +128,10 @@ def _statement(financial_data):
 
 def _filing():
     return SimpleNamespace(
-        id=ObjectId(), form_type="10-Q", accession_number="0000320193-25-000001"
+        id=ObjectId(),
+        form_type="10-Q",
+        accession_number="0000320193-25-000001",
+        filing_date="2025-05-02",  # the filing model carries it; the bundle copies it
     )
 
 

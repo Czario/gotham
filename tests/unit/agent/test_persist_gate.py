@@ -146,7 +146,7 @@ def test_gate_refuses_filing_with_high_finding(monkeypatch):
     assert store.decisions and store.decisions[-1]["action"] == "skip"
 
 
-def test_gate_allows_clean_filing():
+def test_gate_allows_clean_filing(hierarchy_router):
     svc = _FakeNormService([_bundle(_income_items())])
     graph = build_filing_graph(svc)
 
@@ -157,7 +157,7 @@ def test_gate_allows_clean_filing():
     assert final["persist_receipt"]["blocking_findings"] == 0
 
 
-def test_gate_allows_medium_findings_only():
+def test_gate_allows_medium_findings_only(hierarchy_router):
     items = _income_items()
     items[0]["path"] = None
     items[0]["order_key"] = None  # medium: missing_hierarchy_path
@@ -173,7 +173,7 @@ def test_gate_allows_medium_findings_only():
     assert len(svc.persist_calls) == 1
 
 
-def test_gate_can_be_disabled(monkeypatch):
+def test_gate_can_be_disabled(hierarchy_router, monkeypatch):
     import gotham.infrastructure.config.filings as cfg
 
     monkeypatch.setattr(cfg, "STRICT_ACCURACY", False)
@@ -201,7 +201,7 @@ def test_absence_only_high_findings_never_block():
     )
 
 
-def test_graph_runs_normalize_then_validate_then_persist():
+def test_graph_runs_normalize_then_validate_then_persist(hierarchy_router):
     """Ordering: validate must complete before persist writes."""
     events = []
 
