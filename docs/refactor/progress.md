@@ -11,7 +11,7 @@ Everything left except Stage 6. Owner decisions in D-128. Order and status:
 | Step | Status | Commit | Decision |
 |---|---|---|---|
 | Dead code / deps (deptry, vulture) | done | `863a8b2` | D-129 |
-| F12 hierarchy step↔tools cycle | next | | |
+| F12 hierarchy step↔tools cycle | done | (this commit) | D-130 |
 | KB-27 one shared SEC rate limiter | | | |
 | F8 one Mongo client factory, one SEC User-Agent default | | | |
 | D3 / SH-1 tighten the HTML-recovered gate path | | | |

@@ -1,0 +1,6 @@
+{
+  "build_parent_specific_segmentation_header": {
+    "kind": "function",
+    "signature": "(parent_concept: 'Optional[str]', parent_label: 'Optional[str]' = None, segment_type_or_header: 'Optional[str]' = None) -> 'tuple[str, str]'"
+  }
+}

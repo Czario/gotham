@@ -24,6 +24,7 @@ MODULES = [
     "gotham.domain.periods.fiscal",
     "gotham.domain.earnings.period",
     "gotham.domain.concepts.derived",
+    "gotham.domain.concepts.segmentation",
     "gotham.domain.filings.decision",
     "gotham.infrastructure.sec.rate_limiter",
     "gotham.infrastructure.sec.submissions",
