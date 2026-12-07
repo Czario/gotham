@@ -176,7 +176,8 @@ class SECDataScraperApp:
 
         # Dedup is derived from the actual concept_values collections — no separate tracker needed.
         _mongo_client = _MongoClient(_mongo_uri)
-        _norm_db = _mongo_client["normalize_data"]
+        # KB-6 (D-111): the same database the normalizer writes to.
+        _norm_db = _mongo_client[_database_name]
         self._cv_annual_col = _norm_db["concept_values_annual"]
         self._cv_quarterly_col = _norm_db["concept_values_quarterly"]
         self._guidance_col = _mongo_client[_database_name]["guidance_values"]

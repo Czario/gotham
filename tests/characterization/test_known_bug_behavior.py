@@ -76,11 +76,13 @@ def test_kb4_save_node_ignores_state_replace(monkeypatch):
 # ── XBRL CLI: hardcoded database name ────────────────────────────────────────
 
 
-def test_kb6_scraper_dedup_and_replace_collections_ignore_database_name(
+def test_kb6_fixed_scraper_dedup_and_replace_collections_use_database_name(
     monkeypatch, tmp_path
 ):
-    """KB-6: dedup and --replace collections are bound to 'normalize_data'
-    regardless of DATABASE_NAME; guidance uses DATABASE_NAME."""
+    """KB-6 fixed (D-111): dedup and --replace collections were bound to
+    'normalize_data' whatever DATABASE_NAME said, while the normalizer wrote
+    to DATABASE_NAME; a staging run read and deleted production rows. All
+    three now use DATABASE_NAME."""
     from gotham.interface.cli import sec_scraper as sec_scraper_cli
 
     monkeypatch.setenv("DATABASE_NAME", "staging_db")
@@ -97,8 +99,8 @@ def test_kb6_scraper_dedup_and_replace_collections_ignore_database_name(
     app = sec_scraper_cli.SECDataScraperApp(
         database_config=db_config, html_download_path=str(tmp_path)
     )
-    assert app._cv_annual_col.database.name == "normalize_data"
-    assert app._cv_quarterly_col.database.name == "normalize_data"
+    assert app._cv_annual_col.database.name == "staging_db"
+    assert app._cv_quarterly_col.database.name == "staging_db"
     assert app._guidance_col.database.name == "staging_db"
 
 

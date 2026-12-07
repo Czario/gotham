@@ -8,6 +8,19 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-111. KB-6: the scraper's dedup and replace collections use DATABASE_NAME. Behavior change (which database dedup reads and --replace deletes).**
+Before: `SECDataScraperApp` bound `concept_values_annual` /
+`concept_values_quarterly` (the "already loaded?" dedup check and the
+`--replace` deletes) to a hard-coded `normalize_data`, while the normalizer
+it drives writes to `DATABASE_NAME` and guidance used `DATABASE_NAME` too.
+With `DATABASE_NAME=staging_db` a run wrote to staging but checked
+production for duplicates and deleted production rows on `--replace`.
+After: all three collections use `DATABASE_NAME` (which the scraper already
+requires to be set). Nothing changes for a deployment whose `DATABASE_NAME`
+is `normalize_data`.
+Test: `test_kb6_fixed_scraper_dedup_and_replace_collections_use_database_name`
+(flipped). Before the fix: fails (`normalize_data`); after: passes.
+
 **D-110. EVAL-2: dead code kept alive by tests is deleted with its tests. Behavior change (public surface only; no caller).**
 Before: the audit's example (`test_adk_and_stock_audit.py` keeping the fake
 ADK runner alive) was resolved in Stage 3/4: that file now tests live code
