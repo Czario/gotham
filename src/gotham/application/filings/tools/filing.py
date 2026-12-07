@@ -59,13 +59,6 @@ def check_filing_exists_in_db(
 
 
 @tool
-def check_filing_exists(cik: str, accession_number: str) -> str:
-    """Check if a filing by accession number already exists in the database."""
-    exists = check_filing_exists_in_db(cik, accession_number)
-    return str({"exists": exists, "cik": cik, "accession_number": accession_number})
-
-
-@tool
 def fetch_company_filings(
     cik: str,
     start_year: int = 2010,

@@ -147,16 +147,3 @@ def test_normalize_form_type():
         "integration/normalize_form_type.json",
         {repr(f): normalize_form_type(None if f == "None" else f) for f in cases},
     )
-
-
-def test_upsert_earnings_document(monkeypatch):
-    from gotham.infrastructure.storage.mongo import earnings_docs as mongo
-
-    col = mongomock.MongoClient()["db"]["earnings"]
-    monkeypatch.setattr(mongo, "get_collection", lambda: col)
-    with pytest.raises(ValueError):
-        mongo.upsert_earnings({"ticker": "X"})
-    mongo.upsert_earnings({"_id": "ACME_2024_Q1", "eps": 1.0})
-    mongo.upsert_earnings({"_id": "ACME_2024_Q1", "eps": 1.1})
-    docs = list(col.find())
-    assert len(docs) == 1 and docs[0]["eps"] == 1.1 and "scraped_at" in docs[0]

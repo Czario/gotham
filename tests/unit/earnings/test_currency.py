@@ -9,10 +9,8 @@ from gotham.domain.earnings.currency import (
     detect_currency,
     document_currency,
     is_currency_code,
-    is_usd_safe,
     resolve_statement_currencies,
     usd_metadata,
-    validate_currency_metadata,
 )
 
 
@@ -77,29 +75,6 @@ class TestCurrencyCodes(unittest.TestCase):
         for value in (None, "", "unknown", "mixed", "UNK", "XXX", "XAU", "US"):
             with self.subTest(value=value):
                 self.assertFalse(is_currency_code(value))
-
-    def test_is_usd_safe_legacy(self):
-        self.assertTrue(is_usd_safe("USD"))
-        self.assertFalse(is_usd_safe("EUR"))
-        self.assertFalse(is_usd_safe("mixed"))
-        self.assertFalse(is_usd_safe("unknown"))
-        self.assertFalse(is_usd_safe(None))
-
-    def test_validate_metadata(self):
-        self.assertEqual(validate_currency_metadata({"currency": "USD"}), (True, None))
-        self.assertEqual(validate_currency_metadata({"currency": "EUR"}), (True, None))
-        self.assertEqual(validate_currency_metadata({"currency": "TWD"}), (True, None))
-
-        ok, err = validate_currency_metadata({"currency": "unknown"})
-        self.assertFalse(ok)
-        self.assertIn("could not be determined", err)
-
-        ok, err = validate_currency_metadata({"currency": "mixed"})
-        self.assertFalse(ok)
-
-        ok, err = validate_currency_metadata(None)
-        self.assertFalse(ok)
-        self.assertIn("missing", err)
 
 
 class TestStatementCurrencyResolution(unittest.TestCase):

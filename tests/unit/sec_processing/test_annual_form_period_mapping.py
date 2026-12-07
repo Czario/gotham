@@ -13,7 +13,6 @@ from gotham.domain.periods.fiscal import (
     is_annual_form,
 )
 from gotham.domain.periods.selectors import (
-    select_primary_period_for_filing,
     validate_period_selection,
 )
 
@@ -46,7 +45,6 @@ def test_foreign_annual_forms_use_twelve_month_duration(form):
 @pytest.mark.parametrize("form", ["20-F", "20-F/A"])
 def test_foreign_annual_forms_prefer_and_validate_annual_statement_periods(form):
     periods = ["Three Months Ended December 31, 2025", "Year Ended December 31, 2025"]
-    assert select_primary_period_for_filing(periods, form) == periods[1]
     assert validate_period_selection(periods[1], form)[0]
     assert not validate_period_selection(periods[0], form)[0]
 

@@ -19,7 +19,6 @@ from gotham.application.filings.tools.xbrl import (
     validate_statement_classification_logic,
     xbrl_extract,
 )
-from gotham.application.filings.tools.filing import check_filing_exists
 
 
 def _make_bundle(statement_type, concepts):

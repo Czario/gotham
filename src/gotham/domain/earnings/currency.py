@@ -127,11 +127,6 @@ def is_currency_code(currency: str | None) -> bool:
     return bool(_ISO_CODE_RX.match(code)) and code not in _NON_CURRENCY_CODES
 
 
-def is_usd_safe(currency: str | None) -> bool:
-    """Return True when *currency* is explicitly USD (legacy helper)."""
-    return str(currency or "").strip().upper() == "USD"
-
-
 def detect_currency(text: str) -> dict[str, Any]:
     """Detect explicitly declared currency(ies) in *text*.
 
@@ -296,24 +291,3 @@ def document_currency(chosen_by_statement: dict[str, str | None]) -> str:
     if len(codes) == 1:
         return codes[0]
     return "mixed"
-
-
-def validate_currency_metadata(
-    metadata: dict[str, Any] | None,
-) -> tuple[bool, str | None]:
-    """Validate a document-level currency record.
-
-    Returns ``(ok, error_message)``.  ``ok`` is True when the record names a
-    single confirmed currency (USD or a foreign ISO code) — the only states in
-    which monetary values may be persisted.
-    """
-    if not metadata:
-        return False, "missing currency metadata"
-    currency = metadata.get("currency")
-    if is_currency_code(currency):
-        return True, None
-    if currency in (None, "unknown", ""):
-        return False, "currency could not be determined — refusing to assume USD"
-    if currency == "mixed":
-        return False, "multiple currencies detected — refusing to save unlabeled values"
-    return False, f"currency {currency!r} is not a confirmed ISO code"
