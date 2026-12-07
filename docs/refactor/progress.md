@@ -57,7 +57,8 @@ gate fails closed since SH-2/SH-3) and stopped Docker; restored with
 | OBS-4 | audit.jsonl unrotated; curl trace at INFO; status loggers missing from the run log → locked size rotation (50 MB x 5), trace at DEBUG, status records handed to root file handlers | D-107 | `0d89e62` |
 | OBS-5 | no tracing; ADK spans had no provider → `OTEL_TRACING=1` installs a provider writing JSON-lines spans (`OTEL_TRACES_FILE`); `gotham.job` span per job with ADK spans nested; OTLP exporter TODO (cloud stage) | D-108 | `cdf20ad` |
 | FA-5 (KB-20) | 9 phantom flags (env.example / Settings / config exports read by nothing) → deleted; KB-20 test fixed to scan real code | D-109 | `d8cbd14` |
-| EVAL-2 | tests kept dead code alive → 11 dead functions/constants deleted with their tests (25 test-only names reviewed; ports, errors, accessors, entry point and SecHttpClient kept with reasons); live parsers gained tests so no floor dropped | D-110 | (this commit) |
+| EVAL-2 | tests kept dead code alive → 11 dead functions/constants deleted with their tests (25 test-only names reviewed; ports, errors, accessors, entry point and SecHttpClient kept with reasons); live parsers gained tests so no floor dropped | D-110 | `2129948` |
+| KB-6 | scraper dedup/--replace collections hard-coded to `normalize_data` while writes go to `DATABASE_NAME` → both use `DATABASE_NAME` | D-111 | (this commit) |
 | SEC-6b | concept promotions hard-delete a concept row in every run, no approval → **held: owner decision** (default on, or approval required) | — | — |
 | EA-2 → EA-1 | held: needs owner decision D5 (which deletes default paths may do) | — | — |
 
