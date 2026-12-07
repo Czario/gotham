@@ -8,6 +8,34 @@ One entry per decision: date, decision, reason, alternatives considered.
 
 Each entry: before → after, the test that was flipped or added, and the commit.
 
+**D-105. CONC-3: the JSONL ledgers are process-safe; resume sees other processes and is versioned. Behavior change (resume skips fewer filings).**
+Before: `session.jsonl` (resume ledger) and `audit.jsonl` were appended
+under an in-process `threading.Lock` only. The resume index was built once
+per process and then updated only with that process's own writes, so a
+filing saved by another worker was not seen, and it was keyed by accession
+alone: a filing saved by older pipeline code or prompts counted as done
+forever.
+After (`infrastructure/observability/jsonl.py`, `session_ledger.py`,
+`audit_log.py`): every line is one `O_APPEND` write under an exclusive
+`flock`, so lines never interleave across processes. The resume index reads
+the complete lines added since its last read on every query, by any
+process; a half-written last line waits for its newline; a replaced or
+truncated file rebuilds the index. Every filing record carries
+`resume_version`, a 16-hex digest of the filings pipeline's source
+(`application/filings`, which holds its steps, agents, prompts and tools, and
+`domain/filings`). `is_saved`/`saved_accessions` count only saves by the
+current version. Records from older code, and old records with no version,
+are processed again on resume; `latest_status` still reports them. The
+authoritative duplicate check (the existing filing in MongoDB) is unchanged.
+Tests: `tests/unit/infrastructure/test_ledger_process_safety.py` (15).
+Before: 7 failed (cross-process save not seen, half-written line, version
+recorded and checked, version follows source), 3 passed. The two
+multi-process interleave tests (4 spawned writers x 40 lines of 40 KB, both
+ledgers) passed before the fix too: on macOS/APFS one large buffered write
+went out in one `write` call and was not split, so the interleaving was not
+reproduced here; they stay as regression tests, and the lock no longer
+relies on that platform behavior.
+
 **D-104. CONC-2: progress hooks follow a run into its worker threads; network diagnostics are reported once. Behavior change (progress/audit events).**
 Before: the node, detail and call callbacks were thread-local. Work handed
 to a thread lost them: the hierarchy step's per-statement pool (up to 3

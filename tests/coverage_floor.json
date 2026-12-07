@@ -148,14 +148,15 @@
     "src/gotham/infrastructure/llm/gemini.py": 95.3,
     "src/gotham/infrastructure/llm/litellm_models.py": 89.7,
     "src/gotham/infrastructure/llm/rate_limit.py": 96.8,
-    "src/gotham/infrastructure/observability/audit_log.py": 76.2,
+    "src/gotham/infrastructure/observability/audit_log.py": 77.5,
     "src/gotham/infrastructure/observability/error_handling.py": 29.9,
+    "src/gotham/infrastructure/observability/jsonl.py": 100.0,
     "src/gotham/infrastructure/observability/logging.py": 65.9,
     "src/gotham/infrastructure/observability/normalization_progress.py": 19.0,
     "src/gotham/infrastructure/observability/run_log_file.py": 85.2,
     "src/gotham/infrastructure/observability/run_logger.py": 89.2,
     "src/gotham/infrastructure/observability/run_store.py": 100.0,
-    "src/gotham/infrastructure/observability/session_ledger.py": 87.2,
+    "src/gotham/infrastructure/observability/session_ledger.py": 90.8,
     "src/gotham/infrastructure/observability/usage_store.py": 100.0,
     "src/gotham/infrastructure/sec/edgar.py": 82.9,
     "src/gotham/infrastructure/sec/http.py": 81.1,
@@ -204,5 +205,5 @@
     "src/gotham/interface/workers/xbrl_worker.py": 81.7,
     "worker_10kq.py": 77.8
   },
-  "total": 66.5
+  "total": 66.6
 }

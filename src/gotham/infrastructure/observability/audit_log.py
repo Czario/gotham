@@ -13,23 +13,22 @@ from __future__ import annotations
 
 import json
 import logging
-import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
 from gotham.infrastructure.config.settings import env_bool, env_str
+from gotham.infrastructure.observability.jsonl import append_line
 
 logger = logging.getLogger(__name__)
 
 
 class AuditLog:
-    """Thread-safe JSONL writer for run events."""
+    """Process- and thread-safe JSONL writer for run events (CONC-3)."""
 
     def __init__(self, path: str | Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._lock = threading.Lock()
         self._attached = False
 
     # ── writing ────────────────────────────────────────────────────────────
@@ -40,12 +39,11 @@ class AuditLog:
             **fields,
         }
         line = json.dumps(record, default=str, ensure_ascii=False)
-        with self._lock:
-            try:
-                with self.path.open("a", encoding="utf-8") as fh:
-                    fh.write(line + "\n")
-            except OSError as exc:  # audit is best-effort
-                logger.warning("audit write failed (%s): %s", self.path, exc)
+        try:
+            # CONC-3 (D-105): process-safe, one locked write per line
+            append_line(self.path, line)
+        except OSError as exc:  # audit is best-effort
+            logger.warning("audit write failed (%s): %s", self.path, exc)
         return record
 
     # ── hook adapters ──────────────────────────────────────────────────────
