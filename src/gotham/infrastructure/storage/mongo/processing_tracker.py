@@ -74,14 +74,13 @@ class ProcessingSummary:
 class DatabaseTracker:
     """Database-based tracker for normalization progress."""
 
-    def __init__(self, source_config, target_config, ensure_indexes: bool = False):
+    def __init__(self, source_config, target_config):
         """
         Initialize tracker with source and target database connections.
 
         Args:
             source_config: Source database configuration
             target_config: Target database configuration
-            ensure_indexes: If True, ensure required indexes exist (default: True)
         """
         self.source_connection = DatabaseConnection(source_config)
         self.target_connection = DatabaseConnection(target_config)
@@ -115,15 +114,6 @@ class DatabaseTracker:
         # Lightweight cache for summary stats only (not full data)
         self._summary_cache: Optional[ProcessingSummary] = None
         self._cache_valid = False
-
-        # Ensure indexes exist for optimal performance
-        if ensure_indexes:
-            self._ensure_indexes()
-
-    def _ensure_indexes(self) -> None:
-        # Don't fail startup if index creation fails - just warn
-        logger.warning(f"Could not ensure indexes: {e}. Performance may be degraded.")
-        logger.info("Run scripts/create_indexes.py to manually create indexes.")
 
     def refresh_cache(self) -> None:
         """

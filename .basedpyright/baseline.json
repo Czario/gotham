@@ -1,15 +1,5 @@
 {
     "files": {
-        "./normalization/src/data_normalization_service/database/tracker.py": [
-            {
-                "code": "reportUndefinedVariable",
-                "range": {
-                    "startColumn": 52,
-                    "endColumn": 53,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./src/gotham/application/company_profile/agent.py": [
             {
                 "code": "reportAttributeAccessIssue",

@@ -9,6 +9,21 @@ One entry per decision: date, decision, reason, alternatives considered.
 Owner approved F1, F3, F4, F5, F6 (KB-1/KB-3 tests), F7, F9, F11; F2 and F10
 recorded as follow-up work; F8 and F12 left (`03-review.md`).
 
+**D-123. F3b: the normalization tracker moved into `src/gotham`; its broken index method deleted. No behavior change.**
+`normalization/src/data_normalization_service/database/tracker.py` →
+`infrastructure/storage/mongo/processing_tracker.py` (`make move`: history
+kept, ratchets re-keyed); the old-path stub and the legacy `database/__init__.py`
+(re-exports only) deleted. `_ensure_indexes` was the `except` half of a lost
+`try` (it logged an undefined `e`: the 13th KB-24 name, which D-116 wrongly
+said had left the repo) and ran only for `ensure_indexes=True`, which nothing
+passes; method and parameter deleted, F821 out of the baseline.
+Import contracts: the legacy exemption `service -> data_normalization_service`
+is replaced by `service -> …processing_tracker` in the layers and no-I/O
+contracts (same edge under its real name; the count rises by one, 160 → 161,
+because one legacy entry covered both contracts). Tests:
+`tests/unit/normalization/test_processing_tracker.py` (4; the deleted covered
+line had put the file 0.3 points under its floor).
+
 **D-122. F3a: the US-GAAP taxonomy label lookup and its 42 MB data deleted (DEAD-7). No behavior change.**
 `FinancialNormalizationService` set `taxonomy_manager = None` ("not supported")
 in `__init__`, so `lookup_concept_label` never ran; the only link to
@@ -91,7 +106,8 @@ Each entry: before → after, the test that was flipped or added, and the commit
 
 **D-116. KB-24: no references to names that do not exist. Behavior change (two runnable paths; the earnings manifest's fiscal filter).**
 Before: 12 F821/F823 findings in `src/gotham`, frozen in `ruff-baseline.toml`
-(the 13th, `tracker.py`, left with the normalization package in S3.11).
+(the 13th, in the legacy `tracker.py`, was missed here: that file was still
+tracked; fixed in D-123).
 After, per site:
 - `infrastructure/sec/edgar._resolve_fiscal_year_end_for_manifest` called
   `_edgar_get_json(_SUBMISSIONS_URL…)` (neither exists); the NameError was
