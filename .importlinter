@@ -47,6 +47,7 @@ ignore_imports =
     gotham.application.normalization.service -> gotham.infrastructure.observability.logging
     gotham.application.normalization.service -> gotham.infrastructure.observability.normalization_progress
     gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.normalization_repos
+    gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.processing_tracker
     gotham.application.normalization.service -> gotham.infrastructure.verification.sec_html_gate
     # S3.12 moves: filings pipeline & legacy ADK runner call infra/application directly -> Stage 4 ports (C1/C4/C6/C7/C8)
     gotham.harness.loop.filings_loop -> gotham.application.filings.agents.guidance.prompts
@@ -197,6 +198,7 @@ ignore_imports =
     gotham.application.normalization.restatements.evidence -> requests
     gotham.application.normalization.service -> gotham.infrastructure.config.normalization
     gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.normalization_repos
+    gotham.application.normalization.service -> gotham.infrastructure.storage.mongo.processing_tracker
     gotham.application.normalization.service -> gotham.infrastructure.verification.sec_html_gate
     gotham.application.normalization.service -> pymongo
     # S3.12 moves: filings pipeline & legacy ADK runner reach infra I/O transitively -> Stage 4 ports (C1/C4/C6/C7/C8)
@@ -294,5 +296,4 @@ forbidden_modules =
     redis_worker
 ignore_imports =
     # legacy modules still held back for Stage 4 (D-27, D-28, D-38; earnings_worker dropped in C13, D-69)
-    gotham.application.normalization.service -> data_normalization_service
     gotham.interface.cli.earnings -> earnings_agents

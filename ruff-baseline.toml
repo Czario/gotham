@@ -3,7 +3,6 @@
 # This file may only shrink: run `make lint-baseline-prune` after fixing code.
 
 [lint.per-file-ignores]
-"normalization/src/data_normalization_service/database/tracker.py" = ["F401", "F811", "F821"]
 "normalization/tests/unit/test_sync_behavior.py" = ["F401"]
 "src/gotham/application/earnings/agents/extraction.py" = ["F401", "F541"]
 "src/gotham/application/earnings/agents/period.py" = ["F401"]
@@ -38,6 +37,7 @@
 "src/gotham/infrastructure/sec/submissions.py" = ["F541", "F841"]
 "src/gotham/infrastructure/sec/url_detector.py" = ["F401", "F541"]
 "src/gotham/infrastructure/storage/mongo/earnings_values.py" = ["B905", "F401"]
+"src/gotham/infrastructure/storage/mongo/processing_tracker.py" = ["F401", "F811"]
 "src/gotham/infrastructure/xbrl/dimensional_context_filters.py" = ["B007", "F401"]
 "src/gotham/infrastructure/xbrl/dimensional_extractor.py" = ["B007", "E722", "F401", "F541", "F841"]
 "src/gotham/infrastructure/xbrl/dimensional_filters.py" = ["B007", "F401", "F841"]

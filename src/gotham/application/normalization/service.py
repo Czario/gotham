@@ -25,7 +25,7 @@ from gotham.infrastructure.storage.mongo.normalization_repos import (
     ValueRepository,
     CompanyRepository,
 )
-from data_normalization_service.database.tracker import DatabaseTracker
+from gotham.infrastructure.storage.mongo.processing_tracker import DatabaseTracker
 from gotham.infrastructure.storage.mongo.normalization_repos import (
     is_polluted_path,
     _POLLUTED_PATH_RX,
