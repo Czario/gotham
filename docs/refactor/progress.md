@@ -16,10 +16,10 @@ Everything left except Stage 6. Owner decisions in D-128. Order and status:
 | F8 one Mongo client factory, one SEC User-Agent default | done (run_report → F2) | `109a542` | D-132 |
 | D3 / SH-1 tighten the HTML-recovered gate path | done | `df90301` | D-133 |
 | D6 verified derivation (deaccumulated / Q4) + the 8 KB-2 tests | done; quarantine empty | `d50d0be` | D-134 |
-| C8c resume ledger behind ADK session service | done | (this commit) | D-135 |
+| C8c resume ledger behind ADK session service | done | `bfa02f2` | D-135 |
 | F2 application → ports; import-linter exemptions down | | | |
 | F10 split the god files | | | |
-| Record D5 / SEC-6b as kept behavior | | | |
+| Record D5 / SEC-6b as kept behavior | done | (this commit) | D-136 |
 
 Last gate (after `863a8b2`): `make check: OK`; hermetic 2520 passed, 3
 skipped, 8 xfailed; TOTAL 71.4% (floor 68.6%, then raised); import-linter 5
