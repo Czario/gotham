@@ -108,24 +108,25 @@ def test_fetch_mda_text_returns_none_without_html(monkeypatch, tmp_path):
     )
 
 
-def test_cached_html_prefers_htm_and_reads_legacy_gzip(tmp_path):
+def test_cached_html_prefers_gzip_and_still_reads_a_legacy_htm(tmp_path):
+    """Filings are stored compressed (D-154); an old ``.htm`` is still readable."""
     import gzip
 
     folder = tmp_path / "AAPL"
     folder.mkdir()
     accession = "0000320193-24-000123"
+    htm = folder / f"{accession}.htm"
+    htm.write_text("<html>legacy</html>", encoding="utf-8")
+    assert find_local_html(accession, ticker="AAPL", html_dir=str(tmp_path)) == htm
+    assert read_html_file(htm, max_bytes=None) == "<html>legacy</html>"
+
     compressed = folder / f"{accession}.html.gz"
     with gzip.open(compressed, "wt", encoding="utf-8") as file:
-        file.write("<html>older</html>")
+        file.write("<html>current</html>")
     assert (
         find_local_html(accession, ticker="AAPL", html_dir=str(tmp_path)) == compressed
     )
-    assert read_html_file(compressed, max_bytes=None) == "<html>older</html>"
-
-    htm = folder / f"{accession}.htm"
-    htm.write_text("<html>current</html>", encoding="utf-8")
-    assert find_local_html(accession, ticker="AAPL", html_dir=str(tmp_path)) == htm
-    assert read_html_file(htm, max_bytes=None) == "<html>current</html>"
+    assert read_html_file(compressed, max_bytes=None) == "<html>current</html>"
 
 
 def test_extract_mda_section_handles_unicode_quotes_10q():

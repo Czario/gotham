@@ -261,6 +261,8 @@ def fetch_filing_node(state: EarningsAgentState) -> EarningsAgentState:
                 targets.append({"url": u, "meta": {}})
 
     # ── Fetch + convert each text exhibit; concatenate with headers ──────
+    ticker = state.get("ticker") or ""
+    accession = state.get("accession_number") or ""
     chunks: list[str] = []
     document_map: list[dict] = []
     total_chars = 0
@@ -360,9 +362,15 @@ def fetch_filing_node(state: EarningsAgentState) -> EarningsAgentState:
                 text = _pdf_to_plain_text(pdf_bytes)
                 any_pdf = True
             else:
-                is_sec = runtime().documents.is_sec_url(u)
-                response = runtime().documents.get(u, sec=is_sec)
-                html = response.text
+                docs = runtime().documents
+                is_sec = docs.is_sec_url(u)
+                # SEC documents are kept compressed for audit and read back
+                # instead of downloaded again (D-155).
+                html = docs.load_stored(ticker, accession, u) if is_sec else None
+                if html is None:
+                    html = docs.get(u, sec=is_sec).text
+                    if is_sec:
+                        docs.store(ticker, accession, u, html)
                 if not is_sec:
                     quick_text = BeautifulSoup(html, "lxml").get_text(strip=True)
                     if len(quick_text) < runtime().documents.MIN_CONTENT_CHARS:

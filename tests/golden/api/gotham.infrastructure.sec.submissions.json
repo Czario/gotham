@@ -7,7 +7,16 @@
       "get_company_facts": "(self, cik: str) -> Optional[Dict]",
       "get_company_submissions": "(self, cik: str, start_year: int = 2010, end_year: Optional[int] = None) -> Tuple[Optional[Dict], List[Dict]]",
       "get_ticker_from_cik": "(self, cik: str) -> Optional[str]",
+      "submission_index": "(self, cik: str) -> List[Dict[str, Optional[str]]]",
       "validate_cik": "(self, cik: str) -> bool"
     }
+  },
+  "readable_gz": {
+    "kind": "function",
+    "signature": "(path: pathlib.Path) -> bool"
+  },
+  "write_compressed_filing": {
+    "kind": "function",
+    "signature": "(path: pathlib.Path, content: str) -> None"
   }
 }

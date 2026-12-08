@@ -25,6 +25,14 @@ class FakeDocs:
         self.curl = curl or {}
         self.browser = browser or {}
         self.calls: list[tuple[str, str]] = []
+        self.stored: dict[tuple[str, str, str], str] = {}
+
+    def load_stored(self, ticker, accession, url):
+        return self.stored.get((ticker, accession, url))
+
+    def store(self, ticker, accession, url, text):
+        self.calls.append(("store", url))
+        self.stored.setdefault((ticker, accession, url), text)
 
     def is_sec_url(self, url):
         return "sec.gov" in url
@@ -357,3 +365,33 @@ def test_extraction_node_fails_fast_without_concepts_or_text():
     assert _hint_covers_targets(hint, ["income", "cashflow"]) is False
     assert _hint_covers_targets({"income": True}, ["balancesheet"]) is False
     assert _hint_covers_targets({}, ["income"]) is False
+
+
+# ── every SEC document read is kept for audit (D-155) ───────────────────────
+
+SEC_URL = "https://www.sec.gov/Archives/edgar/data/1/0001/ex991.htm"
+
+
+def _filing_state(url, accession="0001193125-24-012345"):
+    return {**_state(url), "accession_number": accession}
+
+
+def test_a_fetched_sec_document_is_stored(install):
+    docs = install(FakeDocs(pages={SEC_URL: f"<p>{LONG}</p>"}))
+    fetch_step.fetch_filing_node(_filing_state(SEC_URL))
+    assert docs.stored == {("ACME", "0001193125-24-012345", SEC_URL): f"<p>{LONG}</p>"}
+
+
+def test_a_stored_sec_document_is_not_downloaded_again(install):
+    docs = install(FakeDocs(pages={}))
+    docs.stored[("ACME", "0001193125-24-012345", SEC_URL)] = f"<p>{LONG}</p>"
+    out = fetch_step.fetch_filing_node(_filing_state(SEC_URL))
+    assert docs.calls == []
+    assert "Revenue grew." in out["raw_text"]
+
+
+def test_a_non_sec_page_is_not_stored(install):
+    url = "https://ir.acme.com/pr.htm"
+    docs = install(FakeDocs(pages={url: f"<p>{LONG}</p>"}))
+    fetch_step.fetch_filing_node(_filing_state(url))
+    assert docs.stored == {}

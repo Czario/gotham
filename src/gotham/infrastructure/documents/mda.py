@@ -171,7 +171,7 @@ def find_local_html(
     ticker: Optional[str] = None,
     html_dir: Optional[str] = None,
 ) -> Optional[Path]:
-    """Locate a cached HTML filing, preferring the uncompressed accession file."""
+    """Locate a cached filing, preferring the compressed accession file (D-154)."""
     acc = _clean_accession(accession_number)
     if not acc:
         return None
@@ -184,21 +184,21 @@ def find_local_html(
     if ticker:
         folder = base / ticker.upper()
         candidates += [
+            folder / f"{acc}.html.gz",
             folder / f"{acc}.htm",
             folder / f"{acc}.html",
-            folder / f"{acc}.html.gz",
         ]
     candidates += [
+        base / f"{acc}.html.gz",
         base / f"{acc}.htm",
         base / f"{acc}.html",
-        base / f"{acc}.html.gz",
     ]
     for candidate in candidates:
         if candidate.is_file():
             return candidate
 
     # Fall back to a recursive search (one level of ticker folders is typical).
-    for pattern in (f"{acc}.htm", f"{acc}.html", f"{acc}.html.gz"):
+    for pattern in (f"{acc}.html.gz", f"{acc}.htm", f"{acc}.html"):
         for found in base.glob(f"*/{pattern}"):
             if found.is_file():
                 return found

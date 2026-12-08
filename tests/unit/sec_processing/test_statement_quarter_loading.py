@@ -302,155 +302,134 @@ def test_load_statement_cli_delegates_to_main():
         )
 
 
-def test_download_html_filing_saves_only_accession_htm(tmp_path):
+ACC = "0000320193-23-000077"
+URL = "https://www.sec.gov/Archives/edgar/data/320193/000032019323000077/aapl-20230701.htm"
+
+
+def _client(content="<html><body>Financial Report</body></html>"):
     from gotham.infrastructure.sec.submissions import SECAPIClient
 
     client = SECAPIClient.__new__(SECAPIClient)
     client.url_detector = MagicMock()
-    client.url_detector.detect_filing_urls.return_value = {
-        "html_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019323000077/aapl-20230701.htm"
-    }
-    client.url_detector.download_file.return_value = (
-        True,
-        "<html><body>Financial Report</body></html>",
-        None,
-    )
+    client.url_detector.detect_filing_urls.return_value = {"html_url": URL}
+    client.url_detector.download_file.return_value = (True, content, None)
+    return client
 
-    cik = "0000320193"
-    accession = "0000320193-23-000077"
-    filing_date = "2023-08-04"
 
-    success = client.download_html_filing(
-        cik, accession, filing_date, str(tmp_path), ticker="AAPL"
-    )
-    assert success is True
-
-    ticker_folder = tmp_path / "AAPL"
-    htm_file = ticker_folder / f"{accession}.htm"
-    gz_file = ticker_folder / f"{accession}.html.gz"
-    doc_file = ticker_folder / "aapl-20230701.htm"
-
-    assert htm_file.exists()
-    assert not gz_file.exists()
-    assert not doc_file.exists()
-
-    # Check contents
-    assert (
-        htm_file.read_text(encoding="utf-8")
-        == "<html><body>Financial Report</body></html>"
+def _download(client, tmp_path, reload=False):
+    return client.download_html_filing(
+        "0000320193", ACC, "2023-08-04", str(tmp_path), ticker="AAPL", reload=reload
     )
 
 
-def test_download_html_filing_extracts_missing_htm_from_gz_cache(tmp_path):
+def _gz_text(path):
     import gzip
-    from gotham.infrastructure.sec.submissions import SECAPIClient
 
-    client = SECAPIClient.__new__(SECAPIClient)
-    client.url_detector = MagicMock()
+    with gzip.open(path, "rt", encoding="utf-8") as fh:
+        return fh.read()
 
-    cik = "0000320193"
-    accession = "0000320193-23-000077"
-    filing_date = "2023-08-04"
 
-    ticker_folder = tmp_path / "AAPL"
-    ticker_folder.mkdir(parents=True)
-    gz_file = ticker_folder / f"{accession}.html.gz"
-    with gzip.open(gz_file, "wt", encoding="utf-8") as f:
-        f.write("<html>Cached Filing</html>")
-
-    htm_file = ticker_folder / f"{accession}.htm"
-    assert not htm_file.exists()
-
-    success = client.download_html_filing(
-        cik, accession, filing_date, str(tmp_path), ticker="AAPL", reload=False
+def test_download_saves_only_the_compressed_filing(tmp_path):
+    """Filings are stored as ``<accession>.html.gz`` only, never ``.htm`` (D-154)."""
+    assert _download(_client(), tmp_path) is True
+    folder = tmp_path / "AAPL"
+    assert sorted(p.name for p in folder.iterdir()) == [f"{ACC}.html.gz"]
+    assert _gz_text(folder / f"{ACC}.html.gz") == (
+        "<html><body>Financial Report</body></html>"
     )
-    assert success is True
-    # Does not call network download because it extracts from cache
+
+
+def test_an_existing_compressed_filing_is_not_downloaded_again(tmp_path):
+    import gzip
+
+    folder = tmp_path / "AAPL"
+    folder.mkdir()
+    with gzip.open(folder / f"{ACC}.html.gz", "wt", encoding="utf-8") as fh:
+        fh.write("<html>Cached Filing</html>")
+    client = _client()
+
+    assert _download(client, tmp_path) is True
     client.url_detector.detect_filing_urls.assert_not_called()
-    assert htm_file.exists()
-    assert htm_file.read_text(encoding="utf-8") == "<html>Cached Filing</html>"
+    assert sorted(p.name for p in folder.iterdir()) == [f"{ACC}.html.gz"]
 
 
-def test_download_html_filing_reuses_existing_htm_without_gzip(tmp_path):
-    from gotham.infrastructure.sec.submissions import SECAPIClient
+def test_a_legacy_htm_is_compressed_and_removed(tmp_path):
+    folder = tmp_path / "AAPL"
+    folder.mkdir()
+    (folder / f"{ACC}.htm").write_text("<html>Existing</html>", encoding="utf-8")
+    client = _client()
 
-    client = SECAPIClient.__new__(SECAPIClient)
-    client.url_detector = MagicMock()
-    accession = "0000320193-23-000077"
-    ticker_folder = tmp_path / "AAPL"
-    ticker_folder.mkdir()
-    htm_file = ticker_folder / f"{accession}.htm"
-    htm_file.write_text("<html>Existing</html>", encoding="utf-8")
-
-    assert client.download_html_filing(
-        "0000320193", accession, "2023-08-04", str(tmp_path), ticker="AAPL"
-    )
+    assert _download(client, tmp_path) is True
     client.url_detector.detect_filing_urls.assert_not_called()
-    assert not (ticker_folder / f"{accession}.html.gz").exists()
+    assert sorted(p.name for p in folder.iterdir()) == [f"{ACC}.html.gz"]
+    assert _gz_text(folder / f"{ACC}.html.gz") == "<html>Existing</html>"
+
+
+def test_a_legacy_htm_next_to_the_compressed_filing_is_removed(tmp_path):
+    import gzip
+
+    folder = tmp_path / "AAPL"
+    folder.mkdir()
+    with gzip.open(folder / f"{ACC}.html.gz", "wt", encoding="utf-8") as fh:
+        fh.write("<html>Cached</html>")
+    (folder / f"{ACC}.htm").write_text("<html>Cached</html>", encoding="utf-8")
+
+    assert _download(_client(), tmp_path) is True
+    assert sorted(p.name for p in folder.iterdir()) == [f"{ACC}.html.gz"]
+
+
+def test_an_empty_compressed_filing_is_downloaded_again(tmp_path):
+    folder = tmp_path / "AAPL"
+    folder.mkdir()
+    (folder / f"{ACC}.html.gz").write_bytes(b"")
+    client = _client("<html>Fresh</html>")
+
+    assert _download(client, tmp_path) is True
+    client.url_detector.detect_filing_urls.assert_called_once()
+    assert _gz_text(folder / f"{ACC}.html.gz") == "<html>Fresh</html>"
 
 
 def test_download_html_filing_reload_overwrites(tmp_path):
-    from gotham.infrastructure.sec.submissions import SECAPIClient
+    import gzip
 
-    client = SECAPIClient.__new__(SECAPIClient)
-    client.url_detector = MagicMock()
-    client.url_detector.detect_filing_urls.return_value = {
-        "html_url": "https://www.sec.gov/Archives/edgar/data/320193/000032019323000077/aapl-20230701.htm"
-    }
-    client.url_detector.download_file.return_value = (
-        True,
-        "<html>Updated Filing</html>",
-        None,
-    )
+    folder = tmp_path / "AAPL"
+    folder.mkdir()
+    with gzip.open(folder / f"{ACC}.html.gz", "wt", encoding="utf-8") as fh:
+        fh.write("Old")
+    (folder / f"{ACC}.htm").write_text("Old", encoding="utf-8")
+    client = _client("<html>Updated Filing</html>")
 
-    cik = "0000320193"
-    accession = "0000320193-23-000077"
-    filing_date = "2023-08-04"
-
-    # Pre-create old files
-    ticker_folder = tmp_path / "AAPL"
-    ticker_folder.mkdir(parents=True)
-    (ticker_folder / f"{accession}.htm").write_text("Old", encoding="utf-8")
-
-    success = client.download_html_filing(
-        cik, accession, filing_date, str(tmp_path), ticker="AAPL", reload=True
-    )
-    assert success is True
+    assert _download(client, tmp_path, reload=True) is True
     client.url_detector.detect_filing_urls.assert_called_once()
-    assert (ticker_folder / f"{accession}.htm").read_text(
-        encoding="utf-8"
-    ) == "<html>Updated Filing</html>"
+    assert sorted(p.name for p in folder.iterdir()) == [f"{ACC}.html.gz"]
+    assert _gz_text(folder / f"{ACC}.html.gz") == "<html>Updated Filing</html>"
 
 
 def test_download_html_filing_preserves_cache_if_replace_fails(tmp_path, mocker):
-    from gotham.infrastructure.sec.submissions import SECAPIClient
+    import gzip
 
-    client = SECAPIClient.__new__(SECAPIClient)
-    client.url_detector = MagicMock()
-    client.url_detector.detect_filing_urls.return_value = {
-        "html_url": "https://www.sec.gov/filing.htm"
-    }
-    client.url_detector.download_file.return_value = (
-        True,
-        "<html>Updated</html>",
-        None,
-    )
     folder = tmp_path / "AAPL"
     folder.mkdir()
-    cached = folder / "0000320193-23-000077.htm"
-    cached.write_text("<html>Original</html>", encoding="utf-8")
+    cached = folder / f"{ACC}.html.gz"
+    with gzip.open(cached, "wt", encoding="utf-8") as fh:
+        fh.write("<html>Original</html>")
     mocker.patch(
         "gotham.infrastructure.sec.submissions.os.replace",
         side_effect=OSError("disk error"),
     )
 
-    assert not client.download_html_filing(
-        "0000320193",
-        "0000320193-23-000077",
-        "2023-08-04",
-        str(tmp_path),
-        ticker="AAPL",
-        reload=True,
-    )
-    assert cached.read_text(encoding="utf-8") == "<html>Original</html>"
+    assert not _download(_client("<html>Updated</html>"), tmp_path, reload=True)
+    assert _gz_text(cached) == "<html>Original</html>"
     assert list(folder.iterdir()) == [cached]
+
+
+def test_the_compressed_filing_is_found_first(tmp_path):
+    from gotham.infrastructure.documents.mda import find_local_html
+
+    folder = tmp_path / "AAPL"
+    folder.mkdir()
+    (folder / f"{ACC}.htm").write_text("x", encoding="utf-8")
+    (folder / f"{ACC}.html.gz").write_bytes(b"x")
+    assert find_local_html(ACC, ticker="AAPL", html_dir=str(tmp_path)).name == (
+        f"{ACC}.html.gz"
+    )

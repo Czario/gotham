@@ -1220,9 +1220,9 @@ def _load_filing_html(
     if base_dir and accession:
         root = Path(base_dir)
         for pattern in (
+            f"*{accession}*.html.gz",
             f"*{accession}*.htm",
             f"*{accession}*.html",
-            f"*{accession}*.html.gz",
         ):
             for match in root.rglob(pattern):
                 try:

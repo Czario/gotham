@@ -9,6 +9,8 @@
       "get": "(self, *args: 'Any', **kwargs: 'Any') -> 'Any'",
       "get_binary": "(self, *args: 'Any', **kwargs: 'Any') -> 'Any'",
       "is_sec_url": "(self, url: 'str') -> 'bool'",
+      "load_stored": "(self, *args: 'Any', **kwargs: 'Any') -> 'Any'",
+      "store": "(self, *args: 'Any', **kwargs: 'Any') -> 'Any'",
       "strip_sgml_wrapper": "(self, text: 'str') -> 'str'"
     }
   }

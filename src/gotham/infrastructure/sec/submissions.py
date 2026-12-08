@@ -25,24 +25,35 @@ DEFAULT_FINANCIAL_FORMS = tuple(DEFAULT_XBRL_FORMS)
 FOREIGN_ANNUAL_FORMS = frozenset({"20-F", "20-F/A"})
 
 
-def _write_html_file(path: Path, content: str) -> None:
+def write_compressed_filing(path: Path, content: str) -> None:
+    """Store a filing compressed at ``path`` (``<accession>.html.gz``), atomically.
+
+    Filings are kept compressed only; no ``.htm`` copy is written (D-154).
+    """
     from gotham.infrastructure.verification.sec_html_gate import strip_sec_cdn_telemetry
 
     content = strip_sec_cdn_telemetry(content)
     temporary_path: Optional[Path] = None
     try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=path.parent,
-            delete=False,
-        ) as file:
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as file:
             temporary_path = Path(file.name)
-            file.write(content)
+            with gzip.GzipFile(fileobj=file, mode="wb") as gz:
+                gz.write(content.encode("utf-8"))
         os.replace(temporary_path, path)
     finally:
         if temporary_path is not None:
             temporary_path.unlink(missing_ok=True)
+
+
+def readable_gz(path: Path) -> bool:
+    """True when ``path`` is a non-empty gzip file with content."""
+    try:
+        if not path.is_file() or path.stat().st_size == 0:
+            return False
+        with gzip.open(path, "rb") as fh:
+            return bool(fh.read(1))
+    except (OSError, EOFError, zlib.error):
+        return False
 
 
 class SECAPIClient:
@@ -478,6 +489,10 @@ class SECAPIClient:
         company_info, _ = self.get_company_submissions(cik)
         return company_info is not None
 
+    def submission_index(self, cik: str) -> List[Dict[str, Optional[str]]]:
+        """Every filing of the company, any form: accession, form, dates."""
+        return self.url_detector._get_submission_index(cik)
+
     def download_html_filing(
         self,
         cik: str,
@@ -534,32 +549,28 @@ class SECAPIClient:
             htm_filename = f"{clean_accession_number}.htm"
             htm_filepath = ticker_folder / htm_filename
 
-            # Reuse an existing HTML file or recover it from the legacy gzip cache.
+            # Reuse the compressed filing; a legacy .htm is compressed, then removed.
             if not reload:
-                gz_valid = gz_filepath.exists() and gz_filepath.stat().st_size > 0
-                htm_valid = htm_filepath.exists() and htm_filepath.stat().st_size > 0
-                if htm_valid:
+                if readable_gz(gz_filepath):
+                    htm_filepath.unlink(missing_ok=True)
                     logger.debug(
-                        f"HTML/HTM filing already exists, skipping: /{ticker.upper()}/{htm_filename}"
+                        f"Filing already stored, skipping: /{ticker.upper()}/{gz_filename}"
                     )
                     return True
-                # If compressed .html.gz exists but .htm is missing, extract it locally
-                if gz_valid and not htm_valid:
+                if htm_filepath.is_file() and htm_filepath.stat().st_size > 0:
                     try:
-                        with gzip.open(
-                            gz_filepath, "rt", encoding="utf-8", errors="replace"
-                        ) as gf:
-                            cached_content = gf.read()
-                        if not cached_content:
-                            raise ValueError("compressed filing is empty")
-                        _write_html_file(htm_filepath, cached_content)
+                        legacy = htm_filepath.read_text(
+                            encoding="utf-8", errors="replace"
+                        )
+                        write_compressed_filing(gz_filepath, legacy)
+                        htm_filepath.unlink(missing_ok=True)
                         logger.info(
-                            f"Extracted missing .htm file from cache: /{ticker.upper()}/{htm_filename}"
+                            f"Compressed legacy filing: /{ticker.upper()}/{gz_filename}"
                         )
                         return True
-                    except (OSError, EOFError, ValueError, zlib.error) as e:
+                    except OSError as e:
                         logger.warning(
-                            f"Could not extract .htm from .html.gz: {e}; will re-download"
+                            f"Could not compress legacy .htm: {e}; will re-download"
                         )
 
             # Use unified URL detector to find HTML filing
@@ -593,10 +604,11 @@ class SECAPIClient:
                     )
                     return False
 
-                _write_html_file(htm_filepath, html_content)
+                write_compressed_filing(gz_filepath, html_content)
+                htm_filepath.unlink(missing_ok=True)
 
                 logger.info(
-                    f"Downloaded HTML/HTM filing: /{ticker.upper()}/{htm_filename} ({len(html_content):,} chars)"
+                    f"Downloaded filing: /{ticker.upper()}/{gz_filename} ({len(html_content):,} chars)"
                 )
                 return True
 

@@ -9,7 +9,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from gotham.infrastructure.documents import browser_fetch, html, http_fetch
+from gotham.infrastructure.documents import (
+    browser_fetch,
+    filing_store,
+    html,
+    http_fetch,
+)
 
 
 class FilingDocuments:
@@ -39,3 +44,9 @@ class FilingDocuments:
 
     def fetch_page_js(self, *args: Any, **kwargs: Any) -> Any:
         return browser_fetch.fetch_page_js(*args, **kwargs)
+
+    def load_stored(self, *args: Any, **kwargs: Any) -> Any:
+        return filing_store.load_document(*args, **kwargs)
+
+    def store(self, *args: Any, **kwargs: Any) -> Any:
+        return filing_store.store_document(*args, **kwargs)

@@ -10,7 +10,7 @@ Every member is read at call time, so the installed adapters can be swapped
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Callable, Protocol
+from typing import Any, Callable, Optional, Protocol
 
 from gotham.application.ports import DocumentDatabase
 from gotham.application.runtime import Slot
@@ -73,6 +73,10 @@ class EarningsDocuments(Protocol):
     fetch_binary: Callable[..., Any]
     fetch_binary_curl: Callable[..., Any]
     fetch_page_js: Callable[..., Any]
+    #: the stored copy of an SEC document ``(ticker, accession, url)``, or None
+    load_stored: Callable[..., Optional[str]]
+    #: keep an SEC document compressed for audit ``(ticker, accession, url, text)``
+    store: Callable[..., None]
 
 
 @dataclass(frozen=True)

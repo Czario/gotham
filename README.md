@@ -11,9 +11,11 @@ uv run playwright install --only-shell chromium
 
 ## SEC HTML sign verification
 
-New downloads are stored as `<ticker>/<accession>.htm` under
-`SEC_HTML_DOWNLOAD_PATH` (default `~/sec_html_filings`). Existing `.html.gz`
-files remain readable and can be restored to `.htm` without a network download.
+Filings are stored compressed only, as `<ticker>/<accession>.html.gz` under
+`SEC_HTML_DOWNLOAD_PATH` (default `~/sec_html_filings`). A stored filing is never
+downloaded again; an old `.htm` is compressed and then removed. The 8-K/6-K
+earnings path stores each SEC document it reads the same way, as
+`<ticker>/<accession>__<document>.html.gz` (for example the EX-99.1 press release).
 The verifier renders the cached filing HTML in a headless browser.
 
 New XBRL filing statement values require a matching visible inline-XBRL fact
