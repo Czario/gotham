@@ -1522,10 +1522,11 @@ def make_hierarchy_agent_node(
             preview = proposal.get("_preview")
             if not preview or not preview.get("rows"):
                 report_call(
-                    f"  [hierarchy]  ! {bundle.statement_type}: no agent-checked tree — blocking persist to avoid unplaced concepts"
+                    f"  [hierarchy]  ! {bundle.statement_type}: no agent-checked tree — new concepts get a default placement"
                 )
                 logger.error(
-                    "hierarchy agent produced no checked tree for %s/%s; blocking statement persist",
+                    "hierarchy agent produced no checked tree for %s/%s; "
+                    "new concepts get a default placement",
                     bundle.company_cik,
                     bundle.statement_type,
                 )
@@ -1891,9 +1892,9 @@ def make_hierarchy_agent_node(
                 extra_findings.append(
                     {
                         "type": "unresolved_hierarchy",
-                        "severity": "high",
+                        "severity": "medium",
                         "statement_type": st_name,
-                        "message": f"{st_name}: hierarchy agent produced no checked tree — refusing to write unplaced concepts"
+                        "message": f"{st_name}: hierarchy agent produced no checked tree — new concepts get a default placement"
                         + (
                             f" (agent failed: {agent_errors[st_name]})"
                             if st_name in agent_errors

@@ -875,3 +875,8 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 - Cash balances, free cash flow, mid-year lines and segments done (D-147).
 - `make check`: OK (2700 passed, 3 skipped; integration 54; e2e 19).
 - Checked live: AAPL FY2025 Q1-Q4 and FY2026 Q1-Q3, MSFT and MU FY2026 Q1-Q3.
+
+## Hierarchy placement (2026-12-08)
+
+- Every concept insert now has a path and order_key (D-148).
+- Checked live on AAPL with the agent working and with it forced to fail.

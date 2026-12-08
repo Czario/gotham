@@ -42,14 +42,13 @@ def test_clean_filing_is_saved(router):
     assert "finalize_hierarchy" in router.finalize_targets()
 
 
-def test_hierarchy_agent_without_a_tree_blocks_the_statement(router):
-    """Current behavior: a model that finalizes without proposing a tree for a
-    new company gets the statement blocked (skip, nothing written)."""
+def test_hierarchy_agent_without_a_tree_still_writes_the_statement(router):
+    """A model that finalizes without proposing a tree does not block the write:
+    persist gives each concept a default placement (D-148)."""
     svc = _pg._FakeNormService([_pg._bundle(_pg._income_items())])
     final = build_filing_graph(svc).invoke(_pg._state())
-    assert final["status"] == "skipped"
-    assert final["decision"]["blocked"] == ["income"]
-    assert svc.persist_calls == []
+    assert final["status"] == "saved"
+    assert len(svc.persist_calls) == 1
 
 
 def test_filing_with_blocking_finding_is_not_written(router, monkeypatch):

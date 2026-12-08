@@ -12,6 +12,7 @@ from typing import Optional, Dict, Any, Iterator
 import logging
 import re as _re
 
+from gotham.domain.concepts.placement import has_placement, place
 from gotham.domain.concepts.row_identity import (
     POLLUTED_PATH_RX,
     POLLUTED_PATH_SEGMENTS,
@@ -481,9 +482,11 @@ class ConceptRepository:
             )
             return existing_concept["_id"]
 
-        # SECOND: Check for path-order duplicates before inserting
-        if concept_doc.path and concept_doc.order_key:
-            # Build duplicate check query
+        # SECOND: every row is inserted with a usable (path, order_key) of its
+        # own; one the agent did not give, or gave twice, gets a default slot.
+        doc = concept_doc.to_dict()
+        taken = None
+        if has_placement(concept_doc.path, concept_doc.order_key):
             duplicate_query = {
                 "cik": concept_doc.company_cik,
                 "statement_type": concept_doc.statement_type,
@@ -491,27 +494,30 @@ class ConceptRepository:
                 "order_key": concept_doc.order_key,
                 "dimension_concept": concept_doc.dimension_concept,
             }
-
-            # For dimensional concepts, also include segment_type in duplicate check
             if concept_doc.dimension_concept and hasattr(concept_doc, "segment_type"):
                 duplicate_query["segment_type"] = concept_doc.segment_type
+            taken = self.collection.find_one(duplicate_query)
+        if taken or not has_placement(concept_doc.path, concept_doc.order_key):
+            place(
+                doc,
+                self.collection.find(
+                    {
+                        "cik": concept_doc.company_cik,
+                        "statement_type": concept_doc.statement_type,
+                    }
+                ),
+            )
+            concept_doc.path, concept_doc.order_key = doc["path"], doc["order_key"]
+            logger.warning(
+                "Default placement %s/%s for %s %s %s",
+                doc["path"],
+                doc["order_key"],
+                concept_doc.company_cik,
+                concept_doc.statement_type,
+                concept_doc.concept,
+            )
 
-            existing_path_order = self.collection.find_one(duplicate_query)
-
-            if (
-                existing_path_order
-                and existing_path_order.get("concept") != concept_doc.concept
-            ):
-                raise ValueError(
-                    f"Duplicate path-order combination detected! "
-                    f"Path: {concept_doc.path}, Order: {concept_doc.order_key}, "
-                    f"Segment: {getattr(concept_doc, 'segment_type', 'N/A')}. "
-                    f"Existing concept: {existing_path_order.get('concept')}, "
-                    f"New concept: {concept_doc.concept}. "
-                    f"Use DuplicatePreventionManager.safe_insert_concept() to auto-adjust order_key."
-                )
-
-        result = self.collection.insert_one(concept_doc.to_dict())
+        result = self.collection.insert_one(doc)
         concept_type = (
             "dimensional concept" if concept_doc.dimension_concept else "concept"
         )

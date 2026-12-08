@@ -418,9 +418,10 @@ def test_context_overflow_surfaces_as_provider_error(pipeline, monkeypatch):
             ea.run_agent_loop("S", "M", [])
 
 
-def test_filings_hierarchy_node_overflow_blocks_statement_and_says_why():
+def test_filings_hierarchy_node_overflow_still_writes_and_says_why():
     """FA hierarchy degrades on the provider error: no exception, the statement
-    is blocked and the error is in the plan and the finding (KB-22 fixed,
+    is still written (default placement, D-148) and the error is in the plan
+    and the finding (KB-22,
     HAR-10, D-90)."""
     from gotham.application.filings.steps.hierarchy import make_hierarchy_agent_node
 

@@ -34,6 +34,7 @@ import sys
 from collections import Counter, defaultdict
 from typing import Any, Optional
 
+from gotham.domain.concepts.placement import has_placement, place
 from bson import ObjectId
 from gotham.infrastructure.storage.mongo.client import create_mongo_client
 
@@ -104,6 +105,13 @@ def repair(db, *, cik: Optional[str] = None, apply: bool = False) -> dict:
                 # Create a mirror concept in the matching collection.
                 new_doc = {k: v for k, v in src.items() if k != "_id"}
                 new_doc["form_type"] = form_type
+                if not has_placement(new_doc.get("path"), new_doc.get("order_key")):
+                    place(
+                        new_doc,
+                        concepts_col.find(
+                            {"cik": cik_val, "statement_type": statement_type}
+                        ),
+                    )
                 if apply:
                     target_id = concepts_col.insert_one(new_doc).inserted_id
                     name_index[(cik_val, statement_type)][src.get("concept")] = (

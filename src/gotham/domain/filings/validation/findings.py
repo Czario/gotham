@@ -39,6 +39,7 @@ HIERARCHY_FINDING_TYPES = frozenset(
         "missing_concept_name",
         "abstract_in_concrete_set",
         "duplicate_concept",
+        "unresolved_hierarchy",
     }
 )
 

@@ -2689,3 +2689,9 @@ balance is ending minus the quarter's change; free cash flow is operating cash
 flow minus capital spending. A line absent from a stored earlier quarter counts
 as zero there (a company that renames a tag mid-year would be overstated).
 Segment figures are subtracted only when their period is year-to-date.
+
+**D-148. No concept without path and order_key** (owner's rule). A concept the
+hierarchy agent does not place, or places in a taken slot, gets the next free
+slot under its parent (else at the root) and `default_placement: true`. A failed
+hierarchy agent no longer blocks the statement. Existing stored rows are not
+changed.

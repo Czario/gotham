@@ -12,6 +12,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from gotham.domain.concepts.placement import has_placement, place
 from gotham.domain.statements.derivation import derivation, evidence_of, is_balance
 
 BEGINNING_BALANCE = (
@@ -127,6 +128,13 @@ def _store(
         skipped = {"_id", "aliases", "canonical_concept", "parent_concept_id"}
         new = {k: v for k, v in anchor.items() if k not in skipped}
         new.update(key, label=label, path=path, abstract=False)
+        rows = list(concepts.find({"cik": source["cik"], "statement_type": "cashflow"}))
+        # the anchor's own slot is taken: never share a (path, order_key)
+        if not has_placement(new["path"], new.get("order_key")) or any(
+            r.get("path") == new["path"] and r.get("order_key") == new["order_key"]
+            for r in rows
+        ):
+            place(new, rows)
         concept_id = concepts.insert_one(new).inserted_id
     else:
         concept_id = doc["_id"]
