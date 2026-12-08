@@ -31,6 +31,7 @@ from gotham.application.filings.agents.hierarchy.prompts import (
 from gotham.harness.loop.filings_loop import run_agent_loop
 from gotham.application.filings.tools.html_table import build_html_table_tools
 from gotham.application.filings.steps.hierarchy import _materialize
+from gotham.domain.concepts.placement import place
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,8 @@ def validate_fix_proposal(
     """Problems with a proposed hierarchy; empty when it may be applied.
 
     Every stored main concept that is not merged away is placed exactly once;
-    only stored concepts are placed; each parent is a placed concept; there is
+    only stored concepts and new ``custom:`` group headings are placed (a heading
+    needs a parent); each parent is a placed concept; there is
     no parent cycle; merge sources and targets are stored concepts and a
     target is not itself merged away.
     """
@@ -97,7 +99,10 @@ def validate_fix_proposal(
         if c in merges:
             problems.append(f"{c} is placed but merged away")
         elif c not in stored_set:
-            problems.append(f"not a stored concept: {c}")
+            if not c.startswith("custom:"):
+                problems.append(f"not a stored concept: {c}")
+            elif not r.get("parent"):
+                problems.append(f"new heading without a parent: {c}")
         parents[c] = r.get("parent") or None
         seen.append(c)
     for c in seen:
@@ -108,6 +113,8 @@ def validate_fix_proposal(
             problems.append(f"parent {p} of {c} was merged away")
         elif p not in parents:
             problems.append(f"unknown parent {p} of {c}")
+        elif p.startswith("custom:") and p not in stored_set:
+            problems.append(f"new heading {p} may only group dimensional members")
     for c in stored:
         if c not in merges and c not in parents:
             problems.append(f"not placed: {c}")
@@ -132,6 +139,8 @@ def restore_hierarchy_backup(db: Any, backup_id: Any) -> dict[str, int]:
     cadence = backup["cadence"]
     ccol = db[f"normalized_concepts_{cadence}"]
     vcol = db[f"concept_values_{cadence}"]
+    for added in backup.get("added_concept_ids") or []:
+        ccol.delete_one({"_id": added})
     for doc in backup["concepts"]:
         ccol.replace_one({"_id": doc["_id"]}, doc, upsert=True)
     for doc in backup["values"]:
@@ -268,7 +277,8 @@ def fix_company_statement_hierarchy(
         f"2. Call propose_hierarchy(rows_json, dims_json) placing EVERY stored concept in exact top-down SEC HTML order with accurate parent-child nesting.\n"
         f"   - Do NOT nest a single child under a redundant parent header (only group when a parent genuinely has 2+ children in the statement, or matches the SEC HTML indentation).\n"
         f"   - On Income Statement, keep Revenue, Cost of goods sold, Gross Profit, SG&A (if alone), Operating Income, EBT, Tax, and Net Income at root level.\n"
-        f'3. Call finalize_hierarchy({{"status": "done"}}).'
+        f"3. Include EVERY dimensional concept listed above in dims_json. A new custom: heading groups dimensional members only, never main lines.\n"
+        f'4. Call finalize_hierarchy({{"status": "done"}}).'
     )
 
     run_agent_loop(
@@ -306,6 +316,7 @@ def fix_company_statement_hierarchy(
         return {**result, "error": "invalid proposal: " + "; ".join(problems)}
 
     # ── Plan every change (read only) ───────────────────────────────────
+    left_over: set[Any] = set()
     merge_plan: list[dict[str, Any]] = []
     touched_values: list[dict[str, Any]] = []
     for src_c, tgt_c in proposal["merges"].items():
@@ -342,6 +353,27 @@ def fix_company_statement_hierarchy(
         if d.get("concept") not in proposal["merges"]
     }
     doc_by_id = {d["_id"]: d for d in stored}
+    new_headers: list[dict[str, Any]] = []
+    for mr in mat_rows:
+        name = str(mr.get("concept") or "")
+        if not name.startswith("custom:") or name in id_by_concept:
+            continue
+        id_by_concept[name] = ObjectId()
+        new_headers.append(
+            {
+                "_id": id_by_concept[name],
+                "cik": cik,
+                "statement_type": statement_type,
+                "concept": name,
+                "canonical_concept": name,
+                "label": mr.get("label") or name.split(":")[-1],
+                "form_type": main_docs[0].get("form_type"),
+                "abstract": True,
+                "hide": False,
+                "dimension": False,
+                "dimension_concept": False,
+            }
+        )
 
     updates: list[tuple[Any, dict[str, Any]]] = []
     for mr in mat_rows:
@@ -404,7 +436,30 @@ def fix_company_statement_hierarchy(
                 "after": new,
             }
         )
+    # a row the proposal left out must not end up sharing a slot with one it moved
+    moved = {cid for cid, _ in updates} | {m["source"]["_id"] for m in merge_plan}
+    taken = {new["path"] for _, new in updates}
+    rows_after = [new for _, new in updates] + [
+        d for d in stored if d["_id"] not in moved
+    ]
+    for doc in stored:
+        if doc["_id"] in moved or doc.get("path") not in taken:
+            continue
+        slot = place(dict(doc), rows_after)
+        new = {"path": slot["path"], "order_key": slot["order_key"]}
+        rows_after.append(new)
+        updates.append((doc["_id"], new))
+        changes.append(
+            {
+                "concept": doc.get("concept"),
+                "before": {k: doc.get(k) for k in new},
+                "after": new,
+            }
+        )
+        left_over.add(doc["_id"])
+
     result.update(updated=len(updates), merged=len(merge_plan), changes=changes)
+    result["added"] = len(new_headers)
     if not apply:
         return result
 
@@ -419,6 +474,7 @@ def fix_company_statement_hierarchy(
             "statement_type": statement_type,
             "concepts": stored,
             "values": touched_values,
+            "added_concept_ids": [h["_id"] for h in new_headers],
         }
     )
     for m in merge_plan:
@@ -432,7 +488,21 @@ def fix_company_statement_hierarchy(
         )
         ccol.update_one({"_id": tgt_doc["_id"]}, {"$set": {"aliases": aliases}})
         ccol.delete_one({"_id": src_doc["_id"]})
-    for cid, new in updates:
-        ccol.update_one({"_id": cid}, {"$set": new})
+    placed = {cid: new for cid, new in updates}
+    for header in new_headers:  # inserted complete: never without a placement
+        ccol.insert_one({**header, **placed.pop(header["_id"])})
+    path_by_id = {cid: new["path"] for cid, new in updates}
+    for cid, new in placed.items():
+        parent_path = path_by_id.get(new.get("parent_concept_id"))
+        if cid in left_over:  # still a default: only its slot moved
+            ccol.update_one({"_id": cid}, {"$set": new})
+            continue
+        ccol.update_one(
+            {"_id": cid},
+            {
+                "$set": {**new, "parent_path": parent_path},
+                "$unset": {"default_placement": ""},
+            },
+        )
     result.update(applied=True, backup_id=backup_id)
     return result

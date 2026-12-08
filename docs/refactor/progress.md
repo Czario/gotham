@@ -880,3 +880,5 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 
 - Every concept insert now has a path and order_key (D-148).
 - Checked live on AAPL with the agent working and with it forced to fail.
+- `--fix-hierarchy --apply` now repairs default placements (it may add group
+  headings for segment members; restore removes them). Checked live on AAPL.

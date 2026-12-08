@@ -6,6 +6,8 @@ from gotham.harness.models.messages import AIMessage
 
 from gotham.application.filings.agents.fix_hierarchy.agent import (
     fix_company_statement_hierarchy,
+    restore_hierarchy_backup,
+    validate_fix_proposal,
 )
 
 
@@ -438,3 +440,69 @@ def test_fa1_cli_passes_apply_and_prints_the_diff(extra, capsys):
     assert ("would update" in out) is not applied
     assert (" updated" in out and "backup b1" in out) is applied
     assert f"{OPEX}: parent None → {GP}" in out
+
+
+def test_new_group_headings_need_a_parent():
+    stored = ["us-gaap:Revenues"]
+    root = {"concept": "us-gaap:Revenues"}
+    heading = {"concept": "custom:RevenueSegments", "parent": "us-gaap:Revenues"}
+    assert validate_fix_proposal(stored, [root, heading], {}) == []
+    assert validate_fix_proposal(stored, [root, {**heading, "parent": None}], {}) == [
+        "new heading without a parent: custom:RevenueSegments"
+    ]
+
+
+def test_apply_adds_group_headings_and_restore_removes_them():
+    db, _ = _db()
+    concepts = db["normalized_concepts_annual"]
+    concepts.update_one({"concept": OPEX}, {"$set": {"default_placement": True}})
+    before = _snapshot(db)
+    heading = "custom:RevenueSegments"
+    rows = _rows((REV, None), (heading, REV), (COGS, None), (GP, None), (OPEX, GP))
+
+    res = fix_company_statement_hierarchy(
+        db, CIK, "ROST", "annual", "income", apply=True, chat_llm=_Chat(rows)
+    )
+
+    assert res["applied"] is True and res["added"] == 1
+    added = concepts.find_one({"concept": heading})
+    assert added["abstract"] is True and added["path"] and added["order_key"]
+    assert added["parent_concept"] == REV
+    assert "default_placement" not in concepts.find_one({"concept": OPEX})
+
+    restore_hierarchy_backup(db, res["backup_id"])
+    assert _snapshot(db) == before
+
+
+def test_a_new_heading_cannot_group_main_lines():
+    stored = ["us-gaap:Revenues", "us-gaap:CostOfRevenue"]
+    rows = [
+        {"concept": "us-gaap:Revenues"},
+        {"concept": "custom:Group", "parent": "us-gaap:Revenues"},
+        {"concept": "us-gaap:CostOfRevenue", "parent": "custom:Group"},
+    ]
+    assert validate_fix_proposal(stored, rows, {}) == [
+        "new heading custom:Group may only group dimensional members"
+    ]
+
+
+def test_a_member_left_out_never_shares_a_slot():
+    db, _ = _db()
+    concepts = db["normalized_concepts_annual"]
+    concepts.insert_one(
+        {
+            "cik": CIK,
+            "statement_type": "income",
+            "concept": "us-gaap:ProductMember",
+            "parent_concept": REV,
+            "dimension_concept": True,
+            "path": "001",
+            "order_key": "a",
+        }
+    )
+    res = fix_company_statement_hierarchy(
+        db, CIK, "ROST", "annual", "income", apply=True, chat_llm=_Chat(GOOD)
+    )
+    assert res["applied"] is True
+    slots = [(d["path"], d["order_key"]) for d in concepts.find()]
+    assert len({path for path, _ in slots}) == len(slots)
