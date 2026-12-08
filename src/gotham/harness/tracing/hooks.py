@@ -14,6 +14,8 @@ Usage in ``workflow.py``::
 
 from __future__ import annotations
 
+import re
+
 import logging
 import contextvars as _contextvars
 import time
@@ -68,6 +70,22 @@ def get_detail_callback():
 def get_node_callback():
     """Return the current context's node callback, if one is registered."""
     return _NODE_CB.get()
+
+
+_CHATTER_PREFIXES = ("calling ", "tool: ", "finalizing")
+_CHATTER_RX = re.compile(r"^\[(?:llm|timing)\]\s|^\[tool\]\s+step \d+ \u2192")
+
+
+def is_chatter(message: str) -> bool:
+    """A per-call progress line: one LLM call, tool call or timing (D-158).
+
+    Chatter only updates the live status; the progress log keeps milestones.
+    A line carrying a warning (⚠) or failure (✗) is never chatter.
+    """
+    text = str(message or "").strip()
+    if not text or "\u2717" in text or "\u26a0" in text:
+        return False
+    return text.startswith(_CHATTER_PREFIXES) or bool(_CHATTER_RX.match(text))
 
 
 def report_detail(detail: str) -> None:

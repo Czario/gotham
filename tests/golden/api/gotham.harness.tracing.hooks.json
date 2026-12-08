@@ -11,6 +11,10 @@
     "kind": "function",
     "signature": "()"
   },
+  "is_chatter": {
+    "kind": "function",
+    "signature": "(message: 'str') -> 'bool'"
+  },
   "report_call": {
     "kind": "function",
     "signature": "(msg: 'str') -> 'None'"

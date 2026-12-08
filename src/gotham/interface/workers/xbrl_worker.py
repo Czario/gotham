@@ -113,11 +113,23 @@ class WorkerProgressManager(ProgressManager):
         super().__init__(verbose=False, parallel=False)
         self._pub = pub
         self._ticker = ticker
+        self._last_step: str | None = None
 
     def set_status(self, msg: str) -> None:  # type: ignore[override]
+        from gotham.harness.tracing.hooks import is_chatter
+
         clean = msg.strip()
-        if clean:
-            self._pub.publish("step", f"► {clean}", kind="step_start")
+        if not clean:
+            return
+        # Per-call chatter is a transient status for the job header, not a
+        # log line; a repeated milestone is published once (D-158).
+        if is_chatter(clean):
+            self._pub.publish("step", clean, kind="status")
+            return
+        if clean == self._last_step:
+            return
+        self._last_step = clean
+        self._pub.publish("step", f"► {clean}", kind="step_start")
 
     def status(self, msg: str) -> None:  # type: ignore[override]
         clean = msg.strip()

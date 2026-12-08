@@ -13,6 +13,8 @@ plain ``Console`` (headless / tests).
 
 from __future__ import annotations
 
+import os
+
 from typing import Any, Optional
 
 from rich.console import Console
@@ -194,6 +196,14 @@ class RunPresenter:
         # When True, suppress ALL console line printing (stage ▶ / step /
         # chunk / [llm] / [tool]) so only the progress bar + final summary show.
         self.silent_console = False
+        # Per-call [llm]/[timing]/[tool] lines print only when verbose
+        # (AGENT_STEPS=1); milestones, warnings and errors always do (D-158).
+        self.verbose = os.getenv("AGENT_STEPS", "0").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+            "on",
+        }
 
     # ── binding ────────────────────────────────────────────────────────
     def bind(self, progress: Any, task: Any, label: Optional[str] = None) -> None:
@@ -343,6 +353,11 @@ class RunPresenter:
             self.llm_calls += 1
         if self.quiet or self.silent_console:
             return
+        if not self.verbose:
+            from gotham.harness.tracing.hooks import is_chatter
+
+            if is_chatter(msg):
+                return
         esc_msg = _escape(msg)
         if is_llm:
             self._print(f"[dim]{self.name}[/][bold yellow]{esc_msg}[/]")

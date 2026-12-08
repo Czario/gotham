@@ -107,6 +107,8 @@ def make_call_callback(
     ``kind="call"``.
     """
 
+    from gotham.harness.tracing.hooks import is_chatter
+
     def _callback(msg: str) -> None:
         stripped = msg.strip()
         if not stripped:
@@ -122,6 +124,9 @@ def make_call_callback(
             kind = "call"
         if is_llm and "\u2192 calling llm" in stripped:
             llm_call_count[0] += 1
+        # Per-call chatter is a transient status, not a log line (D-158).
+        if is_chatter(stripped):
+            kind = "status"
         pub.publish("call", stripped, kind=kind)
         logger.info("[%s]  %s", ticker, stripped)
 

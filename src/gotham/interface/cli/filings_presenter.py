@@ -812,8 +812,11 @@ class StepPresenter:
         self.write(title + "─" * max(4, 78 - len(title)))
 
     def call_callback(self, message: str) -> None:
+        from gotham.harness.tracing.hooks import is_chatter
+
         text = str(message or "").rstrip()
-        if text:
+        # Per-call LLM/tool/timing lines only in detailed mode (-v, D-158).
+        if text and (self.detailed or not is_chatter(text)):
             self.write(text)
 
     def detail_callback(self, detail: str) -> None:

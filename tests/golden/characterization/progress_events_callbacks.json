@@ -31,7 +31,7 @@
       {
         "elapsed_ms": null,
         "event": "worker_progress",
-        "kind": "call_llm",
+        "kind": "status",
         "load_request_id": null,
         "message": "[llm]  chunk 1/1  \u2192 calling llm  (deepseek)",
         "node": "call",
