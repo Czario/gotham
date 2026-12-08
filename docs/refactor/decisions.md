@@ -2677,3 +2677,8 @@ Replay mode runs golden transcripts through the real harness (deterministic);
 **D-9. No source code changed in this phase.** Only tests, test config,
 dev dependencies (pytest-cov, mongomock, fakeredis, testcontainers),
 `pyproject.toml` coverage config, `.gitignore`, `Makefile` and docs.
+
+**D-146. Cash flow stores quarterly values only.** Q2/Q3 10-Q year-to-date
+contexts are accepted by the SEC HTML gate, never stored as the quarter, and
+de-accumulated to 3-month values. Lines sharing a label (or labelled "Other")
+are never matched by label.

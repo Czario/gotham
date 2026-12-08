@@ -867,3 +867,10 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 4. Record real-provider cassettes and run `make eval-live` to get a model baseline.
 5. TODO: browser E2E for the SEC sign verifier (`requires_browser`) is not written yet.
 6. Fix the H-severity bugs first: KB-5, KB-8, KB-9, KB-10, KB-4.
+
+## Cash flow fixes (2026-12-08)
+
+- Q2/Q3 values no longer withheld; `--latest` loads prior quarters first (D-146).
+- Same-label lines are no longer merged. AAPL FY2026: 26 concepts per quarter.
+- `make check`: OK (2693 passed, 3 skipped; integration 54; e2e 19).
+- Open: cash balance rows, concepts first reported mid-year, dimensional facts.
