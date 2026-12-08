@@ -882,3 +882,13 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 - Checked live on AAPL with the agent working and with it forced to fail.
 - `--fix-hierarchy --apply` now repairs default placements (it may add group
   headings for segment members; restore removes them). Checked live on AAPL.
+- Renamed "restated" to "revised" and migrated stored fields (D-149).
+- Revisions: pass after each load, Q4 and earnings keep the reason, reclassification needs the line (D-150).
+- Revisions: keep known reasons and admin edits; FORMAL_RESTATEMENT name restored (D-151).
+- Revisions: recast categories, amendment, 4.02 window and sign rules (D-152).
+- Revisions: split-adjusted EPS kept as STOCK_SPLIT revisions (D-153).
+- Filings stored compressed only (D-154).
+- 8-K/6-K documents stored compressed for audit (D-155).
+- Every stored value has its filing stored; audit opens the document holding the value (D-156).
+- Manual trigger: --latest or complete-history load for 10-K/10-Q (D-157).
+- Clean progress logs: per-call chatter moved to the live status (D-158).

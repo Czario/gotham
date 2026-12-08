@@ -2695,3 +2695,88 @@ hierarchy agent does not place, or places in a taken slot, gets the next free
 slot under its parent (else at the root) and `default_placement: true`. A failed
 hierarchy agent no longer blocks the statement. Existing stored rows are not
 changed.
+
+**D-149. "Restated" is now "revised"** (owner). Code, stored fields, the
+API `basis` value and the four apps use "revised". `restatement_type` became
+`revision_source` because `revision_type` already exists. Old CLI flags and
+`RESTATEMENT_LLM_VERIFY` are still accepted. Patterns that match SEC filing
+text and XBRL names keep "restate". Stored data is migrated with
+`interface/scripts/normalization/rename_restated_fields.py`.
+
+**D-150. Every revision keeps a reason** (owner). A normal load ends with
+the revised-value pass per company, since a newest-first load sees no stored
+prior year for comparatives; `--no-revised`, `--latest`, one fiscal year or
+quarter, `--dry-run` and `--guidance-only` skip it. A derived Q4 takes the
+reason of its revised input. A rebuilt `revised_info` for the same revision
+keeps the stored reason (an 8-K write used to drop it). The generic
+"amounts were reclassified" sentence is a reason only when it names the line.
+
+**D-151. A known reason is kept; formal restatement keeps its name**
+(owner). A revision that already has a reason, or any admin edit, is not
+classified again; only a new revision is. The Big-R category is
+`FORMAL_RESTATEMENT` again ("Formal Restatement" in both apps), since
+restatement is the accounting term for it.
+
+**D-152. More revision reasons, fewer false ones** (owner). New categories:
+`DISCONTINUED_OPERATIONS`, `ACCOUNTING_CHANGE`, `SEGMENT_RECAST` and
+`STOCK_SPLIT` (split only for share or per-share lines that changed by a whole
+ratio). A 10-K/A that does not say why is an unconfirmed change, not a formal
+restatement. The 8-K Item 4.02 window takes the original date from SEC
+accession dates and falls back to the period end. A comparative column with
+the other sign keeps the stored sign; only its size can revise.
+
+**D-153. Split-adjusted per-share values are revisions** (owner). A later
+filing that reports a prior per-share value changed by a split ratio is kept
+as a revision (category `STOCK_SPLIT`, original kept as reported), so a
+per-share series stays on one basis with its share counts. Before, the change
+was dropped as an artifact. Only sign flips of equal size are artifacts now. Split wording covers
+forward and reverse splits in words or digits, share consolidation and
+subdivision, bonus issues and ADS ratio changes; per-ADS values count as
+per-share. Mixed-form loads (`8k-10k-10q`, `20f-6k`) also end with the
+revised-value pass.
+
+**D-154. Filings are stored compressed only** (owner). The downloader writes
+`<ticker>/<accession>.html.gz` and never a `.htm`; a stored filing is not
+downloaded again; an old `.htm` is compressed and removed. Lookups prefer the
+`.gz`. Readers in gotham, admin_backend and backend_true_grids already read it.
+
+**D-155. Every SEC document read is kept for audit** (owner). Besides the XBRL
+filings, the 8-K/6-K earnings path stores each SEC document it reads (main
+document and exhibits such as EX-99.1) compressed as
+`<TICKER>/<accession>__<document>.html.gz`, reads a stored copy instead of
+downloading it again, and never overwrites one. Non-SEC investor-relations
+pages are not stored. Nothing is stored with `SEC_NO_DOWNLOAD_HTML`.
+
+**D-156. Every stored value has its filing stored** (owner). After each
+company load (CLI XBRL, mixed and earnings runs, and both workers) every
+accession the company's values cite is collected: the value's own,
+`as_reported`, each revision and `revised_by_accession`, from annual,
+quarterly and guidance values. Any filing not stored yet is fetched: an
+8-K/6-K stores its EX-99 exhibits, other forms (or an 8-K without exhibits)
+the primary document. This covers every write path at once (comparatives,
+derived Q4, revisions, earnings, guidance) because it reads what was saved,
+not what the run fetched. Filings that still cannot be stored are printed
+and logged, never fail the load. `interface/scripts/store_value_filings.py`
+does the same for values already stored (`--apply` to download). The audit
+services (admin_backend, backend_true_grids) read the ticker folder first,
+match files whose name starts with the accession, and open the stored
+document that holds the value, else the primary filing.
+
+**D-157. Manual 10-K/10-Q trigger chooses its load scope** (owner). The admin
+"Manual Filing Trigger" sends `latest`: true is the CLI's `--latest` (most
+recent filing only), false loads every filing since 2010 like the CLI without
+`--latest` and then runs the revised-value pass (D-150). Absent, the worker
+keeps its old rule: latest unless a fiscal year is given. A fiscal year or a
+filing URL already selects the filings, so the form sends no scope then, and
+8-K/6-K jobs ignore it.
+
+**D-158. Progress logs show milestones, not per-call chatter** (owner).
+`is_chatter()` (harness/tracing/hooks) marks a line that reports one LLM
+call, tool call or timing ("calling deepseek...", "tool: read_lines",
+"[llm] ... → calling llm", "[timing] ...", "[tool] step N → ..."). Such lines
+only update the live status: the CLI's status line, and in the workers a new
+`status` event kind that the admin UI shows in the job header but not in the
+log. The XBRL worker also drops a milestone repeated back to back. Lines with
+⚠ or ✗ are never chatter. The CLI prints chatter again with `-v` /
+`AGENT_STEPS=1`, and the run log file keeps every line. LLM calls are still
+counted.
