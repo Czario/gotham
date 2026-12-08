@@ -11,11 +11,45 @@ from gotham.interface.cli.progress_ui import (
 )
 from gotham.interface.cli.scraper_base import logger
 from gotham.interface.cli.cli_app import build_scraper_app
+from gotham.interface.cli.cli_runs import (
+    collect_revised_after_load,
+    store_value_filings_after_load,
+)
 from gotham.interface.cli.cli_earnings import (
     _dispatch_earnings_cli,
     _run_mode_label,
     _safe_get_report_db,
 )
+
+
+def load_xbrl_forms(
+    args: argparse.Namespace,
+    cik: str,
+    label: str,
+    xbrl_forms: List[str],
+    **build_kwargs: Any,
+) -> None:
+    """Load one company's XBRL forms, then collect its revised values (D-153)."""
+    app = build_scraper_app(args, latest=False, target_forms=xbrl_forms, **build_kwargs)
+    if not app.setup_database():
+        return
+    res = app.process_multiple_companies([cik], resume=True)
+    entry = res.get(cik) if isinstance(res, dict) else None
+    ok = (
+        bool(entry.get("success", False)) and not entry.get("failed", 0)
+        if isinstance(entry, dict)
+        else bool(entry)
+    )
+    if ok:
+        collect_revised_after_load(args, app, cik, label)
+    store_value_filings_after_load(
+        getattr(app, "db", None),
+        getattr(app, "sec_client", None),
+        cik,
+        label,
+        dry_run=bool(args.dry_run),
+    )
+    app.cleanup()
 
 
 def _run_mixed_forms_cli(
@@ -170,18 +204,16 @@ def _run_mixed_forms_cli(
         def _run_xbrl_pass() -> None:
             if not xbrl_forms:
                 return
-            app = build_scraper_app(
+            load_xbrl_forms(
                 args,
+                cik,
+                label,
+                xbrl_forms,
                 fiscal_quarter=fiscal_quarter,
                 target_statement=target_statement,
                 html_download_path=html_download_path,
                 progress=progress,
-                latest=False,
-                target_forms=xbrl_forms,
             )
-            if app.setup_database():
-                app.process_multiple_companies([cik], resume=True)
-                app.cleanup()
 
         def _run_earnings_pass() -> None:
             if not earnings_forms:

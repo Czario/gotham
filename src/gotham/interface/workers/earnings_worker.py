@@ -524,6 +524,18 @@ def _process_payload(
             logger.debug(
                 "Post-save company profile refresh skipped for %s: %s", ticker, exc
             )
+        # Keep the filing behind every value the company has, for audit (D-156).
+        try:
+            from gotham.infrastructure.documents.value_filings import (
+                ensure_value_filings,
+            )
+            from gotham.infrastructure.sec.submissions import SECAPIClient
+
+            ensure_value_filings(
+                report_db, SECAPIClient(database=report_db), cik, ticker
+            )
+        except Exception as exc:  # noqa: BLE001 - the filing is already saved
+            logger.warning("Storing cited filings failed for %s: %s", ticker, exc)
         # Use the exact canonical period context produced by the period agent.
         # Do not re-query the latest database row: another job could win that
         # race and relabel this filing with a different period.

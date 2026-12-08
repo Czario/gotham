@@ -83,7 +83,11 @@ def run_earnings_only(
         _elapsed = _time.perf_counter() - _t0
         if _e_db is not None and _e_targets and not args.dry_run:
             _e_finished = datetime.now(_tz.utc)
+            from gotham.infrastructure.sec.submissions import SECAPIClient
+
+            _e_sec = SECAPIClient(database=_e_db)
             for cik, lbl in _e_targets:
+                store_value_filings_after_load(_e_db, _e_sec, cik, lbl)
                 if not args.guidance_only:
                     try:
                         from gotham.application.company_profile.agent import (
@@ -136,6 +140,68 @@ def run_earnings_only(
         return
     finally:
         run_log.close()
+
+
+def collect_revised_after_load(
+    args: argparse.Namespace, app: Any, cik: str, ticker: str
+) -> None:
+    """Collect revised values after a company load (D-150).
+
+    A load goes newest year first, and comparative columns only update years
+    already stored, so a fresh multi-year load records no revisions. This pass
+    scans the same filings oldest first and writes only genuine revisions.
+    Skipped where it cannot add anything: ``--no-revised``, ``--latest`` (the
+    prior years are already stored), one fiscal year or quarter, ``--dry-run``
+    and ``--guidance-only``.
+    """
+    if (
+        args.no_revised
+        or args.latest
+        or args.fiscal_year
+        or args.fiscal_quarter
+        or args.dry_run
+        or args.guidance_only
+    ):
+        return
+    from gotham.application.normalization.revisions import backfill
+
+    try:
+        res = backfill.backfill_revised_values_for_company(app, cik, ticker=ticker)
+    except Exception as exc:  # noqa: BLE001 - the load itself already succeeded
+        logger.warning("Revised-value pass failed for %s: %s", ticker, exc)
+        return
+    count = res.get("revised_count", 0)
+    if count:
+        print(f"  ↻ {ticker}: {count} revised value(s) recorded")
+
+
+def store_value_filings_after_load(
+    db: Any, sec_client: Any, cik: str, label: str, *, dry_run: bool = False
+) -> dict[str, Any]:
+    """Store the filing behind every value the company has (D-156).
+
+    Covers every write path at once (XBRL, comparatives, derived Q4,
+    revisions, earnings, guidance), because it reads the accessions the
+    stored values cite rather than the filings this run fetched.
+    """
+    if dry_run or db is None or sec_client is None:
+        return {}
+    from gotham.infrastructure.documents.value_filings import ensure_value_filings
+
+    try:
+        ticker = sec_client.get_ticker_from_cik(cik) or label
+        res = ensure_value_filings(db, sec_client, cik, ticker)
+    except Exception as exc:  # noqa: BLE001 - the load itself already succeeded
+        logger.warning("Storing cited filings failed for %s: %s", label, exc)
+        return {}
+    if res.get("stored"):
+        print(f"  ⤓ {label}: {res['stored']} cited filing(s) stored for audit")
+    if res.get("missing"):
+        print(
+            f"  ⚠ {label}: {len(res['missing'])} cited filing(s) could not be "
+            f"stored: {', '.join(res['missing'][:5])}"
+        )
+    return res
 
 
 def run_xbrl(
@@ -212,6 +278,15 @@ def run_xbrl(
                     lbl,
                     _prof_exc,
                 )
+        if _ok:
+            collect_revised_after_load(args, app, cik, lbl)
+        store_value_filings_after_load(
+            getattr(app, "db", None),
+            getattr(app, "sec_client", None),
+            cik,
+            lbl,
+            dry_run=bool(args.dry_run),
+        )
         _snap_after = snapshot_company_state(
             _report_db,
             cik,

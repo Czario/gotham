@@ -365,6 +365,21 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
         else f"{int(elapsed_s // 60)}m {elapsed_s % 60:.0f}s"
     )
 
+    # Keep the filing behind every value the company has, for audit (D-156).
+    try:
+        from gotham.infrastructure.documents.value_filings import (
+            ensure_value_filings,
+        )
+
+        ensure_value_filings(
+            app.db,
+            app.sec_client,
+            cik,
+            app.sec_client.get_ticker_from_cik(cik) or ticker or cik,
+        )
+    except Exception as exc:  # noqa: BLE001 - the filing itself already processed
+        logger.warning("Storing cited filings failed for %s: %s", cik, exc)
+
     # Persist structured run summary into normalize_data.gotham_run_reports
     try:
         snap_after = snapshot_company_state(
