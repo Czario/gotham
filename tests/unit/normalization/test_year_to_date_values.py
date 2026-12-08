@@ -33,4 +33,10 @@ def test_value_writers_skip_year_to_date_totals():
     filing = SimpleNamespace(form_type="10-Q")
 
     assert service._create_value_record("id", statement, filing, {}, 1.0) is None
-    assert service._create_dimensional_value_record("id", statement, filing, {}) is None
+    segment = {
+        "sec_html_sign": {"fact_id": "f", "ytd": True}
+    }  # no value: nothing to do
+    assert (
+        service._create_dimensional_value_record("id", statement, filing, segment)
+        is None
+    )

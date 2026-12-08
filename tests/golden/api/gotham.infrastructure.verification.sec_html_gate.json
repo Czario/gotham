@@ -13,6 +13,8 @@
     "init": "(html: 'str | None', *, cik: 'str | None' = None, accession_number: 'str | None' = None)",
     "kind": "class",
     "methods": {
+      "is_instant": "(self, context_id: 'str') -> 'bool'",
+      "is_year_to_date": "(self, context_id: 'str') -> 'bool'",
       "verify": "(self, *, fact_id: 'str', context_id: 'str', concept: 'str', value: 'float', reporting_period: 'dict[str, Any] | None' = None, form_type: 'str | None' = None, statement_type: 'str | None' = None, dimensions: 'dict[str, Any] | None' = None) -> 'VerifiedSign'",
       "verify_rendered_table_cell": "(self, *, label: 'str', value: 'float', concept: 'str' = '', unit: 'str' = 'USD', reporting_period: 'dict[str, Any] | None' = None, table_id: 'int | None' = None) -> 'VerifiedSign'",
       "verify_unique": "(self, *, concept: 'str', value: 'float', reporting_period: 'dict[str, Any]', form_type: 'str', statement_type: 'str', dimensions: 'dict[str, Any]') -> 'VerifiedSign'"

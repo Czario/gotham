@@ -868,6 +868,10 @@ class VerifiedSign:
 
 
 # length of a year-to-date cash flow period in a Q2 / Q3 10-Q
+_BALANCE_SUFFIX = re.compile(
+    r"(,| at)\s*(the )?(beginning|ending|end)( balances?| of (the )?(period|year))$",
+    re.IGNORECASE,
+)
 _YTD_DAYS = {2: (165, 200), 3: (255, 295)}
 
 
@@ -1100,6 +1104,25 @@ class SecHtmlSignVerifier:
         signed = -abs(float(value)) if negative else abs(float(value))
         return VerifiedSign(signed, str(fact_id), str(context_id), str(concept), text)
 
+    def is_instant(self, context_id: str) -> bool:
+        """True when the context is a single date rather than a duration."""
+        return any(
+            c.find("xbrli:instant") is not None
+            for c in self._contexts.get(context_id, [])
+        )
+
+    def is_year_to_date(self, context_id: str) -> bool:
+        """True when the context's duration is longer than one quarter."""
+        for context in self._contexts.get(context_id, []):
+            start = context.find("xbrli:startdate")
+            end = context.find("xbrli:enddate")
+            if start is not None and end is not None:
+                days = date.fromisoformat(
+                    end.get_text(strip=True)[:10]
+                ) - date.fromisoformat(start.get_text(strip=True)[:10])
+                return days.days > 116
+        return False
+
     def _verify_context(
         self,
         context_id: str,
@@ -1161,7 +1184,7 @@ class SecHtmlSignVerifier:
                 low, high = _YTD_DAYS.get(period.get("ytd_quarter") or 0, (1, 0))
                 if not low <= days <= high:
                     raise SignVerificationError("context is not a quarterly duration")
-        elif statement_type in {"income", "cashflow"}:
+        elif statement_type == "income":
             raise SignVerificationError(
                 "instant context does not match a duration statement"
             )
@@ -1606,12 +1629,23 @@ def verify_statement_bundle(
             withheld.append({"concept": concept, "reason": str(exc)})
             return False
         item["value"] = match.value
-        item["sec_html_sign"] = {
+        sign: dict[str, Any] = {
             "fact_id": match.fact_id,
             "context_id": match.context_id,
             "concept": match.concept,
             "displayed_text": match.displayed_text,
         }
+        item["sec_html_sign"] = sign
+        if getattr(bundle, "statement_type", None) == "cashflow":
+            instant = getattr(verifier, "is_instant", None)
+            if instant and instant(match.context_id):
+                sign["instant"] = True
+                # the filing lists the tag twice and may name either row first
+                if item.get("label"):
+                    item["label"] = _BALANCE_SUFFIX.sub("", item["label"])
+            year_to_date = getattr(verifier, "is_year_to_date", None)
+            if year_to_date and year_to_date(match.context_id):
+                sign["ytd"] = True
         verified_values[match.fact_id] = match.value
         return True
 

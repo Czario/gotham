@@ -1,0 +1,155 @@
+"""Cash flow lines a quarter has that no filing reports for it (D-147).
+
+* beginning cash balance = ending balance - the quarter's change in cash
+* free cash flow = operating cash flow - capital spending
+
+Both are computed from the quarter's stored values and written only with a
+verified derivation of those inputs.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any, Optional
+
+from gotham.domain.statements.derivation import derivation, evidence_of, is_balance
+
+BEGINNING_BALANCE = (
+    "custom:CashCashEquivalentsAndRestrictedCashAndCashEquivalentsBeginningBalances"
+)
+FREE_CASH_FLOW = "system:FreeCashFlow"
+_OPERATING = (
+    "us-gaap:NetCashProvidedByUsedInOperatingActivities",
+    "us-gaap:NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
+)
+_CAPEX = (
+    "us-gaap:PaymentsToAcquirePropertyPlantAndEquipment",
+    "us-gaap:PaymentsToAcquireProductiveAssets",
+)
+
+
+def _first(rows: dict[str, tuple], names: tuple[str, ...]) -> Optional[tuple]:
+    return next((rows[n] for n in names if n in rows), None)
+
+
+def _input(role: str, row: dict) -> dict[str, Any]:
+    return {"role": role, "value": row["value"], "evidence": evidence_of(row)}
+
+
+def add_cash_flow_lines(
+    values: Any, concepts: Any, cik: str, fiscal_year: int, quarter: Optional[int]
+) -> None:
+    """Write the beginning balance and free cash flow of one stored quarter."""
+    if quarter not in (1, 2, 3, 4):
+        return
+    period = {
+        "cik": cik,
+        "statement_type": "cashflow",
+        "reporting_period.fiscal_year": fiscal_year,
+        "reporting_period.quarter": quarter,
+        "dimension_value": {"$ne": True},
+    }
+    stored = list(values.find(period))
+    docs = {
+        d["_id"]: d
+        for d in concepts.find({"_id": {"$in": [v["concept_id"] for v in stored]}})
+    }
+    rows = {
+        docs[v["concept_id"]]["concept"]: (v, docs[v["concept_id"]])
+        for v in stored
+        if v["concept_id"] in docs and isinstance(v.get("value"), (int, float))
+    }
+
+    ending = next(
+        (
+            pair
+            for name, pair in rows.items()
+            if name.startswith("us-gaap:Cash") and is_balance(evidence_of(pair[0]))
+        ),
+        None,
+    )
+    change = next(
+        (
+            pair
+            for name, pair in rows.items()
+            if name.startswith("us-gaap:Cash") and "PeriodIncreaseDecrease" in name
+        ),
+        None,
+    )
+    if ending and change:
+        label = f"{ending[1].get('label') or 'Cash'}, beginning balances"
+        _store(
+            values,
+            concepts,
+            (BEGINNING_BALANCE, label, ending[1], ending[1].get("path")),
+            ending[0],
+            ending[0]["value"] - change[0]["value"],
+            derivation(
+                "beginning_balance",
+                [_input("ending", ending[0]), _input("change", change[0])],
+            ),
+        )
+
+    operating, capex = _first(rows, _OPERATING), _first(rows, _CAPEX)
+    if operating and capex:
+        _store(
+            values,
+            concepts,
+            (FREE_CASH_FLOW, "Free Cash Flow", operating[1], "005.001"),
+            operating[0],
+            operating[0]["value"] - abs(capex[0]["value"]),
+            derivation(
+                "free_cash_flow",
+                [_input("operating", operating[0]), _input("capex", capex[0])],
+            ),
+        )
+
+
+def _store(
+    values: Any,
+    concepts: Any,
+    line: tuple[str, str, dict, Optional[str]],
+    source: dict,
+    value: float,
+    derived: Optional[dict],
+) -> None:
+    if derived is None:
+        return
+    name, label, anchor, path = line
+    key = {
+        "cik": source["cik"],
+        "statement_type": "cashflow",
+        "concept": name,
+        "dimension_concept": False,
+    }
+    doc = concepts.find_one(key)
+    if doc is None:
+        skipped = {"_id", "aliases", "canonical_concept", "parent_concept_id"}
+        new = {k: v for k, v in anchor.items() if k not in skipped}
+        new.update(key, label=label, path=path, abstract=False)
+        concept_id = concepts.insert_one(new).inserted_id
+    else:
+        concept_id = doc["_id"]
+    period = source.get("reporting_period") or {}
+    values.update_one(
+        {
+            "cik": source["cik"],
+            "concept_id": concept_id,
+            "reporting_period.fiscal_year": period.get("fiscal_year"),
+            "reporting_period.quarter": period.get("quarter"),
+        },
+        {
+            "$set": {
+                "value": value,
+                "derived": derived,
+                "calculated": True,
+                "statement_type": "cashflow",
+                "form_type": source.get("form_type"),
+                "accession_number": source.get("accession_number"),
+                "reporting_period": period,
+                "dimension_value": False,
+            },
+            "$setOnInsert": {"created_at": datetime.now(timezone.utc)},
+        },
+        upsert=True,
+    )

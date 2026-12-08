@@ -10,7 +10,12 @@ Evidence of one input is either
 
 * ``{"fact_id": ...}``: the input carries ``sec_html_sign`` (it matched a
   filing cell), or
-* ``{"derived": {...}}``: the input is itself a verified derivation.
+* ``{"derived": {...}}``: the input is itself a verified derivation, or
+* ``{"not_reported": True}``: a loaded filing for that quarter has no such
+  line, so it counts as zero.
+
+``instant`` on a ``fact_id`` evidence marks a balance on a date: it is never
+subtracted.
 
 Anything else, including an input with no evidence, makes the derived value
 unverified, and it is withheld.
@@ -27,7 +32,10 @@ def evidence_of(doc: Mapping[str, Any] | None) -> Optional[dict[str, Any]]:
         return None
     sign = doc.get("sec_html_sign")
     if isinstance(sign, Mapping) and sign.get("fact_id"):
-        return {"fact_id": str(sign["fact_id"])}
+        evidence: dict[str, Any] = {"fact_id": str(sign["fact_id"])}
+        if sign.get("instant"):
+            evidence["instant"] = True
+        return evidence
     derived = doc.get("derived")
     if is_verified_derivation(derived):
         return {"derived": dict(derived)}  # type: ignore[arg-type]
@@ -37,7 +45,7 @@ def evidence_of(doc: Mapping[str, Any] | None) -> Optional[dict[str, Any]]:
 def _evidence_ok(evidence: Any) -> bool:
     if not isinstance(evidence, Mapping):
         return False
-    if evidence.get("fact_id"):
+    if evidence.get("fact_id") or evidence.get("not_reported"):
         return True
     return is_verified_derivation(evidence.get("derived"))
 
@@ -66,3 +74,19 @@ def derivation(
     listed = [dict(i) for i in inputs]
     record = {"method": method, "inputs": listed}
     return record if is_verified_derivation(record) else None
+
+
+NOT_REPORTED: Mapping[str, Any] = {"not_reported": True}
+
+
+def is_balance(evidence: Any) -> bool:
+    """True when *evidence* is of a balance on a date, not an amount for a period."""
+    if not isinstance(evidence, Mapping):
+        return False
+    if evidence.get("instant"):
+        return True
+    derived = evidence.get("derived")
+    carried = ("as_reported", "annual_balance")
+    if not isinstance(derived, Mapping) or derived.get("method") not in carried:
+        return False
+    return any(is_balance(i.get("evidence")) for i in derived.get("inputs") or [])

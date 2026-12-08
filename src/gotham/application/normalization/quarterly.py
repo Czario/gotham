@@ -23,9 +23,12 @@ from collections import defaultdict
 from bson import ObjectId
 
 from gotham.domain.earnings.deaccumulate import quarter_from_ytd
+from gotham.application.xbrl_ingest.cash_flow_lines import add_cash_flow_lines
 from gotham.domain.statements.derivation import (
+    NOT_REPORTED,
     derivation,
     evidence_of,
+    is_balance,
     is_verified_derivation,
 )
 from gotham.domain.periods.fiscal import ANNUAL_REPORT_FORMS, is_annual_form
@@ -746,6 +749,15 @@ class PeriodBasedFinancialCalculationService:
                     continue
                 self._save_period_data(period, is_calculated=True)
 
+            for period in individual_periods:
+                add_cash_flow_lines(
+                    self.quarterly_value_repo.collection,
+                    self.quarterly_concept_repo.collection,
+                    company_cik,
+                    fiscal_year,
+                    (period.reporting_period or {}).get("quarter"),
+                )
+
         self._memory_filing_map = {}
 
     def _process_income_from_memory(
@@ -1151,6 +1163,20 @@ class PeriodBasedFinancialCalculationService:
         q2_ev: Dict[str, Optional[Dict[str, Any]]] = {}
         q2_cum_inputs: Dict[str, List[Dict[str, Any]]] = {}
 
+        def prior_input(
+            role: str,
+            period: PeriodData,
+            values: Dict[str, float],
+            evidence: Dict[str, Optional[Dict[str, Any]]],
+            base: str,
+            quarter: int,
+        ) -> Dict[str, Any]:
+            if base in values:
+                return _input(
+                    role, period, values[base], evidence.get(base), quarter=quarter
+                )
+            return _input(role, period, 0.0, dict(NOT_REPORTED), quarter=quarter)
+
         for i, period in enumerate(sorted_periods):
             quarter_num = (
                 int(period.reporting_period["quarter"])
@@ -1189,6 +1215,10 @@ class PeriodBasedFinancialCalculationService:
                 out_ev: Dict[str, Optional[Dict[str, Any]]] = {}
                 for value_key, raw_val in period.values.items():
                     base_concept = self._get_base_concept(value_key)
+                    if is_balance(_ev(period, value_key)):
+                        individual_values[value_key] = raw_val
+                        out_ev[value_key] = _ev(period, value_key)
+                        continue
                     is_val_calc = (
                         period.calculated_keys.get(value_key, period.is_calculated)
                         if period.calculated_keys is not None
@@ -1204,12 +1234,8 @@ class PeriodBasedFinancialCalculationService:
                                 q1_individual.get(base_concept, 0.0) + ind_val
                             )
                             q2_cum_inputs[base_concept] = [
-                                _input(
-                                    "q1",
-                                    period,
-                                    q1_individual.get(base_concept),
-                                    q1_ev.get(base_concept),
-                                    quarter=1,
+                                prior_input(
+                                    "q1", period, q1_individual, q1_ev, base_concept, 1
                                 ),
                                 _input("q2", period, ind_val, q2_ev[base_concept]),
                             ]
@@ -1231,12 +1257,13 @@ class PeriodBasedFinancialCalculationService:
                                     "quarter_from_ytd",
                                     [
                                         ytd_input,
-                                        _input(
+                                        prior_input(
                                             "q1",
                                             period,
-                                            q1_individual.get(base_concept),
-                                            q1_ev.get(base_concept),
-                                            quarter=1,
+                                            q1_individual,
+                                            q1_ev,
+                                            base_concept,
+                                            1,
                                         ),
                                     ],
                                 )
@@ -1275,6 +1302,10 @@ class PeriodBasedFinancialCalculationService:
                 out_ev = {}
                 for value_key, raw_val in period.values.items():
                     base_concept = self._get_base_concept(value_key)
+                    if is_balance(_ev(period, value_key)):
+                        individual_values[value_key] = raw_val
+                        out_ev[value_key] = _ev(period, value_key)
+                        continue
                     is_val_calc = (
                         period.calculated_keys.get(value_key, period.is_calculated)
                         if period.calculated_keys is not None
@@ -1305,19 +1336,21 @@ class PeriodBasedFinancialCalculationService:
                                     "quarter_from_ytd",
                                     [
                                         ytd_input,
-                                        _input(
+                                        prior_input(
                                             "q1",
                                             period,
-                                            q1_individual.get(base_concept),
-                                            q1_ev.get(base_concept),
-                                            quarter=1,
+                                            q1_individual,
+                                            q1_ev,
+                                            base_concept,
+                                            1,
                                         ),
-                                        _input(
+                                        prior_input(
                                             "q2",
                                             period,
-                                            q2_individual.get(base_concept),
-                                            q2_ev.get(base_concept),
-                                            quarter=2,
+                                            q2_individual,
+                                            q2_ev,
+                                            base_concept,
+                                            2,
                                         ),
                                     ],
                                 )

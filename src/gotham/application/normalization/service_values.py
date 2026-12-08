@@ -15,7 +15,9 @@ from gotham.application.normalization.service_base import (
     _is_annual_form_type,
     logger,
 )
+from gotham.domain.earnings.deaccumulate import quarter_from_ytd
 from gotham.domain.periods.fiscal import cumulative_cashflow_quarter
+from gotham.domain.statements.derivation import NOT_REPORTED, derivation, evidence_of
 from gotham.domain.concepts.row_identity import (
     is_polluted_path,
 )
@@ -46,8 +48,12 @@ class ValueWriteMixin(ServiceMixinBase):
         Preserves immutable ``as_reported`` provenance and chronological ``revisions[]``
         while keeping ``value`` at the latest authoritative (restated) figure.
         """
-        if not is_comparative and cumulative_cashflow_quarter(
-            statement.statement_type, filing.form_type, statement.reporting_period
+        if (
+            not is_comparative
+            and not (item.get("sec_html_sign") or {}).get("instant")
+            and cumulative_cashflow_quarter(
+                statement.statement_type, filing.form_type, statement.reporting_period
+            )
         ):
             return None  # year-to-date: the quarterly step stores the quarter
         from gotham.application.normalization.restatements.revision_tracker import (
@@ -424,9 +430,19 @@ class ValueWriteMixin(ServiceMixinBase):
         Create or revision-merge a dimensional value record with duplicate prevention
         and Original vs. Restated tracking.
         """
-        if not is_comparative and cumulative_cashflow_quarter(
+        ytd_quarter = cumulative_cashflow_quarter(
             statement.statement_type, filing.form_type, statement.reporting_period
+        )
+        # a segment note may give the quarter itself; only a year-to-date
+        # figure is reduced by the earlier quarters
+        if (
+            not is_comparative
+            and ytd_quarter
+            and (dimension_data.get("sec_html_sign") or {}).get("ytd")
         ):
+            self._store_dimensional_quarter(
+                dimensional_concept_id, statement, filing, dimension_data, ytd_quarter
+            )
             return None
         from gotham.application.normalization.restatements.revision_tracker import (
             merge_value_observation,
@@ -752,3 +768,70 @@ class ValueWriteMixin(ServiceMixinBase):
                 clean_reporting_period.get("period_date", "unknown"),
                 filing.accession_number,
             )
+
+    def _store_dimensional_quarter(
+        self,
+        concept_id: ObjectId,
+        statement,
+        filing,
+        dimension_data: dict,
+        quarter: int,
+    ) -> None:
+        """Store a segment's 3-month value: year to date less the stored quarters.
+
+        Nothing is written unless every earlier quarter's cash flow is stored; a
+        segment absent from a stored quarter counts as zero there.
+        """
+        evidence = evidence_of(dimension_data)
+        ytd = dimension_data.get("value")
+        if ytd is None or evidence is None:
+            return
+        values = self._get_value_repo_by_form_type(filing.form_type).collection
+        period = statement.reporting_period or {}
+        base = {
+            "cik": statement.company_cik,
+            "reporting_period.fiscal_year": period.get("fiscal_year"),
+        }
+        inputs = [{"role": f"q{quarter}_ytd", "value": ytd, "evidence": evidence}]
+        prior = []
+        for q in range(1, quarter):
+            in_quarter = {**base, "reporting_period.quarter": q}
+            loaded = values.find_one(
+                {**in_quarter, "statement_type": statement.statement_type}
+            )
+            if loaded is None:
+                return
+            row = values.find_one({**in_quarter, "concept_id": concept_id})
+            prior.append(row["value"] if row else 0.0)
+            inputs.append(
+                {
+                    "role": f"q{q}",
+                    "quarter": q,
+                    "value": prior[-1],
+                    "evidence": evidence_of(row) if row else dict(NOT_REPORTED),
+                }
+            )
+        derived = derivation("quarter_from_ytd", inputs)
+        if derived is None:
+            return
+        values.update_one(
+            {**base, "reporting_period.quarter": quarter, "concept_id": concept_id},
+            {
+                "$set": {
+                    "value": quarter_from_ytd(ytd, prior),
+                    "derived": derived,
+                    "calculated": True,
+                    "statement_type": statement.statement_type,
+                    "form_type": filing.form_type,
+                    "accession_number": filing.accession_number,
+                    "dimension_value": True,
+                    "reporting_period": {
+                        k: period[k]
+                        for k in ("end_date", "period_date", "fiscal_year", "quarter")
+                        if k in period
+                    },
+                },
+                "$setOnInsert": {"created_at": datetime.utcnow()},
+            },
+            upsert=True,
+        )

@@ -872,5 +872,6 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 
 - Q2/Q3 values no longer withheld; `--latest` loads prior quarters first (D-146).
 - Same-label lines are no longer merged. AAPL FY2026: 26 concepts per quarter.
-- `make check`: OK (2693 passed, 3 skipped; integration 54; e2e 19).
-- Open: cash balance rows, concepts first reported mid-year, dimensional facts.
+- Cash balances, free cash flow, mid-year lines and segments done (D-147).
+- `make check`: OK (2700 passed, 3 skipped; integration 54; e2e 19).
+- Checked live: AAPL FY2025 Q1-Q4 and FY2026 Q1-Q3, MSFT and MU FY2026 Q1-Q3.

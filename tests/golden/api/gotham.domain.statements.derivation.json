@@ -7,6 +7,10 @@
     "kind": "function",
     "signature": "(doc: 'Mapping[str, Any] | None') -> 'Optional[dict[str, Any]]'"
   },
+  "is_balance": {
+    "kind": "function",
+    "signature": "(evidence: 'Any') -> 'bool'"
+  },
   "is_verified_derivation": {
     "kind": "function",
     "signature": "(derived: 'Any') -> 'bool'"

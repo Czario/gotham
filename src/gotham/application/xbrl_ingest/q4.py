@@ -13,8 +13,14 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
+from gotham.application.xbrl_ingest.cash_flow_lines import add_cash_flow_lines
 from gotham.domain.earnings.deaccumulate import q4_from_annual
-from gotham.domain.statements.derivation import derivation, evidence_of
+from gotham.domain.statements.derivation import (
+    NOT_REPORTED,
+    derivation,
+    evidence_of,
+    is_balance,
+)
 
 
 def _is_share_count_concept(concept: str) -> bool:
@@ -139,6 +145,7 @@ def auto_calculate_q4_for_fiscal_year(
                     if qv.get("is_restated"):
                         q_restated_by_cid[cid] = True
 
+        loaded_quarters = {q for by_q in q_vals_by_cid.values() for q in by_q}
         count = 0
         for av in annual_vals:
             if (
@@ -180,10 +187,17 @@ def auto_calculate_q4_for_fiscal_year(
                 q4_orig_val = a_orig_val
             else:
                 q_map = q_vals_by_cid.get(q_cid) or {}
-                if not all(q in q_map for q in (1, 2, 3)):
+                balance = stmt_type == "cashflow" and is_balance(evidence_of(av))
+                if stmt_type == "cashflow" and not balance and loaded_quarters:
+                    q_map = q_vals_by_cid.setdefault(q_cid, {})
+                    # a quarter that is stored but lacks this line had none
+                    for q in loaded_quarters - set(q_map):
+                        q_map[q] = 0.0
+                        q_evid_by_cid.setdefault(q_cid, {})[q] = dict(NOT_REPORTED)
+                if not balance and not all(q in q_map for q in (1, 2, 3)):
                     continue
                 q_orig = q_orig_by_cid.get(q_cid) or q_map
-                if _is_share_count_concept(c_name):
+                if balance or _is_share_count_concept(c_name):
                     q4_val = float(a_val)
                     q4_orig_val = a_orig_val
                 else:
@@ -335,6 +349,8 @@ def auto_calculate_q4_for_fiscal_year(
                 if not av_sign:
                     saw_unverified = True
                     continue
+            elif is_balance(evidence_of(av)):
+                derived = derivation("annual_balance", [a_input])
             elif _is_share_count_concept(c_name):
                 derived = derivation("annual_share_count", [a_input])
             else:
@@ -415,6 +431,8 @@ def auto_calculate_q4_for_fiscal_year(
 
         if count > 0:
             written[stmt_type] = count
+            if stmt_type == "cashflow":
+                add_cash_flow_lines(qv_col, qc_col, cik, fiscal_year, 4)
 
     if not written and saw_unverified:
         from gotham.domain.errors import reject_unverified_value

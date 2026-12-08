@@ -2682,3 +2682,10 @@ dev dependencies (pytest-cov, mongomock, fakeredis, testcontainers),
 contexts are accepted by the SEC HTML gate, never stored as the quarter, and
 de-accumulated to 3-month values. Lines sharing a label (or labelled "Other")
 are never matched by label.
+
+**D-147. Every cash flow line gets a quarterly value** (approved by the owner).
+An ending balance is stored as reported and never subtracted; the beginning
+balance is ending minus the quarter's change; free cash flow is operating cash
+flow minus capital spending. A line absent from a stored earlier quarter counts
+as zero there (a company that renames a tag mid-year would be overstated).
+Segment figures are subtracted only when their period is year-to-date.
