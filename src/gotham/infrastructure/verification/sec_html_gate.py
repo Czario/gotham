@@ -1071,6 +1071,10 @@ class SecHtmlSignVerifier:
                 raise SignVerificationError("incomplete or ambiguous parentheses")
             compact = compact[1:-1]
         negative = parenthesized
+        # a dash the filing itself tags as zero (inline XBRL ``fixed-zero``)
+        zero_format = str(fact.get("format") or "").split(":")[-1]
+        if zero_format in {"fixed-zero", "zerodash"} and compact in {"—", "–", "-"}:
+            compact = "0"
         if compact.startswith(("-", "−")):
             if negative:
                 raise SignVerificationError("ambiguous negative notation")

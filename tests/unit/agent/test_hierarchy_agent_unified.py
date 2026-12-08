@@ -2254,3 +2254,49 @@ def test_har10_a_failed_agent_loop_is_recorded(monkeypatch):
         remove()
     assert [r.component for r in got] == ["hierarchy_agent_loop"]
     assert got[0].error_type == "AgentProviderError" and got[0].degraded is True
+
+
+class _ForgetfulChat(_StubChat):
+    """Leaves a row out on a first load, then adds it when told."""
+
+    def invoke(self, messages):
+        self.step += 1
+        self.seen = messages
+        if self.step in (1, 3):
+            rows = self.rows[:1] if self.step == 1 else self.rows
+            call = {
+                "name": "propose_hierarchy",
+                "args": {"rows_json": json.dumps(rows), "dims_json": "[]"},
+                "id": f"p{self.step}",
+            }
+        else:
+            call = {
+                "name": "finalize_hierarchy",
+                "args": {"result_json": json.dumps({"confirmed": True})},
+                "id": f"f{self.step}",
+            }
+        return AIMessage(content="", tool_calls=[call])
+
+
+def test_first_load_cannot_finalize_with_a_row_missing():
+    bundle = _bundle(
+        [
+            {"concept": "us-gaap:Revenues", "label": "Revenue", "value": 100.0},
+            {"concept": "us-gaap:CostOfRevenue", "label": "Cost", "value": 40.0},
+        ]
+    )
+    bundle.abstract_concepts = [
+        {"concept": "us-gaap:OperatingExpensesAbstract", "abstract": True}
+    ]
+    chat = _ForgetfulChat(
+        rows=[
+            {"concept": "us-gaap:Revenues", "parent": None},
+            {"concept": "us-gaap:CostOfRevenue", "parent": None},
+        ]
+    )
+    node = make_hierarchy_agent_node(_Service([]), chat_llm=chat)
+
+    node({"bundles": [bundle], "cik": "0000320193", "ticker": "AAPL"})
+
+    assert any("omitted 1 new item" in str(m.content) for m in chat.seen)
+    assert all(item.get("path") for item in bundle.concepts)

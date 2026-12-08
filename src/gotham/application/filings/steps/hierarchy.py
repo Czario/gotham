@@ -1386,7 +1386,8 @@ def make_hierarchy_agent_node(
                     prev = proposal.get("_preview")
                     if not prev or not prev.get("rows"):
                         return "Call propose_hierarchy(rows_json, dims_json) before finalizing."
-                    if stored and new_concepts:
+                    # also on a first load, or omitted rows are silently lost
+                    if new_concepts:
                         merged_keys = set((proposal.get("merges") or {}).keys())
                         placed_main = {
                             str(r.get("concept"))
@@ -1412,6 +1413,8 @@ def make_hierarchy_agent_node(
                                     nc_c,
                                 ) not in placed_dims:
                                     missing.append(f"{nc_p} -> {nc_c}")
+                            elif not stored and nc.get("abstract"):
+                                continue  # a first load may regroup headers
                             elif nc_c in new_main and nc_c not in placed_main:
                                 missing.append(nc_c)
                         if missing:

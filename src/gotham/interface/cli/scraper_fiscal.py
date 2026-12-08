@@ -245,6 +245,8 @@ class FiscalCalendarMixin(ScraperMixinBase):
         filtered_filings: List[Dict],
         all_filings: List[Dict],
         company_data: Dict,
+        *,
+        latest: Optional[Dict] = None,
     ) -> List[Dict]:
         """Ensure prior quarters (Q1 for Q2; Q1 & Q2 for Q3) exist when extracting Q2/Q3 cashflow.
 
@@ -256,16 +258,13 @@ class FiscalCalendarMixin(ScraperMixinBase):
         If a prior quarter is completely missing from ``concept_values_quarterly``,
         this helper prepends that prior quarter's 10-Q filing from ``all_filings`` so
         deaccumulation always has the required prior quarter(s).
+
+        ``latest`` is the filing picked by ``--latest``: its own fiscal period is
+        the target, since the user named none.
         """
         target_stmt = getattr(self, "target_statement", None)
         if target_stmt not in (None, "cashflow"):
             return filtered_filings
-        if not self.target_fiscal_year or self.target_fiscal_quarter not in (
-            "Q2",
-            "Q3",
-        ):
-            return filtered_filings
-
         cv_col = getattr(self, "_cv_quarterly_col", None)
         if cv_col is None:
             return filtered_filings
@@ -275,7 +274,16 @@ class FiscalCalendarMixin(ScraperMixinBase):
         if not fiscal_year_end_code:
             return filtered_filings
 
-        target_q = 2 if self.target_fiscal_quarter == "Q2" else 3
+        if latest is None:
+            target_year = self.target_fiscal_year
+            target_q = {"Q2": 2, "Q3": 3}.get(str(self.target_fiscal_quarter))
+        else:
+            target_year, target_q = self._fiscal_period_of(
+                latest, fiscal_year_end_code, fiscal_year_conv
+            )
+        if not target_year or target_q not in (2, 3):
+            return filtered_filings
+
         missing_quarters = []
         for q in range(1, target_q):
             try:
@@ -283,7 +291,7 @@ class FiscalCalendarMixin(ScraperMixinBase):
                     {
                         "cik": cik,
                         "statement_type": {"$in": ["cashflow", "cash_flow"]},
-                        "reporting_period.fiscal_year": self.target_fiscal_year,
+                        "reporting_period.fiscal_year": target_year,
                         "reporting_period.quarter": q,
                     }
                 )
@@ -308,11 +316,7 @@ class FiscalCalendarMixin(ScraperMixinBase):
                     fiscal_year_end_code,
                     fiscal_year_convention=fiscal_year_conv,
                 )
-                if (
-                    fy == self.target_fiscal_year
-                    and q in missing_quarters
-                    and q not in prior_by_q
-                ):
+                if fy == target_year and q in missing_quarters and q not in prior_by_q:
                     prior_by_q[q] = filing
             except (ValueError, TypeError):
                 continue
@@ -332,10 +336,25 @@ class FiscalCalendarMixin(ScraperMixinBase):
         if prepended:
             logger.info(
                 f"Prepending {len(prepended)} prior quarter 10-Q filing(s) (Q{sorted(prior_by_q.keys())}) "
-                f"for FY{self.target_fiscal_year} cashflow deaccumulation"
+                f"for FY{target_year} cashflow deaccumulation"
             )
             return prepended + list(filtered_filings)
         return filtered_filings
+
+    def _fiscal_period_of(self, filing: Dict, year_end_code: str, convention: str):
+        """(fiscal year, quarter) of a 10-Q, or (None, None)."""
+        from gotham.domain.periods.fiscal import FiscalYearCalculator
+
+        if filing.get("form") != "10-Q" or not filing.get("reportDate"):
+            return None, None
+        try:
+            return FiscalYearCalculator.calculate_fiscal_year_and_quarter(
+                datetime.strptime(filing["reportDate"], "%Y-%m-%d"),
+                year_end_code,
+                fiscal_year_convention=convention,
+            )
+        except (ValueError, TypeError):
+            return None, None
 
     def _sort_filings_by_fy_desc_quarter_asc(
         self,

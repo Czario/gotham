@@ -232,6 +232,15 @@ class CompanyRunMixin(ScraperMixinBase):
                     f"📅 LATEST MODE: Selected most recent {form_type} filed {filing_date}"
                 )
                 target_filings = [latest_filing]
+                if not self.guidance_only:
+                    # a Q2/Q3 cash flow is year-to-date: load missing quarters
+                    target_filings = self._ensure_prior_quarters_for_cashflow(
+                        cik,
+                        target_filings,
+                        all_filings_for_company,
+                        company_data,
+                        latest=latest_filing,
+                    )
             elif len(target_filings) > 1:
                 target_filings = self._sort_filings_by_fy_desc_quarter_asc(
                     target_filings, company_data, all_filings_for_company

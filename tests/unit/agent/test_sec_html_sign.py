@@ -714,3 +714,17 @@ def test_year_to_date_cash_flow_is_verified_for_its_own_quarter(
     result = verify_statement_bundle(bundle, SecHtmlSignVerifier(html))
 
     assert result["verified"] == int(accepted)
+
+
+def test_dash_tagged_as_zero_is_zero():
+    html = HTML.replace(
+        'scale="3">1,234</ix:nonFraction></td>\n  </tr>',
+        'scale="3" format="ixt:fixed-zero">\u2014</ix:nonFraction></td>\n  </tr>',
+    )
+    assert html != HTML
+
+    match = SecHtmlSignVerifier(html).verify(
+        fact_id="f2", context_id="prior", concept="us-gaap:CashFlow", value=0
+    )
+
+    assert match.value == 0
