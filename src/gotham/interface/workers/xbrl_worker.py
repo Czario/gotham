@@ -161,6 +161,63 @@ def _build_app() -> SECDataScraperApp:
     return app
 
 
+def _latest_for_payload(payload: dict[str, Any], fiscal_year: Any) -> bool:
+    """The job's --latest: the payload's ``latest`` flag when given."""
+    raw = payload.get("latest")
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return not bool(fiscal_year)
+    if isinstance(raw, str):
+        return raw.strip().lower() in ("1", "true", "yes")
+    return bool(raw)
+
+
+def _load_succeeded(entry: Any, *, full_history: bool) -> bool:
+    """Whether a company load counts as done.
+
+    A ``--latest`` load is one filing, so any failed filing fails the job and
+    it is retried. A complete-history load counts as done when the company
+    load ran: filings that cannot be loaded (e.g. pre-iXBRL ones whose values
+    cannot be verified) are logged, and retrying would only re-run every
+    filing to fail the same way.
+    """
+    if not isinstance(entry, dict):
+        return bool(entry)
+    if not entry.get("success", False):
+        return False
+    failed = int(entry.get("failed", 0) or 0)
+    if failed and full_history:
+        logger.warning(
+            "Complete-history load: %d of %d filing(s) could not be loaded",
+            failed,
+            entry.get("total_filings") or failed + int(entry.get("processed", 0) or 0),
+        )
+        return True
+    return not failed
+
+
+def _collects_revisions(app: Any) -> bool:
+    """A full load (not --latest, no fiscal year or quarter) collects revisions."""
+    return not (
+        getattr(app, "latest", False)
+        or getattr(app, "target_fiscal_year", None)
+        or getattr(app, "target_fiscal_quarter", None)
+    )
+
+
+def _collect_revised_values(app: Any, cik: str, ticker: str) -> None:
+    """The CLI's after-load revised-value pass (D-150) for a full load."""
+    from gotham.application.normalization.revisions import backfill
+
+    try:
+        res = backfill.backfill_revised_values_for_company(app, cik, ticker=ticker)
+    except Exception as exc:  # noqa: BLE001 - the load itself already succeeded
+        logger.warning("Revised-value pass failed for %s: %s", ticker, exc)
+        return
+    count = (res or {}).get("revised_count", 0)
+    if count:
+        logger.info("%s: %d revised value(s) recorded", ticker, count)
+
+
 def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     """Process one XBRL filing message (10-K, 10-Q, 20-F, 10-K/10-Q, amendments)."""
     from datetime import datetime, timezone
@@ -298,7 +355,11 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
         quarter=app.target_fiscal_quarter,
     )
 
-    acc_desc = accession_number or "latest"
+    acc_desc = accession_number or (
+        "latest"
+        if _latest_for_payload(payload, app.target_fiscal_year)
+        else "all filings"
+    )
     pub.publish(
         "start", f"► processing  {form_type}  {label}  ({acc_desc})", kind="step_start"
     )
@@ -321,15 +382,16 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
                     app.process_single_filing_from_url(cik, accession_number)
                 )
             else:
-                # Manual trigger with no accession/URL: fetch latest matching XBRL filing
-                app.latest = not bool(app.target_fiscal_year)
+                # Manual trigger with no accession/URL. ``latest`` true is the
+                # CLI's --latest (most recent filing only); false loads every
+                # filing since the start year, like the CLI without --latest.
+                # Absent: latest unless a fiscal year was asked for.
+                app.latest = _latest_for_payload(payload, app.target_fiscal_year)
                 res_map = app.process_multiple_companies([cik], resume=True)
                 entry = res_map.get(cik) if isinstance(res_map, dict) else None
-                success = (
-                    bool(entry.get("success", False)) and not entry.get("failed", 0)
-                    if isinstance(entry, dict)
-                    else bool(entry)
-                )
+                success = _load_succeeded(entry, full_history=not app.latest)
+                if success and _collects_revisions(app):
+                    _collect_revised_values(app, cik, ticker or cik)
     except BaseException as exc:
         elapsed_s = perf_counter() - t0
         elapsed_str = (

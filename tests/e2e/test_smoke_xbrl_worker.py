@@ -207,3 +207,137 @@ def test_kb19_fixed_next_job_after_a_bad_statement_runs_with_its_own_settings(qw
 )
 def test_form_routing(qw, form, expected):
     assert qw._target_forms_for_payload(form) == expected
+
+
+def test_latest_flag_loads_only_the_latest_filing(qw):
+    app = RecorderApp()
+    qw._process_payload(
+        app,
+        {
+            "load_request_id": "65f000000000000000000001",
+            "ticker": "AAPL",
+            "fiscal_year": "2024",
+            "latest": True,
+        },
+    )
+    assert app.seen[0]["latest"] is True
+    assert app.latest is False  # restored after the job
+
+
+def test_full_load_processes_every_filing_then_collects_revisions(qw, monkeypatch):
+    from gotham.application.normalization.revisions import backfill
+
+    calls = []
+    monkeypatch.setattr(
+        backfill,
+        "backfill_revised_values_for_company",
+        lambda app, cik, ticker=None: calls.append((cik, ticker)) or {},
+    )
+    app = RecorderApp()
+    qw._process_payload(
+        app,
+        {
+            "load_request_id": "65f000000000000000000001",
+            "ticker": "AAPL",
+            "filing_type": "10-K/10-Q",
+            "latest": False,
+        },
+    )
+    seen = app.seen[0]
+    assert seen["how"] == "latest" and seen["latest"] is False
+    assert seen["forms"] == ["10-K", "10-Q"]
+    assert calls == [("0000320193", "AAPL")]
+
+
+def test_latest_load_does_not_collect_revisions(qw, monkeypatch):
+    from gotham.application.normalization.revisions import backfill
+
+    calls = []
+    monkeypatch.setattr(
+        backfill,
+        "backfill_revised_values_for_company",
+        lambda app, cik, ticker=None: calls.append(cik) or {},
+    )
+    app = RecorderApp()
+    qw._process_payload(
+        app,
+        {
+            "load_request_id": "65f000000000000000000001",
+            "ticker": "AAPL",
+            "latest": True,
+        },
+    )
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("latest", "fiscal_year", "expected"),
+    [
+        (None, None, True),
+        (None, 2024, False),
+        ("", 2024, False),
+        ("true", None, True),
+        ("0", None, False),
+        (False, None, False),
+        (True, 2024, True),
+    ],
+)
+def test_latest_for_payload(qw, latest, fiscal_year, expected):
+    assert qw._latest_for_payload({"latest": latest}, fiscal_year) is expected
+
+
+def test_revised_pass_failure_never_fails_the_job(qw, monkeypatch, caplog):
+    from gotham.application.normalization.revisions import backfill
+
+    def boom(app, cik, ticker=None):
+        raise RuntimeError("sec down")
+
+    monkeypatch.setattr(backfill, "backfill_revised_values_for_company", boom)
+    qw._collect_revised_values(RecorderApp(), "0000320193", "AAPL")
+    assert "Revised-value pass failed for AAPL" in caplog.text
+
+
+def test_revised_pass_logs_the_count(qw, monkeypatch, caplog):
+    import logging
+
+    from gotham.application.normalization.revisions import backfill
+
+    monkeypatch.setattr(
+        backfill,
+        "backfill_revised_values_for_company",
+        lambda app, cik, ticker=None: {"revised_count": 4},
+    )
+    with caplog.at_level(logging.INFO):
+        qw._collect_revised_values(RecorderApp(), "0000320193", "AAPL")
+    assert "AAPL: 4 revised value(s) recorded" in caplog.text
+
+
+class PartlyFailingApp(RecorderApp):
+    def process_multiple_companies(self, ciks, resume=True):
+        self._snapshot("latest", tuple(ciks))
+        return {ciks[0]: {"success": True, "processed": 70, "skipped": 0, "failed": 3}}
+
+
+def test_full_load_with_some_failed_filings_is_not_retried(qw, monkeypatch):
+    from gotham.application.normalization.revisions import backfill
+
+    monkeypatch.setattr(
+        backfill,
+        "backfill_revised_values_for_company",
+        lambda app, cik, ticker=None: {},
+    )
+    payload = {
+        "load_request_id": "65f000000000000000000001",
+        "ticker": "AAPL",
+        "latest": False,
+    }
+    assert qw._process_payload(PartlyFailingApp(), payload) is True
+
+
+def test_latest_load_with_a_failed_filing_is_retried(qw):
+    payload = {
+        "load_request_id": "65f000000000000000000001",
+        "ticker": "AAPL",
+        "latest": True,
+    }
+    assert qw._process_payload(PartlyFailingApp(), payload) is False
