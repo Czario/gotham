@@ -43,7 +43,7 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project
 
-RUN uv run playwright install --only-shell chromium && \
+RUN uv run --no-sync playwright install --only-shell chromium && \
     chmod -R a+rX /ms-playwright
 
 # ── Worker 1: 10-K / 10-Q / 20-F XBRL worker ───────────────────────────────
@@ -64,7 +64,7 @@ CMD ["/app/.venv/bin/sec-scraper-worker"]
 FROM base AS worker-8k
 
 # CRITICAL: placed BEFORE "COPY . ." so a code-only edit never re-downloads Chromium.
-RUN uv run playwright install chromium && \
+RUN uv run --no-sync playwright install chromium && \
     chmod -R a+rX /ms-playwright
 
 COPY . .
