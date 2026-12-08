@@ -216,10 +216,11 @@ class ConceptRepository:
 
         # 4. Semantic label fallback under same statement (for placed line items)
         if label and not dimension_concept and not str(concept).startswith("custom:"):
+            from gotham.domain.concepts.labels import CATCH_ALL_LABELS
             from gotham.domain.concepts.labels import clean_label as _clean_label
 
             target_lbl = _clean_label(label)
-            if target_lbl:
+            if target_lbl and target_lbl.lower() not in CATCH_ALL_LABELS:
                 lbl_query: Dict[str, Any] = {
                     "cik": company_cik,
                     "statement_type": statement_type,

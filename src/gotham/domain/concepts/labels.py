@@ -208,3 +208,17 @@ def split_member_label(raw: str) -> tuple[str, str]:
         token = re.sub(r"Member$", "", m.group(1))
         member = _CAMEL_SPLIT_RX.sub(" ", token).strip()
     return head, member
+
+
+# Labels that name no particular line: a statement may use one in every section.
+CATCH_ALL_LABELS = frozenset({"other", "other, net", "other net"})
+
+
+def shared_labels(items: list[dict]) -> set[str]:
+    """Lowercased clean labels that more than one concept in ``items`` carries."""
+    concepts: dict[str, set[str]] = {}
+    for item in items:
+        label = (clean_label(item.get("label")) or "").lower()
+        if label:
+            concepts.setdefault(label, set()).add(str(item.get("concept")))
+    return {label for label, names in concepts.items() if len(names) > 1}

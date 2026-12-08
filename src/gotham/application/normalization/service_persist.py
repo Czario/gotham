@@ -16,6 +16,7 @@ from gotham.application.normalization.service_base import (
     logger,
 )
 from gotham.application.sec_sources import sec_sources
+from gotham.domain.concepts.labels import clean_label, shared_labels
 from gotham.domain.statements.models import (
     StatementBundle,
 )
@@ -165,7 +166,10 @@ class PersistMixin(ServiceMixinBase):
             _promote(item, i) for i, item in enumerate(all_concepts_to_persist)
         ]
         promoted_ids: list = []
+        ambiguous = shared_labels(promoted_concepts)
         for item in promoted_concepts:
+            label = (clean_label(item.get("label")) or "").lower()
+            item["_label_shared"] = label in ambiguous
             # Preserve abstract=True for custom: grouping headers; force False for everything else.
             if not item.get("concept", "").startswith("custom:"):
                 item["abstract"] = False
@@ -448,6 +452,8 @@ class PersistMixin(ServiceMixinBase):
                 financial_data=[],
             )
 
+            ambiguous_here = shared_labels(sl.get("concepts") or [])
+
             def _resolve_target_cid(
                 c_name: str, lbl: Optional[str] = None
             ) -> Optional[ObjectId]:
@@ -461,7 +467,9 @@ class PersistMixin(ServiceMixinBase):
                     statement.statement_type,
                     c_name,
                     dimension_concept=False,
-                    label=lbl,
+                    label=None
+                    if (clean_label(lbl) or "").lower() in ambiguous_here
+                    else lbl,
                 )
                 return existing["_id"] if existing else None
 
