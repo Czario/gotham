@@ -134,9 +134,7 @@ def _install_normalization(factory: Any) -> None:
             tracker=lambda src, dst: processing_tracker.DatabaseTracker(src, dst),
             duplicate_key_error=DuplicateKeyError,
             sec_user_agent=lambda: config.sec_user_agent(),
-            restatement_llm_verify_enabled=lambda: (
-                config.restatement_llm_verify_enabled()
-            ),
+            revision_llm_verify_enabled=lambda: config.revision_llm_verify_enabled(),
             build_llm=lambda **kw: factory.build_filings_llm(**kw),
         )
     )

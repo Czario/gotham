@@ -1,8 +1,8 @@
-"""Unit tests for the evidence-based Restatement & Comparative Revision Engine."""
+"""Unit tests for the evidence-based Revision & Comparative Revision Engine."""
 
 from __future__ import annotations
 
-from gotham.application.normalization.restatements.evidence import (
+from gotham.application.normalization.revisions.evidence import (
     COMPARATIVE_CHANGE_UNCONFIRMED,
     CONFIRMED,
     EVIDENCE_8K_ITEM_4_02,
@@ -30,7 +30,7 @@ def test_no_change_returns_confirmed_no_change():
     assert ev.evidence_type == EVIDENCE_NONE
 
 
-def test_form_8k_item_402_confirms_formal_restatement():
+def test_form_8k_item_402_confirms_formal_revision():
     filings = [
         {
             "form": "8-K",
@@ -68,7 +68,7 @@ def test_form_8k_item_402_confirms_formal_restatement():
     assert "no longer be relied upon" in (ev.evidence_text or "")
 
 
-def test_amendment_with_explanatory_note_confirms_formal_restatement():
+def test_amendment_with_explanatory_note_confirms_formal_revision():
     ev = classify_revision(
         original_value=100_000_000.0,
         latest_value=92_000_000.0,
@@ -76,7 +76,7 @@ def test_amendment_with_explanatory_note_confirms_formal_restatement():
         revising_accession="0001-25-000099",
         revising_filing_date="2025-05-01",
         visible_lines=[
-            "Note 2: Restatement of previously issued financial statements to correct revenue recognition."
+            "Note 2: Revision of previously issued financial statements to correct revenue recognition."
         ],
     )
     assert ev.revision_type == FORMAL_RESTATEMENT
@@ -110,7 +110,7 @@ def test_little_r_adjustment_table_confirms_prior_period_error_revision():
     assert "7,530" in (ev.evidence_text or "") and "8,449" in (ev.evidence_text or "")
 
 
-def test_reclassification_disclosure_classified_as_reclassification_not_restatement():
+def test_reclassification_disclosure_classified_as_reclassification_not_revision():
     ev = classify_revision(
         original_value=133_312_000.0,
         latest_value=149_556_000.0,
@@ -144,7 +144,7 @@ def test_cover_page_error_checkbox_returns_probable_revision():
     assert ev.evidence_type == EVIDENCE_COVER_PAGE
 
 
-def test_unexplained_comparative_difference_never_labeled_restatement():
+def test_unexplained_comparative_difference_never_labeled_revision():
     ev = classify_revision(
         original_value=7_530_000_000.0,
         latest_value=8_449_000_000.0,

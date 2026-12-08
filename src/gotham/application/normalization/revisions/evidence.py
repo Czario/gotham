@@ -1,4 +1,4 @@
-"""Evidence-based Restatement & Comparative Revision Detection Engine.
+"""Evidence-based Revision & Comparative Revision Detection Engine.
 
 Separates XBRL value delta detection from accounting-evidence verification:
   * XBRL tells you what number was reported.
@@ -8,7 +8,7 @@ Separates XBRL value delta detection from accounting-evidence verification:
     establish WHY that number changed.
 
 Classifications (``revision_type``):
-  - ``FORMAL_RESTATEMENT``           : Big-R formal restatement (8-K Item 4.02 non-reliance,
+  - ``FORMAL_RESTATEMENT``           : Big-R formal revision (8-K Item 4.02 non-reliance,
                                        or 10-K/A / 10-Q/A with error-correction disclosure).
   - ``PRIOR_PERIOD_ERROR_REVISION``  : Little-r error correction / revision disclosed in Notes
                                        (e.g. "as previously reported" -> "as revised" table or
@@ -54,6 +54,11 @@ RECLASSIFICATION = "RECLASSIFICATION"
 COMPARATIVE_CHANGE_UNCONFIRMED = "COMPARATIVE_CHANGE_UNCONFIRMED"
 XBRL_MAPPING_DIFFERENCE = "XBRL_MAPPING_DIFFERENCE"
 NO_CHANGE = "NO_CHANGE"
+# Recasts of prior periods (D-152)
+DISCONTINUED_OPERATIONS = "DISCONTINUED_OPERATIONS"
+ACCOUNTING_CHANGE = "ACCOUNTING_CHANGE"
+SEGMENT_RECAST = "SEGMENT_RECAST"
+STOCK_SPLIT = "STOCK_SPLIT"
 
 _VALID_REVISION_TYPES = frozenset(
     {
@@ -63,6 +68,10 @@ _VALID_REVISION_TYPES = frozenset(
         COMPARATIVE_CHANGE_UNCONFIRMED,
         XBRL_MAPPING_DIFFERENCE,
         NO_CHANGE,
+        DISCONTINUED_OPERATIONS,
+        ACCOUNTING_CHANGE,
+        SEGMENT_RECAST,
+        STOCK_SPLIT,
     }
 )
 
@@ -110,6 +119,104 @@ _RECLASSIFICATION_RX = re.compile(
     r"have\s+been\s+reclassified\s+to\s+conform)",
     re.IGNORECASE,
 )
+
+_DISCONTINUED_OPS_RX = re.compile(
+    r"(?:(?:recast|reclassified|restated|retrospectively\s+(?:adjusted|revised|recast)|"
+    r"(?:re)?presented)[^.]{0,100}discontinued\s+operations?|"
+    r"discontinued\s+operations?[^.]{0,100}(?:recast|retrospectively|prior\s+periods?))",
+    re.IGNORECASE,
+)
+
+_ACCOUNTING_CHANGE_RX = re.compile(
+    r"(?:adopt(?:ed|ion\s+of)\s+(?:asu|accounting\s+standards?\s+update|the\s+new\s+"
+    r"(?:standard|guidance))[^.]{0,160}(?:full\s+retrospective|retrospectively|"
+    r"prior\s+periods?\s+(?:have\s+been|were)\s+(?:adjusted|recast|restated))|"
+    r"(?:full\s+)?retrospective(?:ly)?\s+(?:basis|method|transition|adoption)"
+    r"[^.]{0,120}(?:asu|standard|guidance))",
+    re.IGNORECASE,
+)
+
+_SEGMENT_RECAST_RX = re.compile(
+    r"(?:segment[^.]{0,120}(?:recast|retrospectively\s+(?:adjusted|revised|recast)|"
+    r"have\s+been\s+revised)|(?:recast|retrospectively\s+(?:adjusted|revised))"
+    r"[^.]{0,120}(?:reportable|operating)\s+segments?)",
+    re.IGNORECASE,
+)
+
+_SPLIT_NUM = (
+    r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+    r"fifteen|twenty(?:[- ]five)?|thirty|forty|fifty|(?:one[- ])?hundred)"
+)
+
+# Forward and reverse splits, and the wording foreign filers use: share
+# consolidation or subdivision, bonus issues and ADS ratio changes (D-153).
+_STOCK_SPLIT_RX = re.compile(
+    rf"(?:\b{_SPLIT_NUM}[- ]for[- ]{_SPLIT_NUM}\b[^.]{{0,40}}(?:stock|share)\s+split|"
+    r"(?:stock|share)\s+split[^.]{0,120}retroactive|"
+    r"share\s+(?:consolidation|subdivision)|"
+    r"(?:consolidation|subdivision)\s+of\s+(?:our\s+|the\s+company'?s\s+)?"
+    r"(?:ordinary\s+|common\s+)?shares|"
+    r"bonus\s+(?:issue|shares)|"
+    r"\bADS\s+ratio|ratio\s+of\s+(?:ADSs?|American\s+Depositary\s+Shares?)\s+to)",
+    re.IGNORECASE,
+)
+
+_PER_SHARE_RX = re.compile(r"share|\beps\b|\bads\b|\badr\b|depositary", re.IGNORECASE)
+
+# (category, pattern) in the order they are tried after error notes
+_RECAST_RULES = (
+    (DISCONTINUED_OPERATIONS, _DISCONTINUED_OPS_RX),
+    (ACCOUNTING_CHANGE, _ACCOUNTING_CHANGE_RX),
+    (SEGMENT_RECAST, _SEGMENT_RECAST_RX),
+)
+
+
+def _is_split_ratio(a: Optional[float], b: Optional[float]) -> bool:
+    """True when ``a`` and ``b`` differ by a whole split ratio (2:1 or more)."""
+    if not a or not b or a * b < 0:
+        return False
+    ratio = max(abs(a), abs(b)) / min(abs(a), abs(b))
+    nearest = round(ratio)
+    return nearest >= 2 and abs(ratio - nearest) / nearest <= 0.003
+
+
+def _recast_evidence(
+    visible_lines: Sequence[str],
+    *,
+    original_value: Optional[float],
+    latest_value: Optional[float],
+    concept: Optional[str],
+    label: Optional[str],
+    accession: Optional[str],
+    filing_date: Optional[str],
+) -> Optional["RevisionEvidence"]:
+    """A recast of prior periods the filing discloses (D-152), if any."""
+    found: Optional[Tuple[str, str]] = None
+    for category, rx in _RECAST_RULES:
+        quote = _find_matching_line(visible_lines, rx)
+        if quote:
+            found = (category, quote)
+            break
+    if found is None:
+        name = f"{concept or ''} {label or ''}"
+        quote = _find_matching_line(visible_lines, _STOCK_SPLIT_RX)
+        if (
+            quote
+            and _PER_SHARE_RX.search(name)
+            and _is_split_ratio(original_value, latest_value)
+        ):
+            found = (STOCK_SPLIT, quote)
+    if found is None:
+        return None
+    return RevisionEvidence(
+        revision_type=found[0],
+        verification_status=PROBABLE,
+        evidence_type=EVIDENCE_FOOTNOTE_DISCLOSURE,
+        evidence_accession=accession,
+        evidence_filing_date=filing_date or None,
+        evidence_text=found[1],
+    )
+
 
 _COVER_PAGE_ERROR_FLAG_RX = re.compile(
     r"(?:reflect\s+the\s+correction\s+of\s+an\s+error\s+to\s+previously\s+issued\s+financial\s+statements|"
@@ -521,7 +628,7 @@ def _find_matching_adjustment_table(
     original_value: Optional[float],
     latest_value: Optional[float],
 ) -> Optional[Dict[str, str]]:
-    """Scan rendered 2D tables for an 'As Previously Reported' -> 'As Restated/Revised' table."""
+    """Scan rendered 2D tables for an 'As Previously Reported' -> 'As Revised' (or 'As Restated') table."""
     orig_strs = _format_candidate_displays(original_value)
     latest_strs = _format_candidate_displays(latest_value)
     for tbl in tables or []:
@@ -550,7 +657,7 @@ def _find_matching_adjustment_table(
                 matched_row_text = row_txt
                 break
         kind = (
-            "restatement"
+            "formal_restatement"
             if re.search(r"\brestated\b", hdr_full, re.IGNORECASE)
             else (
                 "reclassification"
@@ -587,6 +694,31 @@ def _find_matching_line(lines: Sequence[str], rx: re.Pattern[str]) -> Optional[s
             suffix = "…" if end < len(s) else ""
             return f"{prefix}{s[start:end].strip()}{suffix}"
     return None
+
+
+def _names_line_item(
+    lines: Sequence[str],
+    rx: re.Pattern[str],
+    *,
+    concept: Optional[str],
+    label: Optional[str],
+    window: int = 2,
+) -> bool:
+    """True when a line matching ``rx``, or one of the ``window`` lines after
+    it, names every keyword of the line item. With no keywords to check, the
+    disclosure is taken as it stands."""
+    tokens = _extract_label_tokens(None, label) if label else []
+    tokens = tokens or _extract_label_tokens(concept, None)
+    if not tokens:
+        return True
+    texts = [str(ln or "") for ln in lines or []]
+    for idx, text in enumerate(texts):
+        if not rx.search(text):
+            continue
+        near = " ".join(texts[idx : idx + 1 + window]).lower()
+        if all(re.search(rf"\b{re.escape(t)}s?\b", near) for t in tokens):
+            return True
+    return False
 
 
 # ── Targeted LLM Line-Item Verification ─────────────────────────────────────
@@ -743,7 +875,7 @@ def verify_revision_with_llm(
 
             llm_client = runtime().build_llm(format_json=True)
         except Exception as exc:
-            logger.debug("LLM unavailable for restatement verification: %s", exc)
+            logger.debug("LLM unavailable for revision verification: %s", exc)
             return None
 
     prompt = (
@@ -761,14 +893,15 @@ def verify_revision_with_llm(
         "Return ONLY valid JSON with these exact keys:\n"
         "{\n"
         '  "revision_type": "FORMAL_RESTATEMENT" | "PRIOR_PERIOD_ERROR_REVISION" | '
-        '"RECLASSIFICATION" | "COMPARATIVE_CHANGE_UNCONFIRMED",\n'
+        '"RECLASSIFICATION" | "DISCONTINUED_OPERATIONS" | "ACCOUNTING_CHANGE" | '
+        '"SEGMENT_RECAST" | "STOCK_SPLIT" | "COMPARATIVE_CHANGE_UNCONFIRMED",\n'
         '  "verification_status": "CONFIRMED" | "PROBABLE" | "UNVERIFIED",\n'
         '  "evidence_text": "exact short quote (<=300 chars) from the excerpts supporting the '
         'classification, or null if excerpts do not explain this line item"\n'
         "}\n"
         "Rules:\n"
         "- Use CONFIRMED only if the excerpts explicitly mention this line item, statement, or "
-        "error/restatement covering this period.\n"
+        "error/revision covering this period.\n"
         "- Use PROBABLE if the filing has a general reclassification/revision note that plausibly "
         "applies to this line item.\n"
         "- Use COMPARATIVE_CHANGE_UNCONFIRMED + UNVERIFIED if the excerpts are unrelated to this "
@@ -820,7 +953,7 @@ def verify_revision_with_llm(
         )
     except Exception as exc:
         logger.debug(
-            "LLM restatement verification failed (using deterministic fallback): %s",
+            "LLM revision verification failed (using deterministic fallback): %s",
             exc,
         )
         return None
@@ -873,11 +1006,16 @@ def classify_revision(
     orig_fd = str(original_filing_date or "")[:10]
     rev_fd = str(revising_filing_date or "")[:10]
 
-    # ── Source A: Form 8-K Item 4.02 (strongest evidence of Big-R restatement) ──
+    # ── Source A: Form 8-K Item 4.02 (strongest evidence of Big-R revision) ──
     item_402_excerpt: Optional[str] = None
+    # The non-reliance 8-K falls after the original filing. A missing or
+    # implausible original date (not before the revision) falls back to the
+    # period end (D-152).
+    period_fd = str(period_end or "")[:10]
+    earliest = orig_fd if orig_fd and (not rev_fd or orig_fd < rev_fd) else period_fd
     for f402 in item_402_filings or ():
         fd402 = str(f402.get("filing_date") or "")[:10]
-        if orig_fd and fd402 and fd402 < orig_fd:
+        if earliest and fd402 and fd402 < earliest:
             continue
         if rev_fd and fd402 and fd402 > rev_fd:
             continue
@@ -944,18 +1082,8 @@ def classify_revision(
                 evidence_filing_date=rev_fd or None,
                 evidence_text=err_quote or (adj_tbl["snippet"] if adj_tbl else None),
             )
-        else:
-            deterministic = RevisionEvidence(
-                revision_type=FORMAL_RESTATEMENT,
-                verification_status=PROBABLE,
-                evidence_type=EVIDENCE_AMENDMENT,
-                evidence_accession=revising_accession,
-                evidence_filing_date=rev_fd or None,
-                evidence_text=(
-                    f"Value revised in amended filing {form_upper} "
-                    f"({revising_accession or 'accession on file'})."
-                ),
-            )
+        # An amendment that does not say why is no formal restatement (D-152):
+        # the notes and recast rules below still apply, else it is unconfirmed.
 
     # ── Source C: Notes to Financial Statements & Adjustment Tables ──
     if deterministic is None:
@@ -965,11 +1093,20 @@ def classify_revision(
         formal_quote = _find_matching_line(visible_lines, _FORMAL_RESTATEMENT_RX)
         error_quote = _find_matching_line(visible_lines, _ERROR_REVISION_RX)
         reclass_quote = _find_matching_line(visible_lines, _RECLASSIFICATION_RX)
+        recast = _recast_evidence(
+            visible_lines,
+            original_value=original_value,
+            latest_value=latest_value,
+            concept=concept,
+            label=label,
+            accession=revising_accession,
+            filing_date=rev_fd,
+        )
 
-        # C1. Exact matching adjustment table ("As Previously Reported" -> "As Restated/Revised")
+        # C1. Exact matching adjustment table ("As Previously Reported" -> "As Revised/Revised")
         if adj_tbl and adj_tbl["matched_exact_row"] == "yes":
             exact_table_matched = True
-            if adj_tbl["kind"] == "restatement" or formal_quote:
+            if adj_tbl["kind"] == "formal_restatement" or formal_quote:
                 rtype = FORMAL_RESTATEMENT
             elif adj_tbl["kind"] == "reclassification" and not error_quote:
                 rtype = RECLASSIFICATION
@@ -983,7 +1120,7 @@ def classify_revision(
                 evidence_filing_date=rev_fd or None,
                 evidence_text=adj_tbl["snippet"],
             )
-        # C2. Explicit formal restatement note in comparative filing
+        # C2. Explicit formal revision note in comparative filing
         elif formal_quote:
             deterministic = RevisionEvidence(
                 revision_type=FORMAL_RESTATEMENT,
@@ -1003,8 +1140,14 @@ def classify_revision(
                 evidence_filing_date=rev_fd or None,
                 evidence_text=error_quote,
             )
-        # C4. Reclassification disclosure
-        elif reclass_quote:
+        # C3b. Recasts: discontinued operations, accounting change, segments, splits
+        elif recast is not None:
+            deterministic = recast
+        # C4. Reclassification disclosure that names this line (D-150): most
+        # filings carry the generic sentence, which alone is no reason.
+        elif reclass_quote and _names_line_item(
+            visible_lines, _RECLASSIFICATION_RX, concept=concept, label=label
+        ):
             deterministic = RevisionEvidence(
                 revision_type=RECLASSIFICATION,
                 verification_status=CONFIRMED if adj_tbl else PROBABLE,
@@ -1039,13 +1182,27 @@ def classify_revision(
 
     # ── Default: Unconfirmed Comparative Change ──
     if deterministic is None:
+        reclass_note = _find_matching_line(visible_lines, _RECLASSIFICATION_RX)
+        if is_amendment:
+            note = (
+                f"Value changed in amended filing {form_upper} "
+                f"({revising_accession or 'accession on file'}); "
+                "the amendment does not say why."
+            )
+        elif reclass_note:
+            note = (
+                "The filing says prior amounts were reclassified, "
+                f"but not this line: {reclass_note}"
+            )
+        else:
+            note = None
         deterministic = RevisionEvidence(
             revision_type=COMPARATIVE_CHANGE_UNCONFIRMED,
             verification_status=UNVERIFIED,
-            evidence_type=EVIDENCE_NONE,
+            evidence_type=EVIDENCE_AMENDMENT if is_amendment else EVIDENCE_NONE,
             evidence_accession=revising_accession,
             evidence_filing_date=rev_fd or None,
-            evidence_text=None,
+            evidence_text=note,
         )
 
     # ── Targeted LLM Line-Item Verification (only when not already exact-table confirmed) ──

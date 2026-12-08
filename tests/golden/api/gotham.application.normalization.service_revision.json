@@ -1,5 +1,5 @@
 {
-  "RestatementContextMixin": {
+  "RevisionContextMixin": {
     "init": "()",
     "kind": "class",
     "methods": {

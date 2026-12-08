@@ -77,8 +77,8 @@ class FilingAgentState(TypedDict):
     hierarchy_plan: NotRequired[Optional[dict]]
     hierarchy_seeded: NotRequired[Optional[bool]]
     no_new_concept: NotRequired[Optional[bool]]
-    enable_restatements: NotRequired[Optional[bool]]
-    only_if_restated: NotRequired[Optional[bool]]
+    enable_revisions: NotRequired[Optional[bool]]
+    only_if_revised: NotRequired[Optional[bool]]
 
     # ── concept resolution (P5b) ───────────────────────────────────────────
     # Summary of the agent's concept-equivalence decisions for this filing.
@@ -123,8 +123,8 @@ def new_state(
     filing_date: Optional[str] = None,
     sec_client: Optional[Any] = None,
     no_new_concept: bool = False,
-    enable_restatements: bool = True,
-    only_if_restated: bool = False,
+    enable_revisions: bool = True,
+    only_if_revised: bool = False,
 ) -> FilingAgentState:
     """Build an initial graph state for one filing."""
     return FilingAgentState(
@@ -140,8 +140,8 @@ def new_state(
         filing_date=filing_date,
         sec_client=sec_client,
         no_new_concept=no_new_concept,
-        enable_restatements=enable_restatements,
-        only_if_restated=only_if_restated,
+        enable_revisions=enable_revisions,
+        only_if_revised=only_if_revised,
     )
 
 

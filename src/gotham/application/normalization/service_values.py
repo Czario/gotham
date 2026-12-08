@@ -40,13 +40,13 @@ class ValueWriteMixin(ServiceMixinBase):
         replace_existing: bool = False,
         *,
         is_comparative: bool = False,
-        only_if_restated: bool = False,
+        only_if_revised: bool = False,
         target_form_override: Optional[str] = None,
     ) -> Optional[ObjectId]:
         """
         Create or revision-merge a value record for a specific time period.
         Preserves immutable ``as_reported`` provenance and chronological ``revisions[]``
-        while keeping ``value`` at the latest authoritative (restated) figure.
+        while keeping ``value`` at the latest authoritative (revised) figure.
         """
         if (
             not is_comparative
@@ -56,7 +56,7 @@ class ValueWriteMixin(ServiceMixinBase):
             )
         ):
             return None  # year-to-date: the quarterly step stores the quarter
-        from gotham.application.normalization.restatements.revision_tracker import (
+        from gotham.application.normalization.revisions.revision_tracker import (
             merge_value_observation,
         )
 
@@ -107,7 +107,7 @@ class ValueWriteMixin(ServiceMixinBase):
             # Upgrade 2: If an incoming verified value differs from a legacy unverified
             # DB row (missing sec_html_sign), check the original filing's HTML. If the
             # original filing actually reported the incoming value, heal the stale row
-            # as XBRL_MAPPING_DIFFERENCE instead of recording a fake restatement.
+            # as XBRL_MAPPING_DIFFERENCE instead of recording a fake revision.
             stale_heal = self._is_legacy_stale_extraction(
                 statement.company_cik,
                 existing_value,
@@ -130,7 +130,7 @@ class ValueWriteMixin(ServiceMixinBase):
                 healed_fields: Dict[str, Any] = {
                     "value": value,
                     "as_reported": orig_as_rep,
-                    "is_restated": False,
+                    "is_revised": False,
                     "revisions": [orig_as_rep],
                     "legacy_correction": stale_heal,
                     "sec_html_sign": item["sec_html_sign"],
@@ -141,7 +141,7 @@ class ValueWriteMixin(ServiceMixinBase):
                     healed_fields["filing_date"] = existing_value["filing_date"]
                 value_repo.collection.update_one(
                     {"_id": existing_value["_id"]},
-                    {"$set": healed_fields, "$unset": {"restated_info": ""}},
+                    {"$set": healed_fields, "$unset": {"revised_info": ""}},
                 )
                 logger.info(
                     "Healed stale legacy DB value for %s: %s -> %s (verified against original %s; XBRL_MAPPING_DIFFERENCE)",
@@ -162,7 +162,7 @@ class ValueWriteMixin(ServiceMixinBase):
                 fact_id=item.get("fact_id"),
                 source=item.get("source"),
                 is_comparative=is_comparative,
-                only_if_restated=only_if_restated,
+                only_if_revised=only_if_revised,
             )
             if merged["action"] == "skip":
                 return existing_value.get("_id")
@@ -187,21 +187,19 @@ class ValueWriteMixin(ServiceMixinBase):
                 "value": canonical_val,
                 "reporting_period": eff_rp,
                 "calculated": is_calculated,
-                "is_restated": merged["is_restated"],
+                "is_revised": merged["is_revised"],
                 "revisions": merged["revisions"],
             }
             if merged.get("as_reported") is not None:
                 update_fields["as_reported"] = merged["as_reported"]
-            if merged.get("restated_info") is not None:
-                update_fields["restated_info"] = (
-                    self._enrich_restated_info_with_evidence(
-                        statement.company_cik,
-                        merged,
-                        filing,
-                        concept=item.get("concept"),
-                        label=item.get("label") or item.get("original_label"),
-                        reporting_period=eff_rp,
-                    )
+            if merged.get("revised_info") is not None:
+                update_fields["revised_info"] = self._enrich_revised_info_with_evidence(
+                    statement.company_cik,
+                    merged,
+                    filing,
+                    concept=item.get("concept"),
+                    label=item.get("label") or item.get("original_label"),
+                    reporting_period=eff_rp,
                 )
 
             eff_acc = (
@@ -260,11 +258,8 @@ class ValueWriteMixin(ServiceMixinBase):
             unset_fields: Dict[str, Any] = {}
             if "earning_data" in existing_value:
                 unset_fields["earning_data"] = ""
-            if (
-                merged.get("restated_info") is None
-                and "restated_info" in existing_value
-            ):
-                unset_fields["restated_info"] = ""
+            if merged.get("revised_info") is None and "revised_info" in existing_value:
+                unset_fields["revised_info"] = ""
 
             update_op: Dict[str, Any] = {"$set": update_fields}
             if unset_fields:
@@ -274,13 +269,10 @@ class ValueWriteMixin(ServiceMixinBase):
                 {"_id": existing_value["_id"]},
                 update_op,
             )
-            if merged["is_restated"] and merged["value_changed"]:
-                if (
-                    not hasattr(self, "last_restatements")
-                    or self.last_restatements is None
-                ):
-                    self.last_restatements = []
-                self.last_restatements.append(
+            if merged["is_revised"] and merged["value_changed"]:
+                if not hasattr(self, "last_revisions") or self.last_revisions is None:
+                    self.last_revisions = []
+                self.last_revisions.append(
                     {
                         "concept_id": str(concept_id),
                         "concept": item.get("concept"),
@@ -290,20 +282,20 @@ class ValueWriteMixin(ServiceMixinBase):
                         "as_reported_value": (merged.get("as_reported") or {}).get(
                             "value"
                         ),
-                        "restated_value": canonical_val,
-                        "restated_by_accession": eff_acc,
+                        "revised_value": canonical_val,
+                        "revised_by_accession": eff_acc,
                         "dimension_value": False,
                     }
                 )
             if val_differs:
                 logger.info(
-                    "Upsert: updated value for concept %s: %s -> %s (period %s, accession %s, restated=%s)",
+                    "Upsert: updated value for concept %s: %s -> %s (period %s, accession %s, revised=%s)",
                     concept_id,
                     existing_val,
                     canonical_val,
                     clean_reporting_period.get("period_date", "unknown"),
                     eff_acc,
-                    merged["is_restated"],
+                    merged["is_revised"],
                 )
             else:
                 logger.debug(
@@ -333,7 +325,7 @@ class ValueWriteMixin(ServiceMixinBase):
             fact_id=item.get("fact_id"),
             source=item.get("source"),
             is_comparative=is_comparative,
-            only_if_restated=only_if_restated,
+            only_if_revised=only_if_revised,
         )
         if merged_new["action"] == "skip":
             return None
@@ -358,12 +350,12 @@ class ValueWriteMixin(ServiceMixinBase):
         if item.get("sec_html_sign"):
             value_doc_dict["sec_html_sign"] = item["sec_html_sign"]
         value_doc_dict["calculated"] = is_calculated
-        value_doc_dict["is_restated"] = merged_new["is_restated"]
+        value_doc_dict["is_revised"] = merged_new["is_revised"]
         value_doc_dict["revisions"] = merged_new["revisions"]
         if merged_new.get("as_reported") is not None:
             value_doc_dict["as_reported"] = merged_new["as_reported"]
-        if merged_new.get("restated_info") is not None:
-            value_doc_dict["restated_info"] = merged_new["restated_info"]
+        if merged_new.get("revised_info") is not None:
+            value_doc_dict["revised_info"] = merged_new["revised_info"]
         if filing.accession_number:
             value_doc_dict["accession_number"] = filing.accession_number
         # Insert the value (only new data)
@@ -423,12 +415,12 @@ class ValueWriteMixin(ServiceMixinBase):
         replace_existing: bool = False,
         *,
         is_comparative: bool = False,
-        only_if_restated: bool = False,
+        only_if_revised: bool = False,
         target_form_override: Optional[str] = None,
     ) -> None:
         """
         Create or revision-merge a dimensional value record with duplicate prevention
-        and Original vs. Restated tracking.
+        and Original vs. Revised tracking.
         """
         ytd_quarter = cumulative_cashflow_quarter(
             statement.statement_type, filing.form_type, statement.reporting_period
@@ -444,7 +436,7 @@ class ValueWriteMixin(ServiceMixinBase):
                 dimensional_concept_id, statement, filing, dimension_data, ytd_quarter
             )
             return None
-        from gotham.application.normalization.restatements.revision_tracker import (
+        from gotham.application.normalization.revisions.revision_tracker import (
             merge_value_observation,
         )
 
@@ -515,7 +507,7 @@ class ValueWriteMixin(ServiceMixinBase):
                 healed_fields: Dict[str, Any] = {
                     "value": healed_val,
                     "as_reported": orig_as_rep,
-                    "is_restated": False,
+                    "is_revised": False,
                     "revisions": [orig_as_rep],
                     "legacy_correction": stale_heal,
                     "sec_html_sign": dimension_data["sec_html_sign"],
@@ -526,7 +518,7 @@ class ValueWriteMixin(ServiceMixinBase):
                     healed_fields["filing_date"] = existing_value["filing_date"]
                 value_repo.collection.update_one(
                     {"_id": existing_value["_id"]},
-                    {"$set": healed_fields, "$unset": {"restated_info": ""}},
+                    {"$set": healed_fields, "$unset": {"revised_info": ""}},
                 )
                 logger.info(
                     "Healed stale legacy dimensional DB value for %s: %s -> %s (verified against original %s; XBRL_MAPPING_DIFFERENCE)",
@@ -547,7 +539,7 @@ class ValueWriteMixin(ServiceMixinBase):
                 fact_id=dimension_data.get("fact_id"),
                 source=dimension_data.get("source"),
                 is_comparative=is_comparative,
-                only_if_restated=only_if_restated,
+                only_if_revised=only_if_revised,
             )
             if merged["action"] == "skip":
                 return
@@ -574,13 +566,13 @@ class ValueWriteMixin(ServiceMixinBase):
                 "dimension_value": True,
                 "concept_id": dimensional_concept_id,
                 "value": canonical_val,
-                "is_restated": merged["is_restated"],
+                "is_revised": merged["is_revised"],
                 "revisions": merged["revisions"],
             }
             if merged.get("as_reported") is not None:
                 replacement["as_reported"] = merged["as_reported"]
-            if merged.get("restated_info") is not None:
-                replacement["restated_info"] = self._enrich_restated_info_with_evidence(
+            if merged.get("revised_info") is not None:
+                replacement["revised_info"] = self._enrich_revised_info_with_evidence(
                     statement.company_cik,
                     merged,
                     filing,
@@ -643,24 +635,18 @@ class ValueWriteMixin(ServiceMixinBase):
             unset_fields: Dict[str, Any] = {"dimensional_concept_id": ""}
             if "earning_data" in existing_value:
                 unset_fields["earning_data"] = ""
-            if (
-                merged.get("restated_info") is None
-                and "restated_info" in existing_value
-            ):
-                unset_fields["restated_info"] = ""
+            if merged.get("revised_info") is None and "revised_info" in existing_value:
+                unset_fields["revised_info"] = ""
             update_op: Dict[str, Any] = {
                 "$set": replacement,
                 "$unset": unset_fields,
             }
 
             value_repo.collection.update_one({"_id": existing_value["_id"]}, update_op)
-            if merged["is_restated"] and merged["value_changed"]:
-                if (
-                    not hasattr(self, "last_restatements")
-                    or self.last_restatements is None
-                ):
-                    self.last_restatements = []
-                self.last_restatements.append(
+            if merged["is_revised"] and merged["value_changed"]:
+                if not hasattr(self, "last_revisions") or self.last_revisions is None:
+                    self.last_revisions = []
+                self.last_revisions.append(
                     {
                         "concept_id": str(dimensional_concept_id),
                         "concept": (dim_doc or {}).get("concept"),
@@ -670,20 +656,20 @@ class ValueWriteMixin(ServiceMixinBase):
                         "as_reported_value": (merged.get("as_reported") or {}).get(
                             "value"
                         ),
-                        "restated_value": canonical_val,
-                        "restated_by_accession": eff_acc,
+                        "revised_value": canonical_val,
+                        "revised_by_accession": eff_acc,
                         "dimension_value": True,
                     }
                 )
             if val_differs:
                 logger.info(
-                    "Upsert: updated dimensional value for %s: %s -> %s (period %s, accession %s, restated=%s)",
+                    "Upsert: updated dimensional value for %s: %s -> %s (period %s, accession %s, revised=%s)",
                     dimensional_concept_id,
                     existing_val,
                     canonical_val,
                     clean_reporting_period.get("period_date", "unknown"),
                     eff_acc,
-                    merged["is_restated"],
+                    merged["is_revised"],
                 )
             else:
                 logger.debug(
@@ -704,7 +690,7 @@ class ValueWriteMixin(ServiceMixinBase):
             fact_id=dimension_data.get("fact_id"),
             source=dimension_data.get("source"),
             is_comparative=is_comparative,
-            only_if_restated=only_if_restated,
+            only_if_revised=only_if_revised,
         )
         if merged_new["action"] == "skip":
             return
@@ -728,12 +714,12 @@ class ValueWriteMixin(ServiceMixinBase):
         if dimension_data.get("sec_html_sign"):
             value_doc_dict["sec_html_sign"] = dimension_data["sec_html_sign"]
         value_doc_dict["calculated"] = False
-        value_doc_dict["is_restated"] = merged_new["is_restated"]
+        value_doc_dict["is_revised"] = merged_new["is_revised"]
         value_doc_dict["revisions"] = merged_new["revisions"]
         if merged_new.get("as_reported") is not None:
             value_doc_dict["as_reported"] = merged_new["as_reported"]
-        if merged_new.get("restated_info") is not None:
-            value_doc_dict["restated_info"] = merged_new["restated_info"]
+        if merged_new.get("revised_info") is not None:
+            value_doc_dict["revised_info"] = merged_new["revised_info"]
         value_doc_dict.pop("dimensional_concept_id", None)
         if filing.accession_number:
             value_doc_dict["accession_number"] = filing.accession_number

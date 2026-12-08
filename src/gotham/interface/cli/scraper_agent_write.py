@@ -56,7 +56,7 @@ class AgentWriteMixin(ScraperMixinBase):
                 filing_date=filing_date,
                 sec_client=self.sec_client,
                 no_new_concept=getattr(self, "no_new_concept", False),
-                enable_restatements=getattr(self, "enable_restatements", True),
+                enable_revisions=getattr(self, "enable_revisions", True),
             )
             agent_state["reporting_period"] = reporting_period
             self._attach_sec_presentation(
@@ -211,10 +211,10 @@ class AgentWriteMixin(ScraperMixinBase):
         )
         if complete_20f_amendment and (
             getattr(self, "replace", False)
-            or not getattr(self, "enable_restatements", True)
+            or not getattr(self, "enable_revisions", True)
         ):
             # Hard replacement only when --replace is explicitly requested
-            # or restatement tracking is disabled; otherwise revision-aware
+            # or revision tracking is disabled; otherwise revision-aware
             # persistence merges in-place so original 20-F as_reported survives.
             agent_state["pre_write_hook"] = lambda c=cik, f=filing_info: (
                 self._delete_reload_data(c, f, force=True)

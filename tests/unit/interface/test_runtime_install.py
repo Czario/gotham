@@ -29,6 +29,7 @@ ENTRY_POINTS = [
     ("scripts/normalization/backfill_parent_linkage.py", "main"),
     ("scripts/normalization/duplicates.py", "main"),
     ("scripts/normalization/prune_disclosure_dimensions.py", "main"),
+    ("scripts/normalization/rename_restated_fields.py", "main"),
     ("scripts/normalization/repair_orphan_values.py", "main"),
 ]
 

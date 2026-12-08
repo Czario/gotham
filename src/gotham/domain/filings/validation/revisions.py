@@ -1,4 +1,4 @@
-"""Comparative period validation & restatement sanity guards for filings_agent.
+"""Comparative period validation & revision sanity guards for filings_agent.
 
 Before comparative prior-period slices on a ``StatementBundle`` are allowed to
 update historical rows in MongoDB, each slice is checked for basic accounting

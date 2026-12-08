@@ -43,7 +43,7 @@ class DimensionalMixin(ServiceMixinBase):
         replace_existing: bool = False,
         allow_new_concepts: bool = True,
         concept_mapping: Optional[Dict[str, ObjectId]] = None,
-        only_if_restated: bool = False,
+        only_if_revised: bool = False,
     ) -> None:
         """Process dimensional values using pre-created dimensional concepts."""
         if "dimensional_facts" not in item:
@@ -147,7 +147,7 @@ class DimensionalMixin(ServiceMixinBase):
                             filing=filing,
                             dimension_data=dimension_data,
                             replace_existing=replace_existing,
-                            only_if_restated=only_if_restated,
+                            only_if_revised=only_if_revised,
                         )
                         processed_dimensional_count += 1
                     else:

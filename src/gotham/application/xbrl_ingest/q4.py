@@ -23,6 +23,26 @@ from gotham.domain.statements.derivation import (
 )
 
 
+# The reason a revised input gives; a derived Q4 inherits it (D-150).
+_REASON_KEYS = (
+    "revision_type",
+    "verification_status",
+    "evidence_type",
+    "evidence_text",
+    "evidence_accession",
+    "evidence_filing_date",
+    "llm_verified",
+)
+
+
+def _reason_of_inputs(*infos: Optional[dict[str, Any]]) -> dict[str, Any]:
+    """The reason of the first revised input that has one; the annual first."""
+    for info in infos:
+        if isinstance(info, dict) and info.get("revision_type"):
+            return {k: info[k] for k in _REASON_KEYS if k in info}
+    return {}
+
+
 def _is_share_count_concept(concept: str) -> bool:
     low = (concept or "").split(":")[-1].lower()
     return "shares" in low and "pershare" not in low and "earningspershare" not in low
@@ -115,7 +135,8 @@ def auto_calculate_q4_for_fiscal_year(
         # For income & cashflow, preload Q1, Q2, Q3 values keyed by (concept_id, quarter)
         q_vals_by_cid: dict[Any, dict[int, float]] = {}
         q_orig_by_cid: dict[Any, dict[int, float]] = {}
-        q_restated_by_cid: dict[Any, bool] = {}
+        # revised quarter rows per concept: their revised_info (or {})
+        q_revised_by_cid: dict[Any, dict[str, Any]] = {}
         # D6 (D-134): each quarter's gate evidence, for the Q4 derivation
         q_evid_by_cid: dict[Any, dict[int, Optional[dict[str, Any]]]] = {}
         if stmt_type != "balancesheet":
@@ -142,8 +163,11 @@ def auto_calculate_q4_for_fiscal_year(
                         else float(val)
                     )
                     q_orig_by_cid.setdefault(cid, {})[q_num] = float(orig_v)
-                    if qv.get("is_restated"):
-                        q_restated_by_cid[cid] = True
+                    if qv.get("is_revised"):
+                        info = qv.get("revised_info")
+                        q_revised_by_cid.setdefault(
+                            cid, info if isinstance(info, dict) else {}
+                        )
 
         loaded_quarters = {q for by_q in q_vals_by_cid.values() for q in by_q}
         count = 0
@@ -178,8 +202,8 @@ def auto_calculate_q4_for_fiscal_year(
                 and isinstance(av_as_rep.get("value"), (int, float))
                 else float(a_val)
             )
-            any_input_restated = bool(av.get("is_restated")) or bool(
-                q_restated_by_cid.get(q_cid)
+            any_input_revised = bool(av.get("is_revised")) or (
+                q_cid in q_revised_by_cid
             )
 
             if stmt_type == "balancesheet":
@@ -212,7 +236,7 @@ def auto_calculate_q4_for_fiscal_year(
                         ndigits=6,
                     )
 
-            q4_is_restated = any_input_restated and abs(q4_val - q4_orig_val) > max(
+            q4_is_revised = any_input_revised and abs(q4_val - q4_orig_val) > max(
                 abs(q4_val) * 1e-6, 1.0
             )
             orig_acc = (
@@ -237,41 +261,45 @@ def auto_calculate_q4_for_fiscal_year(
             if orig_fd:
                 q4_as_reported["filing_date"] = orig_fd
 
-            av_restated = (
-                av.get("restated_info")
-                if isinstance(av.get("restated_info"), dict)
+            av_revised = (
+                av.get("revised_info")
+                if isinstance(av.get("revised_info"), dict)
                 else None
             )
-            q4_restated_info = None
-            if q4_is_restated:
-                if stmt_type == "balancesheet" and av_restated:
-                    q4_restated_info = dict(av_restated)
-                    if not q4_restated_info.get("restated_filing_date") and av.get(
+            q4_revised_info = None
+            if q4_is_revised:
+                if stmt_type == "balancesheet" and av_revised:
+                    q4_revised_info = dict(av_revised)
+                    if not q4_revised_info.get("revised_filing_date") and av.get(
                         "filing_date"
                     ):
-                        q4_restated_info["restated_filing_date"] = av.get("filing_date")
+                        q4_revised_info["revised_filing_date"] = av.get("filing_date")
                 else:
                     delta = round(q4_val - q4_orig_val, 6)
-                    q4_restated_info = {
+                    q4_revised_info = {
                         "previous_value": q4_orig_val,
                         "delta": delta,
                         "delta_pct": round(delta / abs(q4_orig_val), 6)
                         if q4_orig_val != 0
                         else None,
-                        "restated_by_accession": (av_restated or {}).get(
-                            "restated_by_accession"
+                        "revised_by_accession": (av_revised or {}).get(
+                            "revised_by_accession"
                         )
                         or av.get("accession_number"),
-                        "restated_by_form": (av_restated or {}).get("restated_by_form")
+                        "revised_by_form": (av_revised or {}).get("revised_by_form")
                         or av.get("form_type")
                         or "10-K",
-                        "restatement_type": "derived_from_restated",
+                        "revision_source": "derived_from_revised",
+                        **_reason_of_inputs(
+                            av_revised if av.get("is_revised") else None,
+                            q_revised_by_cid.get(q_cid),
+                        ),
                     }
-                    restated_fd = (av_restated or {}).get(
-                        "restated_filing_date"
+                    revised_fd = (av_revised or {}).get(
+                        "revised_filing_date"
                     ) or av.get("filing_date")
-                    if restated_fd:
-                        q4_restated_info["restated_filing_date"] = restated_fd
+                    if revised_fd:
+                        q4_revised_info["revised_filing_date"] = revised_fd
 
             q4_revisions: list[dict[str, Any]] | None = None
             if (
@@ -291,26 +319,26 @@ def auto_calculate_q4_for_fiscal_year(
                 if orig_fd:
                     base_rev["filing_date"] = orig_fd
                 q4_revisions = [base_rev]
-                if q4_is_restated:
+                if q4_is_revised:
                     rev2: dict[str, Any] = {
                         "value": q4_val,
-                        "accession_number": (q4_restated_info or {}).get(
-                            "restated_by_accession"
+                        "accession_number": (q4_revised_info or {}).get(
+                            "revised_by_accession"
                         )
                         or av.get("accession_number"),
-                        "form_type": (q4_restated_info or {}).get("restated_by_form")
+                        "form_type": (q4_revised_info or {}).get("revised_by_form")
                         or av.get("form_type")
                         or "10-K",
                         "role": (
                             "amendment"
-                            if (q4_restated_info or {}).get("restatement_type")
+                            if (q4_revised_info or {}).get("revision_source")
                             == "amendment"
-                            else "comparative_restatement"
+                            else "comparative_revision"
                         ),
                         "source": "auto_q4_from_annual",
                     }
-                    if (q4_restated_info or {}).get("restated_filing_date"):
-                        rev2["filing_date"] = q4_restated_info["restated_filing_date"]
+                    if (q4_revised_info or {}).get("revised_filing_date"):
+                        rev2["filing_date"] = q4_revised_info["revised_filing_date"]
                     q4_revisions.append(rev2)
 
             a_rp = av.get("reporting_period") or {}
@@ -393,14 +421,14 @@ def auto_calculate_q4_for_fiscal_year(
                     "form_type": av.get("form_type") or "10-K",
                     "accession_number": av.get("accession_number"),
                     "as_reported": existing_as_rep or q4_as_reported,
-                    "is_restated": q4_is_restated,
+                    "is_revised": q4_is_revised,
                     "revisions": q4_revisions,
                     **evidence_fields,
                 }
                 if av.get("filing_date"):
                     set_doc["filing_date"] = av.get("filing_date")
-                if q4_restated_info:
-                    set_doc["restated_info"] = q4_restated_info
+                if q4_revised_info:
+                    set_doc["revised_info"] = q4_revised_info
                 qv_col.update_one({"_id": existing["_id"]}, {"$set": set_doc})
             elif not only_existing:
                 ins_doc: dict[str, Any] = {
@@ -416,14 +444,14 @@ def auto_calculate_q4_for_fiscal_year(
                     "source": "auto_q4_from_annual",
                     "accession_number": av.get("accession_number"),
                     "as_reported": q4_as_reported,
-                    "is_restated": q4_is_restated,
+                    "is_revised": q4_is_revised,
                     "revisions": q4_revisions,
                     **evidence_fields,
                 }
                 if av.get("filing_date"):
                     ins_doc["filing_date"] = av.get("filing_date")
-                if q4_restated_info:
-                    ins_doc["restated_info"] = q4_restated_info
+                if q4_revised_info:
+                    ins_doc["revised_info"] = q4_revised_info
                 qv_col.insert_one(ins_doc)
             else:
                 continue

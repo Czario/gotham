@@ -260,11 +260,11 @@ def test_dimensional_context_filter_rules():
     assert F.filter_dimensional_facts([]) == []
 
 
-# ── restatement revision tracker helpers ─────────────────────────────────────
+# ── revision revision tracker helpers ─────────────────────────────────────
 
 
-def test_decimals_step_and_sign_or_split_artifacts():
-    from gotham.application.normalization.restatements import revision_tracker as rt
+def test_decimals_step_and_sign_artifacts():
+    from gotham.application.normalization.revisions import revision_tracker as rt
 
     assert rt._parse_decimals_step(None) is None
     assert rt._parse_decimals_step("INF") == 0.0
@@ -272,13 +272,14 @@ def test_decimals_step_and_sign_or_split_artifacts():
     assert rt._parse_decimals_step("-6") == 0.55 * 10**6
     assert rt._parse_decimals_step(2) == 0.55 * 10**-2
 
-    art = rt._is_sign_or_split_artifact
+    art = rt._is_sign_artifact
     assert not art(1.0, -1.0)  # not comparative: never an artifact
     assert not art(None, 1.0, is_comparative=True)
     assert not art("x", 1.0, is_comparative=True)
     assert not art(0.0, 1.0, is_comparative=True)
     assert art(-5477.0, 5477.0, is_comparative=True)
-    assert art(18.27, 0.9135, only_if_restated=True)  # 20:1 split
+    # a split-adjusted per-share value is a revision, not an artifact (D-153)
+    assert not art(18.27, 0.9135, only_if_revised=True)
     assert not art(10.0, 13.0, is_comparative=True)
 
 

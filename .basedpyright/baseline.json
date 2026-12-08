@@ -484,7 +484,7 @@
                 }
             }
         ],
-        "./src/gotham/application/normalization/restatements/revision_tracker.py": [
+        "./src/gotham/application/normalization/revisions/revision_tracker.py": [
             {
                 "code": "reportArgumentType",
                 "range": {
@@ -572,7 +572,7 @@
                 }
             }
         ],
-        "./src/gotham/application/normalization/service_restatement.py": [
+        "./src/gotham/application/normalization/service_revision.py": [
             {
                 "code": "reportOptionalMemberAccess",
                 "range": {
@@ -669,7 +669,7 @@
                 "code": "reportOptionalSubscript",
                 "range": {
                     "startColumn": 46,
-                    "endColumn": 62,
+                    "endColumn": 61,
                     "lineCount": 1
                 }
             }

@@ -26,7 +26,7 @@
       "concept_promotions",
       "concept_resolution",
       "decision",
-      "enable_restatements",
+      "enable_revisions",
       "error",
       "existing_concepts",
       "filing_date",
@@ -43,7 +43,7 @@
       "html_text",
       "mda_text",
       "no_new_concept",
-      "only_if_restated",
+      "only_if_revised",
       "pending_concept_deletions",
       "persist_receipt",
       "post_write_hook",
@@ -73,7 +73,7 @@
   },
   "new_state": {
     "kind": "function",
-    "signature": "(*, cik: 'str', ticker: 'str' = '', company_name: 'str' = '', form_type: 'str' = '', accession_number: 'Optional[str]' = None, statement_docs: 'Optional[list]' = None, filing_doc: 'Optional[dict]' = None, company_doc: 'Optional[dict]' = None, filing_date: 'Optional[str]' = None, sec_client: 'Optional[Any]' = None, no_new_concept: 'bool' = False, enable_restatements: 'bool' = True, only_if_restated: 'bool' = False) -> 'FilingAgentState'"
+    "signature": "(*, cik: 'str', ticker: 'str' = '', company_name: 'str' = '', form_type: 'str' = '', accession_number: 'Optional[str]' = None, statement_docs: 'Optional[list]' = None, filing_doc: 'Optional[dict]' = None, company_doc: 'Optional[dict]' = None, filing_date: 'Optional[str]' = None, sec_client: 'Optional[Any]' = None, no_new_concept: 'bool' = False, enable_revisions: 'bool' = True, only_if_revised: 'bool' = False) -> 'FilingAgentState'"
   },
   "state_summary": {
     "kind": "function",

@@ -164,18 +164,21 @@ def build_main_parser() -> argparse.ArgumentParser:
         "are only inserted into existing hierarchy concepts.",
     )
     proc.add_argument(
-        "--fill-restated",
+        "--fill-revised",
+        "--fill-restated",  # former name, still accepted
         action="store_true",
-        dest="fill_restated",
-        help="Backfill restated values only for already-inserted companies: scans "
+        dest="fill_revised",
+        help="Backfill revised values only for already-inserted companies: scans "
         "SEC filings chronologically and updates ONLY existing stored rows "
-        "that have genuine restated values (hierarchy and unchanged rows untouched).",
+        "that have genuine revised values (hierarchy and unchanged rows untouched).",
     )
     proc.add_argument(
-        "--no-restated",
+        "--no-revised",
+        "--no-restated",  # former name, still accepted
         action="store_true",
-        dest="no_restated",
-        help="Disable comparative prior-period restatement tracking (enabled by default).",
+        dest="no_revised",
+        help="Disable revision tracking, including the revised-value pass that "
+        "runs after each normal load (both enabled by default).",
     )
     proc.add_argument(
         "--guidance-only",
@@ -386,7 +389,7 @@ def require_form_spec(args: argparse.Namespace) -> Dict[str, Any]:
         not args.form
         and not args.fix_hierarchy
         and not args.profile_only
-        and not getattr(args, "fill_restated", False)
+        and not getattr(args, "fill_revised", False)
     ):
         if args.earnings:
             print(

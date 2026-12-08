@@ -209,7 +209,7 @@ class CompanyRunMixin(ScraperMixinBase):
             filings_processed = 0
             filings_skipped = 0
             filings_failed = 0
-            from gotham.application.normalization.restatements.backfill import (
+            from gotham.application.normalization.revisions.backfill import (
                 expand_forms_with_amendments,
             )
 

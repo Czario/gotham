@@ -97,7 +97,7 @@ NEW = {
         raw, fences="kb15", object_slice="outer"
     ),
     "earnings_identity_check": _identity_check,
-    "restatement_evidence": lambda raw: parse_llm_json(
+    "revision_evidence": lambda raw: parse_llm_json(
         raw, fences="regex", object_slice="none"
     ),
     "company_profile_fences": lambda raw: strip_json_fences(

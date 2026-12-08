@@ -40,10 +40,10 @@ class NormalizationRuntime:
     tracker: Callable[[Any, Any], Any]
     #: what an insert raises on a unique-index conflict
     duplicate_key_error: type[Exception]
-    #: SEC ``User-Agent`` for restatement evidence fetches (``None``: default)
+    #: SEC ``User-Agent`` for revision evidence fetches (``None``: default)
     sec_user_agent: Callable[[], Optional[str]]
-    #: whether restatement evidence may ask the LLM
-    restatement_llm_verify_enabled: Callable[[], bool]
+    #: whether revision evidence may ask the LLM
+    revision_llm_verify_enabled: Callable[[], bool]
     #: builds the filings text LLM (``format_json`` keyword)
     build_llm: Callable[..., Any]
 

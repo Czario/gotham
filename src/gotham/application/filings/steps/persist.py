@@ -102,7 +102,7 @@ def _persist_unlocked(
     written = 0
     skipped_statements: list[Any] = []
     write_errors: list[dict] = []
-    restatements_recorded: list[dict] = []
+    revisions_recorded: list[dict] = []
 
     try:
         verifier = sec_sources().sign_verifier(
@@ -220,8 +220,8 @@ def _persist_unlocked(
     )
 
     no_new_concept = bool(state.get("no_new_concept"))
-    enable_restatements = state.get("enable_restatements", True) is not False
-    only_if_restated = bool(state.get("only_if_restated"))
+    enable_revisions = state.get("enable_revisions", True) is not False
+    only_if_revised = bool(state.get("only_if_revised"))
     # Newest-period concept promotion.  The resolve node decided that an
     # incoming tag is EQUIVALENT to a stored concept AND belongs to a newer
     # period; execute the merge here, before the write, so the bundle is
@@ -329,14 +329,14 @@ def _persist_unlocked(
                     "allow_new_concepts" in sig.parameters or accepts_var_kw
                 ):
                     persist_kwargs["allow_new_concepts"] = False
-                if not enable_restatements and (
-                    "enable_restatements" in sig.parameters or accepts_var_kw
+                if not enable_revisions and (
+                    "enable_revisions" in sig.parameters or accepts_var_kw
                 ):
-                    persist_kwargs["enable_restatements"] = False
-                if only_if_restated and (
-                    "only_if_restated" in sig.parameters or accepts_var_kw
+                    persist_kwargs["enable_revisions"] = False
+                if only_if_revised and (
+                    "only_if_revised" in sig.parameters or accepts_var_kw
                 ):
-                    persist_kwargs["only_if_restated"] = True
+                    persist_kwargs["only_if_revised"] = True
                 if "source_html" in sig.parameters or accepts_var_kw:
                     persist_kwargs["source_html"] = state.get("html_text")
             except (TypeError, ValueError):
@@ -347,8 +347,8 @@ def _persist_unlocked(
             )
             for defect in getattr(norm_service, "last_write_failures", None) or []:
                 write_errors.append({"statement_type": statement_type, **defect})
-            for r_item in getattr(norm_service, "last_restatements", None) or []:
-                restatements_recorded.append(r_item)
+            for r_item in getattr(norm_service, "last_revisions", None) or []:
+                revisions_recorded.append(r_item)
         except Exception as exc:  # noqa: BLE001 — a write defect must not block the filing
             logger.error(
                 "persist: %s write raised; continuing with the other statements: %s",
@@ -452,9 +452,9 @@ def _persist_unlocked(
         except Exception as exc:  # noqa: BLE001
             logger.warning("persist: could not update hierarchy seed metadata: %s", exc)
 
-    if restatements_recorded:
+    if revisions_recorded:
         report_call(
-            f"  [restatement]  ↻ {len(restatements_recorded)} restated value(s) recorded"
+            f"  [revision]  ↻ {len(revisions_recorded)} revised value(s) recorded"
         )
         try:
             target_db = getattr(
@@ -465,19 +465,19 @@ def _persist_unlocked(
                     auto_calculate_q4_for_fiscal_year,
                 )
 
-                restated_fys = sorted(
+                revised_fys = sorted(
                     {
                         int(r["fiscal_year"])
-                        for r in restatements_recorded
+                        for r in revisions_recorded
                         if isinstance(r.get("fiscal_year"), int)
                     }
                 )
-                for r_fy in restated_fys:
+                for r_fy in revised_fys:
                     auto_calculate_q4_for_fiscal_year(
                         target_db, str(state["cik"]), r_fy
                     )
         except Exception as exc:  # noqa: BLE001
-            logger.warning("persist: restated Q4 recalculation withheld: %s", exc)
+            logger.warning("persist: revised Q4 recalculation withheld: %s", exc)
 
     post_write_hook = state.get("post_write_hook")
     if callable(post_write_hook):
@@ -505,7 +505,7 @@ def _persist_unlocked(
         "dropped_concepts": plan.get("drop_concepts") or {},
         "promotions": promotion_receipts,
         "concept_deletions": deletion_receipts,
-        "restatements_recorded": restatements_recorded,
+        "revisions_recorded": revisions_recorded,
         "write_errors": write_errors,
         "action": plan.get("action"),
         "decided_by": plan.get("decided_by"),

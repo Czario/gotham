@@ -137,7 +137,7 @@ def parse_form_selection(raw_form: Optional[str]) -> Dict[str, Any]:
 
     Amendments (``10-K/A``, ``10-Q/A``, ``20-F/A``) are automatically included
     whenever their base form is selected so every extraction captures formal
-    restatements and revisions in chronological order.
+    revisions and revisions in chronological order.
 
     Supported examples (case-insensitive):
       - None            → default XBRL forms (10-K, 10-K/A, 10-Q, 10-Q/A, 20-F, 20-F/A)

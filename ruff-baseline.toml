@@ -61,5 +61,5 @@
 "tests/unit/normalization/test_hierarchy.py" = ["F401"]
 "tests/unit/normalization/test_models.py" = ["F401"]
 "tests/unit/normalization/test_polluted_paths_and_label_match.py" = ["F401"]
-"tests/unit/normalization/test_restated_values.py" = ["F401", "F811"]
+"tests/unit/normalization/test_revised_values.py" = ["F401", "F811"]
 "tests/unit/normalization/test_sync_behavior.py" = ["F401"]

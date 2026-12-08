@@ -114,7 +114,7 @@ class BundleMixin(ServiceMixinBase):
             """Statement-level/table wrappers carry no grouping information.
 
             ``IncomeStatementAbstract`` / ``StatementTable`` / ``...LineItems``
-            only restate the statement type, so they stay out; mid-statement
+            only revise the statement type, so they stay out; mid-statement
             groupings (``OperatingExpenses``, ``EarningsPerShareBasicAbstract``)
             are what give nested rows their real parent.
             """

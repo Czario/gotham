@@ -32,7 +32,7 @@ def build_scraper_app(
         html_download_path=html_download_path,
         enable_reconciliation=not args.no_reconciliation,
         no_new_concept=args.no_new_concept,
-        enable_restatements=not getattr(args, "no_restated", False),
+        enable_revisions=not getattr(args, "no_revised", False),
         guidance_only=args.guidance_only,
         target_forms=target_forms,
         progress=progress,

@@ -6,7 +6,7 @@ import logging
 import logging.handlers
 from types import SimpleNamespace
 
-from gotham.application.normalization.restatements import evidence as ev
+from gotham.application.normalization.revisions import evidence as ev
 from gotham.infrastructure.observability.logging import LoggerConfig
 
 

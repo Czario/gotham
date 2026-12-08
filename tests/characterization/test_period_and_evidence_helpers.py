@@ -1,7 +1,7 @@
 """Pin small pure helpers that only ran indirectly (or not at all) in the suite.
 
-Covers period matching/validation (domain/periods/fiscal.py), the restatement
-evidence matchers (restatements/evidence.py), the normalization service's
+Covers period matching/validation (domain/periods/fiscal.py), the revision
+evidence matchers (revisions/evidence.py), the normalization service's
 period-key parser, and EDGAR's form-type lookup. CURRENT behavior, right or wrong.
 """
 
@@ -12,7 +12,7 @@ from datetime import datetime as D
 
 import pytest
 
-from gotham.application.normalization.restatements import evidence as ev
+from gotham.application.normalization.revisions import evidence as ev
 from gotham.domain.periods.fiscal import PeriodMatcher, PeriodParser
 from gotham.infrastructure.sec import edgar
 
@@ -49,7 +49,7 @@ def test_is_period_match(form, months, target, end, out):
     assert got is out
 
 
-# ── restatements/evidence.py ────────────────────────────────────────────────
+# ── revisions/evidence.py ────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(
@@ -68,19 +68,19 @@ def test_format_candidate_displays(value, out):
 
 
 def test_find_matching_line():
-    rx = re.compile("restated")
+    rx = re.compile("revised")
     lines = [
         "short",
-        "Indicate by check mark whether the registrant restated",
-        "The Company restated prior period amounts.",
+        "Indicate by check mark whether the registrant revised",
+        "The Company revised prior period amounts.",
         "Next line here",
     ]
     assert (
         ev._find_matching_line(lines, rx)
-        == "The Company restated prior period amounts. — Next line here"
+        == "The Company revised prior period amounts. — Next line here"
     )
-    long = ev._find_matching_line(["x" * 300 + " restated " + "y" * 300], rx)
-    assert long == "…" + "x" * 79 + " restated " + "y" * 219 + "…"
+    long = ev._find_matching_line(["x" * 300 + " revised " + "y" * 300], rx)
+    assert long == "…" + "x" * 79 + " revised " + "y" * 219 + "…"
     assert ev._find_matching_line(["nothing to see here at all"], rx) is None
 
 
@@ -97,11 +97,11 @@ def test_find_matching_adjustment_table():
         "kind": "revision",
         "snippet": "Revision: Revenue | 1,234 | 1,250",
     }
-    restated = {"rows": [["As previously reported", "As Restated"], ["Cost", "9", "8"]]}
-    assert ev._find_matching_adjustment_table([restated], 1.0, 2.0) == {
+    revised = {"rows": [["As previously reported", "As Revised"], ["Cost", "9", "8"]]}
+    assert ev._find_matching_adjustment_table([revised], 1.0, 2.0) == {
         "matched_exact_row": "no",
-        "kind": "restatement",
-        "snippet": "Adjustment table found (As previously reported As Restated Cost 9 8)",
+        "kind": "revision",
+        "snippet": "Adjustment table found (As previously reported As Revised Cost 9 8)",
     }
     unrelated = [{"rows": [["a"]]}, {"rows": [["x", "y"], ["1", "2"]]}]
     assert ev._find_matching_adjustment_table(unrelated, 1.0, 2.0) is None

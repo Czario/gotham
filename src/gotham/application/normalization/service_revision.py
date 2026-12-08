@@ -1,4 +1,4 @@
-"""``FinancialNormalizationService``: filing context for restatement decisions: dates, documents, staleness, SEC evidence (D-144).
+"""``FinancialNormalizationService``: filing context for revision decisions: dates, documents, staleness, SEC evidence (D-144).
 
 Methods moved verbatim from ``service.py``; the service class there combines
 this mixin with the others.
@@ -13,8 +13,8 @@ from gotham.application.normalization.service_base import (
 )
 
 
-class RestatementContextMixin(ServiceMixinBase):
-    """Mixin of ``FinancialNormalizationService``: filing context for restatement decisions: dates, documents, staleness, SEC evidence."""
+class RevisionContextMixin(ServiceMixinBase):
+    """Mixin of ``FinancialNormalizationService``: filing context for revision decisions: dates, documents, staleness, SEC evidence."""
 
     def register_filing_dates(self, mapping: Dict[str, str]) -> None:
         """Cache SEC accession_number -> filing_date (YYYY-MM-DD) for hydrating legacy docs."""
@@ -38,7 +38,7 @@ class RestatementContextMixin(ServiceMixinBase):
 
     def register_item_402_filings(self, cik: str, submissions_filings: Any) -> None:
         """Cache Form 8-K Item 4.02 (Non-Reliance) filings for a company CIK."""
-        from gotham.application.normalization.restatements.evidence import (
+        from gotham.application.normalization.revisions.evidence import (
             extract_item_402_filings,
         )
 
@@ -92,7 +92,7 @@ class RestatementContextMixin(ServiceMixinBase):
         if not orig_acc or orig_acc == incoming_accession:
             return None
 
-        from gotham.application.normalization.restatements.evidence import (
+        from gotham.application.normalization.revisions.evidence import (
             XBRL_MAPPING_DIFFERENCE,
             check_original_html_stale_extraction,
             fetch_sec_filing_html,
@@ -131,7 +131,7 @@ class RestatementContextMixin(ServiceMixinBase):
             "healed_at": datetime.utcnow(),
         }
 
-    def _enrich_restated_info_with_evidence(
+    def _enrich_revised_info_with_evidence(
         self,
         company_cik: str,
         merged: Dict[str, Any],
@@ -142,10 +142,18 @@ class RestatementContextMixin(ServiceMixinBase):
         reporting_period: Optional[Dict[str, Any]] = None,
     ) -> Optional[Dict[str, Any]]:
         """Attach evidence-based revision_type, verification_status, and disclosure quote."""
-        restated_info = merged.get("restated_info")
-        if not merged.get("is_restated") or not isinstance(restated_info, dict):
-            return restated_info
-        from gotham.application.normalization.restatements.evidence import (
+        revised_info = merged.get("revised_info")
+        if not merged.get("is_revised") or not isinstance(revised_info, dict):
+            return revised_info
+        if (
+            revised_info.get("revision_type")
+            or revised_info.get("evidence_type") == "MANUAL_ADMIN"
+            or revised_info.get("updated_by")
+        ):
+            # The same revision already has a reason, an admin's included: the
+            # tracker carries it over only while the revision is unchanged (D-151).
+            return revised_info
+        from gotham.application.normalization.revisions.evidence import (
             classify_revision,
         )
 
@@ -163,15 +171,20 @@ class RestatementContextMixin(ServiceMixinBase):
         rp = reporting_period or {}
         period_end = rp.get("period_date") or rp.get("end_date")
         fiscal_year = rp.get("fiscal_year")
+        # SEC's own accession dates come first: a stored date can be wrong (D-152)
+        known_dates = getattr(self, "_accession_filing_dates", None) or {}
+        original_fd = known_dates.get(
+            str(as_rep.get("accession_number") or "").strip()
+        ) or as_rep.get("filing_date")
         evidence = classify_revision(
-            original_value=as_rep.get("value", restated_info.get("previous_value")),
+            original_value=as_rep.get("value", revised_info.get("previous_value")),
             latest_value=merged.get("value"),
-            original_filing_date=as_rep.get("filing_date"),
-            revising_form_type=restated_info.get("restated_by_form")
+            original_filing_date=original_fd,
+            revising_form_type=revised_info.get("revised_by_form")
             or getattr(filing, "form_type", None),
-            revising_accession=restated_info.get("restated_by_accession")
+            revising_accession=revised_info.get("revised_by_accession")
             or getattr(filing, "accession_number", None),
-            revising_filing_date=restated_info.get("restated_filing_date")
+            revising_filing_date=revised_info.get("revised_filing_date")
             or getattr(filing, "filing_date", None),
             item_402_filings=item_402,
             visible_lines=visible_lines,
@@ -184,12 +197,12 @@ class RestatementContextMixin(ServiceMixinBase):
             fetch_8k_body=True,
             sec_html_fetcher=getattr(self, "_sec_html_fetcher", None),
             enable_llm=True,
-            llm_client=getattr(self, "_restatement_llm_client", None),
+            llm_client=getattr(self, "_revision_llm_client", None),
             user_agent=runtime().sec_user_agent(),
-            llm_verify_enabled=runtime().restatement_llm_verify_enabled(),
+            llm_verify_enabled=runtime().revision_llm_verify_enabled(),
             http=getattr(self, "_http", None),
         )
-        return {**restated_info, **evidence.to_dict()}
+        return {**revised_info, **evidence.to_dict()}
 
     def _hydrate_existing_filing_dates(
         self, existing_doc: Dict[str, Any]
@@ -211,11 +224,11 @@ class RestatementContextMixin(ServiceMixinBase):
             known = cache.get(str(as_rep["accession_number"]).strip())
             if known and as_rep.get("filing_date") != known:
                 doc["as_reported"] = {**as_rep, "filing_date": known}
-        ri = doc.get("restated_info")
-        if isinstance(ri, dict) and ri.get("restated_by_accession"):
-            known = cache.get(str(ri["restated_by_accession"]).strip())
-            if known and ri.get("restated_filing_date") != known:
-                doc["restated_info"] = {**ri, "restated_filing_date": known}
+        ri = doc.get("revised_info")
+        if isinstance(ri, dict) and ri.get("revised_by_accession"):
+            known = cache.get(str(ri["revised_by_accession"]).strip())
+            if known and ri.get("revised_filing_date") != known:
+                doc["revised_info"] = {**ri, "revised_filing_date": known}
         revs = doc.get("revisions")
         if isinstance(revs, list) and revs:
             new_revs = []

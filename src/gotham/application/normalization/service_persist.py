@@ -32,8 +32,8 @@ class PersistMixin(ServiceMixinBase):
         enforce_allowed_types: bool = True,
         replace_existing: bool = False,
         allow_new_concepts: bool = True,
-        enable_restatements: bool = True,
-        only_if_restated: bool = False,
+        enable_revisions: bool = True,
+        only_if_revised: bool = False,
         source_html: Optional[str] = None,
         verifier: Any = None,
     ) -> bool:
@@ -64,7 +64,7 @@ class PersistMixin(ServiceMixinBase):
             enforce_allowed_types
             and bundle.statement_type not in _ALLOWED_STATEMENT_TYPES
         ):
-            if not only_if_restated:
+            if not only_if_revised:
                 self._ensure_company_in_target_from_dict(bundle.company_doc)
             logger.debug(
                 f"Skipping statement_type='{bundle.statement_type}' (not in allowed set)"
@@ -89,14 +89,14 @@ class PersistMixin(ServiceMixinBase):
         # Recorded (never raised) per-item write defects for THIS call so the
         # caller can surface them without the statement being lost.
         self.last_write_failures: list[dict] = []
-        self.last_restatements: list[dict] = []
+        self.last_revisions: list[dict] = []
 
-        if only_if_restated:
+        if only_if_revised:
             allow_new_concepts = False
 
         # Companies are ensured before the statement-type filter (historical
         # behaviour).  A bundle with an empty company_doc is a safe no-op.
-        if not only_if_restated:
+        if not only_if_revised:
             self._ensure_company_in_target_from_dict(bundle.company_doc)
 
         from gotham.domain.statements.models import (
@@ -305,7 +305,7 @@ class PersistMixin(ServiceMixinBase):
                             value=value,
                             is_calculated=bool(item.get("calculated", False)),
                             replace_existing=replace_existing,
-                            only_if_restated=only_if_restated,
+                            only_if_revised=only_if_revised,
                         )
                     except Exception as exc:  # noqa: BLE001 — skip the value, keep the row
                         logger.error(
@@ -332,7 +332,7 @@ class PersistMixin(ServiceMixinBase):
                         replace_existing=replace_existing,
                         allow_new_concepts=allow_new_concepts,
                         concept_mapping=concept_mapping,
-                        only_if_restated=only_if_restated,
+                        only_if_revised=only_if_revised,
                     )
                 except Exception as exc:  # noqa: BLE001
                     logger.error(
@@ -358,8 +358,8 @@ class PersistMixin(ServiceMixinBase):
                 [f["concept"] for f in self.last_write_failures][:10],
             )
 
-        # PHASE 5: Comparative prior-period restatements (enabled by default)
-        if enable_restatements and getattr(bundle, "comparative_periods", None):
+        # PHASE 5: Comparative prior-period revisions (enabled by default)
+        if enable_revisions and getattr(bundle, "comparative_periods", None):
             try:
                 self._persist_comparative_period_slices(
                     bundle=bundle,
@@ -368,11 +368,11 @@ class PersistMixin(ServiceMixinBase):
                     concept_mapping=concept_mapping,
                     dimensional_concept_mapping=dimensional_concept_mapping,
                     allow_new_concepts=allow_new_concepts,
-                    only_if_restated=only_if_restated,
+                    only_if_revised=only_if_revised,
                 )
             except Exception as exc:  # noqa: BLE001 — comparative defect never fails primary statement
                 logger.warning(
-                    "persist: comparative restatement pass failed for %s %s: %s",
+                    "persist: comparative revision pass failed for %s %s: %s",
                     statement.company_cik,
                     statement.statement_type,
                     exc,
@@ -387,7 +387,7 @@ class PersistMixin(ServiceMixinBase):
         pd = rp.get("period_date")
         ed = rp.get("end_date")
         q = rp.get("quarter") if not _is_annual_form_type(filing.form_type) else None
-        if not only_if_restated and fy and pd:
+        if not only_if_revised and fy and pd:
             self._align_period_dates_for_fiscal_period(
                 company_cik=statement.company_cik,
                 fiscal_year=fy,
@@ -410,9 +410,9 @@ class PersistMixin(ServiceMixinBase):
         concept_mapping: Dict[str, ObjectId],
         dimensional_concept_mapping: Dict[tuple, ObjectId],
         allow_new_concepts: bool = True,
-        only_if_restated: bool = False,
+        only_if_revised: bool = False,
     ) -> None:
-        """Persist comparative prior-period facts against stored periods to capture restatements."""
+        """Persist comparative prior-period facts against stored periods to capture revisions."""
         from gotham.domain.statements.models import FinancialStatement as _FS
 
         same_cadence_annual = _is_annual_form_type(filing.form_type)
@@ -514,7 +514,7 @@ class PersistMixin(ServiceMixinBase):
                         value=standalone_val,
                         is_calculated=True,
                         is_comparative=True,
-                        only_if_restated=only_if_restated,
+                        only_if_revised=only_if_revised,
                         target_form_override=target_ft,
                     )
                 continue
@@ -534,7 +534,7 @@ class PersistMixin(ServiceMixinBase):
                     value=float(c_item["value"]),
                     is_calculated=bool(c_item.get("calculated", False)),
                     is_comparative=True,
-                    only_if_restated=True,
+                    only_if_revised=True,
                     target_form_override=target_ft,
                 )
 
@@ -568,7 +568,7 @@ class PersistMixin(ServiceMixinBase):
                     filing=filing,
                     dimension_data=dim_data,
                     is_comparative=True,
-                    only_if_restated=True,
+                    only_if_revised=True,
                     target_form_override=target_ft,
                 )
 
@@ -594,7 +594,7 @@ class PersistMixin(ServiceMixinBase):
         query: Dict[str, Any] = {
             "cik": company_cik,
             "reporting_period.fiscal_year": fiscal_year,
-            "is_restated": {"$ne": True},
+            "is_revised": {"$ne": True},
         }
         if quarter is not None:
             query["reporting_period.quarter"] = quarter

@@ -26,7 +26,7 @@ from gotham.application.normalization.service_bundle import BundleMixin
 from gotham.application.normalization.service_concepts import ConceptMixin
 from gotham.application.normalization.service_dimensions import DimensionalMixin
 from gotham.application.normalization.service_persist import PersistMixin
-from gotham.application.normalization.service_restatement import RestatementContextMixin
+from gotham.application.normalization.service_revision import RevisionContextMixin
 from gotham.application.normalization.service_segments import SegmentMixin
 from gotham.application.normalization.service_values import ValueWriteMixin
 from gotham.domain.concepts.hierarchy import HierarchyManager
@@ -47,12 +47,12 @@ class FinancialNormalizationService(
     DimensionalMixin,
     SegmentMixin,
     ValueWriteMixin,
-    RestatementContextMixin,
+    RevisionContextMixin,
 ):
     """Service for normalizing financial statement data."""
 
     def __init__(self, config: NormalizationConfig, *, http: Optional[Any] = None):
-        """*http*: the ``HttpGateway`` for restatement evidence from SEC
+        """*http*: the ``HttpGateway`` for revision evidence from SEC
         (F2, D-138); ``None`` means no network evidence fetches."""
         self.config = config
         self._http = http

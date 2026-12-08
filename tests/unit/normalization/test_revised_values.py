@@ -1,4 +1,4 @@
-"""Unit tests for Original (As-Reported) vs. Restated values design & backfill."""
+"""Unit tests for Original (As-Reported) vs. Revised values design & backfill."""
 
 from __future__ import annotations
 
@@ -20,20 +20,20 @@ from gotham.application.normalization.comparative import (
 from gotham.application.normalization.service import (
     FinancialNormalizationService,
 )
-from gotham.application.normalization.restatements.backfill import (
-    backfill_restated_values_for_company,
+from gotham.application.normalization.revisions.backfill import (
+    backfill_revised_values_for_company,
     expand_forms_with_amendments,
 )
-from gotham.application.normalization.restatements.revision_tracker import (
+from gotham.application.normalization.revisions.revision_tracker import (
     is_within_rounding_tolerance,
     merge_value_observation,
 )
-from gotham.domain.filings.validation.restatements import (
+from gotham.domain.filings.validation.revisions import (
     filter_valid_comparative_slices,
 )
 
 
-def test_chronological_comparative_restatement_preserves_as_reported_and_revisions():
+def test_chronological_comparative_revision_preserves_as_reported_and_revisions():
     # Step 1: Original FY2025 10-K
     res1 = merge_value_observation(
         None,
@@ -46,7 +46,7 @@ def test_chronological_comparative_restatement_preserves_as_reported_and_revisio
     )
     assert res1["action"] == "insert"
     assert res1["value"] == 394_328_000_000.0
-    assert res1["is_restated"] is False
+    assert res1["is_revised"] is False
     assert res1["as_reported"]["value"] == 394_328_000_000.0
     assert res1["as_reported"]["accession_number"] == "0000320193-25-000079"
 
@@ -57,11 +57,11 @@ def test_chronological_comparative_restatement_preserves_as_reported_and_revisio
         "form_type": "10-K",
         "filing_date": "2025-11-01",
         "as_reported": res1["as_reported"],
-        "is_restated": res1["is_restated"],
+        "is_revised": res1["is_revised"],
         "revisions": res1["revisions"],
     }
 
-    # Step 2: FY2026 10-K comparative column restates FY2025 Revenue
+    # Step 2: FY2026 10-K comparative column revises FY2025 Revenue
     res2 = merge_value_observation(
         stored_doc,
         value=391_035_000_000.0,
@@ -74,21 +74,21 @@ def test_chronological_comparative_restatement_preserves_as_reported_and_revisio
     )
     assert res2["action"] == "update"
     assert res2["value"] == 391_035_000_000.0
-    assert res2["is_restated"] is True
+    assert res2["is_revised"] is True
     # Original value remains permanently frozen in as_reported!
     assert res2["as_reported"]["value"] == 394_328_000_000.0
     assert res2["as_reported"]["accession_number"] == "0000320193-25-000079"
-    assert res2["restated_info"]["previous_value"] == 394_328_000_000.0
-    assert res2["restated_info"]["delta"] == -3_293_000_000.0
-    assert res2["restated_info"]["restatement_type"] == "comparative_period"
+    assert res2["revised_info"]["previous_value"] == 394_328_000_000.0
+    assert res2["revised_info"]["delta"] == -3_293_000_000.0
+    assert res2["revised_info"]["revision_source"] == "comparative_period"
     assert len(res2["revisions"]) == 2
     assert [r["role"] for r in res2["revisions"]] == [
         "original_primary",
-        "comparative_restatement",
+        "comparative_revision",
     ]
 
 
-def test_out_of_order_backfill_older_filing_does_not_overwrite_newer_restated():
+def test_out_of_order_backfill_older_filing_does_not_overwrite_newer_revised():
     # Suppose FY2026 10-K comparative figure (391,035M) is already in DB
     existing_doc = {
         "_id": ObjectId(),
@@ -96,7 +96,7 @@ def test_out_of_order_backfill_older_filing_does_not_overwrite_newer_restated():
         "accession_number": "0000320193-26-000050",
         "form_type": "10-K",
         "filing_date": "2026-10-30",
-        "is_restated": True,
+        "is_revised": True,
         "revisions": [
             {
                 "value": 391_035_000_000.0,
@@ -104,7 +104,7 @@ def test_out_of_order_backfill_older_filing_does_not_overwrite_newer_restated():
                 "form_type": "10-K",
                 "filing_date": "2026-10-30",
                 "decimals": "-6",
-                "role": "comparative_restatement",
+                "role": "comparative_revision",
             }
         ],
     }
@@ -119,11 +119,11 @@ def test_out_of_order_backfill_older_filing_does_not_overwrite_newer_restated():
         is_comparative=False,
     )
     assert res["action"] == "update"
-    # Newer restated value wins top-level value; older filing anchors as_reported!
+    # Newer revised value wins top-level value; older filing anchors as_reported!
     assert res["value"] == 391_035_000_000.0
     assert res["as_reported"]["value"] == 394_328_000_000.0
     assert res["as_reported"]["accession_number"] == "0000320193-25-000079"
-    assert res["is_restated"] is True
+    assert res["is_revised"] is True
     assert [r["accession_number"] for r in res["revisions"]] == [
         "0000320193-25-000079",
         "0000320193-26-000050",
@@ -142,7 +142,7 @@ def test_same_accession_reload_idempotency():
             "accession_number": "0000320193-26-000020",
             "form_type": "10-Q",
         },
-        "is_restated": False,
+        "is_revised": False,
         "revisions": [
             {
                 "value": 1000.0,
@@ -160,11 +160,11 @@ def test_same_accession_reload_idempotency():
         accession_number="0000320193-26-000020",
         filing_date="2026-07-31",
     )
-    assert res["is_restated"] is False
+    assert res["is_revised"] is False
     assert len(res["revisions"]) == 1
 
 
-def test_decimals_rounding_guard_blocks_false_restatement_and_keeps_precision():
+def test_decimals_rounding_guard_blocks_false_revision_and_keeps_precision():
     # Prior 10-Q reported in thousands (-3): $143,000,412,000
     # Later 10-K comparative reported in millions (-6): $143,000,000,000 (diff = $412k <= $550k half-million)
     assert (
@@ -189,7 +189,7 @@ def test_decimals_rounding_guard_blocks_false_restatement_and_keeps_precision():
             "accession_number": "0000320193-25-000010",
             "decimals": "-3",
         },
-        "is_restated": False,
+        "is_revised": False,
     }
     res = merge_value_observation(
         existing,
@@ -202,10 +202,10 @@ def test_decimals_rounding_guard_blocks_false_restatement_and_keeps_precision():
     )
     assert res["action"] == "skip"
     assert res["value"] == 143_000_412_000.0
-    assert res["is_restated"] is False
+    assert res["is_revised"] is False
 
 
-def test_8k_preliminary_to_10q_primary_locks_as_reported_without_restatement():
+def test_8k_preliminary_to_10q_primary_locks_as_reported_without_revision():
     existing_8k = {
         "_id": ObjectId(),
         "value": 100_000_000.0,
@@ -226,7 +226,7 @@ def test_8k_preliminary_to_10q_primary_locks_as_reported_without_restatement():
     assert res["value"] == 100_500_000.0
     assert res["as_reported"]["value"] == 100_500_000.0
     assert res["as_reported"]["form_type"] == "10-Q"
-    assert res["is_restated"] is False
+    assert res["is_revised"] is False
     assert len(res["revisions"]) == 2
     assert [r["role"] for r in res["revisions"]] == [
         "preliminary_earnings",
@@ -343,7 +343,7 @@ def test_comparative_validation_drops_imbalanced_comparative_bs():
     assert b.comparative_periods == []
 
 
-def test_fill_restated_mode_only_writes_genuinely_restated_existing_rows():
+def test_fill_revised_mode_only_writes_genuinely_revised_existing_rows():
     rev_cid = ObjectId()
     cost_cid = ObjectId()
     stored_concepts = {
@@ -360,7 +360,7 @@ def test_fill_restated_mode_only_writes_genuinely_restated_existing_rows():
             "order_key": "b",
         },
     }
-    # Existing FY2025 stored values: Revenue=1000 (will be restated to 950), Cost=600 (unchanged!)
+    # Existing FY2025 stored values: Revenue=1000 (will be revised to 950), Cost=600 (unchanged!)
     stored_fy25_values = {
         rev_cid: {
             "_id": ObjectId(),
@@ -409,7 +409,7 @@ def test_fill_restated_mode_only_writes_genuinely_restated_existing_rows():
     service = FinancialNormalizationService.__new__(FinancialNormalizationService)
     service.concept_cache = {}
     service.last_write_failures = []
-    service.last_restatements = []
+    service.last_revisions = []
     service._ensure_company_in_target_from_dict = MagicMock()
     service._resolve_concept_alias = MagicMock(return_value=None)
     service._create_concept = MagicMock(
@@ -520,8 +520,8 @@ def test_fill_restated_mode_only_writes_genuinely_restated_existing_rows():
     wrote = service.persist_statement_bundle(
         bundle,
         allow_new_concepts=False,
-        enable_restatements=True,
-        only_if_restated=True,
+        enable_revisions=True,
+        only_if_revised=True,
         source_html=source_html,
     )
     assert wrote is True
@@ -533,10 +533,10 @@ def test_fill_restated_mode_only_writes_genuinely_restated_existing_rows():
     upd_filter, upd_op = value_repo.collection.update_one.call_args.args
     assert upd_filter == {"_id": stored_fy25_values[rev_cid]["_id"]}
     assert upd_op["$set"]["value"] == 950.0
-    assert upd_op["$set"]["is_restated"] is True
+    assert upd_op["$set"]["is_revised"] is True
     assert upd_op["$set"]["as_reported"]["value"] == 1000.0
-    assert len(service.last_restatements) == 1
-    assert service.last_restatements[0]["fiscal_year"] == 2025
+    assert len(service.last_revisions) == 1
+    assert service.last_revisions[0]["fiscal_year"] == 2025
 
 
 def test_backfill_service_skips_uninserted_company_and_expands_amendments():
@@ -555,13 +555,13 @@ def test_backfill_service_skips_uninserted_company_and_expands_amendments():
     }
     fake_app = MagicMock()
     fake_app._norm_service.db_connection.target_db = fake_db
-    res = backfill_restated_values_for_company(fake_app, "0009999999", ticker="NEWCO")
+    res = backfill_revised_values_for_company(fake_app, "0009999999", ticker="NEWCO")
     assert res["skipped"] is True
     assert res["reason"] == "company_not_in_db"
     fake_app.sec_client.get_company_submissions.assert_not_called()
 
 
-def test_q4_calculator_propagates_restated_and_preserves_as_reported():
+def test_q4_calculator_propagates_revised_and_preserves_as_reported():
     a_cid = ObjectId()
     q_cid = ObjectId()
 
@@ -612,9 +612,9 @@ def test_q4_calculator_propagates_restated_and_preserves_as_reported():
                                 "fiscal_year": 2025,
                                 "period_date": "2025-09-27",
                             },
-                            # Restated FY25 = 1100 vs As-Reported FY25 = 1150 => Restated Q4 = 350 vs As-Reported Q4 = 400!
+                            # Revised FY25 = 1100 vs As-Reported FY25 = 1150 => Revised Q4 = 350 vs As-Reported Q4 = 400!
                             "value": 1100.0,
-                            "is_restated": True,
+                            "is_revised": True,
                             "as_reported": {
                                 "value": 1150.0,
                                 "accession_number": "0000320193-25-000079",
@@ -678,14 +678,14 @@ def test_legacy_doc_hydrates_original_filing_date_never_borrows_comparative_date
         accession_number="0001652044-26-000048",
         filing_date="2026-04-30",
         is_comparative=True,
-        only_if_restated=True,
+        only_if_revised=True,
     )
     assert merged["action"] == "update"
-    assert merged["is_restated"] is True
+    assert merged["is_revised"] is True
     assert merged["as_reported"]["accession_number"] == "0001652044-26-000018"
     assert merged["as_reported"]["filing_date"] == "2026-02-05"
-    assert merged["restated_info"]["restated_by_accession"] == "0001652044-26-000048"
-    assert merged["restated_info"]["restated_filing_date"] == "2026-04-30"
+    assert merged["revised_info"]["revised_by_accession"] == "0001652044-26-000048"
+    assert merged["revised_info"]["revised_filing_date"] == "2026-04-30"
     assert merged["revisions"][0]["filing_date"] == "2026-02-05"
     assert merged["revisions"][1]["filing_date"] == "2026-04-30"
 
@@ -712,7 +712,7 @@ def test_q4_balancesheet_preserves_filing_dates_and_revisions():
             "accession_number": "0001321655-23-000090",
             "form_type": "10-Q",
             "filing_date": "2023-08-07",
-            "role": "comparative_restatement",
+            "role": "comparative_revision",
         },
     ]
     db = {
@@ -744,21 +744,21 @@ def test_q4_balancesheet_preserves_filing_dates_and_revisions():
                                 "period_date": "2022-12-31",
                             },
                             "value": 149_556_000.0,
-                            "is_restated": True,
+                            "is_revised": True,
                             "as_reported": {
                                 "value": 133_312_000.0,
                                 "accession_number": "0001321655-23-000011",
                                 "form_type": "10-K",
                                 "filing_date": "2023-02-20",
                             },
-                            "restated_info": {
+                            "revised_info": {
                                 "previous_value": 133_312_000.0,
                                 "delta": 16_244_000.0,
                                 "delta_pct": 0.121849,
-                                "restated_by_accession": "0001321655-23-000090",
-                                "restated_by_form": "10-Q",
-                                "restated_filing_date": "2023-08-07",
-                                "restatement_type": "comparative_period",
+                                "revised_by_accession": "0001321655-23-000090",
+                                "revised_by_form": "10-Q",
+                                "revised_filing_date": "2023-08-07",
+                                "revision_source": "comparative_period",
                             },
                             "revisions": revs,
                             "sec_html_sign": {
@@ -796,8 +796,8 @@ def test_q4_balancesheet_preserves_filing_dates_and_revisions():
     doc = inserted_docs[0]
     assert doc["filing_date"] == "2023-08-07"
     assert doc["as_reported"]["filing_date"] == "2023-02-20"
-    assert doc["restated_info"]["restated_filing_date"] == "2023-08-07"
-    assert doc["restated_info"]["restatement_type"] == "comparative_period"
+    assert doc["revised_info"]["revised_filing_date"] == "2023-08-07"
+    assert doc["revised_info"]["revision_source"] == "comparative_period"
     assert len(doc["revisions"]) == 2
     assert doc["revisions"][0]["filing_date"] == "2023-02-20"
     assert doc["revisions"][1]["filing_date"] == "2023-08-07"

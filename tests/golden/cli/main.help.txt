@@ -2,10 +2,10 @@ usage: main [-h] [--companies CIK_OR_TICKER [CIK_OR_TICKER ...]] [--file FILE] [
             [--pdf PATH] [--year YEAR] [--end-year YEAR] [--fiscal-year YEAR]
             [--fiscal-quarter FISCAL_QUARTER] [--statement STATEMENT] [--upsert] [--replace]
             [--latest] [--no-dimensions] [--no-reconciliation] [--fix-hierarchy] [--apply]
-            [--no-new-concept] [--fill-restated] [--no-restated] [--guidance-only]
-            [--profile-only] [--no-download-html-filings] [--only-download-files] [--form FORM]
-            [--earnings] [--accession ACCESSION [ACCESSION ...]] [--quarterly-only] [--dry-run]
-            [--failures] [--verbose] [--debug]
+            [--no-new-concept] [--fill-revised] [--no-revised] [--guidance-only] [--profile-only]
+            [--no-download-html-filings] [--only-download-files] [--form FORM] [--earnings]
+            [--accession ACCESSION [ACCESSION ...]] [--quarterly-only] [--dry-run] [--failures]
+            [--verbose] [--debug]
 
 SEC EDGAR Data Scraper — downloads and normalises annual/quarterly 10-K/10-Q/20-F XBRL filings from the SEC API into MongoDB.
 
@@ -67,11 +67,13 @@ Processing behaviour:
   --no-new-concept      Keep the stored hierarchy untouched: allow mapping incoming tags to
                         existing stored concepts, and skip genuinely new concepts so values are
                         only inserted into existing hierarchy concepts.
-  --fill-restated       Backfill restated values only for already-inserted companies: scans SEC
+  --fill-revised, --fill-restated
+                        Backfill revised values only for already-inserted companies: scans SEC
                         filings chronologically and updates ONLY existing stored rows that have
-                        genuine restated values (hierarchy and unchanged rows untouched).
-  --no-restated         Disable comparative prior-period restatement tracking (enabled by
-                        default).
+                        genuine revised values (hierarchy and unchanged rows untouched).
+  --no-revised, --no-restated
+                        Disable revision tracking, including the revised-value pass that runs
+                        after each normal load (both enabled by default).
   --guidance-only, --guidence-only
                         Extract and save forward-looking MD&A guidance only — skips XBRL
                         extraction, financial statement normalization/persistence, and post-

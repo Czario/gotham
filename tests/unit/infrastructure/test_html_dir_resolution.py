@@ -27,7 +27,7 @@ def old_steps(explicit):  # xbrl_extract.py, html_table.py
     )
 
 
-def old_backfill(explicit):  # restatements/backfill.py
+def old_backfill(explicit):  # revisions/backfill.py
     return explicit or os.getenv("SEC_HTML_DOWNLOAD_PATH") or HOME
 
 

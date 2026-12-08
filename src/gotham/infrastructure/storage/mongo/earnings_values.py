@@ -916,7 +916,7 @@ def upsert_concept_values(
             if isinstance(ex, dict) and ex.get("concept_id"):
                 existing_by_cid[ex["concept_id"]] = ex
 
-    from gotham.application.normalization.restatements.revision_tracker import (
+    from gotham.application.normalization.revisions.revision_tracker import (
         merge_value_observation,
     )
 
@@ -1024,12 +1024,12 @@ def upsert_concept_values(
             and math.copysign(1, float(existing_value))
             == math.copysign(1, float(merged["value"]))
         )
-        doc["is_restated"] = merged["is_restated"]
+        doc["is_revised"] = merged["is_revised"]
         doc["revisions"] = merged["revisions"]
         if merged.get("as_reported") is not None:
             doc["as_reported"] = merged["as_reported"]
-        if merged.get("restated_info") is not None:
-            doc["restated_info"] = merged["restated_info"]
+        if merged.get("revised_info") is not None:
+            doc["revised_info"] = merged["revised_info"]
         # If a formal 10-Q/10-K already owns this row, keep its form/accession/earning_data=False
         if (
             existing_doc

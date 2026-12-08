@@ -82,7 +82,7 @@ uv run main --companies ASML --form 20f-6k --guidence-only --year 2024
 uv run main --companies MSFT --profile-only --upsert
 uv run main --companies MSFT --fix-hierarchy            # dry run: prints the proposed changes
 uv run main --companies MSFT --fix-hierarchy --apply    # validated, backed up, then written
-uv run main --companies MSFT --fill-restated  # backfill ONLY restated values for already-inserted companies
+uv run main --companies MSFT --fill-revised  # backfill ONLY revised values for already-inserted companies
 uv run main --failures --companies MSFT
 uv run load-statement --company AAPL --fiscal-year 2024 --quarter Q1 -s income --upsert
 ```
@@ -122,8 +122,8 @@ uv run earnings-8k-worker                     # local 8-K/6-K/IR PDF worker
 | `--guidence-only`, `--guidance-only` | Extract & save guidance only (skips financial statements & company stage) |
 | `--profile-only` | Create/update `company_profiles` from SEC submissions, DEI shares, and latest `10-K`/`20-F` |
 | `--no-new-concept` | Keep stored hierarchy untouched (map to existing concepts only) |
-| `--fill-restated` | Backfill restated values **only** for already-inserted companies (updates existing rows that were restated in later comparative/amended filings; leaves unchanged rows & hierarchies untouched; enabled automatically on new stocks/filings) |
-| `--no-restated` | Disable comparative prior-period restatement tracking (enabled by default) |
+| `--fill-revised` | Backfill revised values **only** for already-inserted companies (updates existing rows that were revised in later comparative/amended filings; leaves unchanged rows & hierarchies untouched). A normal load runs this pass after each company, except with `--latest`, `--fiscal-year`, `--quarter`, `--dry-run` or `--guidance-only` |
+| `--no-revised` | Disable revision tracking, including the pass after each load (enabled by default) |
 | `--no-dimensions` | Skip dimensional (segment/product/geography) extraction |
 | `--no-reconciliation` | Skip SEC `companyfacts` reconciliation (unverified values are not inserted) |
 | `--fix-hierarchy`, `--fix-hi` | Propose a fixed stored hierarchy and print the changes (dry run); nothing is written |

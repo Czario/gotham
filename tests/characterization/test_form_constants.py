@@ -17,7 +17,7 @@ RELEASES = {"8-K", "6-K", "8-K/A", "6-K/A"}
 
 def test_module_constants_keep_their_values():
     from gotham.application.normalization import quarterly, service
-    from gotham.application.normalization.restatements import revision_tracker
+    from gotham.application.normalization.revisions import revision_tracker
     from gotham.application.reporting import run_report
     from gotham.infrastructure.sec import submissions
     from gotham.interface.workers import earnings_worker

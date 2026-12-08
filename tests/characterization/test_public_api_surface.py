@@ -62,7 +62,7 @@ MODULES = [
     "gotham.application.normalization.service_dimensions",
     "gotham.application.normalization.service_segments",
     "gotham.application.normalization.service_values",
-    "gotham.application.normalization.service_restatement",
+    "gotham.application.normalization.service_revision",
     "gotham.application.sec_sources",
     "gotham.infrastructure.verification.sec_sources",
     "gotham.infrastructure.documents.filing_documents",

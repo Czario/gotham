@@ -335,7 +335,7 @@ class StatementBundle:
     # Persisted (idempotently) when it carries a ``cik``.
     company_doc: Dict[str, Any] = field(default_factory=dict)
     # Comparative prior-period slices extracted from this filing's XBRL/HTML
-    # comparative columns (used to detect and persist restatements).
+    # comparative columns (used to detect and persist revisions).
     comparative_periods: List[Dict[str, Any]] = field(default_factory=list)
 
     @property

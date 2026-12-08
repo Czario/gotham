@@ -44,7 +44,7 @@ from gotham.interface.cli.cli_earnings import _dispatch_earnings_cli
 from gotham.interface.cli.cli_mixed import _run_mixed_forms_cli
 from gotham.interface.cli.cli_modes import (
     run_download_only,
-    run_fill_restated,
+    run_fill_revised,
     run_fix_hierarchy,
     run_profile_only,
     run_single_url,
@@ -162,8 +162,8 @@ def _run_filings(
         return
 
     # Mixed XBRL + earnings forms (--form 8k-10k-10q, --form 20f-6k)
-    fill_restated = getattr(args, "fill_restated", False)
-    if form_spec["earnings_forms"] and form_spec["xbrl_forms"] and not fill_restated:
+    fill_revised = getattr(args, "fill_revised", False)
+    if form_spec["earnings_forms"] and form_spec["xbrl_forms"] and not fill_revised:
         _run_mixed_forms_cli(
             args, raw_argv, form_spec, companies, run_log=run_log, **options
         )
@@ -176,8 +176,8 @@ def _run_filings(
         print("Failed to setup database")
         sys.exit(1)
 
-    if fill_restated:
-        run_fill_restated(app, companies, progress)
+    if fill_revised:
+        run_fill_revised(app, companies, progress)
 
     if args.fix_hierarchy:
         run_fix_hierarchy(

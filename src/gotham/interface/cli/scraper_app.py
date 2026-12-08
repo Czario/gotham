@@ -68,7 +68,7 @@ class SECDataScraperApp(
         html_download_path: Optional[str] = None,
         enable_reconciliation: bool = True,
         no_new_concept: bool = False,
-        enable_restatements: bool = True,
+        enable_revisions: bool = True,
         guidance_only: bool = False,
         target_forms: Optional[List[str]] = None,
         progress: Optional["ProgressManager"] = None,
@@ -83,7 +83,7 @@ class SECDataScraperApp(
         self.enable_dimensions = enable_dimensions
         self.enable_reconciliation = enable_reconciliation
         self.no_new_concept = bool(no_new_concept)
-        self.enable_restatements = bool(enable_restatements)
+        self.enable_revisions = bool(enable_revisions)
         self.guidance_only = bool(guidance_only)
         self.target_forms = (
             list(target_forms) if target_forms else list(DEFAULT_XBRL_FORMS)

@@ -17,7 +17,7 @@ import logging
 from typing import Any, Callable, Optional
 
 from gotham.domain.filings.validation import validate_bundles
-from gotham.domain.filings.validation.restatements import (
+from gotham.domain.filings.validation.revisions import (
     filter_valid_comparative_slices,
 )
 

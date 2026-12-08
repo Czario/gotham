@@ -1,6 +1,6 @@
-"""Characterization: the restatement evidence's two settings (C12b).
+"""Characterization: the revision evidence's two settings (C12b).
 
-The User-Agent on its SEC requests and the ``RESTATEMENT_LLM_VERIFY`` gate,
+The User-Agent on its SEC requests and the ``REVISION_LLM_VERIFY`` gate,
 for each environment, as the normalization service sees them. Before C12
 the module read the environment itself; since C12 the service passes the
 values from ``infrastructure/config/normalization.py`` (D-68). The test runs
@@ -13,7 +13,7 @@ from gotham.domain.filings.sec_identity import DEFAULT_SEC_USER_AGENT
 
 import pytest
 
-from gotham.application.normalization.restatements import evidence as ev
+from gotham.application.normalization.revisions import evidence as ev
 
 UNSET = object()
 
@@ -21,7 +21,7 @@ UNSET = object()
 def _service_kwargs():
     try:
         from gotham.infrastructure.config.normalization import (
-            restatement_llm_verify_enabled,
+            revision_llm_verify_enabled,
             sec_user_agent,
         )
     except ImportError:  # before C12: the module read the environment itself
@@ -33,7 +33,7 @@ def _service_kwargs():
         kw["http"] = RequestsHttpGateway()
     except ImportError:
         pass
-    return kw, {"llm_verify_enabled": restatement_llm_verify_enabled()}
+    return kw, {"llm_verify_enabled": revision_llm_verify_enabled()}
 
 
 def _env(monkeypatch, name, value):
@@ -95,7 +95,7 @@ def test_user_agent_on_sec_requests(monkeypatch, ua, expected):
     ],
 )
 def test_llm_verification_gate(monkeypatch, flag, builds_llm):
-    _env(monkeypatch, "RESTATEMENT_LLM_VERIFY", flag)
+    _env(monkeypatch, "REVISION_LLM_VERIFY", flag)
     built = []
 
     def fake_build(**kw):
@@ -116,7 +116,7 @@ def test_llm_verification_gate(monkeypatch, flag, builds_llm):
         revising_form_type="10-K",
         revising_accession=None,
         revising_filing_date=None,
-        excerpts="restated revenue",
+        excerpts="revised revenue",
         deterministic_fallback=None,
         **gate_kw,
     )

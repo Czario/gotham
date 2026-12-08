@@ -1,4 +1,4 @@
-"""Deterministic, zero-LLM backfill service for ``--fill-restated``.
+"""Deterministic, zero-LLM backfill service for ``--fill-revised``.
 
 For companies that are **already inserted** in MongoDB:
   1. Verifies the company already has stored concepts in ``normalized_concepts_*``
@@ -7,9 +7,9 @@ For companies that are **already inserted** in MongoDB:
      sorted **oldest -> newest** by ``(filingDate, accessionNumber)``.
   3. Parses XBRL statements (primary + comparative prior-period columns) and
      calls ``persist_statement_bundle(..., allow_new_concepts=False,
-     enable_restatements=True, only_if_restated=True)``.
+     enable_revisions=True, only_if_revised=True)``.
   4. Writes **strictly** to existing ``(cik, concept_id, period)`` documents
-     where a genuine restatement is detected — leaving unchanged values,
+     where a genuine revision is detected — leaving unchanged values,
      hierarchies, and concepts 100% untouched.
 """
 
@@ -55,13 +55,13 @@ def expand_forms_with_amendments(forms: List[str]) -> List[str]:
     return expanded
 
 
-def backfill_restated_values_for_company(
+def backfill_revised_values_for_company(
     app: Any,
     cik: str,
     ticker: str = "",
 ) -> Dict[str, Any]:
-    """Run deterministic restated-only backfill for one already-inserted company."""
-    from gotham.domain.filings.validation.restatements import (
+    """Run deterministic revised-only backfill for one already-inserted company."""
+    from gotham.domain.filings.validation.revisions import (
         filter_valid_comparative_slices,
     )
     from gotham.application.xbrl_ingest.q4 import auto_calculate_q4_for_fiscal_year
@@ -71,7 +71,7 @@ def backfill_restated_values_for_company(
 
     if not company_exists_in_db(target_db, cik):
         logger.info(
-            "fill-restated: skipping %s (%s) — company not yet inserted in DB",
+            "fill-revised: skipping %s (%s) — company not yet inserted in DB",
             display,
             cik,
         )
@@ -81,8 +81,8 @@ def backfill_restated_values_for_company(
             "skipped": True,
             "reason": "company_not_in_db",
             "filings_scanned": 0,
-            "restated_count": 0,
-            "restatements": [],
+            "revised_count": 0,
+            "revisions": [],
         }
 
     company_data, filings_list = app.sec_client.get_company_submissions(
@@ -95,8 +95,8 @@ def backfill_restated_values_for_company(
             "skipped": True,
             "reason": "sec_submissions_unavailable",
             "filings_scanned": 0,
-            "restated_count": 0,
-            "restatements": [],
+            "revised_count": 0,
+            "revisions": [],
         }
 
     app.current_company_data = company_data
@@ -144,7 +144,7 @@ def backfill_restated_values_for_company(
         target_filings = [target_filings[0]]
     else:
         # Chronological oldest -> newest so original filings anchor as_reported
-        # before later comparative columns / amendments apply restatements.
+        # before later comparative columns / amendments apply revisions.
         target_filings.sort(
             key=lambda f: (
                 str(f.get("filingDate") or ""),
@@ -156,7 +156,7 @@ def backfill_restated_values_for_company(
     fy_conv = app._get_authoritative_fiscal_year_convention(company_data)
     target_stmt = getattr(app, "target_statement", None)
 
-    all_restatements: List[Dict[str, Any]] = []
+    all_revisions: List[Dict[str, Any]] = []
     filings_scanned = 0
 
     html_base = sec_sources().resolve_html_dir(
@@ -193,7 +193,7 @@ def backfill_restated_values_for_company(
                 )
             except Exception as dl_exc:
                 logger.debug(
-                    "fill-restated: HTML download failed for %s: %s",
+                    "fill-revised: HTML download failed for %s: %s",
                     accession_number,
                     dl_exc,
                 )
@@ -205,7 +205,7 @@ def backfill_restated_values_for_company(
         )
         if not html_text or "nonfraction" not in html_text.lower():
             logger.info(
-                "fill-restated: skipping %s (%s %s) — no inline-XBRL HTML cells available",
+                "fill-revised: skipping %s (%s %s) — no inline-XBRL HTML cells available",
                 accession_number,
                 form_type,
                 filing_date,
@@ -218,7 +218,7 @@ def backfill_restated_values_for_company(
             )
         except SignVerificationError as ver_exc:
             logger.warning(
-                "fill-restated: skipping %s (%s) — SEC HTML sign verifier rejected filing: %s",
+                "fill-revised: skipping %s (%s) — SEC HTML sign verifier rejected filing: %s",
                 accession_number,
                 form_type,
                 ver_exc,
@@ -280,41 +280,41 @@ def backfill_restated_values_for_company(
                     bundle,
                     enforce_allowed_types=True,
                     allow_new_concepts=False,
-                    enable_restatements=True,
-                    only_if_restated=True,
+                    enable_revisions=True,
+                    only_if_revised=True,
                     source_html=html_text,
                     verifier=filing_verifier,
                 )
             except ValueError as persist_exc:
                 logger.debug(
-                    "fill-restated: skipped unverified statement %s in %s: %s",
+                    "fill-revised: skipped unverified statement %s in %s: %s",
                     st_type,
                     accession_number,
                     persist_exc,
                 )
                 continue
-            for r_item in getattr(app._norm_service, "last_restatements", None) or []:
-                all_restatements.append(r_item)
+            for r_item in getattr(app._norm_service, "last_revisions", None) or []:
+                all_revisions.append(r_item)
 
-    restated_cids_by_fy: Dict[int, set] = {}
-    for r in all_restatements:
+    revised_cids_by_fy: Dict[int, set] = {}
+    for r in all_revisions:
         if isinstance(r.get("fiscal_year"), int) and r.get("concept_id"):
-            restated_cids_by_fy.setdefault(int(r["fiscal_year"]), set()).add(
+            revised_cids_by_fy.setdefault(int(r["fiscal_year"]), set()).add(
                 str(r["concept_id"])
             )
-    restated_fys = sorted(restated_cids_by_fy.keys())
-    for r_fy in restated_fys:
+    revised_fys = sorted(revised_cids_by_fy.keys())
+    for r_fy in revised_fys:
         try:
             auto_calculate_q4_for_fiscal_year(
                 target_db,
                 cik,
                 r_fy,
-                only_annual_concept_ids=restated_cids_by_fy[r_fy],
+                only_annual_concept_ids=revised_cids_by_fy[r_fy],
                 only_existing=True,
             )
         except Exception as exc:
             logger.debug(
-                "fill-restated: Q4 recalculation skipped for %s FY%s: %s",
+                "fill-revised: Q4 recalculation skipped for %s FY%s: %s",
                 cik,
                 r_fy,
                 exc,
@@ -325,7 +325,7 @@ def backfill_restated_values_for_company(
         "ticker": display,
         "skipped": False,
         "filings_scanned": filings_scanned,
-        "restated_count": len(all_restatements),
-        "restated_fiscal_years": restated_fys,
-        "restatements": all_restatements,
+        "revised_count": len(all_revisions),
+        "revised_fiscal_years": revised_fys,
+        "revisions": all_revisions,
     }

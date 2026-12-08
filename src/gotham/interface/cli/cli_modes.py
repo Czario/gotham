@@ -136,36 +136,36 @@ def run_profile_only(
         )
 
 
-def run_fill_restated(
+def run_fill_revised(
     app: SECDataScraperApp, companies: List[str], progress: ProgressManager
 ) -> None:
-    from gotham.application.normalization.restatements.backfill import (
-        backfill_restated_values_for_company,
+    from gotham.application.normalization.revisions.backfill import (
+        backfill_revised_values_for_company,
     )
 
-    print(f"\n↻ Backfilling restated values ONLY for {len(companies)} company(ies)...")
-    total_restated = 0
+    print(f"\n↻ Backfilling revised values ONLY for {len(companies)} company(ies)...")
+    total_revised = 0
     for cik in companies:
         ticker = (
             progress.cik_labels.get(cik)
             or app.sec_client.get_ticker_from_cik(cik)
             or cik
         )
-        res = backfill_restated_values_for_company(app, cik, ticker=ticker)
+        res = backfill_revised_values_for_company(app, cik, ticker=ticker)
         if res.get("skipped"):
             print(f"  ⏭ {ticker} ({cik}): skipped ({res.get('reason')})")
         else:
-            rc = res.get("restated_count", 0)
-            total_restated += rc
-            fys = res.get("restated_fiscal_years") or []
+            rc = res.get("revised_count", 0)
+            total_revised += rc
+            fys = res.get("revised_fiscal_years") or []
             fy_note = f" [FY: {', '.join(map(str, fys))}]" if fys else ""
             print(
                 f"  ✓ {ticker} ({cik}): scanned {res.get('filings_scanned', 0)} filing(s) "
-                f"→ {rc} restated value(s) updated{fy_note}"
+                f"→ {rc} revised value(s) updated{fy_note}"
             )
     app.cleanup()
     print(
-        f"\nDone — {total_restated} restated value(s) updated across {len(companies)} company(ies)."
+        f"\nDone — {total_revised} revised value(s) updated across {len(companies)} company(ies)."
     )
     sys.exit(0)
 

@@ -1,6 +1,6 @@
 """What every pipeline reads from SEC filings, behind one port (D-140).
 
-Filings, normalization and restatement code verify values against the
+Filings, normalization and revision code verify values against the
 rendered SEC HTML, read the locally downloaded filing HTML and use the XBRL
 presentation tree. The composition root installs the adapter
 (``infrastructure/verification/sec_sources.py``); code here calls
