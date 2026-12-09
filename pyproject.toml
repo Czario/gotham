@@ -9,7 +9,7 @@ dependencies = [
     "pymongo>=4.6.0",
     "pandas>=2.0.0",
     # Arelle XBRL processing library with all optional dependencies
-    "arelle-release[Crypto,DB,EFM,ObjectMaker,WebServer]>=2.48.1",
+    "arelle-release[Crypto,DB,ObjectMaker,WebServer]>=2.48.1",
     "python-dateutil>=2.9.0.post0",
     "beautifulsoup4>=4.12.0",
     "tqdm>=4.67.1",
