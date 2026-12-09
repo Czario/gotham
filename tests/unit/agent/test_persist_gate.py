@@ -8,6 +8,7 @@ types never block).
 
 from datetime import datetime, timezone
 
+import pytest
 from bson import ObjectId
 
 from gotham.domain.statements.models import StatementBundle
@@ -224,3 +225,104 @@ def test_graph_runs_normalize_then_validate_then_persist(hierarchy_router):
 
     assert final["status"] == "saved"
     assert events == ["normalize", "validate-report", "validate-report", "persist"]
+
+
+@pytest.fixture
+def strict_gate(monkeypatch):
+    """The gate before D-170: unverified values are withheld."""
+    import gotham.infrastructure.config.filings as config
+
+    monkeypatch.setattr(config, "SAVE_UNVERIFIED_VALUES", False)
+
+
+def test_non_inline_xbrl_filing_skips_before_any_llm_call(strict_gate):
+    """An XBRL-extracted filing (items carry fact_id) whose HTML lacks any
+    <ix:nonFraction> tags short-circuits in normalize_bundle before guidance,
+    breakdown recovery, or hierarchy LLMs run."""
+
+    class _BoomLLM:
+        def bind_tools(self, _tools):
+            raise AssertionError("LLM must not run on non-inline-XBRL filings")
+
+    svc = _FakeNormService([_bundle(_income_items())])
+    state = _state()
+    state["html_text"] = (
+        "<html><body><table>"
+        "<tr><td>Revenue</td><td>1,000,000</td></tr>"
+        "<tr><td>Cost of revenue</td><td>400,000</td></tr>"
+        "<tr><td>Gross profit</td><td>600,000</td></tr>"
+        "</table></body></html>"
+    )
+    graph = build_filing_graph(
+        svc,
+        review_chat_llm=_BoomLLM(),
+        guidance_chat_llm=_BoomLLM(),
+        decision_chat_llm=_BoomLLM(),
+    )
+    final = graph.invoke(state)
+
+    assert final["status"] == "skipped"
+    assert final["error"] == "not verifiable: no inline XBRL"
+    assert final["decision"] == {
+        "action": "skip",
+        "decided_by": "policy",
+        "reason": "not verifiable: no inline XBRL",
+    }
+    assert svc.persist_calls == []
+
+
+def test_html_extracted_bundle_without_fact_ids_is_not_skipped_by_ixbrl_precheck():
+    """HTML-extracted items (no fact_id) verify via SH-1 rendered cells, so
+    plain HTML without <ix:nonFraction> must not be short-circuited in normalize."""
+    from gotham.application.filings.steps.normalize import make_normalize_node
+
+    html_items = [
+        _item("us-gaap:Revenues", 1_000_000, fact_id=None),
+        _item("us-gaap:CostOfRevenue", 400_000, fact_id=None),
+    ]
+    svc = _FakeNormService([_bundle(html_items)])
+    state = _state()
+    state["html_text"] = (
+        "<html><body><table><tr><td>Revenue</td><td>1,000,000</td></tr></table></body></html>"
+    )
+    out = make_normalize_node(svc)(state)
+
+    assert out["status"] == "normalized"
+
+
+def test_normalize_precheck_reads_cached_html_dir_and_checks_dimensional_fact_ids(
+    monkeypatch, strict_gate
+):
+    """Covers _bundles_require_inline_xbrl dimensional_facts loop and
+    _load_html_for_precheck reading cached HTML via sec_sources()."""
+    from types import SimpleNamespace
+    from gotham.application.filings.steps.normalize import make_normalize_node
+    import gotham.application.filings.steps.normalize as norm_mod
+
+    fake_src = SimpleNamespace(
+        build_sec_presentation_snapshot=lambda **k: None,
+        find_local_html=lambda acc, ticker="", html_dir=None: "/tmp/fake.html",
+        read_html_file=lambda p, max_bytes=None: (
+            "<html><table><tr><td>100</td></tr></table></html>"
+        ),
+    )
+    monkeypatch.setattr(norm_mod, "sec_sources", lambda: fake_src)
+
+    items = [
+        _item(
+            "us-gaap:Revenues",
+            100.0,
+            dimensional_facts=[
+                {"value": 60.0, "fact_id": "df-1"},
+                {"value": 40.0, "fact_id": "df-2"},
+            ],
+        )
+    ]
+    svc = _FakeNormService([_bundle(items)])
+    state = _state()
+    state["html_text"] = None
+    state["html_dir"] = "/tmp"
+    out = make_normalize_node(svc)(state)
+
+    assert out["status"] == "skipped"
+    assert out["error"] == "not verifiable: no inline XBRL"

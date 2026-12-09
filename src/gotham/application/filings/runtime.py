@@ -18,6 +18,7 @@ class FilingsSettings(Protocol):
     """The filings settings the pipeline reads (a config module satisfies it)."""
 
     STRICT_ACCURACY: bool
+    SAVE_UNVERIFIED_VALUES: bool
     AGENT_DECISION_ENABLED: bool
     GUIDANCE_ENABLED: bool
 

@@ -41,10 +41,7 @@
       }
     },
     "description_first_line": "Submit (or revise) the tree proposal.",
-    "required": [
-      "dims_json",
-      "rows_json"
-    ]
+    "required": []
   },
   "remove_row": {
     "args": {

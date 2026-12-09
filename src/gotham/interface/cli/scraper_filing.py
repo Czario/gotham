@@ -30,6 +30,7 @@ class FilingRunMixin(ScraperMixinBase):
         """
         # See process_company: attach the audit trail before the graph runs.
         self._ensure_audit()
+        self._last_filing_skipped = False
         try:
             logger.info(
                 f"Processing single filing: CIK {cik}, Accession {accession_number}"
@@ -206,6 +207,8 @@ class FilingRunMixin(ScraperMixinBase):
 
             if success:
                 logger.info(f"✅ Successfully processed filing {accession_number}")
+            elif getattr(self, "_last_filing_skipped", False):
+                logger.info(f"⏭️  Skipped filing {accession_number}")
             else:
                 logger.error(f"❌ Failed to process filing {accession_number}")
 
@@ -222,7 +225,12 @@ class FilingRunMixin(ScraperMixinBase):
                     cik
                 )
 
-            _result_icon = "\u2713 processed" if success else "\u2717 failed"
+            if success:
+                _result_icon = "\u2713 processed"
+            elif getattr(self, "_last_filing_skipped", False):
+                _result_icon = "\u23ed skipped"
+            else:
+                _result_icon = "\u2717 failed"
             self.progress.status(f"  [result]  {_result_icon}  {accession_number}")
             return success
 
@@ -351,7 +359,10 @@ class FilingRunMixin(ScraperMixinBase):
                 agent_state["html_dir"] = self.html_download_path
 
             self.progress.set_status(f"{ticker:<6} guidance agent...")
-            set_detail_callback(self.progress.set_status)
+            set_detail_callback(
+                # Agent notes go to the filing bar's step, not the company bar.
+                getattr(getattr(self, "_presenter", None), "detail_callback", None)
+            )
             try:
                 final_state = self._build_guidance_only_agent_graph().invoke(
                     agent_state
@@ -492,6 +503,7 @@ class FilingRunMixin(ScraperMixinBase):
         filing_id = self._make_filing_id(accession_number)
 
         # Process financial statements (online only)
+        self._last_filing_skipped = False
         statements_processed = self.process_financial_statements_enhanced(
             cik, accession_number, filing_id, filing_info
         )
@@ -507,6 +519,24 @@ class FilingRunMixin(ScraperMixinBase):
             )
             return True
         else:
+            if getattr(self, "_amendment_without_statements", False):
+                self._last_filing_skipped = True
+                logger.info(
+                    "⏭️  Skipped amendment %s: no financial statements",
+                    accession_number,
+                )
+                return False
+            outcome = getattr(self, "_last_agent_outcome", None) or {}
+            if outcome.get("status") == "skipped" and "no inline XBRL" in str(
+                outcome.get("reason") or ""
+            ):
+                self._last_filing_skipped = True
+                logger.info(
+                    "⏭️  Skipped online filing %s: %s",
+                    accession_number,
+                    outcome.get("reason"),
+                )
+                return False
             failure_reason = self._determine_filing_failure_reason(
                 cik, accession_number, filing_id
             )

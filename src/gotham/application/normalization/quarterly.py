@@ -15,6 +15,7 @@ Key Features:
 - Preserves original reporting period metadata as specified in user requirements
 """
 
+from gotham.domain.forms import is_quarterly_form
 import logging
 from typing import Dict, List, Optional, Any, Tuple
 from datetime import datetime
@@ -144,7 +145,7 @@ class PeriodBasedFinancialCalculationService:
         """Get the appropriate concept repository based on form type."""
         if _is_annual_form_type(form_type):
             return self.annual_concept_repo
-        elif form_type == "10-Q":
+        elif is_quarterly_form(form_type):
             return self.quarterly_concept_repo
         else:
             # Default to annual for unknown form types
@@ -157,7 +158,7 @@ class PeriodBasedFinancialCalculationService:
         """Get the appropriate value repository based on form type."""
         if _is_annual_form_type(form_type):
             return self.annual_value_repo
-        elif form_type == "10-Q":
+        elif is_quarterly_form(form_type):
             return self.quarterly_value_repo
         else:
             # Default to annual for unknown form types
@@ -442,7 +443,7 @@ class PeriodBasedFinancialCalculationService:
                 "accession_number", filing_doc.get("accessionNumber", "")
             )
 
-            if form_type == "10-Q":
+            if is_quarterly_form(form_type):
                 period_data.append(
                     PeriodData(
                         fiscal_year=fiscal_year,
@@ -944,7 +945,7 @@ class PeriodBasedFinancialCalculationService:
                 f"Extracted {len(values)} values from {form_type} {period_date}"
             )
 
-            if form_type == "10-Q":
+            if is_quarterly_form(form_type):
                 period_data.append(
                     PeriodData(
                         fiscal_year=fiscal_year,

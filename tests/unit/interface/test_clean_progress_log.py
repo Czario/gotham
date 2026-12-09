@@ -107,11 +107,11 @@ def test_xbrl_worker_publishes_chatter_as_transient_status():
     ]:
         pm.set_status(msg)
     assert pub.sent == [
-        ("► income: running agent...", "step_start"),
+        ("Income statement: mapping new line items", "step_start"),
         ("calling deepseek...", "status"),
         ("tool: read_lines", "status"),
         ("tool: read_lines", "status"),
-        ("► income: done", "step_start"),
+        ("Income statement: line items mapped", "step_start"),
     ]
 
 
@@ -190,9 +190,9 @@ def test_earnings_worker_log_keeps_only_results_for_a_real_run():
         cb(line)
     logged = [m for m, k in pub.sent if k != "status"]
     assert logged == [
-        "[fetch]  59,042 chars, 1,438 lines (1 exhibit(s))",
-        "[period]  ✓ quarterly  FY2026  Three Months Ended September 30, 2026",
-        "[db]  ✓ upserted 85 concept(s) → concept_values_quarterly  FY2026 Q3",
-        "[guidance]  ✓ upserted 6/6 guidance record(s) for DASH",
-        "[q4]  skipped — FY2026 Q3 is not annual; Q4 derives from annual filings only",
+        "Fetched the filing: 59,042 characters, 1,438 lines from 1 exhibit",
+        "Reporting period: FY2026 Three Months Ended September 30, 2026 (quarterly)",
+        "Saved 85 values for FY2026 Q3",
+        "Saved 6 of 6 guidance records",
+        "Q4 skipped: FY2026 Q3 is not annual; Q4 derives from annual filings only",
     ]

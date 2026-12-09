@@ -14,11 +14,11 @@
   },
   "format_run_report_text": {
     "kind": "function",
-    "signature": "(report: 'dict[str, Any]') -> 'str'"
+    "signature": "(report: 'dict[str, Any]', *, details: 'bool' = True) -> 'str'"
   },
   "print_run_report": {
     "kind": "function",
-    "signature": "(report: 'dict[str, Any]', *, console: 'Any' = None) -> 'str'"
+    "signature": "(report: 'dict[str, Any]', *, console: 'Any' = None, details: 'bool' = False) -> 'str'"
   },
   "save_run_report": {
     "kind": "function",

@@ -7,9 +7,15 @@
 #   Redis   — reaches admin_backend's Redis via host port 6379
 #
 # Usage:
-#   docker compose up -d --build   # build and start single worker container
+#   docker compose up --watch      # start; restarts the worker on every saved
+#                                  # change under src/ (code is mounted, so no
+#                                  # rebuild); rebuilds when dependencies change
+#   docker compose up -d --build   # build and start in the background, no watch
 #   docker compose restart worker  # restart after code edits (no rebuild)
 #   docker compose logs -f worker
+#
+# A restart stops the job in progress; the worker puts it back on the queue
+# and it starts again from the beginning.
 
 services:
   worker:
@@ -50,6 +56,19 @@ services:
       - ${SEC_HTML_DOWNLOAD_PATH:-/Users/aijaz/sec_html_filings}:/app/sec_html_filings
       - ../admin_backend/uploads/ir-filings:/app/uploads/ir-filings
     restart: unless-stopped
+    # `docker compose up --watch`: /app is the project folder itself (see
+    # volumes), so a code change only needs a restart, never a rebuild.
+    develop:
+      watch:
+        - action: restart
+          path: ./src
+          ignore:
+            - "**/__pycache__/**"
+            - "**/*.pyc"
+        - action: rebuild
+          path: ./pyproject.toml
+        - action: rebuild
+          path: ./uv.lock
     networks:
       - backend_true_grids_backend_network
     extra_hosts:

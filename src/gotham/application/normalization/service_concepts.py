@@ -88,6 +88,17 @@ class ConceptMixin(ServiceMixinBase):
             )
             if existing:
                 concept_id = existing["_id"]
+                incoming_alias = item.get("concept")
+                if (
+                    allow_create
+                    and incoming_alias
+                    and incoming_alias != existing.get("concept")
+                    and incoming_alias not in (existing.get("aliases") or [])
+                ):
+                    concept_repo.collection.update_one(
+                        {"_id": concept_id},
+                        {"$addToSet": {"aliases": incoming_alias}},
+                    )
                 logger.debug(
                     f"Alias reuse: {item['concept']} -> {alias_target} "
                     f"(ID: {concept_id}), skipping separate creation"

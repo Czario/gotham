@@ -10,6 +10,7 @@ so this module only provides:
 """
 
 from __future__ import annotations
+from gotham.domain.forms import is_quarterly_form
 
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -87,7 +88,7 @@ def build_detected_period(
         period_type = "annual" if declared == "annual" else "quarterly"
     elif (form_type or "").upper() == "10-K":
         period_type = "annual"
-    elif (form_type or "").upper() == "10-Q":
+    elif is_quarterly_form(form_type):
         period_type = "quarterly"
     else:
         period_type = "quarterly" if quarter else "annual"

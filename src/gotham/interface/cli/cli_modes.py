@@ -75,10 +75,17 @@ def run_single_url(
 
     # Show results
     print(f"\n{'=' * 50}")
+    # a deliberate skip (e.g. no inline XBRL to verify against) is not a failure
+    skipped = not success and bool(getattr(app, "_last_filing_skipped", False))
     if success:
         print("✅ Filing processed successfully!")
         print(f"   CIK: {cik}")
         print(f"   Accession Number: {accession_number}")
+    elif skipped:
+        print("⏭️  Filing skipped (nothing saved)")
+        print(f"   CIK: {cik}")
+        print(f"   Accession Number: {accession_number}")
+        print("   Check logs for the reason")
     else:
         print("❌ Failed to process filing")
         print(f"   CIK: {cik}")
@@ -86,7 +93,7 @@ def run_single_url(
         print("   Check logs for details")
     print(f"{'=' * 50}")
 
-    sys.exit(0 if success else 1)
+    sys.exit(0 if success or skipped else 1)
 
 
 def run_download_only(

@@ -858,6 +858,31 @@ def render_filing_dom_snapshot(html: str) -> dict[str, Any]:
     )
 
 
+# D-169: the inline-XBRL standard requires an ``id`` only on a fact something
+# points to, so some filers leave most facts without one (PLTR FY2021 Q2: 38
+# of 780). Such a fact gets a stable generated id, in document order, so the
+# same checks (one fact, visible, its own table cell, same value) can run; the
+# item is then matched to it by its concept and context.
+_NOID_PREFIX = "gotham-noid-"
+_IX_NONFRACTION_TAG = re.compile(r"<(ix:nonfraction)\b([^>]*)>", re.IGNORECASE)
+_HAS_ID_ATTR = re.compile(r"\sid\s*=", re.IGNORECASE)
+
+
+def give_ids_to_unidentified_facts(html: str) -> str:
+    """Give each ``ix:nonFraction`` without an ``id`` a stable generated one."""
+    counter = 0
+
+    def add_id(match: re.Match) -> str:
+        nonlocal counter
+        tag, attrs = match.group(1), match.group(2)
+        if _HAS_ID_ATTR.search(attrs):
+            return match.group(0)
+        counter += 1
+        return f'<{tag} id="{_NOID_PREFIX}{counter}"{attrs}>'
+
+    return _IX_NONFRACTION_TAG.sub(add_id, html)
+
+
 @dataclass(frozen=True)
 class VerifiedSign:
     value: float
@@ -887,7 +912,7 @@ class SecHtmlSignVerifier:
     ):
         if not isinstance(html, str) or not html.strip():
             raise SignVerificationError("SEC HTML is unavailable")
-        html = strip_sec_cdn_telemetry(html)
+        html = give_ids_to_unidentified_facts(strip_sec_cdn_telemetry(html))
         # SH-1 (D-133): a rendered cell verifies one claim; cell id -> claim
         self._consumed_cells: dict[str, tuple[str, str, str]] = {}
         soup = BeautifulSoup(html, "html.parser")
@@ -942,12 +967,23 @@ class SecHtmlSignVerifier:
             if context_id:
                 self._contexts.setdefault(str(context_id), []).append(context)
         self._facts: dict[str, list[Any]] = {}
+        # (concept, context) -> ids of the facts reporting it, in document order
+        self._fact_ids_by_identity: dict[tuple[str, str], list[str]] = {}
         for fact in soup.find_all(
             lambda tag: tag.name and tag.name.lower() == "ix:nonfraction"
         ):
             fact_id = fact.get("id")
             if fact_id:
                 self._facts.setdefault(str(fact_id), []).append(fact)
+                fact_tag: Any = fact
+                identity = (
+                    str(fact_tag.get("name") or ""),
+                    str(fact_tag.get("contextref") or ""),
+                )
+                if all(identity):
+                    self._fact_ids_by_identity.setdefault(identity, []).append(
+                        str(fact_id)
+                    )
         self._dom_tables = soup.find_all("table")
         if self._facts or self._dom_tables:
             snap = _render_dom_snapshot(
@@ -1103,6 +1139,60 @@ class SecHtmlSignVerifier:
             raise SignVerificationError("cell magnitude differs from extracted value")
         signed = -abs(float(value)) if negative else abs(float(value))
         return VerifiedSign(signed, str(fact_id), str(context_id), str(concept), text)
+
+    def has_fact_for(self, concept: str, context_id: str) -> bool:
+        """True when the HTML has an inline fact with this concept and context."""
+        return bool(self._fact_ids_by_identity.get((str(concept), str(context_id))))
+
+    def verify_by_identity(
+        self,
+        *,
+        context_id: str,
+        concept: str,
+        value: float,
+        reporting_period: dict[str, Any] | None = None,
+        form_type: str | None = None,
+        statement_type: str | None = None,
+        dimensions: dict[str, Any] | None = None,
+    ) -> VerifiedSign:
+        """Verify an item that has no fact id by its concept and context (D-169).
+
+        A filing may report one fact in several places (the statement and a
+        note). Each candidate goes through every check ``verify`` makes; the
+        item is verified when at least one passes and all that pass agree on
+        the signed value.
+        """
+        candidates = self._fact_ids_by_identity.get((str(concept), str(context_id)))
+        if not candidates:
+            raise SignVerificationError(
+                "no inline-XBRL fact with this concept and context in SEC HTML"
+            )
+        passed: list[VerifiedSign] = []
+        first_error: SignVerificationError | None = None
+        for fact_id in candidates:
+            try:
+                passed.append(
+                    self.verify(
+                        fact_id=fact_id,
+                        context_id=context_id,
+                        concept=concept,
+                        value=value,
+                        reporting_period=reporting_period,
+                        form_type=form_type,
+                        statement_type=statement_type,
+                        dimensions=dimensions,
+                    )
+                )
+            except SignVerificationError as exc:
+                first_error = first_error or exc
+        if not passed:
+            assert first_error is not None
+            raise first_error
+        if len({sign.value for sign in passed}) != 1:
+            raise SignVerificationError(
+                "facts with this concept and context show different signs"
+            )
+        return passed[0]
 
     def is_instant(self, context_id: str) -> bool:
         """True when the context is a single date rather than a duration."""
@@ -1546,11 +1636,113 @@ def _verify_derived_item_from_operands(
     return True
 
 
+class UnavailableHtmlVerifier:
+    """Stands in when the filing HTML cannot be checked at all (D-170).
+
+    Every check fails with *reason*, so with ``keep_unverified`` each value is
+    saved and marked unverified instead of the whole filing being refused.
+    """
+
+    def __init__(self, reason: str):
+        self.reason = reason or "SEC HTML is unavailable"
+
+    def _fail(self, *args: Any, **kwargs: Any) -> VerifiedSign:
+        raise SignVerificationError(self.reason)
+
+    verify = verify_by_identity = verify_rendered_table_cell = _fail
+
+    def has_fact_for(self, concept: str, context_id: str) -> bool:
+        return False
+
+    def is_instant(self, context_id: str) -> bool:
+        return False
+
+    def is_year_to_date(self, context_id: str) -> bool:
+        return False
+
+
+def _mark_unverified(
+    item: dict[str, Any], reason: str, verifier: Any, statement_type: Any
+) -> None:
+    """Keep a value the gate could not verify, and say so on the value (D-170).
+
+    A verified value takes its sign from the filing cell. An unverified XBRL
+    value uses the sign the XBRL presentation gives it: a negated label
+    (``negatedLabel`` and the like) is shown with the opposite sign.
+    """
+    previous = item.get("sec_verification")
+    marker: dict[str, Any] = {"status": "unverified", "reason": reason}
+    role = str(item.get("preferred_label_role") or "")
+    value = item.get("value")
+    if isinstance(previous, dict) and previous.get("sign_from"):
+        # checked again at write time: the sign was already set
+        marker["sign_from"] = previous["sign_from"]
+    elif (
+        "negated" in role.lower()
+        and isinstance(value, (int, float))
+        and not isinstance(value, bool)
+    ):
+        item["value"] = -value
+        marker["sign_from"] = "xbrl_negated_label"
+    context_id = item.get("context_id")
+    if context_id and statement_type == "cashflow":
+        try:
+            if verifier.is_instant(str(context_id)):
+                marker["instant"] = True
+            if verifier.is_year_to_date(str(context_id)):
+                marker["ytd"] = True
+        except Exception:  # noqa: BLE001 - period flags are best effort
+            pass
+    item["sec_verification"] = marker
+
+
+def _target_dimensions(item: dict[str, Any]) -> dict[str, Any]:
+    """The axis -> member pairs an item's context must carry."""
+    dimensions = (
+        item.get("dimensions") if isinstance(item.get("dimensions"), dict) else {}
+    )
+    details = item.get("dimension_details")
+    if dimensions and isinstance(details, dict) and details:
+        if set(dimensions) != set(details):
+            raise SignVerificationError(
+                "dimension details do not match target dimensions"
+            )
+        dimensions = {
+            info.get("axis_qname") or axis: info.get("member_qname")
+            or info.get("typed_value")
+            or dimensions.get(axis)
+            for axis, info in details.items()
+            if isinstance(info, dict)
+        }
+    return dict(dimensions) if isinstance(dimensions, dict) else {}
+
+
 def verify_statement_bundle(
-    bundle: Any, verifier: SecHtmlSignVerifier
+    bundle: Any, verifier: Any, *, keep_unverified: bool = False
 ) -> dict[str, Any]:
-    """Withhold unverified values and apply the source-cell sign to verified facts."""
+    """Apply the source-cell sign to verified facts; withhold the rest.
+
+    With ``keep_unverified`` (D-170) a value that fails verification is kept,
+    marked ``sec_verification: {"status": "unverified", "reason": ...}``, and
+    listed under ``unverified`` instead of ``withheld``.
+    """
     withheld: list[dict[str, str]] = []
+    unverified: list[dict[str, str]] = []
+    unverified_values: dict[str, float] = {}
+    statement_type = getattr(bundle, "statement_type", None)
+
+    def not_verified(item: dict[str, Any], concept: str, reason: str) -> bool:
+        """Record a failed value; True when it is kept (unverified)."""
+        entry = {"concept": concept, "reason": reason}
+        if not keep_unverified or item.get("value") is None:
+            withheld.append(entry)
+            return False
+        _mark_unverified(item, reason, verifier, statement_type)
+        unverified.append(entry)
+        if item.get("fact_id"):
+            unverified_values[str(item["fact_id"])] = item["value"]
+        return True
+
     verified_values: dict[str, float] = {}
     verified_primary_by_local: dict[str, tuple[str, float]] = {}
 
@@ -1568,7 +1760,28 @@ def verify_statement_bundle(
                 raise SignVerificationError(
                     "calculated or non-numeric value has no source cell"
                 )
-            if not item.get("fact_id"):
+            item_concept = (
+                item.get("source_concept") or item.get("concept_name") or concept
+            )
+            has_identity = getattr(verifier, "has_fact_for", None)
+            if (
+                not item.get("fact_id")
+                and item.get("context_id")
+                and callable(has_identity)
+                and has_identity(item_concept, item["context_id"])
+            ):
+                # D-169: an inline fact without an id is found by concept and
+                # context, then passes the same checks as one found by id.
+                match = verifier.verify_by_identity(
+                    context_id=str(item["context_id"]),
+                    concept=str(item_concept),
+                    value=value,
+                    reporting_period=period,
+                    form_type=form_type,
+                    statement_type=getattr(bundle, "statement_type", None),
+                    dimensions=_target_dimensions(item),
+                )
+            elif not item.get("fact_id"):
                 # SH-1 (D-133): no iXBRL fact id -> the strict rendered-cell
                 # path, whatever the item's self-declared ``source`` says.
                 lbl = (
@@ -1595,24 +1808,7 @@ def verify_statement_bundle(
                     table_id=int(raw_tid) if isinstance(raw_tid, int) else None,
                 )
             else:
-                dimensions = (
-                    item.get("dimensions")
-                    if isinstance(item.get("dimensions"), dict)
-                    else {}
-                )
-                details = item.get("dimension_details")
-                if dimensions and isinstance(details, dict) and details:
-                    if set(dimensions) != set(details):
-                        raise SignVerificationError(
-                            "dimension details do not match target dimensions"
-                        )
-                    dimensions = {
-                        info.get("axis_qname") or axis: info.get("member_qname")
-                        or info.get("typed_value")
-                        or dimensions.get(axis)
-                        for axis, info in details.items()
-                        if isinstance(info, dict)
-                    }
+                dimensions = _target_dimensions(item)
                 match = verifier.verify(
                     fact_id=item.get("fact_id") or "",
                     context_id=item.get("context_id") or "",
@@ -1626,8 +1822,8 @@ def verify_statement_bundle(
                     dimensions=dimensions,
                 )
         except SignVerificationError as exc:
-            withheld.append({"concept": concept, "reason": str(exc)})
-            return False
+            return not_verified(item, concept, str(exc))
+        item.pop("sec_verification", None)
         item["value"] = match.value
         sign: dict[str, Any] = {
             "fact_id": match.fact_id,
@@ -1635,6 +1831,9 @@ def verify_statement_bundle(
             "concept": match.concept,
             "displayed_text": match.displayed_text,
         }
+        if match.fact_id.startswith(_NOID_PREFIX):
+            # the filing gave this fact no id; record how it was found
+            sign["matched_by"] = "concept_context"
         item["sec_html_sign"] = sign
         if getattr(bundle, "statement_type", None) == "cashflow":
             instant = getattr(verifier, "is_instant", None)
@@ -1666,9 +1865,10 @@ def verify_statement_bundle(
             if item.get("calculated") and not isinstance(item.get("value"), bool):
                 deferred_calculated.append((item, concept))
             elif verify_item(item, concept, primary_period, primary_form):
-                verified_primary_by_local.setdefault(
-                    concept.split(":")[-1], (concept, float(item["value"]))
-                )
+                if "sec_verification" not in item:
+                    verified_primary_by_local.setdefault(
+                        concept.split(":")[-1], (concept, float(item["value"]))
+                    )
             else:
                 item["value"] = None
         facts = item.get("dimensional_facts")
@@ -1691,13 +1891,9 @@ def verify_statement_bundle(
     for item, concept in deferred_calculated:
         if _verify_derived_item_from_operands(item, concept, verified_primary_by_local):
             verified_values[f"derived:{concept}"] = float(item["value"])
-        else:
-            withheld.append(
-                {
-                    "concept": concept,
-                    "reason": "calculated or non-numeric value has no source cell",
-                }
-            )
+        elif not not_verified(
+            item, concept, "calculated or non-numeric value has no source cell"
+        ):
             item["value"] = None
 
     primary_withheld = list(withheld)
@@ -1716,12 +1912,10 @@ def verify_statement_bundle(
                     continue
                 concept = str(entry.get("concept") or entry.get("parent_concept") or "")
                 if period.get("period_kind") in ("ytd_6m", "ytd_9m"):
-                    withheld.append(
-                        {
-                            "concept": concept,
-                            "reason": "derived quarterly value has no source cell",
-                        }
-                    )
+                    if not_verified(
+                        fact, concept, "derived quarterly value has no source cell"
+                    ):
+                        accepted.append(entry)
                 elif (
                     key == "concepts"
                     and fact.get("calculated")
@@ -1734,7 +1928,7 @@ def verify_statement_bundle(
                     period.get("reporting_period") or {},
                     period.get("target_form_type"),
                 ):
-                    if key == "concepts":
+                    if key == "concepts" and "sec_verification" not in fact:
                         comp_verified_by_local.setdefault(
                             concept.split(":")[-1], (concept, float(fact["value"]))
                         )
@@ -1748,25 +1942,32 @@ def verify_statement_bundle(
                         entry, concept, comp_verified_by_local
                     ):
                         accepted.append(entry)
-                    else:
-                        withheld.append(
-                            {
-                                "concept": concept,
-                                "reason": "calculated or non-numeric value has no source cell",
-                            }
-                        )
+                    elif not_verified(
+                        entry,
+                        concept,
+                        "calculated or non-numeric value has no source cell",
+                    ):
+                        accepted.append(entry)
             period[key] = accepted
 
     values = getattr(bundle, "values", None)
     if isinstance(values, list):
         filtered = []
         for item in values:
-            if isinstance(item, dict) and item.get("fact_id") in verified_values:
-                item["value"] = verified_values[item["fact_id"]]
+            if not isinstance(item, dict):
+                continue
+            fact_id = item.get("fact_id")
+            if fact_id in verified_values:
+                item["value"] = verified_values[fact_id]
+                filtered.append(item)
+            elif keep_unverified:
+                if fact_id in unverified_values:
+                    item["value"] = unverified_values[fact_id]
                 filtered.append(item)
         bundle.values = filtered
     return {
         "verified": len(verified_values),
         "withheld": withheld,
         "primary_withheld": primary_withheld,
+        "unverified": unverified,
     }

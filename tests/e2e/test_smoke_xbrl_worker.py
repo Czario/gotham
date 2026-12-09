@@ -224,7 +224,8 @@ def test_latest_flag_loads_only_the_latest_filing(qw):
     assert app.latest is False  # restored after the job
 
 
-def test_full_load_processes_every_filing_then_collects_revisions(qw, monkeypatch):
+def test_full_load_runs_no_revision_pass(qw, monkeypatch):
+    """Filings load oldest first and record revisions as they load."""
     from gotham.application.normalization.revisions import backfill
 
     calls = []
@@ -246,7 +247,7 @@ def test_full_load_processes_every_filing_then_collects_revisions(qw, monkeypatc
     seen = app.seen[0]
     assert seen["how"] == "latest" and seen["latest"] is False
     assert seen["forms"] == ["10-K", "10-Q"]
-    assert calls == [("0000320193", "AAPL")]
+    assert calls == []
 
 
 def test_latest_load_does_not_collect_revisions(qw, monkeypatch):
@@ -286,32 +287,6 @@ def test_latest_for_payload(qw, latest, fiscal_year, expected):
     assert qw._latest_for_payload({"latest": latest}, fiscal_year) is expected
 
 
-def test_revised_pass_failure_never_fails_the_job(qw, monkeypatch, caplog):
-    from gotham.application.normalization.revisions import backfill
-
-    def boom(app, cik, ticker=None):
-        raise RuntimeError("sec down")
-
-    monkeypatch.setattr(backfill, "backfill_revised_values_for_company", boom)
-    qw._collect_revised_values(RecorderApp(), "0000320193", "AAPL")
-    assert "Revised-value pass failed for AAPL" in caplog.text
-
-
-def test_revised_pass_logs_the_count(qw, monkeypatch, caplog):
-    import logging
-
-    from gotham.application.normalization.revisions import backfill
-
-    monkeypatch.setattr(
-        backfill,
-        "backfill_revised_values_for_company",
-        lambda app, cik, ticker=None: {"revised_count": 4},
-    )
-    with caplog.at_level(logging.INFO):
-        qw._collect_revised_values(RecorderApp(), "0000320193", "AAPL")
-    assert "AAPL: 4 revised value(s) recorded" in caplog.text
-
-
 class PartlyFailingApp(RecorderApp):
     def process_multiple_companies(self, ciks, resume=True):
         self._snapshot("latest", tuple(ciks))
@@ -341,3 +316,56 @@ def test_latest_load_with_a_failed_filing_is_retried(qw):
         "latest": True,
     }
     assert qw._process_payload(PartlyFailingApp(), payload) is False
+
+
+def test_profile_only_refreshes_the_profile_and_loads_no_filing(qw, monkeypatch):
+    from gotham.application.company_profile import agent as profile_agent
+
+    calls = []
+
+    def fake_refresh(cik, **kw):
+        calls.append((cik, kw["mode"]))
+        return {"cik": cik, "profile_version": 3, "changes_count": 2}
+
+    monkeypatch.setattr(profile_agent, "refresh_company_profile", fake_refresh)
+    monkeypatch.setattr(qw, "get_database", lambda: object())
+    app = RecorderApp()
+    app.html_download_path = None
+    ok = qw._process_payload(
+        app,
+        {
+            "load_request_id": "65f000000000000000000001",
+            "ticker": "AAPL",
+            "profile_only": True,
+            "mode": "upsert",
+        },
+    )
+    assert ok is True
+    assert calls == [("0000320193", "upsert")]
+    assert app.seen == []  # no filing was loaded
+    assert app.progress == "original-progress"
+
+
+def test_fill_revised_runs_the_revision_backfill_and_loads_no_filing(qw, monkeypatch):
+    from gotham.application.normalization.revisions import backfill
+
+    calls = []
+
+    def fake_backfill(app, cik, ticker=""):
+        calls.append((cik, ticker))
+        return {"filings_scanned": 7, "revised_count": 4}
+
+    monkeypatch.setattr(backfill, "backfill_revised_values_for_company", fake_backfill)
+    app = RecorderApp()
+    ok = qw._process_payload(
+        app,
+        {
+            "load_request_id": "65f000000000000000000001",
+            "ticker": "AAPL",
+            "fill_revised": "true",
+        },
+    )
+    assert ok is True
+    assert calls == [("0000320193", "AAPL")]
+    assert app.seen == []
+    assert app.progress == "original-progress"

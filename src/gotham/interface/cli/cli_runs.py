@@ -142,39 +142,6 @@ def run_earnings_only(
         run_log.close()
 
 
-def collect_revised_after_load(
-    args: argparse.Namespace, app: Any, cik: str, ticker: str
-) -> None:
-    """Collect revised values after a company load (D-150).
-
-    A load goes newest year first, and comparative columns only update years
-    already stored, so a fresh multi-year load records no revisions. This pass
-    scans the same filings oldest first and writes only genuine revisions.
-    Skipped where it cannot add anything: ``--no-revised``, ``--latest`` (the
-    prior years are already stored), one fiscal year or quarter, ``--dry-run``
-    and ``--guidance-only``.
-    """
-    if (
-        args.no_revised
-        or args.latest
-        or args.fiscal_year
-        or args.fiscal_quarter
-        or args.dry_run
-        or args.guidance_only
-    ):
-        return
-    from gotham.application.normalization.revisions import backfill
-
-    try:
-        res = backfill.backfill_revised_values_for_company(app, cik, ticker=ticker)
-    except Exception as exc:  # noqa: BLE001 - the load itself already succeeded
-        logger.warning("Revised-value pass failed for %s: %s", ticker, exc)
-        return
-    count = res.get("revised_count", 0)
-    if count:
-        print(f"  ↻ {ticker}: {count} revised value(s) recorded")
-
-
 def store_value_filings_after_load(
     db: Any, sec_client: Any, cik: str, label: str, *, dry_run: bool = False
 ) -> dict[str, Any]:
@@ -278,8 +245,6 @@ def run_xbrl(
                     lbl,
                     _prof_exc,
                 )
-        if _ok:
-            collect_revised_after_load(args, app, cik, lbl)
         store_value_filings_after_load(
             getattr(app, "db", None),
             getattr(app, "sec_client", None),

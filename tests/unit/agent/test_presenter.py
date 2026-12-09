@@ -632,29 +632,51 @@ def test_micro_durations_are_not_printed():
     assert "0.9s" in rec.text
 
 
-def test_live_stage_text_shows_the_trail_and_current_step():
+def test_live_stage_text_names_the_filing_and_the_step_in_words():
     stage = StageRecorder()
     presenter = _steps(Recorder(), stage)
     presenter.node_callback(
         "normalize_bundle_node",
         "start",
-        "AAPL",
-        {"cik": "1", "ticker": "AAPL", "form_type": "10-Q"},
+        "PLTR",
+        {
+            "cik": "1",
+            "ticker": "PLTR",
+            "form_type": "10-Q",
+            "reporting_period": {"fiscal_year": 2020, "quarter": 3},
+        },
     )
-    assert "▶normalize" in stage.last
+    assert stage.last == "PLTR   FY2020 Q3 10-Q  ·  Normalizing the statements"
 
     presenter.node_callback(
-        "normalize_bundle_node", "end", "AAPL", {"status": "normalized"}, 1.0
+        "normalize_bundle_node", "end", "PLTR", {"status": "normalized"}, 1.0
     )
     presenter.node_callback(
-        "validate_node", "end", "AAPL", {"status": "validated"}, 1.0
+        "validate_node", "end", "PLTR", {"status": "validated"}, 1.0
     )
-    presenter.node_callback("resolve_hierarchy_node", "start", "AAPL", {"cik": "1"})
-    assert "✓norm" in stage.last and "✓valid" in stage.last
-    assert "▶hierarchy" in stage.last
+    presenter.node_callback("resolve_hierarchy_node", "start", "PLTR", {"cik": "1"})
+    assert stage.last == "PLTR   FY2020 Q3 10-Q  ·  Building the hierarchy"
+    # No abbreviated trail any more.
+    assert "✓" not in stage.last and "▶" not in stage.last
 
 
-def test_quiet_skip_marks_the_live_trail():
+def test_annual_filing_shows_the_fiscal_year_only():
+    stage = StageRecorder()
+    presenter = _steps(Recorder(), stage)
+    presenter.node_callback(
+        "normalize_bundle_node",
+        "start",
+        "PLTR",
+        {
+            "ticker": "PLTR",
+            "form_type": "10-K",
+            "reporting_period": {"fiscal_year": 2024, "quarter": None},
+        },
+    )
+    assert stage.last.startswith("PLTR   FY2024 10-K  ·  ")
+
+
+def test_quiet_skip_says_not_saved_and_counts_the_failure():
     stage = StageRecorder()
     presenter = _steps(Recorder(), stage)
     presenter.node_callback("normalize_bundle_node", "start", "AAPL", {"cik": "1"})
@@ -669,7 +691,23 @@ def test_quiet_skip_marks_the_live_trail():
         },
         1.0,
     )
-    assert "✗skip" in stage.last and "✓write" not in stage.last
+    assert "Not saved (see findings)" in stage.last
+    assert stage.last.endswith("1 step failed")
+
+
+def test_agent_chatter_does_not_replace_the_step():
+    """'finalizing...' took over the bar mid-run; only real notes are shown."""
+    stage = StageRecorder()
+    presenter = _steps(Recorder(), stage)
+    presenter.node_callback(
+        "hierarchy_agent_node", "start", "PLTR", {"ticker": "PLTR", "form_type": "10-Q"}
+    )
+    before = stage.last
+    presenter.detail_callback("finalizing...")
+    presenter.detail_callback("tool: read_html_table")
+    assert stage.last == before
+    presenter.detail_callback("income statement")
+    assert stage.last == "PLTR   10-Q  ·  Building the hierarchy  ·  income statement"
 
 
 def test_presenter_never_raises_on_garbage_state():
@@ -713,3 +751,69 @@ def test_writer_failure_warns_once_and_never_raises():
     presenter.write("b")
     assert len(attempts) == 2  # both attempted
     assert presenter._write_failures == 2
+
+
+class _Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+def test_parallel_statements_each_show_their_own_progress_and_time():
+    """The bar sat on 'Building the hierarchy (cashflow: done)' for minutes
+    while income and the balance sheet were still running."""
+    clock, stage = _Clock(), StageRecorder()
+    presenter = StepPresenter(
+        writer=Recorder(), stage_writer=stage, clock=clock, tick_seconds=None
+    )
+    presenter.node_callback(
+        "hierarchy_agent_node",
+        "start",
+        "PLTR",
+        {"ticker": "PLTR", "form_type": "10-Q"},
+    )
+    for part in ("income", "balancesheet", "cashflow"):
+        presenter.detail_callback(f"{part}: running agent...")
+    clock.t += 18
+    presenter.detail_callback("cashflow: done")
+    clock.t += 126
+    presenter._update_stage("PLTR")
+    assert stage.last == (
+        "PLTR   10-Q  ·  Building the hierarchy 2m 24s  ·  "
+        "income running 2m 24s, balance sheet running 2m 24s, cash flow done"
+    )
+
+
+def test_a_new_step_starts_its_own_clock_and_drops_the_old_notes():
+    clock, stage = _Clock(), StageRecorder()
+    presenter = StepPresenter(
+        writer=Recorder(), stage_writer=stage, clock=clock, tick_seconds=None
+    )
+    presenter.node_callback(
+        "hierarchy_agent_node", "start", "PLTR", {"ticker": "PLTR", "form_type": "10-Q"}
+    )
+    presenter.detail_callback("income: running agent...")
+    clock.t += 90
+    presenter.node_callback(
+        "hierarchy_agent_node", "end", "PLTR", {"status": "ok"}, 90_000.0
+    )
+    presenter.node_callback("persist_node", "start", "PLTR", {})
+    assert stage.last == "PLTR   10-Q  ·  Saving"
+
+
+def test_the_clock_thread_redraws_a_long_step():
+    import threading
+
+    stage = StageRecorder()
+    presenter = StepPresenter(writer=Recorder(), stage_writer=stage, tick_seconds=0.01)
+    presenter.attach()
+    try:
+        presenter.node_callback("persist_node", "start", "PLTR", {"ticker": "PLTR"})
+        seen = len(stage.texts)
+        threading.Event().wait(0.1)
+        assert len(stage.texts) > seen
+    finally:
+        presenter.detach()
+    assert presenter._tick_stop.is_set()

@@ -97,6 +97,8 @@ class SECDataScraperApp(
         self._foreign_filing_collection_ready = False
         # Outcome of the last filing the agent processed (decision / failure reason)
         self._last_agent_outcome: Optional[Dict[str, Any]] = None
+        self._last_period_label: Optional[str] = None
+        self._last_form_type: Optional[str] = None
         self.target_fiscal_year = target_fiscal_year
         self.target_fiscal_quarter = normalize_quarter(target_fiscal_quarter)
         self.target_statement = canonicalize_statement_type(target_statement)

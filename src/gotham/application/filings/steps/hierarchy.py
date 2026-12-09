@@ -235,7 +235,12 @@ def _materialize(
             continue
         item["concept"] = c
         p = item.get("parent") or item.get("parent_concept")
-        if str(c).startswith("custom:") or item.get("abstract"):
+        # A custom member (e.g. custom:FranceMember, recovered from the HTML)
+        # is a breakdown, not a grouping header: moving it to the rows made
+        # the completeness check report it missing on every retry (D-167).
+        if item.get("abstract") or (
+            str(c).startswith("custom:") and not str(c).endswith("Member")
+        ):
             item["parent"] = p
             item["abstract"] = True
             norm_rows.append(item)
@@ -1193,8 +1198,19 @@ def make_hierarchy_agent_node(
             )
 
             proposal: dict = {"merges": {}, "rows": [], "dims": []}
+            primary_stored_main = {
+                str(r["concept"])
+                for r in stored
+                if not r.get("dimension_concept")
+                and r.get("concept")
+                and r.get("path")
+                and not _is_polluted(r.get("path"))
+            }
             stored_main_names: set[str] = set()
+            stored_main_alias_to_concept: dict[str, str] = {}
             stored_dim_identities: set[tuple[Any, str]] = set()
+            stored_dim_alias_to_concept: dict[tuple[Any, str], str] = {}
+            stored_dim_headers: dict[tuple[Any, str], Any] = {}
             for r in stored:
                 c = r.get("concept")
                 r_path = r.get("path")
@@ -1203,11 +1219,25 @@ def make_hierarchy_agent_node(
                 if r.get("dimension_concept"):
                     r_p = r.get("parent_concept") or r.get("parent")
                     stored_dim_identities.add((r_p, c))
+                    if r.get("parent_header"):
+                        stored_dim_headers.setdefault((r_p, str(c)), r["parent_header"])
                     if "_" in c:
-                        stored_dim_identities.add((r_p, c.split("_")[-1]))
+                        short_c = c.split("_")[-1]
+                        stored_dim_identities.add((r_p, short_c))
+                        stored_dim_alias_to_concept.setdefault((r_p, short_c), str(c))
+                        if r.get("parent_header"):
+                            stored_dim_headers.setdefault(
+                                (r_p, short_c), r["parent_header"]
+                            )
                     for al in r.get("aliases") or []:
                         if al:
                             stored_dim_identities.add((r_p, al))
+                            if al != c:
+                                stored_dim_alias_to_concept[(r_p, str(al))] = str(c)
+                            if r.get("parent_header"):
+                                stored_dim_headers.setdefault(
+                                    (r_p, str(al)), r["parent_header"]
+                                )
                 else:
                     stored_main_names.add(c)
                     if "_" in c:
@@ -1215,6 +1245,13 @@ def make_hierarchy_agent_node(
                     for al in r.get("aliases") or []:
                         if al:
                             stored_main_names.add(al)
+                            if al != c and str(al) not in primary_stored_main:
+                                stored_main_alias_to_concept[str(al)] = str(c)
+
+            def _resolve_stored_parent(parent_name: Any) -> Any:
+                if not parent_name:
+                    return parent_name
+                return stored_main_alias_to_concept.get(str(parent_name), parent_name)
 
             new_main = {
                 str(r["concept"])
@@ -1229,6 +1266,11 @@ def make_hierarchy_agent_node(
                 if r.get("dimension_concept")
                 and r.get("concept")
                 and (r.get("parent_concept") or r.get("parent"), r["concept"])
+                not in stored_dim_identities
+                and (
+                    _resolve_stored_parent(r.get("parent_concept") or r.get("parent")),
+                    r["concept"],
+                )
                 not in stored_dim_identities
             }
             new_concepts = new_main | {c for _, c in new_dim_identities}
@@ -1388,7 +1430,15 @@ def make_hierarchy_agent_node(
                         return "Call propose_hierarchy(rows_json, dims_json) before finalizing."
                     # also on a first load, or omitted rows are silently lost
                     if new_concepts:
-                        merged_keys = set((proposal.get("merges") or {}).keys())
+                        merges_map = proposal.get("merges") or {}
+                        merged_keys = set(merges_map.keys())
+                        parent_remap = dict(stored_main_alias_to_concept)
+                        for src_c, m_info in merges_map.items():
+                            if isinstance(m_info, dict) and m_info.get("same_as"):
+                                if m_info.get("keep_tag") == "incoming":
+                                    parent_remap[str(m_info["same_as"])] = str(src_c)
+                                else:
+                                    parent_remap[str(src_c)] = str(m_info["same_as"])
                         placed_main = {
                             str(r.get("concept"))
                             for r in (prev.get("rows") or [])
@@ -1408,10 +1458,13 @@ def make_hierarchy_agent_node(
                                 continue
                             if nc.get("dimension_concept"):
                                 nc_p = nc.get("parent_concept") or nc.get("parent")
-                                if (nc_p, nc_c) in new_dim_identities and (
-                                    nc_p,
-                                    nc_c,
-                                ) not in placed_dims:
+                                eff_p = parent_remap.get(str(nc_p or ""), nc_p)
+                                if (
+                                    (nc_p, nc_c) in new_dim_identities
+                                    and (eff_p, nc_c) not in stored_dim_identities
+                                    and (nc_p, nc_c) not in placed_dims
+                                    and (eff_p, nc_c) not in placed_dims
+                                ):
                                     missing.append(f"{nc_p} -> {nc_c}")
                             elif not stored and nc.get("abstract"):
                                 continue  # a first load may regroup headers
@@ -1425,7 +1478,7 @@ def make_hierarchy_agent_node(
                     return None
 
                 try:
-                    _ = run_agent_loop(
+                    agent_result = run_agent_loop(
                         AGENTIC_HIERARCHY_SYSTEM_PROMPT,
                         task,
                         tools,
@@ -1437,6 +1490,7 @@ def make_hierarchy_agent_node(
                         role="hierarchy",
                         on_event=on_event,
                         finalize_validator=_validate_all_placed,
+                        task_label=f"{stmt_type} hierarchy",
                     )
                 except FATAL_ERRORS:
                     raise
@@ -1455,19 +1509,58 @@ def make_hierarchy_agent_node(
                     )
                     # KB-22: the statement is blocked; say why
                     bundle._agent_error = f"{type(exc).__name__}: {exc}"[:300]
+                    agent_result = None
+
+                if not agent_result and stored:
+                    # D-174: an agent that never finalized leaves a half-applied
+                    # preview (headers removed, members re-pathed).  Using it
+                    # splits the tree, so fall back to the stored placement;
+                    # merges decided via decide_mapping are kept.
+                    report_call(
+                        f"  [hierarchy]  ! {stmt_type}: agent did not finish - keeping the stored tree"
+                    )
+                    logger.error(
+                        "hierarchy agent for %s/%s did not finish; discarding its "
+                        "unfinished preview and keeping the stored tree",
+                        bundle.company_cik,
+                        bundle.statement_type,
+                    )
+                    preview_fb = _stored_preview()
+                    renames = {
+                        str(m["same_as"]): str(c)
+                        for c, m in (proposal.get("merges") or {}).items()
+                        if isinstance(m, dict)
+                        and m.get("same_as")
+                        and m.get("keep_tag") == "incoming"
+                    }
+                    for item in preview_fb["rows"]:
+                        item["concept"] = renames.get(item["concept"], item["concept"])
+                        if item.get("parent") in renames:
+                            item["parent"] = renames[item["parent"]]
+                    for item in preview_fb["dims"]:
+                        item["concept"] = renames.get(item["concept"], item["concept"])
+                        if item.get("parent_concept") in renames:
+                            item["parent_concept"] = renames[item["parent_concept"]]
+                    proposal["_preview"] = preview_fb
 
                 if no_new_concept:
                     # Strictly keep the stored hierarchy untouched in --no-new-concept mode:
                     # drop any concept/dim that neither matches stored nor mapped via decide_mapping.
                     proposal["_preview"] = _stored_preview()
                     merges = proposal.get("merges") or {}
-                    mapped_targets = {
-                        c: m.get("same_as")
-                        for c, m in merges.items()
-                        if isinstance(m, dict)
-                        and m.get("same_as")
-                        in (stored_main_names | {mc for _, mc in stored_dim_identities})
-                    }
+                    mapped_targets = dict(stored_main_alias_to_concept)
+                    mapped_targets.update(
+                        {
+                            c: m.get("same_as")
+                            for c, m in merges.items()
+                            if isinstance(m, dict)
+                            and m.get("same_as")
+                            in (
+                                stored_main_names
+                                | {mc for _, mc in stored_dim_identities}
+                            )
+                        }
+                    )
                     kept_concrete = [
                         it
                         for it in (getattr(bundle, "concepts", None) or [])
@@ -1493,6 +1586,19 @@ def make_hierarchy_agent_node(
                         and (
                             (
                                 d.get("parent_concept") or d.get("container_concept"),
+                                d.get("concept"),
+                            )
+                            in stored_dim_identities
+                            or (
+                                mapped_targets.get(
+                                    str(
+                                        d.get("parent_concept")
+                                        or d.get("container_concept")
+                                        or ""
+                                    ),
+                                    d.get("parent_concept")
+                                    or d.get("container_concept"),
+                                ),
                                 d.get("concept"),
                             )
                             in stored_dim_identities
@@ -1554,13 +1660,24 @@ def make_hierarchy_agent_node(
             plan_by_concept = {
                 (r.get("parent"), r.get("concept")): r for r in rows if r.get("concept")
             }
-            stored_merge_targets = {
-                concept: merge.get("same_as")
-                for concept, merge in (proposal.get("merges") or {}).items()
-                if isinstance(merge, dict)
-                and merge.get("same_as")
-                and merge.get("keep_tag") != "incoming"
-            }
+            stored_merge_targets = dict(stored_main_alias_to_concept)
+            stored_merge_targets.update(
+                {
+                    concept: merge.get("same_as")
+                    for concept, merge in (proposal.get("merges") or {}).items()
+                    if isinstance(merge, dict)
+                    and merge.get("same_as")
+                    and merge.get("keep_tag") != "incoming"
+                }
+            )
+            active_parent_remap = dict(stored_merge_targets)
+            for concept, merge in (proposal.get("merges") or {}).items():
+                if (
+                    isinstance(merge, dict)
+                    and merge.get("same_as")
+                    and merge.get("keep_tag") == "incoming"
+                ):
+                    active_parent_remap[str(merge["same_as"])] = str(concept)
             for item in (
                 list(concrete)
                 + list(abstracts)
@@ -1578,6 +1695,16 @@ def make_hierarchy_agent_node(
                 for r in rows
                 if r.get("concept") and str(r["concept"]).startswith("custom:")
             }
+            # A custom concept the filing reports a value for is a line item,
+            # not a grouping header: it is found by name like any other line
+            # (D-167). Headers are the abstract rows and the *Segmentation names.
+            concrete_custom = {
+                str(i.get("concept"))
+                for i in concrete
+                if isinstance(i, dict)
+                and str(i.get("concept") or "").startswith("custom:")
+                and not str(i.get("concept")).endswith("Segmentation")
+            }
 
             # Index stored concepts by concept name and header parent
             stored_by_concept: dict[str, dict] = {}
@@ -1587,6 +1714,8 @@ def make_hierarchy_agent_node(
                     continue
                 if str(s["concept"]).startswith("custom:"):
                     stored_header_by_parent[(s["concept"], s.get("parent_concept"))] = s
+                    if str(s["concept"]) in concrete_custom:
+                        stored_by_concept.setdefault(s["concept"], s)
                 else:
                     stored_by_concept[s["concept"]] = s
 
@@ -1594,7 +1723,8 @@ def make_hierarchy_agent_node(
                 if not isinstance(item, dict) or not item.get("concept"):
                     continue
                 # If this item was already stored in DB, strictly retain its stored path and order_key
-                stored_entry = stored_by_concept.get(str(item["concept"]))
+                lookup_concept = str(item.get("_concept_target") or item["concept"])
+                stored_entry = stored_by_concept.get(lookup_concept)
                 if stored_entry and stored_entry.get("path"):
                     item["path"] = stored_entry["path"]
                     item["order_key"] = stored_entry.get("order_key")
@@ -1607,7 +1737,10 @@ def make_hierarchy_agent_node(
                     item["hierarchy_source"] = "stored"
                     continue
 
-                if str(item["concept"]).startswith("custom:"):
+                if (
+                    str(item["concept"]).startswith("custom:")
+                    and str(item["concept"]) not in concrete_custom
+                ):
                     planned = plan_header_by_parent.get(
                         (item["concept"], item.get("parent_concept"))
                     )
@@ -1684,35 +1817,71 @@ def make_hierarchy_agent_node(
                 if not isinstance(dim, dict):
                     continue
 
+                raw_parent = dim.get("parent_concept")
+                eff_parent = active_parent_remap.get(str(raw_parent or ""), raw_parent)
+                raw_dim_c = str(dim.get("concept") or "")
+                if not dim.get("_concept_target") and raw_dim_c:
+                    dim_alias_target = stored_dim_alias_to_concept.get(
+                        (raw_parent, raw_dim_c)
+                    ) or stored_dim_alias_to_concept.get((eff_parent, raw_dim_c))
+                    if dim_alias_target:
+                        dim["_concept_target"] = dim_alias_target
+                target = dim.get("_concept_target") or dim.get("concept")
+
                 # If this dimensional concept was already stored in DB, strictly retain its stored values
+                lookup_parent = raw_parent
+                lookup_concept = dim.get("concept")
                 stored_dim_path = _lookup_identity(
                     identity_paths,
-                    dim.get("concept"),
-                    dim.get("parent_concept"),
+                    lookup_concept,
+                    lookup_parent,
                     True,
                     dim.get("parent_header"),
                 )
+                if not stored_dim_path and (
+                    target != lookup_concept or eff_parent != lookup_parent
+                ):
+                    lookup_parent = eff_parent
+                    lookup_concept = target
+                    stored_dim_path = _lookup_identity(
+                        identity_paths,
+                        lookup_concept,
+                        lookup_parent,
+                        True,
+                        dim.get("parent_header"),
+                    )
                 if stored_dim_path:
                     dim["path"] = stored_dim_path
                     dim["order_key"] = _lookup_identity(
                         identity_order_keys,
-                        dim.get("concept"),
-                        dim.get("parent_concept"),
+                        lookup_concept,
+                        lookup_parent,
                         True,
                         dim.get("parent_header"),
                     )
+                    if not dim.get("parent_header"):
+                        stored_hdr = stored_dim_headers.get(
+                            (lookup_parent, str(lookup_concept or ""))
+                        ) or stored_dim_headers.get((eff_parent, raw_dim_c))
+                        if stored_hdr:
+                            dim["parent_header"] = stored_hdr
                     dim["hierarchy_level"] = len(str(stored_dim_path).split(".")) - 1
                     dim["level"] = dim["hierarchy_level"]
                     dim["_hierarchy_resolved"] = True
                     dim["hierarchy_source"] = "stored"
                     continue
 
-                target = dim.get("_concept_target") or dim.get("concept")
                 # Never fall back across different parent_concepts: a dimensional member
                 # like hrl:RetailSegmentMember repeats under Revenue, Cost, and OperatingIncome.
-                entry = dim_plan.get((dim.get("parent_concept"), target))
+                entry = dim_plan.get((raw_parent, target)) or dim_plan.get(
+                    (eff_parent, target)
+                )
                 if not entry and dim.get("container_concept"):
-                    entry = dim_plan.get((dim.get("container_concept"), target))
+                    raw_cont = dim.get("container_concept")
+                    eff_cont = active_parent_remap.get(str(raw_cont or ""), raw_cont)
+                    entry = dim_plan.get((raw_cont, target)) or dim_plan.get(
+                        (eff_cont, target)
+                    )
                 if entry:
                     dim["path"], dim["order_key"], dim["parent_header"] = entry
                     dim["hierarchy_level"] = len(str(dim["path"]).split(".")) - 1
@@ -1721,18 +1890,24 @@ def make_hierarchy_agent_node(
                 else:
                     # Safety net: never leave a dim with path=None / order_key=None
                     p_c = dim.get("parent_concept") or dim.get("container_concept")
+                    eff_p_c = active_parent_remap.get(str(p_c or ""), p_c)
                     p_row = next(
                         (
                             i
                             for i in list(concrete)
                             if isinstance(i, dict)
-                            and i.get("concept") == p_c
+                            and i.get("concept") in (p_c, eff_p_c)
                             and i.get("path")
                         ),
                         None,
                     )
                     p_path = (
-                        p_row.get("path") if p_row else stored_paths.get(str(p_c or ""))
+                        p_row.get("path")
+                        if p_row
+                        else (
+                            stored_paths.get(str(p_c or ""))
+                            or stored_paths.get(str(eff_p_c or ""))
+                        )
                     )
                     if p_c and p_path:
                         p_lbl = (p_row or {}).get("label") or str(p_c).split(":")[-1]
@@ -1778,6 +1953,11 @@ def make_hierarchy_agent_node(
                             and str(d2.get("path") or "").startswith(f"{hdr_path}.")
                         )
                         n_idx = sibling_count + 1
+                        # D-174: never reuse a stored path (a stored sibling may
+                        # sit under this header without being in this filing).
+                        taken = {str(x) for x in (occupied_paths or set()) if x}
+                        while f"{hdr_path}.{n_idx:03d}" in taken:
+                            n_idx += 1
                         dim["path"] = f"{hdr_path}.{n_idx:03d}"
                         dim["order_key"] = chr(ord("a") + min(n_idx - 1, 25))
                         dim["parent_header"] = hdr_c

@@ -318,14 +318,19 @@ def test_earnings_invalid_tool_calls_get_an_error_tool_message(monkeypatch):
     )
 
 
-def test_filings_ignores_invalid_tool_calls_and_nudges():
-    """Difference from EA: FA only looks at .tool_calls, so a provider-side
-    invalid call looks like a plain text turn."""
+def test_filings_answers_invalid_tool_calls():
+    """Like EA, FA replies to a provider-side invalid call with an error.
+
+    The call stays in the model's message, so without a reply DeepSeek and
+    OpenAI reject the next request (400 "insufficient tool messages").
+    """
     from gotham.harness.loop.filings_loop import run_agent_loop
 
     llm = ScriptedChatModel([invalid_tool_call("echo"), finalize({"ok": 1})])
     assert run_agent_loop("S", "M", [echo], chat_llm=llm) == {"ok": 1}
-    assert isinstance(llm.calls[1].messages[-1], HumanMessage)
+    last = llm.calls[1].messages[-1]
+    assert isinstance(last, ToolMessage)
+    assert str(last.content).startswith("Error: Invalid arguments for tool echo")
 
 
 def test_earnings_sanitizer_pads_missing_tool_messages():

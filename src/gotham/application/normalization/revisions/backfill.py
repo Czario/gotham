@@ -16,8 +16,9 @@ For companies that are **already inserted** in MongoDB:
 from __future__ import annotations
 
 import logging
+from functools import partial
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any, Dict, List, cast
 
 from bson import ObjectId
 
@@ -53,6 +54,39 @@ def expand_forms_with_amendments(forms: List[str]) -> List[str]:
         if comp and comp not in expanded:
             expanded.append(comp)
     return expanded
+
+
+def _report_filing(
+    app: Any,
+    display: str,
+    index: int,
+    total: int,
+    filing_info: Dict[str, Any],
+    company_data: Any,
+    form_type: str,
+    phase: str = "",
+) -> None:
+    """Show which filing the pass is reading (CLI bar, worker progress log).
+
+    ``phase`` says what the pass is doing with it right now, so a slow filing
+    does not look stuck on one line.
+    """
+    set_status = getattr(getattr(app, "progress", None), "set_status", None)
+    if not callable(set_status):
+        return
+    try:
+        period = app._format_filing_period(filing_info, company_data)
+    except Exception:  # noqa: BLE001 - the label is only for display
+        period = "FY?"
+    accession = filing_info.get("accessionNumber") or filing_info.get("filingDate")
+    try:
+        tail = f"  -  {phase}" if phase else ""
+        set_status(
+            f"{display:<6} revisions {index}/{total}  {period}  "
+            f"{form_type}  {accession}{tail}"
+        )
+    except Exception:  # noqa: BLE001 - progress must never stop the pass
+        logger.debug("fill-revised: progress update failed", exc_info=True)
 
 
 def backfill_revised_values_for_company(
@@ -163,10 +197,24 @@ def backfill_revised_values_for_company(
         getattr(app, "html_download_path", None), honor_no_download=False
     )
 
-    for filing_info in target_filings:
+    total = len(target_filings)
+    for index, filing_info in enumerate(target_filings, 1):
         accession_number = filing_info.get("accessionNumber", "")
         form_type = filing_info.get("form", "UNKNOWN")
         filing_date = filing_info.get("filingDate") or filing_info.get("reportDate")
+
+        phase = partial(
+            _report_filing,
+            app,
+            display,
+            index,
+            total,
+            filing_info,
+            company_data,
+            form_type,
+        )
+
+        phase("checking the stored filing")
 
         # Locate or download the SEC HTML filing first so pre-iXBRL legacy
         # filings (without <ix:nonFraction> cells) are skipped cleanly and
@@ -179,6 +227,7 @@ def backfill_revised_values_for_company(
             and getattr(app, "sec_client", None) is not None
             and html_base
         ):
+            phase("downloading the filing")
             try:
                 app.sec_client.download_html_filing(
                     cik,
@@ -192,7 +241,7 @@ def backfill_revised_values_for_company(
                     accession_number, ticker=display, html_dir=html_base
                 )
             except Exception as dl_exc:
-                logger.debug(
+                logger.warning(
                     "fill-revised: HTML download failed for %s: %s",
                     accession_number,
                     dl_exc,
@@ -203,26 +252,50 @@ def backfill_revised_values_for_company(
             if html_file
             else None
         )
-        if not html_text or "nonfraction" not in html_text.lower():
-            logger.info(
-                "fill-revised: skipping %s (%s %s) — no inline-XBRL HTML cells available",
+        # Every SEC filing has an .htm page. With inline XBRL its tagged cells
+        # verify each value; older filings are checked against the page's
+        # tables (the same verifier the normal load uses).
+        has_inline = bool(html_text) and "nonfraction" in (html_text or "").lower()
+        filing_verifier = None
+        if html_text:
+            phase(
+                "verifying values against the filing"
+                if has_inline
+                else "verifying values against the filing's HTML tables"
+            )
+            try:
+                filing_verifier = sec_sources().sign_verifier(
+                    html_text, cik=cik, accession_number=accession_number
+                )
+            except SignVerificationError as ver_exc:
+                if has_inline:
+                    logger.warning(
+                        "fill-revised: skipping %s (%s) — SEC HTML sign verifier rejected filing: %s",
+                        accession_number,
+                        form_type,
+                        ver_exc,
+                    )
+                    phase("skipped: sign check rejected it")
+                    continue
+                logger.info(
+                    "fill-revised: %s (%s %s) HTML tables cannot be checked (%s); "
+                    "values are compared unverified",
+                    accession_number,
+                    form_type,
+                    filing_date,
+                    ver_exc,
+                )
+        else:
+            # EDGAR always serves the filing page, so a missing file is a failed
+            # download, not a filing without HTML: skip it, a rerun retries.
+            logger.warning(
+                "fill-revised: skipping %s (%s %s) — the filing HTML could not "
+                "be downloaded; run again to retry",
                 accession_number,
                 form_type,
                 filing_date,
             )
-            continue
-
-        try:
-            filing_verifier = sec_sources().sign_verifier(
-                html_text, cik=cik, accession_number=accession_number
-            )
-        except SignVerificationError as ver_exc:
-            logger.warning(
-                "fill-revised: skipping %s (%s) — SEC HTML sign verifier rejected filing: %s",
-                accession_number,
-                form_type,
-                ver_exc,
-            )
+            phase("skipped: filing HTML could not be downloaded, run again")
             continue
 
         enriched = dict(company_data)
@@ -239,10 +312,22 @@ def backfill_revised_values_for_company(
             except Exception:
                 pass
 
-        statements_data = app.financial_processor.process_filing(
-            filing_info, cik, enriched
-        )
+        phase("reading the statements")
+        # The normal load's extraction: SEC's XBRL, and for a filing with no
+        # XBRL at all the HTML agent that reads the statement tables.
+        extract = getattr(app, "_extract_statements", None)
+        statements_data: Dict[str, Any] | None
+        if callable(extract):
+            statements_data = cast(
+                "Dict[str, Any] | None",
+                extract(cik, accession_number, filing_info, enriched),
+            )
+        else:
+            statements_data = app.financial_processor.process_filing(
+                filing_info, cik, enriched
+            )
         if not statements_data or not statements_data.get("statements"):
+            phase("skipped: no statements found")
             continue
 
         filings_scanned += 1
@@ -260,6 +345,7 @@ def backfill_revised_values_for_company(
                 continue
             if not st_data:
                 continue
+            phase(f"comparing {st_type} with stored values")
             line_items = app._extract_line_items_from_hierarchy(st_data)
             if not app._validate_statement_has_data(line_items):
                 continue
@@ -303,6 +389,13 @@ def backfill_revised_values_for_company(
                 str(r["concept_id"])
             )
     revised_fys = sorted(revised_cids_by_fy.keys())
+    if revised_fys:
+        set_status = getattr(getattr(app, "progress", None), "set_status", None)
+        if callable(set_status):
+            set_status(
+                f"{display:<6} revisions  -  recalculating Q4 for "
+                f"FY {', '.join(map(str, revised_fys))}"
+            )
     for r_fy in revised_fys:
         try:
             auto_calculate_q4_for_fiscal_year(

@@ -214,8 +214,11 @@ def test_persist_allowed_type_enforced_off_writes_everything(service):
 # ── legacy source-DB path ───────────────────────────────────────────────────
 
 
-def test_legacy_path_refuses_to_persist_without_sec_html(service):
-    """The legacy source-DB path must not write without SEC HTML."""
+def test_legacy_path_refuses_to_persist_without_sec_html(service, monkeypatch):
+    """With the strict gate (D-170 off) the legacy path does not write without SEC HTML."""
+    import gotham.infrastructure.config.filings as config
+
+    monkeypatch.setattr(config, "SAVE_UNVERIFIED_VALUES", False)
     from gotham.infrastructure.verification.sec_html_gate import SignVerificationError
     from gotham.domain.statements.models import FinancialStatement, Filing
 

@@ -60,9 +60,10 @@ def test_timeout_is_still_bounded(monkeypatch):
     kwargs = _openai_kwargs(monkeypatch, LLM_CHAT_MAX_RETRIES=1)
     attempts = kwargs["max_retries"] + 1
     assert attempts <= 2, "more than one retry makes a stall too expensive"
-    # Filings default (C1 profile): DeepSeek 240 s; earnings keeps 120 s.
-    assert kwargs["timeout"] == pytest.approx(240.0)
-    assert attempts * kwargs["timeout"] <= 480.0
+    # Filings requests are capped at 120 s whatever the provider allows
+    # (DeepSeek 240 s), so a stall costs at most 4 minutes (D-165).
+    assert kwargs["timeout"] == pytest.approx(120.0)
+    assert attempts * kwargs["timeout"] <= 240.0
 
 
 def test_env_var_feeds_the_default(monkeypatch):

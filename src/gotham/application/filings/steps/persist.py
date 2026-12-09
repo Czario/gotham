@@ -24,7 +24,7 @@ from gotham.application.company_lock import run_locked
 from gotham.domain.periods.fiscal import cumulative_cashflow_quarter
 from gotham.domain.concepts.hierarchy_version import fingerprint_rows, statement_key
 from gotham.domain.errors import StoredHierarchyChangedError
-from gotham.harness.tracing.hooks import report_call
+from gotham.harness.tracing.hooks import report_call, report_source
 from gotham.domain.filings.validation.findings import blocking_findings
 from gotham.application.filings.runtime import settings
 from gotham.application.sec_sources import sec_sources
@@ -104,6 +104,7 @@ def _persist_unlocked(
     write_errors: list[dict] = []
     revisions_recorded: list[dict] = []
 
+    keep_unverified = bool(getattr(settings(), "SAVE_UNVERIFIED_VALUES", False))
     try:
         verifier = sec_sources().sign_verifier(
             state.get("html_text"),
@@ -111,8 +112,29 @@ def _persist_unlocked(
             accession_number=state.get("accession_number"),
         )
     except SignVerificationError as exc:
-        logger.error("persist: refusing to write without SEC HTML: %s", exc)
-        return {**state, "status": "failed", "error": str(exc)}
+        html_missing = not (
+            isinstance(state.get("html_text"), str) and state["html_text"].strip()
+        )
+        if html_missing:
+            # EDGAR always serves the filing page, so a missing one is a failed
+            # download: nothing is saved and a rerun retries it.
+            msg = "the filing HTML could not be downloaded - run again to retry"
+            logger.error("persist: %s: %s", state.get("accession_number"), msg)
+            report_source(
+                f"{state.get('accession_number')}: {msg}; filing not saved",
+                level=logging.ERROR,
+            )
+            return {**state, "status": "failed", "error": msg}
+        if not keep_unverified:
+            logger.error("persist: refusing to write without SEC HTML: %s", exc)
+            return {**state, "status": "failed", "error": str(exc)}
+        # D-170: nothing can be checked; every value is saved as unverified
+        report_source(
+            f"{state.get('accession_number')}: no usable filing HTML to check "
+            f"values against ({exc}) - every value is saved unverified",
+            level=logging.WARNING,
+        )
+        verifier = sec_sources().unavailable_verifier(str(exc))
     for bundle in bundles:
         statement_type = getattr(bundle, "statement_type", None)
         if not _allows(plan, statement_type):
@@ -127,9 +149,14 @@ def _persist_unlocked(
                 sorted(drops),
             )
     sign_results = [
-        sec_sources().verify_statement_bundle(bundle, verifier)
+        sec_sources().verify_statement_bundle(
+            bundle, verifier, keep_unverified=keep_unverified
+        )
         for bundle in bundles
         if _allows(plan, getattr(bundle, "statement_type", None))
+    ]
+    unverified = [
+        entry for result in sign_results for entry in result.get("unverified") or []
     ]
     withheld = [entry for result in sign_results for entry in result["withheld"]]
     primary_withheld = [
@@ -138,7 +165,14 @@ def _persist_unlocked(
         for entry in result.get("primary_withheld", result["withheld"])
     ]
     verified = sum(result["verified"] for result in sign_results)
-    checked = verified + len(withheld)
+    checked = verified + len(withheld) + len(unverified)
+    if unverified:
+        logger.warning(
+            "persist: saving %d of %d values unverified (no matching SEC cell): %s",
+            len(unverified),
+            checked,
+            unverified[:10],
+        )
     # SH-3 (D-79): report the share withheld; most of a filing withheld
     # usually means the gate itself is broken (browser, cached HTML).
     withheld_ratio = round(len(withheld) / checked, 4) if checked else 0.0
@@ -152,7 +186,13 @@ def _persist_unlocked(
             withheld_ratio * 100,
             withheld[:10],
         )
-    if not verified:
+    report_source(
+        f"{state.get('accession_number')}: values checked against the filing - "
+        f"{verified} verified, {len(unverified)} saved unverified, "
+        f"{len(withheld)} withheld",
+        level=logging.WARNING if (unverified or withheld) else logging.INFO,
+    )
+    if not verified and not unverified:
         return {
             **state,
             "status": "failed",
@@ -164,8 +204,9 @@ def _persist_unlocked(
             },
         }
     # a destructive replace cannot rely on year-to-date totals: the quarter may
-    # not be derivable once the stored values are gone
-    year_to_date = any(
+    # not be derivable once the stored values are gone. The caller says when
+    # the delete keeps every earlier quarter the derivation needs.
+    year_to_date = not state.get("year_to_date_inputs_kept") and any(
         cumulative_cashflow_quarter(
             getattr(b, "statement_type", None),
             getattr(b, "form_type", None),
@@ -195,6 +236,7 @@ def _persist_unlocked(
             "verified": verified,
             "withheld": withheld,
             "withheld_ratio": withheld_ratio,
+            "unverified": unverified,
         },
     }
 

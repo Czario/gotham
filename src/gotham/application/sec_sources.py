@@ -23,11 +23,29 @@ class SecSources(Protocol):
         """A sign verifier over one filing's rendered SEC HTML."""
         ...
 
-    def verify_statement_bundle(self, bundle: Any, verifier: Any) -> dict[str, Any]:
-        """Withhold unverified values; apply the source-cell sign to the rest."""
+    def verify_statement_bundle(
+        self, bundle: Any, verifier: Any, *, keep_unverified: bool | None = None
+    ) -> dict[str, Any]:
+        """Apply the source-cell sign to verified values; withhold the rest,
+        or with ``keep_unverified`` keep them marked unverified (D-170).
+        ``None``: the ``SAVE_UNVERIFIED_VALUES`` setting decides."""
+        ...
+
+    def save_unverified_values(self) -> bool:
+        """The ``SAVE_UNVERIFIED_VALUES`` setting (D-170)."""
+        ...
+
+    def unavailable_verifier(self, reason: str) -> Any:
+        """A verifier whose every check fails with *reason* (no usable HTML)."""
         ...
 
     def render_filing_dom_snapshot(self, html: str) -> dict[str, Any]: ...
+
+    def untagged_statement_rows(
+        self, html: str, tagged: list[tuple[str, str]]
+    ) -> list[dict[str, Any]]:
+        """Statement rows shown with a number but not tagged (D-171)."""
+        ...
 
     # ── locally downloaded filing HTML (``documents/mda.py``) ───────────
     def resolve_html_dir(self, *args: Any, **kwargs: Any) -> Any: ...

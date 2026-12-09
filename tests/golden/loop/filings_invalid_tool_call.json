@@ -47,11 +47,11 @@
         "type": "AIMessage"
       },
       {
-        "content": "Use your tools to investigate, then call finalize_review when done.",
+        "content": "Error: Invalid arguments for tool search: bad args. Send the arguments as valid JSON and call the tool again.",
         "invalid_tool_calls": null,
-        "tool_call_id": null,
+        "tool_call_id": "id0",
         "tool_calls": null,
-        "type": "HumanMessage"
+        "type": "ToolMessage"
       }
     ]
   ],
@@ -83,7 +83,9 @@
       "tool": "finalize_review"
     }
   ],
-  "report_call": [],
+  "report_call": [
+    "  [tool]  \u2717 invalid call to search: bad args"
+  ],
   "report_detail": [
     "calling deepseek...",
     "calling deepseek...",

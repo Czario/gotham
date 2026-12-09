@@ -2,6 +2,7 @@
 Business logic services for financial data normalization.
 """
 
+from gotham.domain.forms import is_quarterly_form
 from typing import Any, Dict, List, Optional
 
 from bson import ObjectId
@@ -110,7 +111,7 @@ class FinancialNormalizationService(
         """Get the appropriate concept repository based on form type."""
         if _is_annual_form_type(form_type):
             return self.annual_concept_repo
-        elif form_type == "10-Q":
+        elif is_quarterly_form(form_type):
             return self.quarterly_concept_repo
         else:
             # Default to annual for unknown form types
@@ -123,7 +124,7 @@ class FinancialNormalizationService(
         """Get the appropriate value repository based on form type."""
         if _is_annual_form_type(form_type):
             return self.annual_value_repo
-        elif form_type == "10-Q":
+        elif is_quarterly_form(form_type):
             return self.quarterly_value_repo
         else:
             # Default to annual for unknown form types

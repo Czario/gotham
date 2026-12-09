@@ -7,7 +7,7 @@
         "event": "worker_progress",
         "kind": "step_start",
         "load_request_id": null,
-        "message": "\u25ba load concepts",
+        "message": "Load concepts",
         "node": "load_concepts_node",
         "ticker": "AAPL",
         "timestamp": "<ts>"
@@ -20,7 +20,7 @@
         "event": "worker_progress",
         "kind": "step_start",
         "load_request_id": null,
-        "message": "\u25ba custom thing",
+        "message": "Custom thing",
         "node": "custom_thing_node",
         "ticker": "AAPL",
         "timestamp": "<ts>"

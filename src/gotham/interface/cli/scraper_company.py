@@ -242,7 +242,7 @@ class CompanyRunMixin(ScraperMixinBase):
                         latest=latest_filing,
                     )
             elif len(target_filings) > 1:
-                target_filings = self._sort_filings_by_fy_desc_quarter_asc(
+                target_filings = self._sort_filings_oldest_first(
                     target_filings, company_data, all_filings_for_company
                 )
 
@@ -353,7 +353,15 @@ class CompanyRunMixin(ScraperMixinBase):
                                 )
                             continue
 
+                # Which filing this is (the CLI bar and the worker's log)
+                self.progress.set_status(
+                    f"{ticker:<6} filing {i}/{total_target}  "
+                    f"{self._format_filing_period(filing, self.current_company_data)}  "
+                    f"{form_type}  {accession_number or filing_date}"
+                )
+
                 # Process individual filing
+                self._last_filing_skipped = False
                 if self.guidance_only:
                     processing_result = self.process_filing_guidance_only(cik, filing)
                 else:
@@ -361,6 +369,12 @@ class CompanyRunMixin(ScraperMixinBase):
 
                 if processing_result:
                     filings_processed += 1
+                    # The period and form of the last saved filing, for the
+                    # worker's "Saved FY2026 Q3 (10-Q)" summary.
+                    self._last_period_label = self._format_filing_period(
+                        filing, self.current_company_data
+                    )
+                    self._last_form_type = form_type or None
                     # Log to summary
                     if summary:
                         summary.log_filing_progress(
@@ -370,6 +384,19 @@ class CompanyRunMixin(ScraperMixinBase):
                         cik,
                         accession_number,
                         "saved",
+                        form_type=filing.get("form"),
+                        filing_date=filing.get("filingDate"),
+                    )
+                elif getattr(self, "_last_filing_skipped", False):
+                    filings_skipped += 1
+                    if summary:
+                        summary.log_filing_progress(
+                            ticker, i, total_target, accession_number, "skipped"
+                        )
+                    self._record_filing_session(
+                        cik,
+                        accession_number,
+                        "skipped",
                         form_type=filing.get("form"),
                         filing_date=filing.get("filingDate"),
                     )

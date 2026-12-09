@@ -468,10 +468,10 @@ def test_ensure_prior_quarters_for_cashflow_prepends_when_db_missing():
     assert [f["accessionNumber"] for f in result_existing] == ["acc-q3"]
 
 
-def test_sort_filings_by_fy_desc_quarter_asc_orders_q1_q2_q3_then_annual():
+def test_sort_filings_oldest_first_orders_q1_q2_q3_then_annual():
     """EDGAR returns filings by filingDate descending (FY26 Q3, Q2, Q1, FY25 10-K, FY25 Q3, Q2, Q1).
-    _sort_filings_by_fy_desc_quarter_asc must reorder them to:
-    FY26 Q1 -> FY26 Q2 -> FY26 Q3 -> FY25 Q1 -> FY25 Q2 -> FY25 Q3 -> FY25 Annual."""
+    _sort_filings_oldest_first must reorder them to:
+    FY25 Q1 -> FY25 Q2 -> FY25 Q3 -> FY25 Annual -> FY26 Q1 -> FY26 Q2 -> FY26 Q3."""
     from gotham.interface.cli.sec_scraper import SECDataScraperApp
 
     app = SECDataScraperApp.__new__(SECDataScraperApp)
@@ -528,17 +528,17 @@ def test_sort_filings_by_fy_desc_quarter_asc_orders_q1_q2_q3_then_annual():
         },
     ]
 
-    sorted_filings = app._sort_filings_by_fy_desc_quarter_asc(
+    sorted_filings = app._sort_filings_oldest_first(
         edgar_filings, {"cik": "0000804328"}, edgar_filings
     )
     assert [f["accessionNumber"] for f in sorted_filings] == [
-        "26-q1",
-        "26-q2",
-        "26-q3",
         "25-q1",
         "25-q2",
         "25-q3",
         "25-10k",
+        "26-q1",
+        "26-q2",
+        "26-q3",
     ]
 
 

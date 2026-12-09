@@ -217,6 +217,7 @@ class ConceptRepository:
 
         # 4. Semantic label fallback under same statement (for placed line items)
         if label and not dimension_concept and not str(concept).startswith("custom:"):
+            from gotham.domain.concepts.canonical import are_distinct_net_income
             from gotham.domain.concepts.labels import CATCH_ALL_LABELS
             from gotham.domain.concepts.labels import clean_label as _clean_label
 
@@ -234,6 +235,8 @@ class ConceptRepository:
                     if _clean_label(
                         doc.get("label")
                     ) == target_lbl and not is_polluted_path(doc.get("path")):
+                        if are_distinct_net_income(concept, doc.get("concept") or ""):
+                            continue
                         return doc
 
         logger.debug(

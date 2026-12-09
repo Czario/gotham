@@ -4,6 +4,7 @@ Methods moved verbatim from ``service.py``; the service class there combines
 this mixin with the others.
 """
 
+from gotham.domain.forms import is_quarterly_form
 from datetime import datetime
 from typing import Any, Dict, Optional
 
@@ -20,6 +21,7 @@ from gotham.domain.concepts.labels import clean_label, shared_labels
 from gotham.domain.statements.models import (
     StatementBundle,
 )
+from gotham.domain.statements.valued_rows import rows_to_write
 
 
 class PersistMixin(ServiceMixinBase):
@@ -71,25 +73,51 @@ class PersistMixin(ServiceMixinBase):
             )
             return False
 
-        active_verifier = verifier or sec_sources().sign_verifier(
-            source_html,
-            cik=bundle.company_cik,
-            accession_number=bundle.accession_number,
-        )
+        sources = sec_sources()
+        keep_unverified = sources.save_unverified_values()
+        active_verifier = verifier
+        if active_verifier is None:
+            try:
+                active_verifier = sources.sign_verifier(
+                    source_html,
+                    cik=bundle.company_cik,
+                    accession_number=bundle.accession_number,
+                )
+            except Exception as exc:  # SignVerificationError: no usable HTML
+                if not keep_unverified:
+                    raise
+                # D-170: nothing can be checked; values are saved unverified
+                active_verifier = sources.unavailable_verifier(str(exc))
         self._active_verifier = active_verifier
-        result = sec_sources().verify_statement_bundle(bundle, active_verifier)
+        result = sources.verify_statement_bundle(
+            bundle, active_verifier, keep_unverified=keep_unverified
+        )
         if result["withheld"]:
             logger.warning(
                 "persist: withholding unverified SEC values: %s",
                 result["withheld"][:10],
             )
-        if not result["verified"]:
+        if not result["verified"] and not result.get("unverified"):
             raise ValueError("No value has a verified SEC HTML cell")
 
         # Recorded (never raised) per-item write defects for THIS call so the
         # caller can surface them without the statement being lost.
         self.last_write_failures: list[dict] = []
         self.last_revisions: list[dict] = []
+
+        # D-171: only rows with a value are written; a grouping header is
+        # the one row that may be written without one.
+        kept, dropped = rows_to_write(
+            list(bundle.concepts or []),
+            getattr(bundle, "comparative_periods", None) or [],
+        )
+        if dropped:
+            bundle.concepts = kept
+            logger.info(
+                "persist: %d row(s) without a value not written: %s",
+                len(dropped),
+                dropped[:10],
+            )
 
         if only_if_revised:
             allow_new_concepts = False
@@ -682,7 +710,7 @@ class PersistMixin(ServiceMixinBase):
             if not concept_id:
                 continue
             repo = self._get_concept_repo_by_form_type(
-                "10-Q" if update.get("form_type") == "10-Q" else "10-K"
+                "10-Q" if is_quarterly_form(update.get("form_type")) else "10-K"
             )
             fields = {
                 key: update[key]

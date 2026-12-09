@@ -67,6 +67,8 @@ def get_model_name(provider: str, role: str | None = None) -> str:
 
 # ── Retries & caps ─────────────────────────────────────────────────────────
 LLM_CHAT_MAX_RETRIES: int = _S.llm_chat_max_retries
+FILINGS_LLM_REQUEST_TIMEOUT: float = _S.filings_llm_request_timeout
+LLM_WAIT_LOG_SECONDS: float = _S.llm_wait_log_seconds
 AGENT_MAX_RETRIES: int = _S.agent_max_retries
 AGENT_MAX_STEPS: int = _S.agent_max_steps
 
@@ -76,6 +78,7 @@ LLM_CACHE_DIR: str = _S.llm_cache_dir
 
 # ── Save gate & validation behaviour ───────────────────────────────────────
 STRICT_ACCURACY: bool = _S.strict_accuracy
+SAVE_UNVERIFIED_VALUES: bool = _S.save_unverified_values
 AGENT_DECISION_ENABLED: bool = _S.agent_decision_enabled
 
 # ── Forward-looking MD&A guidance ──────────────────────────────────────────
@@ -115,6 +118,8 @@ __all__ = [
     "LLM_CACHE_DIR",
     "LLM_CACHE_ENABLED",
     "LLM_CHAT_MAX_RETRIES",
+    "FILINGS_LLM_REQUEST_TIMEOUT",
+    "LLM_WAIT_LOG_SECONDS",
     "LLM_PROVIDER",
     "MAX_RETRY_LIMIT",
     "MODEL_NAME",
@@ -125,5 +130,6 @@ __all__ = [
     "LLM_MAX_OUTPUT_TOKENS",
     "PROMPT_HISTORY_PERIODS",
     "STRICT_ACCURACY",
+    "SAVE_UNVERIFIED_VALUES",
     "get_model_name",
 ]

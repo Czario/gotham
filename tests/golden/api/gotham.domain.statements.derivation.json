@@ -3,6 +3,10 @@
     "kind": "function",
     "signature": "(method: 'str', inputs: 'Iterable[Mapping[str, Any]]') -> 'Optional[dict[str, Any]]'"
   },
+  "derivation_is_unverified": {
+    "kind": "function",
+    "signature": "(derived: 'Any') -> 'bool'"
+  },
   "evidence_of": {
     "kind": "function",
     "signature": "(doc: 'Mapping[str, Any] | None') -> 'Optional[dict[str, Any]]'"

@@ -1,5 +1,6 @@
 """``SECDataScraperApp``: fiscal calendar: year end, period filtering and filing order (D-145)."""
 
+from gotham.domain.forms import is_quarterly_form
 from datetime import datetime
 from typing import Dict, List, Optional
 
@@ -214,7 +215,10 @@ class FiscalCalendarMixin(ScraperMixinBase):
                         ):
                             filtered_filings.append(filing)
                         # For 10-Q (quarterly), check exact quarter match
-                        elif form_type == "10-Q" and quarter == target_quarter_num:
+                        elif (
+                            is_quarterly_form(form_type)
+                            and quarter == target_quarter_num
+                        ):
                             filtered_filings.append(filing)
                     else:
                         # A fiscal-year-only request means the annual filing.
@@ -356,18 +360,20 @@ class FiscalCalendarMixin(ScraperMixinBase):
         except (ValueError, TypeError):
             return None, None
 
-    def _sort_filings_by_fy_desc_quarter_asc(
+    def _sort_filings_oldest_first(
         self,
         filings: List[Dict],
         company_data: Optional[Dict] = None,
         all_filings: Optional[List[Dict]] = None,
     ) -> List[Dict]:
-        """Sort filings by fiscal year descending, and within each fiscal year by
-        period ascending: Q1 -> Q2 -> Q3 -> Annual (10-K / 20-F -> 20-F/A).
+        """Sort filings oldest first: fiscal year ascending, and within each
+        fiscal year Q1 -> Q2 -> Q3 -> Annual (10-K / 20-F -> 20-F/A).
 
-        Ensures that for every fiscal year (e.g. FY2026, then FY2025, FY2024...),
-        Q1 is processed first, then Q2, then Q3, then Annual, so immediate cash flow
-        deaccumulation always has Q1 before Q2 and Q1+Q2 before Q3.
+        Oldest first, a later filing's comparative columns find the earlier
+        years already stored, so the load records revised values as it goes
+        (a newest-first load needed a second pass over every filing for
+        that). Within a year, cash flow de-accumulation has Q1 before Q2 and
+        Q1+Q2 before Q3.
         """
         if len(filings) <= 1:
             return filings
@@ -432,6 +438,6 @@ class FiscalCalendarMixin(ScraperMixinBase):
             else:
                 period_order = 6
 
-            return (-fiscal_year, period_order, report_date_str, filing_date_str)
+            return (fiscal_year, period_order, report_date_str, filing_date_str)
 
         return sorted(filings, key=_sort_key)

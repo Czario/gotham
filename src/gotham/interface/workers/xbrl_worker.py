@@ -23,7 +23,13 @@ from gotham.infrastructure.storage.mongo.client import (
 from redis import Redis
 
 from gotham.interface.composition import company_profile_kwargs
+from gotham.interface.workers.progress_text import (
+    elapsed_text,
+    note_text,
+    step_text,
+)
 from gotham.interface.workers.base import (
+    REQUEST_DELETED,
     add_queue_arguments,
     blocking_redis_client,
     consume,
@@ -62,6 +68,105 @@ _HANDLED_TYPES = frozenset(
         "10K-10Q",
     }
 )
+
+
+def _payload_flag(payload: dict[str, Any], key: str) -> bool:
+    """A boolean queue flag; the queue may send true, "true" or "1"."""
+    raw = payload.get(key)
+    if isinstance(raw, str):
+        return raw.strip().lower() in ("1", "true", "yes")
+    return bool(raw)
+
+
+def _run_single_mode(
+    app: Any,
+    payload: dict[str, Any],
+    *,
+    cik: str,
+    ticker: str,
+    label: str,
+    pub: Any,
+) -> bool:
+    """The admin's ``--profile-only`` and ``--fill-revised``: no filing is loaded.
+
+    ``profile_only`` refreshes the company profile; ``fill_revised`` re-checks
+    the stored filings (and amendments) for revised values.  Same as the CLI
+    modes of the same name.
+    """
+    profile_only = _payload_flag(payload, "profile_only")
+    mode = str(payload.get("mode") or "default").strip().lower()
+    profile_mode = (
+        "replace"
+        if _payload_flag(payload, "replace") or mode == "replace"
+        else "upsert"
+        if _payload_flag(payload, "upsert") or mode == "upsert"
+        else "default"
+    )
+    original_pm = app.progress
+    t0 = perf_counter()
+    try:
+        app.progress = WorkerProgressManager(pub, ticker or cik)
+        with WorkerHeartbeat(pub, ticker or cik, interval_s=60):
+            if profile_only:
+                from gotham.application.company_profile.agent import (
+                    refresh_company_profile,
+                )
+
+                pub.publish(
+                    "start",
+                    f"Refreshing the company profile for {label}",
+                    kind="step_start",
+                )
+                res = refresh_company_profile(
+                    cik,
+                    db=get_database(),
+                    mode=profile_mode,
+                    **company_profile_kwargs(html_dir=app.html_download_path),
+                )
+                text = (
+                    f"✓ Profile updated for {label}: v{res.get('profile_version')}"
+                    f" - {res.get('changes_count', 0)} change(s)"
+                )
+            else:
+                from gotham.application.normalization.revisions.backfill import (
+                    backfill_revised_values_for_company,
+                )
+
+                pub.publish(
+                    "start",
+                    f"Backfilling revised values for {label}",
+                    kind="step_start",
+                )
+                res = backfill_revised_values_for_company(
+                    app, cik, ticker=ticker or cik
+                )
+                if res.get("skipped"):
+                    text = (
+                        f"⏭ Skipped for {label}: {res.get('reason') or 'nothing to do'}"
+                    )
+                else:
+                    fys = res.get("revised_fiscal_years") or []
+                    fy_note = f" [FY: {', '.join(map(str, fys))}]" if fys else ""
+                    text = (
+                        f"✓ Revised values for {label}: scanned "
+                        f"{res.get('filings_scanned', 0)} filing(s), "
+                        f"{res.get('revised_count', 0)} value(s) updated{fy_note}"
+                    )
+    except BaseException as exc:
+        pub.publish(
+            "summary",
+            f"✗ Stopped after {elapsed_text(perf_counter() - t0)}: {str(exc)[:120]}",
+            kind="summary",
+        )
+        app.progress = original_pm
+        pub.close()
+        raise
+    app.progress = original_pm
+    pub.publish(
+        "summary", f"{text} ({elapsed_text(perf_counter() - t0)})", kind="summary"
+    )
+    pub.close()
+    return True
 
 
 def _target_forms_for_payload(form_type: str) -> list[str]:
@@ -126,29 +231,33 @@ class WorkerProgressManager(ProgressManager):
         if is_chatter(clean):
             self._pub.publish("step", clean, kind="status")
             return
-        if clean == self._last_step:
+        text = step_text(clean)
+        if not text or text == self._last_step:
             return
-        self._last_step = clean
-        self._pub.publish("step", f"► {clean}", kind="step_start")
+        self._last_step = text
+        self._pub.publish("step", text, kind="step_start")
 
     def status(self, msg: str) -> None:  # type: ignore[override]
-        clean = msg.strip()
-        if clean:
-            self._pub.publish("info", clean, kind="step_end")
+        text = note_text(msg)
+        if text:
+            self._pub.publish("info", text, kind="step_end")
 
     def error(self, msg: str) -> None:  # type: ignore[override]
-        clean = msg.strip()
-        if clean:
-            self._pub.publish("error", clean, kind="call")
+        text = note_text(msg)
+        if text:
+            self._pub.publish("error", text, kind="call")
 
 
 def _update_load_request_status(
     payload: dict[str, Any],
     status: str,
     period_of_report: str | None = None,
-) -> None:
-    """Update StockLoadRequest.status (shared: ``workers.base``, D-69)."""
-    update_load_request_status(
+) -> bool | None:
+    """Update StockLoadRequest.status (shared: ``workers.base``, D-69).
+
+    False means the request was deleted (see ``update_load_request_status``).
+    """
+    return update_load_request_status(
         payload, status, period_of_report, mongo_client=create_mongo_client, log=logger
     )
 
@@ -207,27 +316,68 @@ def _load_succeeded(entry: Any, *, full_history: bool) -> bool:
     return not failed
 
 
-def _collects_revisions(app: Any) -> bool:
-    """A full load (not --latest, no fiscal year or quarter) collects revisions."""
-    return not (
-        getattr(app, "latest", False)
-        or getattr(app, "target_fiscal_year", None)
-        or getattr(app, "target_fiscal_quarter", None)
-    )
+def _start_text(form_type: str, label: str, acc_desc: str) -> str:
+    """'Loading the latest 10-K/10-Q filing for Palantir Technologies Inc.'"""
+    if acc_desc == "latest":
+        what = f"the latest {form_type} filing"
+    elif acc_desc == "all filings":
+        what = f"all {form_type} filings"
+    else:
+        what = f"{form_type} filing {acc_desc}"
+    return f"Loading {what} for {label}"
 
 
-def _collect_revised_values(app: Any, cik: str, ticker: str) -> None:
-    """The CLI's after-load revised-value pass (D-150) for a full load."""
-    from gotham.application.normalization.revisions import backfill
+def _saved_text(
+    period_label: Any, report_date: Any, form_type: str, elapsed: str
+) -> str:
+    """'✓ Saved FY2026 Q3 (10-Q) in 19.9s'; the period is left out when unknown."""
+    period = str(period_label or "").replace("FY ", "FY").strip()
+    if period.startswith("FY?"):
+        period = ""
+    if not period and report_date:
+        period = f"the period ending {str(report_date)[:10]}"
+    what = f"{period} ({form_type})" if period else form_type
+    return f"\u2713 Saved {what} in {elapsed}"
 
+
+def _full_load_text(counts: dict[str, Any], elapsed: str) -> str | None:
+    """'✓ Loaded all filings in 3m 12s: 5 saved, 20 already stored, 1 not loaded'."""
     try:
-        res = backfill.backfill_revised_values_for_company(app, cik, ticker=ticker)
-    except Exception as exc:  # noqa: BLE001 - the load itself already succeeded
-        logger.warning("Revised-value pass failed for %s: %s", ticker, exc)
-        return
-    count = (res or {}).get("revised_count", 0)
-    if count:
-        logger.info("%s: %d revised value(s) recorded", ticker, count)
+        saved = int(counts.get("processed") or 0)
+        stored = int(counts.get("skipped") or 0)
+        failed = int(counts.get("failed") or 0)
+    except (TypeError, ValueError):
+        return None
+    if not saved and not failed:
+        total = int(counts.get("total_filings") or stored)
+        return (
+            f"\u2713 Already up to date: all {total} filing"
+            f"{'' if total == 1 else 's'} are stored ({elapsed})"
+        )
+    parts = [f"{saved} saved"]
+    if stored:
+        parts.append(f"{stored} already stored")
+    if failed:
+        parts.append(f"{failed} not loaded")
+    return f"\u2713 Loaded all filings in {elapsed}: {', '.join(parts)}"
+
+
+def _failure_detail(outcome: Any) -> str:
+    """Why the filing agent's last run did not save, in one sentence.
+
+    'The persist step failed: Cannot run a pre-write replacement ...'
+    'The filing was not written (decision: skip): 3 blocking findings'
+    """
+    if not isinstance(outcome, dict) or not outcome:
+        return "the run stopped before the filing agent ran (see the worker log)"
+    reason = str(outcome.get("reason") or "no reason was recorded")[:300]
+    step = str(outcome.get("step") or "").removesuffix("_node").replace("_", " ")
+    if outcome.get("status") == "failed":
+        where = f"the {step} step failed" if step else "the filing agent failed"
+        return f"{where}: {reason}"
+    action = outcome.get("action")
+    decided = f" (decision: {action})" if action else ""
+    return f"the filing was not written{decided}: {reason}"
 
 
 def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
@@ -281,6 +431,11 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     label = payload.get("company_name") or ticker or cik
     pub = WorkerProgressPublisher(redis_url, ticker or cik, load_request_id)
 
+    if _payload_flag(payload, "profile_only") or _payload_flag(payload, "fill_revised"):
+        return _run_single_mode(
+            app, payload, cik=cik, ticker=ticker, label=label, pub=pub
+        )
+
     if not load_request_id and ticker:
         _cv_q = getattr(app, "_cv_quarterly_col", None)
         _cv_a = getattr(app, "_cv_annual_col", None)
@@ -292,7 +447,7 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
         if not has_data:
             pub.publish(
                 "skip",
-                f"skipped — no existing normalize_data for {ticker}",
+                f"Skipped: no financial data is stored for {ticker} yet",
                 kind="skip",
             )
             pub.close()
@@ -372,9 +527,7 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
         if _latest_for_payload(payload, app.target_fiscal_year)
         else "all filings"
     )
-    pub.publish(
-        "start", f"► processing  {form_type}  {label}  ({acc_desc})", kind="step_start"
-    )
+    pub.publish("start", _start_text(form_type, label, acc_desc), kind="step_start")
     logger.info(
         "Processing %s filing for %s (CIK %s) accession=%s mode=%s no_new_concept=%s statement=%s",
         form_type,
@@ -386,6 +539,12 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
         app.target_statement,
     )
 
+    # this job's outcome and saved period only (the app is reused across jobs)
+    app._last_agent_outcome = None
+    app._last_period_label = None
+    app._last_report_date = None
+    app._last_form_type = None
+    full_load_counts: dict[str, Any] | None = None
     t0 = perf_counter()
     try:
         with WorkerHeartbeat(pub, ticker or cik, interval_s=60):
@@ -401,16 +560,14 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
                 app.latest = _latest_for_payload(payload, app.target_fiscal_year)
                 res_map = app.process_multiple_companies([cik], resume=True)
                 entry = res_map.get(cik) if isinstance(res_map, dict) else None
+                if not app.latest and isinstance(entry, dict):
+                    full_load_counts = entry
                 success = _load_succeeded(entry, full_history=not app.latest)
-                if success and _collects_revisions(app):
-                    _collect_revised_values(app, cik, ticker or cik)
+                # Filings load oldest first, so revised values are recorded
+                # as they load; --fill-revised re-checks stored filings.
     except BaseException as exc:
         elapsed_s = perf_counter() - t0
-        elapsed_str = (
-            f"{elapsed_s:.1f}s"
-            if elapsed_s < 60
-            else f"{int(elapsed_s // 60)}m {elapsed_s % 60:.0f}s"
-        )
+        elapsed_str = elapsed_text(elapsed_s)
         reason = (
             "worker stopped (SIGTERM)"
             if isinstance(exc, SystemExit)
@@ -418,7 +575,9 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
             if isinstance(exc, KeyboardInterrupt)
             else str(exc)[:120]
         )
-        pub.publish("summary", f"✗ {reason}  {elapsed_str}", kind="summary")
+        pub.publish(
+            "summary", f"✗ Stopped after {elapsed_str}: {reason}", kind="summary"
+        )
         app.progress = original_pm
         app.reload = original_reload
         app.replace = original_replace
@@ -433,11 +592,7 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
         raise
 
     elapsed_s = perf_counter() - t0
-    elapsed_str = (
-        f"{elapsed_s:.1f}s"
-        if elapsed_s < 60
-        else f"{int(elapsed_s // 60)}m {elapsed_s % 60:.0f}s"
-    )
+    elapsed_str = elapsed_text(elapsed_s)
 
     # Keep the filing behind every value the company has, for audit (D-156).
     try:
@@ -484,7 +639,8 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
             status="success" if success else "failed",
         )
         save_run_report(report_db, rep)
-        run_log.write_raw(format_run_report_text(rep))
+        # D-173: the summary table only; the full report is saved in the DB
+        run_log.write_raw(format_run_report_text(rep, details=False))
     except Exception as exc:  # noqa: BLE001
         logger.warning("Failed to record gotham_run_reports for %s: %s", label, exc)
 
@@ -504,18 +660,28 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
                 "Post-save profile refresh skipped for %s: %s", label, _prof_exc
             )
 
-        period_label = (
-            getattr(app, "_last_period_label", None)
-            or f"FY {(getattr(app, '_last_report_date', None) or payload.get('period_of_report') or '')[:4] or '?'}"
+        summary = (
+            _full_load_text(full_load_counts, elapsed_str)
+            if full_load_counts is not None
+            else None
+        ) or _saved_text(
+            getattr(app, "_last_period_label", None),
+            getattr(app, "_last_report_date", None) or payload.get("period_of_report"),
+            getattr(app, "_last_form_type", None) or form_type,
+            elapsed_str,
         )
-        summary = f"\u2713 {period_label} saved  ({form_type})  {elapsed_str}"
         pub.publish("summary", summary, kind="summary")
         logger.info(
             "✅ Saved filing %s for %s  elapsed=%s", acc_desc, label, elapsed_str
         )
     else:
-        pub.publish("summary", f"✗ failed  {elapsed_str}", kind="summary")
-        logger.warning("❌ Failed filing %s for %s", acc_desc, label)
+        detail = _failure_detail(getattr(app, "_last_agent_outcome", None))
+        pub.publish(
+            "summary",
+            f"✗ Failed after {elapsed_str}: {detail[:160]}",
+            kind="summary",
+        )
+        logger.warning("❌ Failed filing %s for %s: %s", acc_desc, label, detail)
 
     app.progress = original_pm
     app.reload = original_reload
@@ -580,6 +746,8 @@ def main(argv: list[str] | None = None) -> None:
     logging.getLogger("workers.queue_worker").setLevel(logging.INFO)
     logging.getLogger("shared.sec_html_sign").setLevel(logging.INFO)
     logging.getLogger("earnings_agents.integrations.playwright").setLevel(logging.INFO)
+    # D-172: where each filing's numbers come from and how they were checked
+    logging.getLogger("filing.source").setLevel(logging.INFO)
     logger.setLevel(logging.INFO)
 
     if args.verbose:
@@ -648,7 +816,24 @@ def main(argv: list[str] | None = None) -> None:
 
         attempts = int(payload.get("attempts") or 0)
         success = False
-        _update_load_request_status(payload, "processing")
+        if _update_load_request_status(payload, "processing") is False:
+            # The request was deleted in the admin panel: the job is
+            # cancelled, so it is dropped instead of run (or run again after
+            # a worker restart).
+            logger.warning(
+                "Load request %s for %s was deleted; dropping its job",
+                payload.get("load_request_id"),
+                payload.get("ticker"),
+            )
+            jobs.ack(raw_message)
+            record_run(
+                payload,
+                pipeline="filings",
+                outcome="rejected",
+                run_id=None,
+                error=REQUEST_DELETED,
+            )
+            return
         # OBS-3: one run id for this attempt's usage, transcripts and run record
         run_id, started = uuid.uuid4().hex, datetime.now(timezone.utc)
 

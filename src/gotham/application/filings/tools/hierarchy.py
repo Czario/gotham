@@ -12,12 +12,17 @@ import re
 from collections import defaultdict
 from typing import Any, Optional
 
+from pydantic import Field
+
 from gotham.harness.tools.schema import JsonArray, JsonObject, loads_if_str, tool
 from gotham.domain.concepts.segmentation import (
     build_parent_specific_segmentation_header,
 )
+from gotham.domain.concepts.canonical import are_distinct_net_income
 from gotham.domain.periods.fiscal import is_annual_form
 from gotham.application.sec_sources import sec_sources
+
+_EMPTY_JSON_ARRAY: Any = Field(default_factory=list)
 
 
 def _concept_tokens(concept: Optional[str], label: Optional[str] = None) -> set[str]:
@@ -526,6 +531,12 @@ def build_unified_hierarchy_tools(
                     f"Error: '{concept}' (total costs + operating expenses) is NOT equivalent to "
                     f"'{same_as}' (operating expenses only). Keep them separate or pass same_as=null."
                 )
+            if are_distinct_net_income(concept, same_as):
+                return (
+                    f"Error: '{concept}' and '{same_as}' are different measures "
+                    f"(consolidated vs attributable to the company or to minority "
+                    f"holders). Keep them separate or pass same_as=null."
+                )
         if keep_tag not in ("stored", "incoming"):
             return "Error: keep_tag must be 'stored' or 'incoming'."
         if same_as is None:
@@ -806,8 +817,13 @@ def build_unified_hierarchy_tools(
         return final_rows, final_dims
 
     @tool
-    def propose_hierarchy(rows_json: JsonArray, dims_json: JsonArray) -> str:
+    def propose_hierarchy(
+        rows_json: JsonArray = _EMPTY_JSON_ARRAY,
+        dims_json: JsonArray = _EMPTY_JSON_ARRAY,
+    ) -> str:
         """Submit (or revise) the tree proposal.
+        - Either argument may be left out (e.g. only new dims): a call with one
+          used to fail schema validation and cost the agent a turn.
         - Each call ACCUMULATES: rows are keyed by (parent, concept) and dims by
           (parent_concept, concept).
         - FRESH SEED: pass the complete tree per universal blueprint.
@@ -847,12 +863,27 @@ def build_unified_hierarchy_tools(
             and str(sr.get("concept") or "").startswith("custom:")
         }
         header_rename_map: dict[tuple[str, str], tuple[str, str]] = {}
+        # Custom line items the filing reports values for keep their name;
+        # only grouping headers get a parent-specific *Segmentation name (D-167).
+        concrete_custom = {
+            str(fr.get("concept"))
+            for fr in filing_rows
+            if isinstance(fr, dict)
+            and str(fr.get("concept") or "").startswith("custom:")
+            and not fr.get("abstract")
+            and not str(fr.get("concept")).endswith("Segmentation")
+        }
         for r in parsed_rows:
             if not isinstance(r, dict):
                 continue
             c = str(r.get("concept") or "")
             p = str(r.get("parent") or r.get("parent_concept") or "")
-            if c.startswith("custom:") and p and (p, c) not in stored_header_pairs:
+            if (
+                c.startswith("custom:")
+                and p
+                and (p, c) not in stored_header_pairs
+                and c not in concrete_custom
+            ):
                 p_lbl = filing_main_lbl.get(p) or ""
                 if sec_presentation is not None or c in (
                     "custom:SegmentSegmentation",
@@ -1195,6 +1226,40 @@ def build_unified_hierarchy_tools(
                 )
         return problems
 
+    def _finding_key(text: str) -> str:
+        """A finding without its details, so the same defect matches across
+        trees (the order-key list grows as rows are added)."""
+        return text.split(" order keys are not sequential", 1)[0]
+
+    stored_baseline: dict[str, set[str]] = {}
+
+    def _stored_findings() -> set[str]:
+        """Findings the stored tree has on its own (computed once).
+
+        Stored rows are ground truth the agent must not redefine, so their
+        defects are not the agent's to fix: reporting them made it spend
+        every step on them and end with no result (PLTR income, 2026-12-09).
+        """
+        if "keys" not in stored_baseline:
+            keys: set[str] = set()
+            if stored_rows and materialize is not None:
+                base_rows, base_dims = _merge_proposal_with_stored([], [])
+                res = materialize(
+                    base_rows,
+                    base_dims,
+                    stored_paths or {},
+                    occupied_paths=set(occupied_paths or set()),
+                    identity_paths=identity_paths or {},
+                    identity_order_keys=identity_order_keys or {},
+                )
+                if res is not None:
+                    s_rows, s_dims = res
+                    keys = {
+                        _finding_key(x) for x in _lint_problems(s_rows, s_dims, True)
+                    }
+            stored_baseline["keys"] = keys
+        return stored_baseline["keys"]
+
     def _run_linter() -> str:
         # Materialise (side-effect free) so path checks see real paths/order_keys.
         rows = [r for r in proposal.get("rows") or [] if isinstance(r, dict)]
@@ -1204,6 +1269,16 @@ def build_unified_hierarchy_tools(
         if res is not None:
             rows, dims = res
             materialized = True
+        problems = _lint_problems(rows, dims, materialized)
+        if stored_rows:
+            known = _stored_findings()
+            problems = [x for x in problems if _finding_key(x) not in known]
+        if not problems:
+            return "OK — no structural issues found."
+        return "FINDINGS:\n" + "\n".join(f"  - {x}" for x in problems)
+
+    def _lint_problems(rows: list, dims: list, materialized: bool) -> list[str]:
+        """Every structural and blueprint finding for one materialised tree."""
         problems = _structural_findings(rows, dims, materialized)
 
         # Blueprint/era checks that need no paths.
@@ -1246,10 +1321,7 @@ def build_unified_hierarchy_tools(
                     problems.append(
                         f"{c}: stored hierarchy already has '{similar[0]}'. Reuse existing header name to prevent duplicate grouping rows."
                     )
-
-        if not problems:
-            return "OK — no structural issues found."
-        return "FINDINGS:\n" + "\n".join(f"  - {x}" for x in problems)
+        return problems
 
     def _build_preview() -> tuple[list, list] | None:
         """Encode the proposal AND freeze it as the agent-checked payload."""

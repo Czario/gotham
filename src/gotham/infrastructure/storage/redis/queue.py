@@ -62,7 +62,7 @@ class ReliableQueue:
         dead_letter_queue: str,
         *,
         max_attempts: int,
-        on_dead_letter: Callable[[dict[str, Any]], None] | None = None,
+        on_dead_letter: Callable[[dict[str, Any]], object] | None = None,
     ) -> None:
         self.client = client
         self.queue_name = queue_name

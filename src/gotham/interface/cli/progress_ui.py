@@ -115,6 +115,7 @@ class ProgressManager:
         self._filing_task: Optional[TaskID] = None
         self._filing_bar = None
         self._current_index: int = 0
+        self._company_ticker = ""
         self._lock = threading.Lock()
         # Maps CIK -> the ticker symbol the user actually typed, so the bar
         # shows e.g. "JPM" instead of whatever the reverse CIK->ticker map
@@ -185,8 +186,9 @@ class ProgressManager:
                 delta = (index - 1) - task.completed
                 if delta > 0:
                     self._progress.update(self._company_task, advance=delta)
+            self._company_ticker = ticker
             self._progress.update(
-                self._company_task, description=f"{ticker:<6} processing"
+                self._company_task, description=f"{ticker:<6} Loading filings"
             )
 
     def advance_company(
@@ -270,11 +272,28 @@ class ProgressManager:
             self._progress.update(self._filing_task, description=msg)
 
     def set_status(self, msg: str) -> None:
-        """Update the transient state shown in the company bar's description."""
+        """Update the transient state shown in the company bar's description.
+
+        Internal wording ("running filing agent...") is shown as the same
+        plain step the admin panel uses, after the company's ticker.
+        """
         if self.verbose or self._company_task is None:
             return
         with self._lock:
-            self._progress.update(self._company_task, description=msg)
+            self._progress.update(
+                self._company_task, description=self._company_text(msg)
+            )
+
+    def _company_text(self, msg: str) -> str:
+        from gotham.interface.workers.progress_text import step_text
+
+        ticker = self._company_ticker
+        text = str(msg or "").strip()
+        readable = step_text(text)
+        if ticker and text.startswith(ticker):
+            text = text[len(ticker) :].strip()
+        readable = readable or step_text(text) or text
+        return f"{ticker:<6} {readable}" if ticker else readable
 
     def status(self, msg: str) -> None:
         """Print a step line above the live progress region.

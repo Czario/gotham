@@ -6,6 +6,7 @@ declared period type match the form, and is any value's duration absurd?
 """
 
 from __future__ import annotations
+from gotham.domain.forms import is_quarterly_form
 
 from typing import Any
 
@@ -68,7 +69,10 @@ def check_periods(bundle: Any) -> list[Finding]:
                     statement_type=st,
                 )
             )
-        elif form_type == "10-Q" and period_type not in ("quarterly", "interim"):
+        elif is_quarterly_form(form_type) and period_type not in (
+            "quarterly",
+            "interim",
+        ):
             findings.append(
                 Finding(
                     "period_type_form_mismatch",

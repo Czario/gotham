@@ -190,7 +190,7 @@ def test_process_company_guidance_only_skips_statements_and_company_stage():
 
     app._ensure_audit = MagicMock()
     app._get_authoritative_fiscal_year_convention = MagicMock(return_value="end_year")
-    app._sort_filings_by_fy_desc_quarter_asc = MagicMock(side_effect=lambda fs, *_: fs)
+    app._sort_filings_oldest_first = MagicMock(side_effect=lambda fs, *_: fs)
     app._format_filing_period = MagicMock(return_value="FY2026 Q1")
     app._record_filing_session = MagicMock()
     # Financial statement dedup would return True, but MUST NOT be consulted in guidance_only mode!

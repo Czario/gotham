@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Enhanced Financial statement processor with dimensions support using Arelle"""
 
+from gotham.domain.forms import is_quarterly_form
 import re
 import requests
 import logging
@@ -41,6 +42,11 @@ class EnhancedFinancialStatementProcessor:
         self.max_periods = max_periods
         self.include_dimensions = include_dimensions
         self.company_repo = company_repo
+        # Why the last ``process_filing`` returned what it did: "ok",
+        # "no_xbrl" (EDGAR has no XBRL for the filing), "xbrl_unreachable",
+        # "xbrl_load_failed", "no_statements" or "error". Only "no_xbrl" may
+        # fall back to reading the HTML (D-166).
+        self.last_outcome: str = ""
 
         # Initialize unified URL detector
         self.url_detector = SECURLDetector()
@@ -64,14 +70,19 @@ class EnhancedFinancialStatementProcessor:
         Returns:
             Processed financial data with dimensions or None
         """
+        self.last_outcome = ""
         try:
             # Reset period filtering state for new filing to avoid output spam
             if hasattr(self, "_period_filtering_state"):
                 delattr(self, "_period_filtering_state")
-            return self._process_online_filing(
+            result = self._process_online_filing(
                 filing_info, company_cik, company_info, filing_url
             )
+            if result is not None and not self.last_outcome:
+                self.last_outcome = "ok"
+            return result
         except Exception as e:
+            self.last_outcome = "error"
             logger.error(
                 f"Error processing filing {filing_info.get('accessionNumber', 'unknown')}: {e}"
             )
@@ -98,11 +109,13 @@ class EnhancedFinancialStatementProcessor:
                     logger.error(
                         f"❌ XBRL URL Discovery Failed for filing {accession_number}: Could not find XBRL file in SEC directory"
                     )
+                    self.last_outcome = "no_xbrl"
                     return None
             except Exception as e:
                 logger.error(
                     f"❌ XBRL URL Discovery Error for filing {accession_number}: {str(e)}"
                 )
+                self.last_outcome = "xbrl_unreachable"
                 return None
 
         logger.debug(f"Processing filing with Arelle: {url_to_use}")
@@ -224,6 +237,7 @@ class EnhancedFinancialStatementProcessor:
                     logger.error(
                         f"❌ XBRL Extraction Failed for filing {accession_number}: FlexibleXBRLExtractor returned None"
                     )
+                    self.last_outcome = "xbrl_load_failed"
                     return None
 
                 if not financial_data.get("statements"):
@@ -233,10 +247,12 @@ class EnhancedFinancialStatementProcessor:
                             f"the XBRL era or has no XBRL exhibits (and no companion amendment "
                             f"supplies them). Skipping."
                         )
+                        self.last_outcome = "no_xbrl"
                         return None
                     logger.error(
                         f"❌ No Statements Found in XBRL for filing {accession_number}: XBRL parsed but no financial statements identified"
                     )
+                    self.last_outcome = "no_statements"
                     return None
 
                 # Pass the *enriched* company info so the saved reporting_period
@@ -286,6 +302,7 @@ class EnhancedFinancialStatementProcessor:
             logger.error(
                 f"❌ XBRL Extraction Exception for filing {accession_number}: {str(e)}"
             )
+            self.last_outcome = "xbrl_load_failed"
             return None
 
     def _convert_arelle_data_to_result(
@@ -1093,7 +1110,7 @@ class EnhancedFinancialStatementProcessor:
 
         # CRITICAL: For 10-Q filings with fiscal info, use fiscal-aware matching
         use_fiscal_matching = (
-            filing_form_type == "10-Q"
+            is_quarterly_form(filing_form_type)
             and fiscal_year is not None
             and quarter is not None
             and fiscal_year_end_code is not None
@@ -1140,7 +1157,7 @@ class EnhancedFinancialStatementProcessor:
                 if not start_date or not end_date:
                     # CRITICAL FIX: For quarterly filings, don't include facts with unparseable periods
                     # Only be conservative for annual filings where close matches are acceptable
-                    if filing_form_type != "10-Q":
+                    if not is_quarterly_form(filing_form_type):
                         filtered_facts.append(
                             fact
                         )  # Conservative inclusion only for non-quarterly
@@ -1218,11 +1235,10 @@ class EnhancedFinancialStatementProcessor:
                 # FALLBACK: Duration-based filtering for non-fiscal matching (10-K, unknown types, etc.)
                 # CRITICAL FIX: For quarterly filings, reject cumulative periods immediately
                 # This prevents 6-month or 9-month periods from even entering the analysis
-                if (
-                    filing_form_type == "10-Q"
-                    and PeriodMatcher.reject_non_quarterly_period(
-                        duration_months, filing_form_type
-                    )
+                if is_quarterly_form(
+                    filing_form_type
+                ) and PeriodMatcher.reject_non_quarterly_period(
+                    duration_months, filing_form_type
                 ):
                     if verbose:
                         logger.debug(
@@ -1248,7 +1264,7 @@ class EnhancedFinancialStatementProcessor:
             except Exception:
                 # CRITICAL FIX: For quarterly filings, don't include facts with parsing errors
                 # Only be conservative for annual filings where close matches are acceptable
-                if filing_form_type != "10-Q":
+                if not is_quarterly_form(filing_form_type):
                     filtered_facts.append(
                         fact
                     )  # Conservative inclusion only for non-quarterly
@@ -1262,7 +1278,7 @@ class EnhancedFinancialStatementProcessor:
 
             # STRICT QUARTERLY ENFORCEMENT: Only apply to 10-Q filings
             # For 10-K and other filing types, use all periods without quarterly filtering
-            if filing_form_type == "10-Q":
+            if is_quarterly_form(filing_form_type):
                 strictly_quarterly_facts = []
                 for pf in period_facts:
                     # Use strict validation for quarterly periods

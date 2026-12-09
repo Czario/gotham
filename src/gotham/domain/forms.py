@@ -9,6 +9,11 @@ from typing import Any, Dict, Optional
 logger = logging.getLogger(__name__)
 
 
+def is_quarterly_form(form_type: Any) -> bool:
+    """True for a 10-Q and its amendment 10-Q/A (both are quarterly reports)."""
+    return str(form_type or "").strip().upper() in ("10-Q", "10-Q/A")
+
+
 def parse_sec_filing_url(url: str) -> Optional[Dict[str, str]]:
     """
     Parse an SEC filing URL to extract CIK and accession number

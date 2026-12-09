@@ -59,7 +59,8 @@
       "status",
       "ticker",
       "validation_report",
-      "write_plan"
+      "write_plan",
+      "year_to_date_inputs_kept"
     ],
     "kind": "TypedDict"
   },

@@ -1,6 +1,6 @@
 {
   "ReliableQueue": {
-    "init": "(client: 'Redis', queue_name: 'str', dead_letter_queue: 'str', *, max_attempts: 'int', on_dead_letter: 'Callable[[dict[str, Any]], None] | None' = None) -> 'None'",
+    "init": "(client: 'Redis', queue_name: 'str', dead_letter_queue: 'str', *, max_attempts: 'int', on_dead_letter: 'Callable[[dict[str, Any]], object] | None' = None) -> 'None'",
     "kind": "class",
     "methods": {
       "ack": "(self, raw: 'str') -> 'None'",

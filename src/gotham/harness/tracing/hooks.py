@@ -24,6 +24,10 @@ from typing import Any, Callable
 
 logger = logging.getLogger(__name__)
 _trace_logger = logging.getLogger("pipeline.trace")
+#: where a filing's numbers come from and how they were checked (D-172);
+#: shown at INFO in the CLI and the workers
+SOURCE_LOGGER_NAME = "filing.source"
+_source_logger = logging.getLogger(SOURCE_LOGGER_NAME)
 
 # Callbacks live in context variables (CONC-2, D-104): a plain new thread
 # starts with none, as before, and work a run hands to a thread carries them
@@ -130,6 +134,16 @@ def report_call(msg: str) -> None:
     cb = _CALL_CB.get()
     if cb:
         cb(msg)
+
+
+def report_source(msg: str, *, level: int = logging.INFO) -> None:
+    """Say where a filing's numbers come from, or how they were checked (D-172).
+
+    Logged on ``filing.source``: the run log, every worker log, and the CLI
+    console (``cli_setup.show_source_lines``) show it.
+    """
+    if msg:
+        _source_logger.log(level, "%s", msg)
 
 
 def with_hooks(

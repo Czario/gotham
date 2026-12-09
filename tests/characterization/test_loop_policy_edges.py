@@ -358,3 +358,88 @@ def test_earnings_invalid_call_in_the_finalizing_turn_still_gets_its_reply(monke
         hooks.set_call_callback(None)
     assert out == {"done": True} and len(llm.calls) == 1
     assert "  [tool]  ✗ invalid call to search: bad json" in calls
+
+
+def test_filings_answers_every_invalid_tool_call(monkeypatch):
+    """A malformed tool call gets a reply too (hierarchy agent, PLTR).
+
+    The model sent a valid call and one whose arguments did not parse; only
+    the valid one got a tool message, so DeepSeek rejected the next request
+    with 400 "insufficient tool messages following tool_calls message".
+    """
+    from gotham.harness.loop import filings_loop
+    from gotham.harness.models.messages import ToolMessage
+
+    turn = AIMessage(
+        content="",
+        tool_calls=[{"name": "search", "args": {"query": "x"}, "id": "v1"}],
+        invalid_tool_calls=[
+            {
+                "name": "propose_hierarchy",
+                "args": "{bad",
+                "id": "i1",
+                "error": "bad json",
+            }
+        ],
+    )
+    llm = ScriptedChatModel([turn, finalize({"a": 1})])
+    calls: list[str] = []
+    hooks.set_call_callback(calls.append)
+    try:
+        out = filings_loop.run_agent_loop(
+            "S", "M", [search, propose_hierarchy], chat_llm=llm, ticker="PLTR"
+        )
+    finally:
+        hooks.set_call_callback(None)
+    assert out == {"a": 1}
+    replies = {
+        m.tool_call_id: str(m.content)
+        for m in llm.calls[1].messages
+        if isinstance(m, ToolMessage)
+    }
+    assert set(replies) == {"v1", "i1"}
+    assert replies["i1"].startswith(
+        "Error: Invalid arguments for tool propose_hierarchy: bad json"
+    )
+    assert "  [tool]  ✗ invalid call to propose_hierarchy: bad json" in calls
+
+
+def test_filings_loop_says_when_an_llm_call_is_still_waiting(monkeypatch):
+    """A stalled DeepSeek request left no log line for minutes (D-165)."""
+    import threading
+
+    import gotham.harness.loop.filings_loop as fl
+    from gotham.harness.tracing.hooks import set_call_callback
+
+    class _S:
+        LLM_PROVIDER = "deepseek"
+        LLM_WAIT_LOG_SECONDS = 0.02
+
+    monkeypatch.setattr(fl, "_settings", lambda: _S())
+    policy = fl.FilingsLoopPolicy(
+        ticker="PLTR",
+        max_retries=1,
+        finalize_name="finalize_hierarchy",
+        finalize_description=None,
+        parse_final_result=lambda _: None,
+        recovery_regex=fl.re.compile("x"),
+        on_event=None,
+        before_tool_callback=None,
+        after_tool_callback=None,
+        finalize_validator=None,
+        task_label="income hierarchy",
+    )
+    lines: list[str] = []
+    set_call_callback(lines.append)
+    try:
+        with policy._waiting_log(1, "deepseek"):
+            threading.Event().wait(0.1)
+    finally:
+        set_call_callback(None)
+    assert lines, "no waiting line while the call was open"
+    assert lines[0].startswith(
+        "  [wait]  PLTR income hierarchy: still waiting on deepseek ("
+    )
+    seen = len(lines)
+    threading.Event().wait(0.06)
+    assert len(lines) == seen, "kept logging after the call returned"

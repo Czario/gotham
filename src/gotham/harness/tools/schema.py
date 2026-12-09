@@ -61,8 +61,14 @@ def _args_model(model_name: str, func: Callable[..., Any]) -> type[BaseModel]:
         if param.name in _SKIPPED_PARAMS:
             continue
         annotation = hints.get(param.name, Any)
-        default = ... if param.default is param.empty else param.default
-        fields[param.name] = (annotation, FieldInfo(default=default, description=None))
+        if isinstance(param.default, FieldInfo):
+            fields[param.name] = (annotation, param.default)
+        else:
+            default = ... if param.default is param.empty else param.default
+            fields[param.name] = (
+                annotation,
+                FieldInfo(default=default, description=None),
+            )
     model = create_model(  # type: ignore[call-overload]
         model_name, **fields, __config__=ConfigDict(arbitrary_types_allowed=True)
     )
@@ -132,7 +138,7 @@ class Tool:
         return {
             key: getattr(result, key)
             for key in result.model_dump()
-            if key in tool_input
+            if key in tool_input or fields[key].default_factory is not None
         }
 
     def invoke(self, tool_input: Any, config: Any = None) -> Any:

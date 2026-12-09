@@ -11,10 +11,7 @@ from gotham.interface.cli.progress_ui import (
 )
 from gotham.interface.cli.scraper_base import logger
 from gotham.interface.cli.cli_app import build_scraper_app
-from gotham.interface.cli.cli_runs import (
-    collect_revised_after_load,
-    store_value_filings_after_load,
-)
+from gotham.interface.cli.cli_runs import store_value_filings_after_load
 from gotham.interface.cli.cli_earnings import (
     _dispatch_earnings_cli,
     _run_mode_label,
@@ -33,15 +30,8 @@ def load_xbrl_forms(
     app = build_scraper_app(args, latest=False, target_forms=xbrl_forms, **build_kwargs)
     if not app.setup_database():
         return
-    res = app.process_multiple_companies([cik], resume=True)
-    entry = res.get(cik) if isinstance(res, dict) else None
-    ok = (
-        bool(entry.get("success", False)) and not entry.get("failed", 0)
-        if isinstance(entry, dict)
-        else bool(entry)
-    )
-    if ok:
-        collect_revised_after_load(args, app, cik, label)
+    # Filings load oldest first, so revised values are recorded as they load.
+    app.process_multiple_companies([cik], resume=True)
     store_value_filings_after_load(
         getattr(app, "db", None),
         getattr(app, "sec_client", None),

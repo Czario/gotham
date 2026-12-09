@@ -190,6 +190,12 @@ class Settings(BaseModel):
 
     # ── Retries, loop caps, cache ──────────────────────────────────────────
     llm_chat_max_retries: int = 1
+    # Longest one filings-agent LLM request may wait (any provider). Real
+    # calls take 1.6s at the median and 107s at most; a stalled one held a
+    # filing for minutes at the provider's 240s timeout (D-165).
+    filings_llm_request_timeout: float = 120.0
+    # Log "still waiting" this often while an agent's LLM call is open.
+    llm_wait_log_seconds: float = 30.0
     agent_max_retries: int = 3
     agent_max_steps: int = 8
     llm_cache_enabled: bool = False
@@ -197,6 +203,8 @@ class Settings(BaseModel):
 
     # ── Pipeline flags ─────────────────────────────────────────────────────
     strict_accuracy: bool = False
+    # D-170: a value the SEC gate cannot verify is still saved, marked unverified
+    save_unverified_values: bool = True
     agent_decision_enabled: bool = False
     guidance_enabled: bool = True
     guidance_llm_enabled: bool = True
@@ -321,10 +329,17 @@ class Settings(BaseModel):
             agent_max_retries=min(
                 MAX_RETRY_LIMIT, max(1, int(os.getenv("AGENT_MAX_RETRIES", "3")))
             ),
+            filings_llm_request_timeout=max(
+                1.0, float(os.getenv("FILINGS_LLM_REQUEST_TIMEOUT", "120"))
+            ),
+            llm_wait_log_seconds=max(
+                1.0, float(os.getenv("LLM_WAIT_LOG_SECONDS", "30"))
+            ),
             agent_max_steps=agent_max_steps,
             llm_cache_enabled=env_bool("LLM_CACHE", default=False),
             llm_cache_dir=os.getenv("LLM_CACHE_DIR", ".llm_cache"),
             strict_accuracy=env_bool("STRICT_ACCURACY", default=is_earnings),
+            save_unverified_values=env_bool("SAVE_UNVERIFIED_VALUES", default=True),
             agent_decision_enabled=env_bool("AGENT_DECISION_ENABLED", default=False),
             guidance_enabled=env_bool("GUIDANCE_ENABLED", default=True),
             guidance_llm_enabled=env_bool("GUIDANCE_LLM_ENABLED", default=True),

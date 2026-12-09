@@ -1,7 +1,10 @@
-import time
 import logging
-from typing import Dict, List, Optional, Any
+from pathlib import Path
 import re
+import ssl
+import time
+from typing import Any, Dict, List, Optional
+from urllib import request as urllib_request
 
 
 # The Arelle log filter is shared (C11f, D-66).
@@ -34,6 +37,49 @@ from gotham.infrastructure.xbrl.parser_facts import FactMixin
 from gotham.infrastructure.xbrl.parser_dimensions import DimensionMixin
 
 
+def _build_verified_tls_context() -> ssl.SSLContext:
+    """Build a verified TLS client context combining system/OpenSSL CAs and certifi.
+
+    Arelle's default ``WebCache.opener`` uses ``truststore.SSLContext`` on macOS,
+    which consults Keychain only and ignores OpenSSL's ``DefaultVerifyPaths``
+    (such as a configured corporate/sandbox CA file), causing uncached SEC XBRL
+    downloads to fail while ``requests`` succeeds. Certificate and hostname
+    verification remain strictly enabled (``CERT_REQUIRED``).
+    """
+    context = ssl.create_default_context()
+    try:
+        import certifi
+
+        cafile = certifi.where()
+        if cafile and Path(cafile).is_file():
+            context.load_verify_locations(cafile=cafile)
+    except Exception as exc:  # noqa: BLE001
+        logger.debug(
+            "Could not load certifi CA bundle into Arelle TLS context: %s", exc
+        )
+    verify_paths = ssl.get_default_verify_paths()
+    if verify_paths.cafile and Path(verify_paths.cafile).is_file():
+        context.load_verify_locations(cafile=verify_paths.cafile)
+    return context
+
+
+def _configure_arelle_web_cache_tls(web_cache: Any) -> None:
+    """Install a verified OpenSSL+certifi HTTPS handler on Arelle's ``WebCache``."""
+    if getattr(web_cache, "noCertificateCheck", False):
+        return
+    base_handlers = list(getattr(web_cache, "_baseProxyHandlers", None) or [])
+    context = _build_verified_tls_context()
+    opener = urllib_request.build_opener(
+        *base_handlers,
+        urllib_request.HTTPSHandler(context=context),
+    )
+    opener.addheaders = [
+        ("User-Agent", getattr(web_cache, "httpUserAgent", "") or sec_user_agent_or()),
+        ("Accept-Encoding", "gzip, deflate"),
+    ]
+    web_cache._opener = opener
+
+
 class FlexibleXBRLExtractor(PeriodMixin, StatementMixin, FactMixin, DimensionMixin):
     """Enhanced XBRL extractor supporting multiple taxonomies and international standards"""
 
@@ -52,6 +98,7 @@ class FlexibleXBRLExtractor(PeriodMixin, StatementMixin, FactMixin, DimensionMix
         # SEC refuses Arelle's default User-Agent (403), which left a cold
         # schema cache with 0 facts; fetch with ours (D-159, KB-23).
         self.ctrl.webCache.httpUserAgent = sec_user_agent_or()
+        _configure_arelle_web_cache_tls(self.ctrl.webCache)
         self.model_manager = ModelManager.ModelManager(self.ctrl)
 
         # Suppress noisy Arelle warnings - apply comprehensive filtering
@@ -291,6 +338,7 @@ class FlexibleXBRLExtractor(PeriodMixin, StatementMixin, FactMixin, DimensionMix
                 # presentation relationships) when a companion .xsd/_pre.xml
                 # returns HTTP 503, so treat those as retryable too.
                 model = None
+                _last_has_io_err = False
                 for _retry in range(3):
                     try:
                         model = self.model_manager.load(candidate_url)
@@ -320,8 +368,12 @@ class FlexibleXBRLExtractor(PeriodMixin, StatementMixin, FactMixin, DimensionMix
                                 "503",
                                 "Service Unavailable",
                                 "timed out",
+                                "certificate",
+                                "URLError",
+                                "SSL",
                             )
                         )
+                        _last_has_io_err = _has_io_err
                         if _facts > 0 and _pres_rels > 0 and not _has_io_err:
                             break
                         if _retry < 2:
@@ -344,10 +396,12 @@ class FlexibleXBRLExtractor(PeriodMixin, StatementMixin, FactMixin, DimensionMix
                     logger.warning(f"   Arelle failed to load: {candidate_url}")
                     continue
                 fact_count = len(model.facts) if hasattr(model, "facts") else -1
-                if fact_count == 0 and attempt < len(candidates_to_try) - 1:
+                if fact_count == 0 and (
+                    _last_has_io_err or attempt < len(candidates_to_try) - 1
+                ):
                     logger.warning(
-                        f"   ⚠️  {candidate_url.split('/')[-1]} loaded but has 0 facts — "
-                        f"trying next candidate..."
+                        f"   ⚠️  {candidate_url.split('/')[-1]} loaded with 0 facts "
+                        f"(io_err={_last_has_io_err}) — skipping candidate..."
                     )
                     try:
                         self.model_manager.close(model)

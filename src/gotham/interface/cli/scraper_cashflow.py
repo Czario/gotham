@@ -1,5 +1,6 @@
 """``SECDataScraperApp``: quarterly cash-flow de-accumulation and Q4 derivation (D-145)."""
 
+from gotham.domain.forms import is_quarterly_form
 from typing import Dict
 
 from gotham.domain.periods.fiscal import is_annual_form
@@ -57,7 +58,9 @@ class CashflowMixin(ScraperMixinBase):
             "data": statement_doc.get("data", []),
             "_filing_doc": filing_doc,  # carry filing for accession_number lookup
         }
-        if stmt_type.lower() in ("cashflow", "cash_flow") and form_type == "10-Q":
+        if stmt_type.lower() in ("cashflow", "cash_flow") and is_quarterly_form(
+            form_type
+        ):
             self._deaccumulate_quarterly_cashflow_immediately(cik, entry)
             return
         self._quarterly_accumulator.setdefault(cik, []).append(entry)
@@ -173,7 +176,7 @@ class CashflowMixin(ScraperMixinBase):
     ) -> None:
         """If an already-stored 10-Q still has uncalculated (YTD) cashflow rows and prior
         quarters are now in the DB, deaccumulate that fiscal year in place."""
-        if (filing.get("form") or filing.get("form_type")) != "10-Q":
+        if not is_quarterly_form(filing.get("form") or filing.get("form_type")):
             return
         quarterly_service = getattr(self, "_quarterly_service", None)
         cv_col = getattr(self, "_cv_quarterly_col", None)

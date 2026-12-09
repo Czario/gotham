@@ -23,6 +23,10 @@
     "kind": "function",
     "signature": "(detail: 'str') -> 'None'"
   },
+  "report_source": {
+    "kind": "function",
+    "signature": "(msg: 'str', *, level: 'int' = 20) -> 'None'"
+  },
   "set_call_callback": {
     "kind": "function",
     "signature": "(callback) -> 'None'"

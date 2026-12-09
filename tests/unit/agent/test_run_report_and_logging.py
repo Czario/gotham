@@ -16,6 +16,7 @@ from gotham.application.reporting.run_report import (
     build_run_report,
     diff_stage,
     format_run_report_text,
+    print_run_report,
     save_run_report,
     snapshot_company_state,
 )
@@ -285,3 +286,17 @@ def test_two_stage_8k_then_10q_snapshot_diff_and_report():
     assert "Retained as-is from 8-K/6-K" in rendered
     assert "Bookings" in rendered
     assert "Capital Expenditure" in rendered
+
+    # D-173: the console and worker log show the stage table only; the
+    # per-concept lists stay in the saved DB report
+    summary = format_run_report_text(report, details=False)
+    assert "RUN SUMMARY  #0001" in summary
+    assert "Stage" in summary and "Inserted" in summary
+    assert "Retained as-is from 8-K/6-K" not in summary
+    assert "Bookings" not in summary
+    assert "Capital Expenditure" not in summary
+
+    printed: list[str] = []
+    console = type("C", (), {"print": lambda self, t, **k: printed.append(t)})()
+    assert print_run_report(report, console=console) == summary
+    assert printed == [summary]

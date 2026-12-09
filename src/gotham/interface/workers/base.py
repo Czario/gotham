@@ -64,14 +64,16 @@ def update_load_request_status(
     *,
     mongo_client: Callable[..., Any],
     log: logging.Logger = logger,
-) -> None:
+) -> Optional[bool]:
     """Update StockLoadRequest.status (and optionally sec_period_of_report) in MongoDB.
 
-    No-op without ``load_request_id``; failures are logged, never raised.
+    Returns False when no request has that id (it was deleted), True when
+    one was updated, and None when that is not known: no
+    ``load_request_id``, or the write failed (logged, never raised).
     """
     load_request_id = payload.get("load_request_id")
     if not load_request_id:
-        return
+        return None
     try:
         uri = os.getenv("MONGODB_URI", "mongodb://localhost:27017/")
         db_name = os.getenv("DATABASE_NAME", "normalize_data")
@@ -79,12 +81,19 @@ def update_load_request_status(
         if period_of_report:
             fields["sec_period_of_report"] = period_of_report
         with mongo_client(uri, server_selection_timeout_ms=5000) as mongo:
-            mongo[db_name]["stock_load_requests"].update_one(
+            result = mongo[db_name]["stock_load_requests"].update_one(
                 {"_id": ObjectId(load_request_id)},
                 {"$set": fields},
             )
+        matched = getattr(result, "matched_count", None)
+        return None if matched is None else matched > 0
     except Exception as exc:  # noqa: BLE001
         log.warning("Failed to update load_request status → %s: %s", status, exc)
+        return None
+
+
+#: The run-record error for a job whose load request was deleted.
+REQUEST_DELETED = "load request was deleted; job dropped"
 
 
 def add_queue_arguments(

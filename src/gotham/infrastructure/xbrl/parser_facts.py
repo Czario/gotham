@@ -4,6 +4,7 @@ Methods moved verbatim from ``parser.py``; the extractor class there
 combines this mixin with the others.
 """
 
+from gotham.domain.forms import is_quarterly_form
 import logging
 from decimal import Decimal
 from gotham.domain.periods.fiscal import is_annual_form
@@ -99,7 +100,7 @@ class FactMixin(ExtractorMixinBase):
                     if (
                         fiscal_year
                         and fiscal_year_end_code
-                        and target_form_type == "10-Q"
+                        and is_quarterly_form(target_form_type)
                     ):
                         from gotham.domain.periods.fiscal import FiscalYearCalculator
 

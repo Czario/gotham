@@ -7,6 +7,10 @@
     "kind": "function",
     "signature": "(cik: 'Any') -> 'list[str]'"
   },
+  "is_quarterly_form": {
+    "kind": "function",
+    "signature": "(form_type: 'Any') -> 'bool'"
+  },
   "normalize_quarter": {
     "kind": "function",
     "signature": "(q: 'Optional[Any]') -> 'Optional[str]'"

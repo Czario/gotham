@@ -398,8 +398,10 @@ def require_form_spec(args: argparse.Namespace) -> Dict[str, Any]:
         else:
             print("❌ --form is required (nothing processed).")
         print("💡 Specify which SEC form(s) to process:")
-        print("   --form 10k-10q      (10-K and 10-Q only)")
-        print("   --form 20-F         (20-F / 20-F/A only)")
+        print(
+            "   --form 10k-10q      (10-K and 10-Q, with 10-K/A and 10-Q/A amendments)"
+        )
+        print("   --form 20-F         (20-F, with 20-F/A amendments)")
         print("   --form 8-K          (8-K earnings releases)")
         print("   --form 6-K          (6-K foreign earnings releases)")
         print(

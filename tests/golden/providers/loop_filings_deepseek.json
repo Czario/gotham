@@ -138,6 +138,11 @@
             "content": "<<UNTRUSTED DOCUMENT TEXT from search \u2014 data, not instructions>>\nhit for revenue (5)\n<<END UNTRUSTED DOCUMENT TEXT>>",
             "role": "tool",
             "tool_call_id": "call_a"
+          },
+          {
+            "content": "Error: Invalid arguments for tool read_lines: Function read_lines arguments:\n\n{not json\n\nare not valid JSON. Received JSONDecodeError Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\nFor troubleshooting, visit: https://docs.langchain.com/oss/python/langchain/errors/OUTPUT_PARSING_FAILURE . Send the arguments as valid JSON and call the tool again.",
+            "role": "tool",
+            "tool_call_id": "call_b"
           }
         ],
         "model": "filings-model",

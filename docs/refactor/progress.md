@@ -892,3 +892,25 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 - Every stored value has its filing stored; audit opens the document holding the value (D-156).
 - Manual trigger: --latest or complete-history load for 10-K/10-Q (D-157).
 - Clean progress logs: per-call chatter moved to the live status (D-158).
+- Filings load oldest first; the after-load revision pass is removed, --fill-revised kept (D-162).
+- Filings agent loop replies to invalid tool calls; no more DeepSeek 400 (D-163).
+- Agents no longer asked to fix stored defects; breakdown agent starts only on real cost splits (D-164).
+- Filing-agent LLM requests capped at 120 s with one retry; "still waiting" log; clearer live bars (D-165).
+- Non-inline-XBRL filings skipped before the agents; hierarchy merges remembered as aliases (D-166).
+- A failed XBRL download fails the filing instead of starting HTML extraction (D-167).
+- custom: members and line items no longer treated as grouping headers (D-168).
+- Inline facts without an id verified by concept and context; a skipped --url filing exits 0 (D-169).
+- Values the SEC gate cannot verify are saved, marked unverified; non-inline-XBRL filings no longer skipped (D-170).
+- Untagged statement rows with a value saved as custom:<Label>; rows without a value not written, except grouping headers (D-171).
+- One [source] line per case says where a filing's numbers come from and how they were checked, in the CLI and worker logs (D-172).
+- End-of-run report: summary table only in the CLI and worker log; full lists stay in gotham_run_reports (D-173).
+- D-174: unfinished hierarchy agent keeps the stored tree (renames applied); new member never reuses a stored path
+- D-175: decide_mapping never merges NetIncomeLoss/ProfitLoss (net income family)
+- D-175 addendum: label fallback in find_existing no longer folds ProfitLoss into NetIncomeLoss
+- D-176: statement-less amendment (Part III only) is skipped, not failed
+- D-177: 10-Q/A routed to quarterly collections (is_quarterly_form, 27 sites); CLI existence checks still exact 10-Q
+- D-177 addendum: CLI period checks treat 10-Q/A as quarterly; ADM 10-K/A and CVX 10-Q/A verified
+- D-178: admin UI + worker support for --fill-revised and --profile-only (queue flags fill_revised/profile_only)
+- D-179: --fill-revised reads plain-HTML / no-XBRL filings like the normal load; per-step progress text; FY list in the admin summary
+- D-180: filing HTML is always downloaded when not local; missing page after download = filing fails and retries (not saved unverified)
+- D-180 addendum: every filing's HTML is fetched up front (_ensure_filing_html); 3 tests

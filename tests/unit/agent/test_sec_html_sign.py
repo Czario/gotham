@@ -12,6 +12,14 @@ from gotham.infrastructure.verification.sec_html_gate import (
 from gotham.application.filings.steps.persist import make_persist_node
 
 
+@pytest.fixture
+def strict_gate(monkeypatch):
+    """The gate before D-170: unverified values are withheld."""
+    import gotham.infrastructure.config.filings as config
+
+    monkeypatch.setattr(config, "SAVE_UNVERIFIED_VALUES", False)
+
+
 HTML = """
 <xbrli:context id="current"><xbrli:period><xbrli:startDate>2024-01-01</xbrli:startDate><xbrli:endDate>2024-12-31</xbrli:endDate></xbrli:period></xbrli:context>
 <xbrli:context id="prior"><xbrli:period><xbrli:startDate>2023-01-01</xbrli:startDate><xbrli:endDate>2023-12-31</xbrli:endDate></xbrli:period></xbrli:context>
@@ -416,7 +424,9 @@ def test_bundle_withholds_unmatched_values_and_keeps_each_cell_sign():
     assert bundle.values[0]["value"] == -1_234_000
 
 
-def test_persist_verifies_before_writing_and_withholds_unmatched_values():
+def test_persist_verifies_before_writing_and_withholds_unmatched_values(
+    strict_gate,
+):
     class Service:
         def persist_statement_bundle(self, bundle, *, source_html=None, **kwargs):
             self.written = bundle
@@ -455,7 +465,7 @@ def test_persist_verifies_before_writing_and_withholds_unmatched_values():
     assert out["sec_sign_verification"]["withheld_ratio"] == 0.5
 
 
-def test_sh3_persist_logs_error_when_most_values_are_withheld(caplog):
+def test_sh3_persist_logs_error_when_most_values_are_withheld(caplog, strict_gate):
     class Service:
         def persist_statement_bundle(self, bundle, **kwargs):
             return True
@@ -492,7 +502,9 @@ def test_sh3_persist_logs_error_when_most_values_are_withheld(caplog):
     assert any("withholding 2 of 3 values" in r.getMessage() for r in errors)
 
 
-def test_persist_never_runs_replacement_hook_if_values_are_unverified():
+def test_persist_never_runs_replacement_hook_if_values_are_unverified(
+    strict_gate,
+):
     called = []
     bundle = SimpleNamespace(
         statement_type="income",
@@ -728,3 +740,59 @@ def test_dash_tagged_as_zero_is_zero():
     )
 
     assert match.value == 0
+
+
+def _q3_cash_flow_replace_state(called, **extra):
+    html = (
+        '<xbrli:context id="ytd"><xbrli:period><xbrli:startDate>2025-09-28'
+        "</xbrli:startDate><xbrli:endDate>2026-06-27</xbrli:endDate></xbrli:period>"
+        "</xbrli:context><table><tr><td>Operating cash flow</td><td><ix:nonFraction "
+        'id="y1" name="us-gaap:CashFlow" contextRef="ytd" scale="3">1,234'
+        "</ix:nonFraction></td></tr></table>"
+    )
+    bundle = SimpleNamespace(
+        statement_type="cashflow",
+        form_type="10-Q",
+        reporting_period={"end_date": "2026-06-27", "fiscal_year": 2026, "quarter": 3},
+        concepts=[
+            {
+                "concept": "us-gaap:CashFlow",
+                "fact_id": "y1",
+                "context_id": "ytd",
+                "value": 1_234_000.0,
+            }
+        ],
+        comparative_periods=[],
+        values=[],
+    )
+    return {
+        "bundles": [bundle],
+        "html_text": html,
+        "write_plan": {"action": "write", "statements": ["cashflow"]},
+        "pre_write_hook": lambda: called.append(True),
+        **extra,
+    }
+
+
+class _Writer:
+    def persist_statement_bundle(self, bundle, **kwargs):
+        return True
+
+
+def test_q3_cash_flow_replace_is_refused_when_earlier_quarters_may_go():
+    called = []
+    out = make_persist_node(_Writer())(_q3_cash_flow_replace_state(called))
+    assert out["status"] == "failed"
+    assert "pre-write replacement" in out["error"]
+    assert not called
+
+
+def test_q3_cash_flow_replace_runs_when_earlier_quarters_are_kept():
+    # PLTR 10-Q Q3: the delete is scoped to Q3 and Q1/Q2 cash flow is stored,
+    # so the quarter is still derived from the nine-month total
+    called = []
+    out = make_persist_node(_Writer())(
+        _q3_cash_flow_replace_state(called, year_to_date_inputs_kept=True)
+    )
+    assert out["status"] == "saved"
+    assert called == [True]

@@ -89,9 +89,19 @@ _REV_TABLE_RX = re.compile(
     re.IGNORECASE,
 )
 
-_COST_TABLE_RX = re.compile(
-    r"cost\s+of\s+(?:revenue|revenues|sales|goods|products?|services?)|"
-    r"gross\s+margin\s+by|cost\s+of\s+sales\s+by",
+# A cost breakdown sums its parts into a total row. A lone "Cost of revenue"
+# line (income statement, stock-comp or MD&A tables) is not a breakdown: those
+# matches started the agent on PLTR, which has none, and it ran out of steps.
+# A section heading such as "Cost of Revenue and Gross Profit" (MD&A) is not
+# one either; only a title that says "... by ..." names a split.
+_COST_BREAKDOWN_TITLE_RX = re.compile(
+    r"(?:cost\s+of\s+(?:revenue|revenues|sales|goods|products?|services?)|gross\s+margin)"
+    r"\s+by\b",
+    re.IGNORECASE,
+)
+
+_COST_TOTAL_ROW_RX = re.compile(
+    r"^\s*total\s+cost\s+of\s+(?:revenue|revenues|sales|goods|products?|services?)",
     re.IGNORECASE,
 )
 
@@ -297,7 +307,9 @@ def _find_candidate_html_tables(
         haystack = f"{e.get('title') or ''} {preview}"
         if _REV_TABLE_RX.search(haystack):
             rev_tables.append(e)
-        if _COST_TABLE_RX.search(haystack):
+        if _COST_BREAKDOWN_TITLE_RX.search(str(e.get("title") or "")) or any(
+            r and _COST_TOTAL_ROW_RX.search(str(r[0])) for r in rows
+        ):
             cost_tables.append(e)
     return rev_tables[:12], cost_tables[:10]
 
@@ -374,18 +386,86 @@ def make_revenue_cost_breakdown_node(
         rev_dim_count = len((rev_item or {}).get("dimensional_facts") or [])
         cost_dim_count = len((cost_item or {}).get("dimensional_facts") or [])
 
+        def _missing_members_mentioned_in_tables(
+            missing_docs: List[Dict[str, Any]], tables: List[Dict[str, Any]]
+        ) -> bool:
+            if not missing_docs:
+                return False
+            if not tables:
+                return False
+            table_blob = " ".join(
+                f"{t.get('title') or ''} "
+                + " ".join(" ".join(str(c) for c in r) for r in (t.get("rows") or []))
+                for t in tables
+            ).lower()
+            table_words = set(re.findall(r"[a-z0-9]+", table_blob))
+            table_norm = _norm_label(table_blob)
+            generic = {
+                "member",
+                "axis",
+                "domain",
+                "segment",
+                "segments",
+                "operating",
+                "revenue",
+                "revenues",
+                "cost",
+                "sales",
+                "geographic",
+                "concentration",
+                "risk",
+                "country",
+                "custom",
+                "total",
+                "other",
+            }
+            for doc in missing_docs:
+                lbl_raw = str(doc.get("label") or "").strip()
+                lbl_norm = _norm_label(lbl_raw)
+                if len(lbl_norm) >= 3 and lbl_norm in table_norm:
+                    return True
+                for w in re.findall(r"[a-z0-9]+", lbl_raw.lower()):
+                    if len(w) >= 3 and w not in generic and w in table_words:
+                        return True
+                for cname in [doc.get("concept"), *(doc.get("aliases") or [])]:
+                    if not cname:
+                        continue
+                    local = str(cname).split(":")[-1]
+                    for part in re.findall(
+                        r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|\d|\W|$)", local
+                    ):
+                        pw = part.lower()
+                        if len(pw) >= 3 and pw not in generic and pw in table_words:
+                            return True
+            return False
+
+        rev_missing_in_html = (
+            bool(missing_rev_stored)
+            if rev_dim_count < 2 or not html_text
+            else _missing_members_mentioned_in_tables(
+                missing_rev_stored, rev_html_tables
+            )
+        )
+        cost_missing_in_html = (
+            bool(missing_cost_stored)
+            if cost_dim_count == 0 or not html_text
+            else _missing_members_mentioned_in_tables(
+                missing_cost_stored, cost_html_tables
+            )
+        )
+
         # Decide whether AI HTML/footnote recovery is needed
         need_rev = bool(
             rev_item is not None
             and (
-                missing_rev_stored
+                rev_missing_in_html
                 or (not no_new_concept and rev_dim_count < 2 and rev_html_tables)
             )
         )
         need_cost = bool(
             cost_item is not None
             and (
-                missing_cost_stored
+                cost_missing_in_html
                 or (not no_new_concept and cost_dim_count == 0 and cost_html_tables)
             )
         )
@@ -403,6 +483,16 @@ def make_revenue_cost_breakdown_node(
             )
             return state
 
+        logger.info(
+            "rev_cost_breakdown %s: need_rev=%s need_cost=%s; candidate tables "
+            "rev=%s cost=%s; html %d chars",
+            ticker,
+            need_rev,
+            need_cost,
+            [t.get("table_id", t.get("index")) for t in rev_html_tables],
+            [t.get("table_id", t.get("index")) for t in cost_html_tables],
+            len(html_text or ""),
+        )
         report_call(
             f"  [rev/cost]  recovering breakdowns from SEC HTML "
             f"(rev_xbrl={rev_dim_count}, cost_xbrl={cost_dim_count}, "
@@ -425,6 +515,13 @@ def make_revenue_cost_breakdown_node(
         ) -> str:
             """Submit recovered Revenue or Cost-of-Revenue dimensional breakdown rows."""
             role_key = re.sub(r"[\s\-]+", "_", str(parent_role or "").strip().lower())
+            # The model may name the line by its tag (e.g. PLTR's
+            # 'us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax').
+            tag = str(parent_role or "").strip()
+            if rev_item and tag == str(rev_item.get("concept")):
+                role_key = "revenue"
+            elif cost_item and tag == str(cost_item.get("concept")):
+                role_key = "cost_of_revenue"
             if role_key in (
                 "revenue",
                 "revenues",

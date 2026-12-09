@@ -133,3 +133,24 @@ def equivalence_class(concept: str) -> tuple:
         if cls[0] == canon:
             return cls
     return (concept,)
+
+
+# D-175: net income measures that differ by who owns the profit. They share
+# labels ("Net loss") but are never the same line item.
+_DISTINCT_NET_INCOME = frozenset(
+    {
+        "NetIncomeLoss",
+        "ProfitLoss",
+        "NetIncomeLossAvailableToCommonStockholdersBasic",
+        "NetIncomeLossAvailableToCommonStockholdersDiluted",
+        "NetIncomeLossAttributableToNoncontrollingInterest",
+        "NetIncomeLossAttributableToNonredeemableNoncontrollingInterest",
+        "IncomeLossFromContinuingOperations",
+    }
+)
+
+
+def are_distinct_net_income(a: str, b: str) -> bool:
+    """True when ``a`` and ``b`` are two different net income measures."""
+    la, lb = str(a).split(":")[-1], str(b).split(":")[-1]
+    return la != lb and la in _DISTINCT_NET_INCOME and lb in _DISTINCT_NET_INCOME

@@ -11,7 +11,28 @@ from gotham.domain.periods.fiscal import is_annual_form
 from gotham.infrastructure.observability.error_handling import (
     format_filing_log_message,
 )
+import logging
+
+from gotham.harness.tracing.hooks import report_source
 from gotham.interface.cli.scraper_base import ScraperMixinBase, logger
+
+
+_XBRL_FAILURE_TEXT = {
+    "xbrl_unreachable": "SEC filing index could not be read",
+    "xbrl_load_failed": "XBRL could not be downloaded or parsed",
+    "no_statements": "XBRL loaded but no financial statements were found",
+    "error": "XBRL processing failed",
+}
+
+
+def _statement_summary(statements_data: Dict) -> str:
+    """``3 statement(s): income 19, balancesheet 31, cashflow 33 lines``."""
+    statements = (statements_data or {}).get("statements") or {}
+    parts = []
+    for name, data in statements.items():
+        items = data if isinstance(data, list) else (data or {}).get("data") or []
+        parts.append(f"{name} {len(items)}" if items else str(name))
+    return f"{len(statements)} statement(s): {', '.join(parts)} lines"
 
 
 class StatementMixin(ScraperMixinBase):
@@ -138,6 +159,45 @@ class StatementMixin(ScraperMixinBase):
                     )
         return company_info_enriched
 
+    def _ensure_filing_html(
+        self, cik: str, accession_number: str, filing_info: Dict
+    ) -> Optional[Path]:
+        """Path of the filing's ``.htm``, downloaded from EDGAR when it is not on
+        disk (EDGAR always serves it; a worker usually has no local copy).
+        ``None`` only when the download failed."""
+        from gotham.infrastructure.documents.mda import find_local_html
+
+        if not accession_number:
+            return None
+        _tkr = self.sec_client.get_ticker_from_cik(cik) or str(cik)
+        _hdir = (
+            self.html_download_path
+            or os.getenv("SEC_HTML_DOWNLOAD_PATH")
+            or str(Path.home() / "sec_html_filings")
+        )
+        _found = find_local_html(str(accession_number), ticker=_tkr, html_dir=_hdir)
+        if _found:
+            return Path(_found)
+        try:
+            self.sec_client.download_html_filing(
+                cik,
+                accession_number,
+                str(
+                    filing_info.get("filingDate")
+                    or filing_info.get("reportDate")
+                    or "2010-01-01"
+                )[:10],
+                _hdir,
+                _tkr,
+                reload=False,
+            )
+        except Exception as exc:  # noqa: BLE001 - reported by the caller
+            logger.warning(
+                "filing HTML download failed for %s: %s", accession_number, exc
+            )
+        _found = find_local_html(str(accession_number), ticker=_tkr, html_dir=_hdir)
+        return Path(_found) if _found else None
+
     def _extract_statements(
         self,
         cik: str,
@@ -146,19 +206,75 @@ class StatementMixin(ScraperMixinBase):
         company_info_enriched: Dict,
     ) -> Any:
         """XBRL extraction, falling back to the HTML agent; reports the step."""
+        self._amendment_without_statements = False
+        # the page every later step reads and checks values against
+        try:
+            self._ensure_filing_html(cik, accession_number, filing_info)
+        except Exception as exc:  # noqa: BLE001 - persist reports a missing page
+            logger.warning("filing HTML not fetched for %s: %s", accession_number, exc)
         self.progress.set_status("downloading / parsing XBRL")
         _extract_t0 = time.perf_counter()
         statements_data = self.financial_processor.process_filing(
             filing_info, cik, company_info_enriched
         )
         _extract_source = "XBRL"
+        outcome = str(getattr(self.financial_processor, "last_outcome", "") or "")
+        _failure = ""
         if not statements_data or not statements_data.get("statements"):
-            from_html = self._extract_statements_from_html(
-                cik, accession_number, filing_info, company_info_enriched
+            if outcome == "no_xbrl":
+                # EDGAR has no XBRL for this filing: read the HTML instead.
+                report_source(
+                    f"{accession_number}: no XBRL on EDGAR for this filing - "
+                    "reading the statements from the filing HTML with the "
+                    "extraction agent (values are not SEC-tagged; each is "
+                    "checked against the HTML tables and saved unverified "
+                    "if it does not match)",
+                    level=logging.WARNING,
+                )
+                from_html = self._extract_statements_from_html(
+                    cik, accession_number, filing_info, company_info_enriched
+                )
+                if from_html:
+                    statements_data = from_html
+                    _extract_source = "HTML (no XBRL on EDGAR)"
+                    report_source(
+                        f"{accession_number}: HTML extraction read "
+                        f"{_statement_summary(from_html)}"
+                    )
+                else:
+                    _failure = "no XBRL on EDGAR and no statements found in the HTML"
+                    report_source(
+                        f"{accession_number}: {_failure} - filing not saved",
+                        level=logging.ERROR,
+                    )
+            elif outcome == "no_statements" and str(
+                filing_info.get("form") or filing_info.get("form_type") or ""
+            ).upper().endswith("/A"):
+                # D-176: an amendment can be Part III or exhibits only. It has
+                # no statements to save; that is a skip, not a failure.
+                self._amendment_without_statements = True
+                report_source(
+                    f"{accession_number}: amendment has no financial "
+                    "statements (for example Part III only) - nothing to save",
+                )
+                statements_data = None
+            else:
+                # The XBRL exists but did not load (network, parse): an
+                # LLM read of the HTML would replace SEC's tagged facts with
+                # unverifiable values, so the filing fails instead (D-166).
+                _failure = _XBRL_FAILURE_TEXT.get(outcome, "XBRL could not be loaded")
+                report_source(
+                    f"{accession_number}: {_failure} ({outcome or 'unknown'}) - "
+                    "not reading the HTML instead; filing not saved, a rerun "
+                    "retries the XBRL",
+                    level=logging.ERROR,
+                )
+                statements_data = None
+        else:
+            report_source(
+                f"{accession_number}: XBRL found - read "
+                f"{_statement_summary(statements_data)} from SEC's tagged data"
             )
-            if from_html:
-                statements_data = from_html
-                _extract_source = "HTML"
 
         _extract_ms = (time.perf_counter() - _extract_t0) * 1000
         if self._presenter is not None:
@@ -168,7 +284,7 @@ class StatementMixin(ScraperMixinBase):
                 (
                     f"{n_statements} statement table(s) parsed from {_extract_source}"
                     if statements_data
-                    else "no XBRL or HTML statements found"
+                    else (_failure or "no XBRL or HTML statements found")
                 ),
                 ok=bool(statements_data),
                 duration_ms=_extract_ms,
@@ -184,10 +300,7 @@ class StatementMixin(ScraperMixinBase):
     ) -> Optional[Dict]:
         """Statements read from the filing HTML by the agent, or None."""
         try:
-            from gotham.infrastructure.documents.mda import (
-                find_local_html,
-                read_html_file,
-            )
+            from gotham.infrastructure.documents.mda import read_html_file
             from gotham.application.filings.agents.html_extract.agent import (
                 extract_statements_from_html_agent,
             )
@@ -196,28 +309,9 @@ class StatementMixin(ScraperMixinBase):
             )
 
             _tkr = self.sec_client.get_ticker_from_cik(cik) or str(cik)
-            _hdir = (
-                self.html_download_path
-                or os.getenv("SEC_HTML_DOWNLOAD_PATH")
-                or str(Path.home() / "sec_html_filings")
+            _local_html = self._ensure_filing_html(
+                cik, str(accession_number or ""), filing_info
             )
-            _local_html = find_local_html(
-                str(accession_number or ""), ticker=_tkr, html_dir=_hdir
-            )
-            if not _local_html and accession_number:
-                self.sec_client.download_html_filing(
-                    cik,
-                    accession_number,
-                    filing_info.get("filingDate")
-                    or filing_info.get("reportDate")
-                    or "2010-01-01",
-                    _hdir,
-                    _tkr,
-                    reload=False,
-                )
-                _local_html = find_local_html(
-                    str(accession_number), ticker=_tkr, html_dir=_hdir
-                )
             _html_txt = read_html_file(_local_html) if _local_html else None
             if _html_txt:
                 self.progress.set_status("extracting statements from HTML...")

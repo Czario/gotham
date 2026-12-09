@@ -4,6 +4,7 @@ Methods moved verbatim from ``parser.py``; the extractor class there
 combines this mixin with the others.
 """
 
+from gotham.domain.forms import is_quarterly_form
 import logging
 from typing import Dict, Optional, Any
 import re
@@ -184,7 +185,7 @@ class PeriodMixin(ExtractorMixinBase):
                     is_duration_match = True
 
                 # For 10-Q, be more strict about quarterly periods (80-100 days)
-                elif filing_form_type == "10-Q" and 80 <= duration_days <= 100:
+                elif is_quarterly_form(filing_form_type) and 80 <= duration_days <= 100:
                     is_duration_match = True
 
                 if is_duration_match:
@@ -425,7 +426,7 @@ class PeriodMixin(ExtractorMixinBase):
 
                     # Apply period filtering with relaxed rules for older filings (pre-2015)
                     should_include = True
-                    if target_form_type == "10-Q":
+                    if is_quarterly_form(target_form_type):
                         # Relaxed quarterly range for older filings
                         min_months = 2.3 if is_older_filing else 2.5
                         max_months = 4.2 if is_older_filing else 4.0
@@ -612,7 +613,7 @@ class PeriodMixin(ExtractorMixinBase):
                         )
 
                         # Apply form-type specific duration filters
-                        if target_form_type == "10-Q":
+                        if is_quarterly_form(target_form_type):
                             # Quarterly: 2.5-4 months
                             return 2.5 <= duration_months <= 4.0
                         elif is_annual_form(target_form_type):

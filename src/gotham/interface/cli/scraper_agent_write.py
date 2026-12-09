@@ -7,6 +7,48 @@ from typing import Dict, List
 from gotham.interface.cli.scraper_base import ScraperMixinBase, logger
 
 
+def agent_outcome(final_state: dict) -> dict:
+    """Why a filing-agent run did not save: status, failing step, decision,
+    reason. A failed step's own error comes before the decision's reason: a
+    step after decide (e.g. persist) can fail a run that decide approved."""
+    decision = final_state.get("decision") or {}
+    issues = final_state.get("_issues") or []
+    error = final_state.get("error")
+    if final_state.get("status") == "failed" and error:
+        reason = error
+    else:
+        reason = decision.get("reason") or error
+    return {
+        "status": final_state.get("status"),
+        "step": issues[-1].get("node") if issues else None,
+        "action": decision.get("action"),
+        "decided_by": decision.get("decided_by"),
+        "reason": reason,
+    }
+
+
+def _delete_is_quarter_scoped(
+    app, cik: str, filing_info: Dict, reporting_period: Dict
+) -> bool:
+    """Return True when the reload delete targets only this single quarter."""
+    from gotham.domain.periods.fiscal import cumulative_cashflow_quarter
+
+    form_type = filing_info.get("form", filing_info.get("form_type", ""))
+    quarter = cumulative_cashflow_quarter("cashflow", form_type, reporting_period)
+    fiscal_year = reporting_period.get("fiscal_year")
+    if not quarter or not isinstance(fiscal_year, int):
+        return False
+    try:
+        delete_filter = app._build_reload_filter(cik, filing_info, form_type)
+    except Exception:  # noqa: BLE001 - unknown scope: keep the guard
+        return False
+    return bool(
+        delete_filter
+        and delete_filter.get("reporting_period.fiscal_year") == fiscal_year
+        and delete_filter.get("reporting_period.quarter") == quarter
+    )
+
+
 class AgentWriteMixin(ScraperMixinBase):
     """Mixin of ``SECDataScraperApp``: writing prepared statements through the filing agent."""
 
@@ -35,6 +77,7 @@ class AgentWriteMixin(ScraperMixinBase):
             or filing_info.get("reportDate"),
         }
 
+        self._last_agent_outcome = None
         try:
             # P4: hand every prepared statement to the graph. The graph
             # performs pure normalization → validation/review/repair →
@@ -91,7 +134,10 @@ class AgentWriteMixin(ScraperMixinBase):
             agent_state["post_write_hook"] = _on_post_write
             from gotham.harness.tracing.hooks import set_detail_callback
 
-            set_detail_callback(self.progress.set_status)
+            set_detail_callback(
+                # Agent notes go to the filing bar's step, not the company bar.
+                getattr(getattr(self, "_presenter", None), "detail_callback", None)
+            )
             try:
                 final_state = self._build_filing_agent_graph().invoke(agent_state)
             finally:
@@ -108,10 +154,7 @@ class AgentWriteMixin(ScraperMixinBase):
                 # skip as an XBRL parse error.
                 decision = final_state.get("decision") or {}
                 self._last_agent_outcome = {
-                    "status": final_state.get("status"),
-                    "action": decision.get("action"),
-                    "decided_by": decision.get("decided_by"),
-                    "reason": decision.get("reason") or final_state.get("error"),
+                    **agent_outcome(final_state),
                     "blocking_findings": len(
                         _blocking_findings(final_state.get("findings") or [])
                     ),
@@ -137,6 +180,10 @@ class AgentWriteMixin(ScraperMixinBase):
             )
             return written
         except Exception as agent_err:
+            self._last_agent_outcome = {
+                "status": "failed",
+                "reason": f"{type(agent_err).__name__}: {agent_err}",
+            }
             logger.warning(
                 f"⚠️  Filing agent failed for {accession_number}: {agent_err}",
                 exc_info=True,
@@ -176,6 +223,14 @@ class AgentWriteMixin(ScraperMixinBase):
                     raise ValueError(f"Could not read cached filing HTML: {_html_file}")
             else:
                 _html_text = statements_data.get("html_content")
+            if not _html_text and accession_number:
+                _path = self._ensure_filing_html(
+                    str(agent_state.get("cik") or ""),
+                    accession_number,
+                    statements_data.get("filing_info") or {},
+                )
+                if _path:
+                    _html_text = read_html_file(_path, max_bytes=None)
             if _html_text:
                 agent_state["html_text"] = _html_text
             if self.html_download_path:
@@ -234,13 +289,95 @@ class AgentWriteMixin(ScraperMixinBase):
         elif getattr(self, "reload", False):
             # Deferred reload: only delete if the agent writes, and
             # replace (not skip) rows that survive the delete.
-            agent_state["pre_write_hook"] = lambda c=cik, f=filing_info: (
-                self._delete_reload_data(c, f)
-            )
-            agent_state["pre_write_is_destructive"] = bool(
-                getattr(self, "replace", True)
-            )
+            is_destructive = bool(getattr(self, "replace", True))
+            ytd_kept = False
+            exclude_cf = False
+            if is_destructive:
+                ytd_kept = self._year_to_date_inputs_kept(
+                    cik, filing_info, reporting_period
+                )
+                from gotham.domain.periods.fiscal import cumulative_cashflow_quarter
+
+                has_ytd_cf = any(
+                    cumulative_cashflow_quarter(
+                        st_type,
+                        filing_info.get("form", filing_info.get("form_type", "")),
+                        reporting_period,
+                    )
+                    for st_type, _ in prepared_statements
+                )
+                has_non_cf = any(
+                    st_type not in ("cashflow", "cash_flow")
+                    for st_type, _ in prepared_statements
+                )
+                if (
+                    has_ytd_cf
+                    and has_non_cf
+                    and not ytd_kept
+                    and not getattr(self, "target_statement", None)
+                    and _delete_is_quarter_scoped(
+                        self, cik, filing_info, reporting_period
+                    )
+                ):
+                    exclude_cf = True
+            if exclude_cf:
+                agent_state["pre_write_hook"] = lambda c=cik, f=filing_info: (
+                    self._delete_reload_data(
+                        c, f, exclude_statements=("cashflow", "cash_flow")
+                    )
+                )
+                agent_state["year_to_date_inputs_kept"] = True
+            else:
+                agent_state["pre_write_hook"] = lambda c=cik, f=filing_info: (
+                    self._delete_reload_data(c, f)
+                )
+                if is_destructive:
+                    agent_state["year_to_date_inputs_kept"] = ytd_kept
+            agent_state["pre_write_is_destructive"] = is_destructive
             agent_state["replace_existing"] = True
+
+    def _year_to_date_inputs_kept(
+        self, cik: str, filing_info: Dict, reporting_period: Dict
+    ) -> bool:
+        """Whether a replace of this Q2/Q3 10-Q keeps what its cash flow quarter
+        is derived from: the delete is scoped to this quarter alone and every
+        earlier quarter of the fiscal year has stored cash flow rows that all
+        carry SEC gate evidence (D6), so the quarter is written back."""
+        from gotham.domain.periods.fiscal import cumulative_cashflow_quarter
+
+        form_type = filing_info.get("form", filing_info.get("form_type", ""))
+        quarter = cumulative_cashflow_quarter("cashflow", form_type, reporting_period)
+        fiscal_year = reporting_period.get("fiscal_year")
+        cv_col = getattr(self, "_cv_quarterly_col", None)
+        if (
+            not quarter
+            or cv_col is None
+            or not _delete_is_quarter_scoped(self, cik, filing_info, reporting_period)
+        ):
+            return False
+        from gotham.domain.statements.derivation import evidence_of
+
+        try:
+            for prior in range(1, quarter):
+                rows = list(
+                    cv_col.find(
+                        {
+                            "cik": cik,
+                            "statement_type": {"$in": ["cashflow", "cash_flow"]},
+                            "reporting_period.fiscal_year": fiscal_year,
+                            "reporting_period.quarter": prior,
+                            "dimension_value": {"$ne": True},
+                        },
+                        projection={"sec_html_sign": 1, "derived": 1},
+                    )
+                )
+                # D6: the quarter is stored only when every input is verified;
+                # an unverified earlier quarter means the delete loses it
+                if not rows or any(evidence_of(row) is None for row in rows):
+                    return False
+        except Exception:  # noqa: BLE001 - cannot tell: keep the guard
+            return False
+        return True
 
     def _accumulate_persisted(
         self,

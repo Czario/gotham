@@ -12,7 +12,11 @@ Evidence of one input is either
   filing cell), or
 * ``{"derived": {...}}``: the input is itself a verified derivation, or
 * ``{"not_reported": True}``: a loaded filing for that quarter has no such
-  line, so it counts as zero.
+  line, so it counts as zero, or
+* ``{"unverified": True}`` (D-170): the input was saved although the gate
+  could not match it to a filing cell (``sec_verification.status``). A value
+  derived from it is still written; its ``derived`` record names that input,
+  and :func:`derivation_is_unverified` tells such a value apart.
 
 ``instant`` on a ``fact_id`` evidence marks a balance on a date: it is never
 subtracted.
@@ -39,15 +43,40 @@ def evidence_of(doc: Mapping[str, Any] | None) -> Optional[dict[str, Any]]:
     derived = doc.get("derived")
     if is_verified_derivation(derived):
         return {"derived": dict(derived)}  # type: ignore[arg-type]
+    marker = doc.get("sec_verification")
+    if isinstance(marker, Mapping) and marker.get("status") == "unverified":
+        unverified: dict[str, Any] = {"unverified": True}
+        if marker.get("instant"):
+            unverified["instant"] = True
+        return unverified
     return None
 
 
 def _evidence_ok(evidence: Any) -> bool:
     if not isinstance(evidence, Mapping):
         return False
-    if evidence.get("fact_id") or evidence.get("not_reported"):
+    if (
+        evidence.get("fact_id")
+        or evidence.get("not_reported")
+        or evidence.get("unverified")
+    ):
         return True
     return is_verified_derivation(evidence.get("derived"))
+
+
+def derivation_is_unverified(derived: Any) -> bool:
+    """True when any input of *derived*, at any depth, was saved unverified."""
+    if not isinstance(derived, Mapping):
+        return False
+    for i in derived.get("inputs") or []:
+        evidence = i.get("evidence") if isinstance(i, Mapping) else None
+        if not isinstance(evidence, Mapping):
+            continue
+        if evidence.get("unverified") or derivation_is_unverified(
+            evidence.get("derived")
+        ):
+            return True
+    return False
 
 
 def is_verified_derivation(derived: Any) -> bool:

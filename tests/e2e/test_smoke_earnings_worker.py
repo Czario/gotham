@@ -101,8 +101,8 @@ def test_uploaded_filing_runs_graph_and_reports_saved(worker_env):
     assert state["replace"] is False and state["reload"] is False
     assert payload["_sec_period_label"]
     published = "\n".join(events())
-    assert "uploaded IR PDF" in published
-    assert "saved" in published
+    assert "uploaded investor-relations PDF" in published
+    assert "Saved ACME" in published
     assert client["normalize_data"]["gotham_run_reports"].count_documents({}) == 1
 
 
@@ -113,7 +113,7 @@ def test_unknown_ticker_is_skipped_without_running_graph(worker_env):
         worker._process_payload(graph, {"ticker": "NOPE", "filing_type": "8-K"}) is True
     )
     assert graph.states == []
-    assert "not found" in "\n".join(events())
+    assert "no company data is stored for NOPE" in "\n".join(events())
 
 
 def test_failed_pipeline_returns_false_and_records_error(worker_env):

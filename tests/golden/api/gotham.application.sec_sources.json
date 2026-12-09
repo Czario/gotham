@@ -10,8 +10,11 @@
       "read_html_file": "(self, *args: 'Any', **kwargs: 'Any') -> 'Optional[str]'",
       "render_filing_dom_snapshot": "(self, html: 'str') -> 'dict[str, Any]'",
       "resolve_html_dir": "(self, *args: 'Any', **kwargs: 'Any') -> 'Any'",
+      "save_unverified_values": "(self) -> 'bool'",
       "sign_verifier": "(self, *args: 'Any', **kwargs: 'Any') -> 'Any'",
-      "verify_statement_bundle": "(self, bundle: 'Any', verifier: 'Any') -> 'dict[str, Any]'"
+      "unavailable_verifier": "(self, reason: 'str') -> 'Any'",
+      "untagged_statement_rows": "(self, html: 'str', tagged: 'list[tuple[str, str]]') -> 'list[dict[str, Any]]'",
+      "verify_statement_bundle": "(self, bundle: 'Any', verifier: 'Any', *, keep_unverified: 'bool | None' = None) -> 'dict[str, Any]'"
     }
   },
   "configure_sec_sources": {

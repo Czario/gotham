@@ -19,6 +19,7 @@ from gotham.application.guidance.extraction import (
     normalize_guidance_records as _normalize_guidance_records,
 )
 from gotham.application.runtime import Slot
+from gotham.harness.orchestration.background import BackgroundCancelledError
 from gotham.domain.periods.filing_period import (
     DetectedPeriod,
     build_detected_period,
@@ -203,6 +204,10 @@ def make_guidance_extract_node(
                 )
                 if isinstance(result, dict):
                     raw_records = result.get("guidance")
+            except BackgroundCancelledError:
+                # The filing run ended first and cancelled this pass on purpose.
+                error = "cancelled: the filing run ended first"
+                logger.debug("guidance: agent pass cancelled for %s", state.get("cik"))
             except Exception as exc:  # noqa: BLE001
                 error = f"{type(exc).__name__}: {exc}"
                 logger.warning(

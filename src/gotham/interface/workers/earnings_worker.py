@@ -39,7 +39,9 @@ from redis import Redis
 
 from gotham.harness.tools.sandbox import UnsafePathError, jailed_path
 from gotham.interface.composition import company_profile_kwargs
+from gotham.interface.workers.progress_text import elapsed_text
 from gotham.interface.workers.base import (
+    REQUEST_DELETED,
     add_queue_arguments,
     blocking_redis_client,
     consume,
@@ -96,9 +98,12 @@ def _update_load_request_status(
     payload: dict[str, Any],
     status: str,
     period_of_report: str | None = None,
-) -> None:
-    """Update StockLoadRequest.status (shared: ``workers.base``, D-69)."""
-    update_load_request_status(
+) -> bool | None:
+    """Update StockLoadRequest.status (shared: ``workers.base``, D-69).
+
+    False means the request was deleted (see ``update_load_request_status``).
+    """
+    return update_load_request_status(
         payload, status, period_of_report, mongo_client=create_mongo_client, log=logger
     )
 
@@ -169,7 +174,9 @@ def _process_payload(
 
     # ── 1. Validate message ───────────────────────────────────────────────
     if not ticker:
-        pub.publish("skip", "message missing ticker — cannot look up filing")
+        pub.publish(
+            "skip", "Skipped: the job has no ticker, so the filing cannot be found"
+        )
         pub.close()
         _cleanup_temporary_filing(payload)
         logger.warning("8-K message missing ticker — skipping")
@@ -182,7 +189,7 @@ def _process_payload(
 
     company = get_company_by_ticker(ticker)
     if company is None:
-        pub.publish("skip", f"ticker {ticker} not found in normalize_data — skipping")
+        pub.publish("skip", f"Skipped: no company data is stored for {ticker}")
         pub.close()
         _cleanup_temporary_filing(payload)
         logger.warning("8-K message for %s — company not in DB, skipping", ticker)
@@ -203,8 +210,8 @@ def _process_payload(
             # Never read a file outside the upload directory (KB-8). A bad id
             # cannot become valid, so the job is not retried.
             payload["last_error"] = f"invalid temporary_filing_id: {exc}"
-            pub.publish("skip", f"✗ {payload['last_error']}", kind="skip")
-            pub.close(summary="✗ invalid temporary_filing_id")
+            pub.publish("skip", "The uploaded file reference is not valid", kind="skip")
+            pub.close(summary="✗ Failed: the uploaded file could not be found")
             logger.error("8-K job for %s: %s", ticker, payload["last_error"])
             return False
 
@@ -293,9 +300,9 @@ def _process_payload(
                 accession = str(cands[0]["accession"])
                 pub.publish(
                     "progress",
-                    f"resolved {base_form} for FY{target_fy}"
+                    f"Found the {base_form} for FY{target_fy}"
                     + (f" Q{target_q}" if target_q else "")
-                    + f" → {accession}",
+                    + f": {accession}",
                 )
         except Exception as exc:  # noqa: BLE001
             logger.warning(
@@ -335,7 +342,7 @@ def _process_payload(
     # _build_8k_state already set status — honour skip/failed.
     if state.get("status") in ("skipped", "failed"):
         reason = state.get("error") or state.get("status")
-        pub.publish("skip", f"skipped — {reason}")
+        pub.publish("skip", f"Skipped: {reason}")
         pub.close()
         _cleanup_temporary_filing(payload)
         return True
@@ -344,18 +351,23 @@ def _process_payload(
     # (press-release HTML or PDF shareholder letter) and skipped the EDGAR
     # lookup inside _build_8k_state.  Publish an explicit event line so the
     # admin panel's live log shows WHY the URL differs from the EDGAR path.
+    # The first line of every run; the panel restarts the job's log on it
+    # when the job runs again (worker restart or retry).
+    pub.publish(
+        "start",
+        f"Loading the {source_form_type or '8-K'} filing for {company_name}",
+        kind="step_start",
+    )
     manual_url = payload.get("filing_url")
     if temporary_filing_id:
         pub.publish(
             "progress",
-            "[source]  uploaded IR PDF mounted locally — reading file directly "
-            "(no URL download)",
+            "Source: reading the uploaded investor-relations PDF",
         )
     elif manual_url:
         pub.publish(
             "progress",
-            "[source]  manual filing URL provided — extracting from it "
-            "directly (EDGAR lookup skipped)",
+            "Source: extracting from the filing URL provided (EDGAR lookup skipped)",
         )
 
     logger.info(
@@ -425,18 +437,18 @@ def _process_payload(
         # caller owns cleanup after terminal success/dead-letter handling.
 
     elapsed_s = perf_counter() - t0
-    elapsed_str = (
-        f"{elapsed_s:.1f}s"
-        if elapsed_s < 60
-        else f"{int(elapsed_s // 60)}m {elapsed_s % 60:.0f}s"
-    )
+    elapsed_str = elapsed_text(elapsed_s)
     status = final.get("status", "")
-    llm_tag = f"  ({llm_call_count[0]} LLM calls)" if llm_call_count[0] else ""
+    n_llm = llm_call_count[0]
+    llm_tag = f" ({n_llm} AI call{'' if n_llm == 1 else 's'})" if n_llm else ""
 
     # Period comes from the graph's canonical period-agent record.  Derive all
     # external status metadata from that record; never read a duplicate date
     # or period field from state.
-    from gotham.domain.earnings.period import require_detected_period
+    from gotham.domain.earnings.period import (
+        format_period_label,
+        require_detected_period,
+    )
 
     try:
         detected_period = require_detected_period(final)
@@ -451,14 +463,12 @@ def _process_payload(
             # second save/extraction is still pending.
             pub.publish(
                 "progress",
-                f"replaced {label} — existing data replaced "
-                f"(atomic write-first replace)",
+                f"Replaced the stored data for {label}",
             )
         else:
             pub.publish(
                 "progress",
-                f"{label} not saved — existing data preserved "
-                f"(replace deferred to a successful save)",
+                f"{label} was not saved: the stored data was kept",
             )
 
     if status == "saved":
@@ -468,9 +478,14 @@ def _process_payload(
             if detected_period is not None
             else ""
         )
-        year = str(detected_period.fiscal_year) if detected_period else "?"
+        period_name = (
+            format_period_label(detected_period)
+            if detected_period is not None
+            else "the latest period"
+        )
         summary = (
-            f"✓ {ticker}_{year}_latest saved  ({n} concepts){llm_tag}  {elapsed_str}"
+            f"✓ Saved {ticker} {period_name}: {n} line item{'' if n == 1 else 's'} "
+            f"in {elapsed_str}{llm_tag}"
         )
         log_path_str = str(getattr(getattr(pub, "_log_file", None), "path", "") or "")
         # Close the publisher now — the summary is the log file's final line.
@@ -559,7 +574,7 @@ def _process_payload(
 
     if status == "skipped":
         logger.info("8-K skipped for %s — %s", ticker, status)
-        pub.close(summary=f"skipped — {final.get('error') or status}")
+        pub.close(summary=f"Skipped: {final.get('error') or status}")
         return True
 
     payload["last_error"] = str(
@@ -572,7 +587,10 @@ def _process_payload(
         ticker,
     )
     pub.close(
-        summary=f"✗ {status} — {str(final.get('error') or 'pipeline failed')[:120]}  {elapsed_str}"
+        summary=(
+            f"✗ Failed after {elapsed_str}: "
+            f"{str(final.get('error') or f'the pipeline ended with status {status}')[:160]}"
+        )
     )
     return False
 
@@ -704,7 +722,24 @@ def main(argv: list[str] | None = None) -> None:
         # ── Process the filing ────────────────────────────────────────────────
         attempts = int(payload.get("attempts") or 0)
         success = False
-        _update_load_request_status(payload, "processing")
+        if _update_load_request_status(payload, "processing") is False:
+            # The request was deleted in the admin panel: the job is
+            # cancelled, so it is dropped instead of run (or run again after
+            # a worker restart).
+            logger.warning(
+                "Load request %s for %s was deleted; dropping its job",
+                payload.get("load_request_id"),
+                payload.get("ticker"),
+            )
+            jobs.ack(raw_message)
+            record_run(
+                payload,
+                pipeline="earnings",
+                outcome="rejected",
+                run_id=None,
+                error=REQUEST_DELETED,
+            )
+            return
         # OBS-3: one run id for this attempt's usage, transcripts and run record
         run_id, started = uuid.uuid4().hex, datetime.now(timezone.utc)
 

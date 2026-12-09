@@ -22,6 +22,10 @@ from gotham.interface.cli.earnings_ui import (
     NODE_LABELS as _NODE_LABELS,
     format_step_line as _format_step_line,
 )
+from gotham.interface.workers.progress_text import (
+    earnings_line_text,
+    earnings_node_text,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -48,9 +52,9 @@ def make_node_callback(
 ) -> Callable:
     """Return a node lifecycle callback compatible with ``set_node_callback``.
 
-    Fires ``step_start`` on node entry (mirroring the CLI's "▶ stage" line)
-    and ``step_end`` on node exit using the same ``_format_step_line`` output
-    as the CLI.  Any future CLI format changes apply here automatically.
+    Fires ``step_start`` on node entry and ``step_end`` on node exit, from
+    the same ``_format_step_line`` output as the CLI, reworded for the admin
+    panel (``progress_text``); the run log keeps the CLI wording.
 
     Signature mirrors what ``with_hooks`` passes::
 
@@ -68,7 +72,7 @@ def make_node_callback(
             stage = _NODE_LABELS.get(
                 node_name, node_name.replace("_node", "").replace("_", " ")
             )
-            pub.publish(node_name, f"► {stage}", kind="step_start")
+            pub.publish(node_name, earnings_node_text(node_name), kind="step_start")
             logger.info("[%s]  ► %s", ticker, stage)
             return
 
@@ -81,10 +85,11 @@ def make_node_callback(
         lines = msg.splitlines()
         for i, line in enumerate(lines):
             stripped = line.strip()
-            if stripped:
+            text = earnings_line_text(stripped) if stripped else None
+            if text:
                 # Only attach elapsed_ms to the last line (same as CLI duration display)
                 ms = elapsed_ms if i == len(lines) - 1 else None
-                pub.publish(node_name, stripped, ms, kind="step_end")
+                pub.publish(node_name, text, ms, kind="step_end")
                 logger.info("[%s]  %s", ticker, stripped)
 
     return _callback
@@ -127,7 +132,10 @@ def make_call_callback(
         # Per-call chatter is a transient status, not a log line (D-158).
         if is_chatter(stripped):
             kind = "status"
-        pub.publish("call", stripped, kind=kind)
+            text = stripped
+        else:
+            text = earnings_line_text(stripped) or stripped
+        pub.publish("call", text, kind=kind)
         logger.info("[%s]  %s", ticker, stripped)
 
     return _callback

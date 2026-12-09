@@ -14,6 +14,7 @@ The step cap is ``max_steps`` (default ``AGENT_MAX_STEPS``).
 
 from __future__ import annotations
 
+import contextvars
 import json
 import logging
 import re
@@ -102,7 +103,7 @@ def _summarize_tool_result(tool_name: str, result: Any, dur: float) -> str:
     """Generate a clean, single-line semantic summary of a tool execution."""
     dur_str = f"{dur:.2f}s" if dur < 1.0 else f"{dur:.1f}s"
     if isinstance(result, str):
-        if result.startswith("Tool error:"):
+        if result.startswith(("Tool error:", "Error:", "Invalid JSON")):
             return f"✗ {result[:100]} ({dur_str})"
         if tool_name == "query_hierarchy_diff":
             first_line = result.strip().split("\n")[0]
@@ -234,8 +235,12 @@ def run_agent_loop(
     finalize_validator: Callable[[dict[str, Any]], str | None] | None = None,
     role: str | None = None,
     granted_permissions: Collection[ToolPermission] | None = None,
+    task_label: str | None = None,
 ) -> dict[str, Any] | None:
     """Run the tool-calling agent loop.
+
+    *task_label* names this run in "still waiting" lines (e.g. "income
+    hierarchy" when several statements run at once); it defaults to *role*.
 
     Args:
         system_prompt: Full system prompt.
@@ -297,6 +302,7 @@ def run_agent_loop(
             after_tool_callback=after_tool_callback,
             finalize_validator=finalize_validator,
             granted_permissions=granted_permissions,
+            task_label=task_label or role or finalize_name,
         ),
         system_prompt=with_untrusted_rule(system_prompt, tools),  # SEC-1a
         initial_message=initial_message,
@@ -366,8 +372,10 @@ class FilingsLoopPolicy(LoopPolicy):
         after_tool_callback: Callable[[str, dict[str, Any], Any], Any] | None,
         finalize_validator: Callable[[dict[str, Any]], str | None] | None,
         granted_permissions: Collection[ToolPermission] | None = None,
+        task_label: str = "agent",
     ) -> None:
         self.granted_permissions = granted_permissions  # SEC-6a
+        self.task_label = task_label
         self.ticker = ticker
         self.max_retries = max_retries
         self.finalize_name = finalize_name
@@ -388,6 +396,46 @@ class FilingsLoopPolicy(LoopPolicy):
     def finalize_tool(self) -> Any:
         return _build_finalize_tool(self.finalize_name, self.finalize_description)
 
+    @contextmanager
+    def _waiting_log(self, step: int, provider: str) -> Iterator[None]:
+        """Say so every few seconds while one LLM call is still open.
+
+        A stalled request used to leave no line at all for minutes (D-165).
+        """
+        every = float(getattr(_settings(), "LLM_WAIT_LOG_SECONDS", 30.0) or 0)
+        if every <= 0:
+            yield
+            return
+        done = threading.Event()
+
+        def _watch() -> None:
+            waited = 0.0
+            while not done.wait(every):
+                waited += every
+                logger.warning(
+                    "Agent step %d for %s (%s): still waiting on %s after %.0fs",
+                    step,
+                    self.ticker,
+                    self.task_label,
+                    provider,
+                    waited,
+                )
+                report_call(
+                    f"  [wait]  {self.ticker} {self.task_label}: "
+                    f"still waiting on {provider} ({waited:.0f}s)"
+                )
+
+        # The output callbacks are context-local: run the watcher in ours.
+        ctx = contextvars.copy_context()
+        watcher = threading.Thread(
+            target=ctx.run, args=(_watch,), name="llm-wait-log", daemon=True
+        )
+        watcher.start()
+        try:
+            yield
+        finally:
+            done.set()
+
     def bind_tools(self, chat_llm: Any, all_tools: list[Any]) -> Any:
         bound = chat_llm.bind_tools(all_tools)
         self.registry = ToolRegistry(all_tools, self.granted_permissions)
@@ -402,7 +450,8 @@ class FilingsLoopPolicy(LoopPolicy):
         _emit(self.on_event, {"event": "llm_step", "step": step, "provider": provider})
         try:
             _t0 = time.perf_counter()
-            response = bound_llm.invoke(messages)
+            with self._waiting_log(step, provider_str):
+                response = bound_llm.invoke(messages)
             self.elapsed = time.perf_counter() - _t0
         except Exception as exc:
             # Preserve the provider's exact status/body for the operator.
@@ -449,6 +498,31 @@ class FilingsLoopPolicy(LoopPolicy):
         ):
             return text
         return frame_untrusted(text, source=tool_name)
+
+    def invalid_tool_calls(self, response: Any) -> list[dict]:
+        """Calls whose arguments the provider could not parse.
+
+        They stay in the model's message, so each must get a reply: DeepSeek
+        and OpenAI reject the next request when any tool call has none.
+        """
+        return list(getattr(response, "invalid_tool_calls", None) or [])
+
+    def invalid_call_reply(self, state: LoopState, call: dict) -> str:
+        err = call.get("error") or "Invalid tool call arguments"
+        tool_name = call.get("name") or "unknown"
+        self.step_had_non_resolving = True
+        logger.warning(
+            "Agent step %d for %s → invalid tool call: %s: %s",
+            state.step,
+            self.ticker,
+            tool_name,
+            err,
+        )
+        report_call(f"  [tool]  ✗ invalid call to {tool_name}: {str(err)[:100]}")
+        return (
+            f"Error: Invalid arguments for tool {tool_name}: {err}. "
+            "Send the arguments as valid JSON and call the tool again."
+        )
 
     def run_tool_call(self, state: LoopState, call: dict) -> str:
         step, ticker, finalize_name = state.step, self.ticker, self.finalize_name

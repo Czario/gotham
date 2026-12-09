@@ -4,6 +4,7 @@ SEC data extractor that extracts period information from SEC API with fiscal yea
 This module extracts period information from SEC API and calculates fiscal year and quarter.
 """
 
+from gotham.domain.forms import is_quarterly_form
 from datetime import datetime
 from typing import Dict
 from gotham.domain.periods.fiscal import FiscalYearCalculator, is_annual_form
@@ -52,7 +53,7 @@ def extract_period_info_from_sec_api(filing_info: Dict, company_info: Dict) -> D
     # Determine period type based on form (no calculation, just mapping)
     if is_annual_form(form_type):
         period_type = "annual"
-    elif form_type == "10-Q":
+    elif is_quarterly_form(form_type):
         period_type = "quarterly"
     else:
         # Default to quarterly for unknown forms to satisfy database schema
@@ -112,7 +113,7 @@ def extract_period_info_from_sec_api(filing_info: Dict, company_info: Dict) -> D
                 logger.debug(
                     f"Calculated fiscal year {fiscal_year} for annual report ({form_type})"
                 )
-            elif form_type == "10-Q":
+            elif is_quarterly_form(form_type):
                 if quarter is None:
                     quarter = calculated_quarter
                 logger.debug(

@@ -70,8 +70,8 @@ def test_xbrl_worker_progress_manager_forwards_to_redis():
     pm.status("")
     pm.error(" ")
     assert [a for a, _ in sent] == [
-        ("step", "► loading"),
-        ("info", "done"),
-        ("error", "boom"),
+        ("step", "Loading"),
+        ("info", "Done"),
+        ("error", "Boom"),
     ]
     assert [k["kind"] for _, k in sent] == ["step_start", "step_end", "call"]

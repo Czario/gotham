@@ -63,15 +63,19 @@ there. The hard rules:
 
 ### Product rules (all code)
 
-- **The SEC verification gate is mandatory for XBRL values.** A new XBRL statement value is
-  written only if it has a matching visible inline-XBRL fact
-  (`src/gotham/infrastructure/verification/sec_html_gate.py`). Never bypass or weaken this gate, including for
-  derived Q4 values, deaccumulated values and companyfacts gap fills. The earnings extractor
-  does not use this gate. Don't add it there without a decision in
-  `docs/refactor/decisions.md`.
+- **Every statement value is checked by the SEC verification gate, and saved either way
+  (D-170).** The gate (`src/gotham/infrastructure/verification/sec_html_gate.py`) matches
+  each value to a visible inline-XBRL fact or HTML table cell. A verified value carries
+  `sec_html_sign`; a value the gate cannot verify (no matching cell, no inline XBRL, no
+  usable HTML) is still saved, marked `sec_verification: {status: "unverified", reason}`.
+  Never drop that mark or present an unverified value as verified, including for derived
+  Q4 values, deaccumulated values and companyfacts gap fills (a derived value with an
+  unverified input says so in its `derived` record). `SAVE_UNVERIFIED_VALUES=0` restores
+  withholding. The earnings extractor does not use this gate. Don't add it there without a
+  decision in `docs/refactor/decisions.md`.
 - **Writes are non-destructive by default.** `--upsert` only updates or fills values.
-  `--replace` is the only hard replace, and it runs only after every incoming value passes
-  verification. Keep this behavior.
+  `--replace` is the only hard replace; it never runs while a value is withheld, or while
+  a Q2/Q3 quarterly cash flow could not be rebuilt after the delete. Keep this behavior.
 - **Secrets** live in `.env` (template: `env.example`). Never commit `.env` or credentials.
 - **Tests stay offline by default.** Anything that needs network, Mongo or Redis is marked
   with `requires_network` or `requires_database` (see `pytest.ini`).

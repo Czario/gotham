@@ -2703,7 +2703,8 @@ API `basis` value and the four apps use "revised". `restatement_type` became
 text and XBRL names keep "restate". Stored data is migrated with
 `interface/scripts/normalization/rename_restated_fields.py`.
 
-**D-150. Every revision keeps a reason** (owner). A normal load ends with
+**D-150. Every revision keeps a reason** (owner). (The after-load pass is
+replaced by D-162.) A normal load ends with
 the revised-value pass per company, since a newest-first load sees no stored
 prior year for comparatives; `--no-revised`, `--latest`, one fiscal year or
 quarter, `--dry-run` and `--guidance-only` skip it. A derived Q4 takes the
@@ -2808,3 +2809,335 @@ the guidance step already logs it in one warning line. A filter on ADK's
 runner logger (`harness/loop/agent.py`) drops that record when the
 exception chain holds a `BackgroundCancelledError`; other root-node failures
 still log in full.
+
+**D-162. Filings load oldest first; no revised-value pass after a load**
+(owner). A full load used to go newest year first, so a later filing's
+comparative columns found no stored earlier year, and each load ended with a
+pass that re-read every filing to record revisions (D-150): about 4-5 minutes
+for 25 filings, even when every filing was already stored.
+`_sort_filings_oldest_first` now orders fiscal years ascending (Q1, Q2, Q3,
+then the annual filing within a year, unchanged), so the load records
+revisions as it goes and persist recalculates Q4 for each revised year. The
+pass is removed from the CLI, mixed-form loads and the XBRL worker;
+`--fill-revised` still re-checks a stored company and `--no-revised` still
+turns revision recording off. Checked on PLTR filings 2022-2024 in scratch
+databases: newest first plus the pass recorded 26 revisions, oldest first
+alone 28, with 23 identical. Oldest first missed three FY2023 Q1-Q3 quarterly
+values it had stored as calculated (comparative columns do not revise a
+calculated value) and found two "rest of world" revenue reclassifications
+the pass missed. It also recorded three false ProfitLoss revisions where the
+filing agent had stored two different net-income lines under one concept, a
+concept-choice error that is not specific to the load order.
+
+**D-163. The filings agent loop answers invalid tool calls** (owner). When
+the model sends a tool call whose arguments do not parse, the provider client
+keeps it in `invalid_tool_calls`, and it still goes back to the provider in
+the model's message. The earnings loop replied to such calls with an error;
+the filings loop (hierarchy, mapping and review agents) did not, so a turn
+mixing valid and invalid calls left one call without a tool message, and
+DeepSeek rejected the next request with 400 "insufficient tool messages
+following tool_calls message" (PLTR cash flow hierarchy, 2026-12-09; the step
+fell back). `FilingsLoopPolicy` now replies to each invalid call with the
+parse error, counts it as a non-resolving step, and the model can call the
+tool again. This replaces the pinned behaviour that treated an invalid call
+as a plain text turn.
+
+**D-164. Agents are not asked to fix what they may not change** (owner).
+Three PLTR `--replace` runs (2026-12-09) ended an agent with no result:
+- Hierarchy: the structural lint reported defects of the stored tree (PLTR
+  income roots repeat order keys; a stored header sits at `004.004`). Stored
+  rows are ground truth the agent may not redefine, so it spent every step on
+  them. The lint now drops findings the stored tree already has on its own
+  (computed once by materialising the stored tree with no proposal); findings
+  the proposal adds are still reported.
+- Revenue/cost breakdowns: the model named the revenue line by its tag, which
+  `submit_breakdown_rows` rejected; it now also accepts the revenue or cost
+  line's own tag. A rejected call ("Error: ...") is now shown as failed (✗).
+- The same agent started on filings with no cost breakdown: any table with a
+  "Cost of revenue" row, or (in the Chromium render) an MD&A section heading
+  such as "Cost of Revenue and Gross Profit", counted as a candidate. A cost
+  candidate now needs a "Total cost of ..." row or a title of the form "Cost
+  of ... by ..." / "Gross margin by ...". Checked on all 26 PLTR filings
+  (none) and AAPL/ADBE (their cost-of-sales splits still found).
+The node now logs why it starts and which table ids matched.
+
+**D-165. A stalled LLM request is bounded and visible** (owner). The income
+hierarchy agent waited minutes on one DeepSeek request with no log line: the
+provider timeout was 240 s and `.env` allowed 3 retries (up to 16 minutes).
+Filing-agent requests now time out at `FILINGS_LLM_REQUEST_TIMEOUT` (120 s;
+a shorter provider timeout still wins, an explicit per-call timeout is kept;
+earnings are unchanged), and `.env` sets `LLM_CHAT_MAX_RETRIES=1`, so a stall
+costs at most 4 minutes. Across 4,125 logged filing-agent calls the median
+was 1.6 s, p99 37 s and the slowest 107 s. While a call is open the loop logs
+`[wait]  PLTR income hierarchy: still waiting on deepseek (30s)` every
+`LLM_WAIT_LOG_SECONDS` (30); `run_agent_loop(task_label=...)` names the run.
+The CLI's live bars now show whole step names, the filing's period, how long
+the step has run and each statement's own state (the hierarchy step works on
+up to three at once), and agent chatter no longer replaces the company line.
+
+**D-166. Filings with no inline XBRL are skipped before the agents; hierarchy
+merges are remembered** (owner; made in another agent session, documented
+here). PLTR's first three filings (`0001193125-20-292177` FY2020 Q3,
+`0001193125-21-060650` FY2020 10-K, `0001193125-21-159222` FY2021 Q1) carry
+XBRL only in a separate `.xml`; their HTML has no `<ix:nonFraction>` fact,
+so the save gate withheld every value, after about 2 minutes and 14 LLM calls.
+- `normalize_bundle` now skips a filing whose values all carry an XBRL
+  `fact_id` when its HTML has no inline-XBRL fact ("not verifiable: no inline
+  XBRL"); the gate's rule is unchanged. Values without a fact id (recovered
+  from HTML) still take the strict rendered-cell path (D-133). Verifying
+  these filings by table cell instead was considered and not taken: it would
+  change the AGENTS.md product rule.
+- `propose_hierarchy` takes `[]` for an omitted `rows_json` or `dims_json`
+  (a one-sided call failed validation and cost a turn).
+- The completeness check maps a breakdown's parent through the agent's merges
+  and stored aliases: after `…IncludingAssessedTax` merged into
+  `…ExcludingAssessedTax`, Government/Commercial were reported missing on
+  every retry.
+- A merged incoming tag is stored as an alias of the surviving concept, and
+  the fast path maps breakdown parents through stored aliases, so a later
+  filing using the old tag needs no agent call for the same decision.
+
+**D-167. A failed XBRL download fails the filing; only a filing with no XBRL
+is read from its HTML** (owner). `process_filing` returned `None` for five
+different reasons and the CLI then ran the HTML extraction agent (about 55 s)
+for all of them, so a download error (PLTR FY2021 Q2, TLS) became LLM-read
+values without fact ids that then failed the save gate.
+`EnhancedFinancialStatementProcessor.last_outcome` now says why ("no_xbrl",
+"xbrl_unreachable", "xbrl_load_failed", "no_statements", "error"); the HTML
+agent runs only for "no_xbrl", and any other outcome fails the filing with
+that reason in the log and the step line. The parser already retries a load
+with an I/O error (TLS, 503, timeouts). Arelle's certificate check (macOS
+keychain via truststore, plus certifi) is unchanged: the TLS failure did not
+reproduce (sec.gov answered through both), so the trust store was not
+replaced on a guess.
+
+**D-168. `custom:` members and line items are not grouping headers** (owner).
+`custom:` names two kinds of concept: grouping headers the agents create
+(always `custom:…Segmentation`, from `build_parent_specific_segmentation_header`)
+and real items with no standard tag (`custom:…Member` from HTML breakdown
+recovery, line items from HTML extraction). The code treated every `custom:`
+name as a header:
+- materialise moved `custom:FranceMember` from the dims into the header rows,
+  and finalize then reported it missing on every retry (PLTR FY2021 Q2);
+- `propose_hierarchy` renamed a `custom:` line item under a parent into a
+  `…Segmentation` header (e.g. `custom:ChangeInFairValueOfWarrants`);
+- after the agent, a `custom:` line item was looked up only as a header by
+  (concept, parent), never by name.
+Now a dims entry is a header only when abstract or a `custom:` name that does
+not end in `Member`; a `custom:` concept the filing reports a value for (and
+not named `…Segmentation`) keeps its name and is resolved by name like any
+line. Other `custom:` checks are unchanged.
+
+**D-169. An inline fact without an `id` is verified by concept and context** (owner).
+The persist gate matched each value to its inline-XBRL fact by `id` only. The
+inline-XBRL standard requires an `id` only on a fact something points to, so
+some filers leave most facts without one: PLTR's FY2021 Q2 10-Q tags 780 values
+but gives 38 an id (2022 on: 751 of 751). Those values fell to the strict
+rendered-cell path (D-133), which rejects a number shown in more than one table,
+so 61–64% were withheld and `--replace` refused to write.
+Now `SecHtmlSignVerifier` gives each id-less `ix:nonFraction` a stable
+generated id (`gotham-noid-N`, document order) before parsing and rendering,
+and indexes facts by (concept, contextRef). An item with no `fact_id` but a
+`context_id` that names such a fact goes through `verify_by_identity`: every
+candidate fact runs the full `verify` checks (single fact, period and
+dimensions, not hidden, own visible table cell, same magnitude, sign from the
+cell). It is verified when at least one passes and all that pass show the same
+signed value; otherwise it is withheld. The stored `sec_html_sign` records
+`matched_by: concept_context`. Items with no matching fact keep the D-133 path.
+The product rule is unchanged: a value is still written only with a matching
+visible inline-XBRL fact; only the lookup key differs.
+A deliberate skip of a `--url` filing now prints "skipped" and exits 0.
+
+**D-170. Values the gate cannot verify are saved, marked unverified** (owner).
+The owner's rule: verifying is good, but a value is never left unsaved only
+because it could not be verified. Before, a value with no matching visible
+inline-XBRL fact or table cell was withheld, a filing without inline XBRL was
+skipped in normalize (D-166), and a filing whose HTML could not be checked was
+refused.
+Now (`SAVE_UNVERIFIED_VALUES=1`, the default):
+- the gate still runs on every value. A verified value is stored as before,
+  with `sec_html_sign` and the sign from the filing cell;
+- a value that fails is kept and stored with
+  `sec_verification: {status: "unverified", reason, [instant], [ytd], [sign_from]}`.
+  An XBRL value with a negated presentation label takes the opposite sign, as
+  the filing would show it (`sign_from: xbrl_negated_label`). Segments,
+  comparative periods (including year-to-date derived quarters) and calculated
+  subtotals are kept the same way;
+- when the HTML cannot be checked at all, `UnavailableHtmlVerifier` fails each
+  check with that reason, so every value is saved unverified;
+- normalize no longer skips a filing without inline XBRL;
+- derivations (Q4, de-accumulated quarters, cash-flow lines) accept an
+  unverified input as evidence `{"unverified": true}`. The derived value is
+  written and `derivation_is_unverified` tells it apart. A stored value with
+  neither evidence nor the mark (older rows) is still not used;
+- `--replace` is refused only while a value is withheld or the Q2/Q3 cash flow
+  quarter cannot be rebuilt; unverified values do not block it.
+`SAVE_UNVERIFIED_VALUES=0` restores withholding (tests of the strict gate set
+it). AGENTS.md's product rule is changed to match.
+
+**D-171. Untagged statement rows with a value are saved as `custom:<Label>`;
+rows without a value are not written** (owner).
+The owner's rule: a row is written to the database only when it has a value
+(read from the filing or calculated); the one exception is a grouping header.
+- `domain/statements/valued_rows.rows_to_write` runs at the start of
+  `persist_statement_bundle`. It keeps a row with a value (its own, a
+  breakdown's or a comparative period's), a `custom:` grouping header, and
+  every parent of a kept row; any other row gets no concept and no value.
+- SEC rules require every number on the face of a statement to be tagged, but
+  filers sometimes leave a line untagged, so the XBRL extraction never sees it.
+  `infrastructure/xbrl/untagged_rows.find_untagged_statement_rows` reads the
+  filing's inline-XBRL HTML: the statement table is the one holding most of
+  the statement's own facts, the current-period column and context are where
+  those facts sit, and the scale is that of the nearest tagged cell. A row is
+  returned only when that column holds a number.
+- normalize adds each such row as a line item `custom:<Label>` (PascalCase
+  label), `source: html_untagged_row`, with the column's context, placed after
+  the tagged row above it. Left out: a row already in the statement (same name
+  or label, or a calculated line with the same value), and Q2/Q3 10-Q cash
+  flow rows (year-to-date; the quarter is only split from tagged values).
+- The SEC gate checks these rows like other untagged values (rendered table
+  cell); under D-170 one that does not match is saved unverified.
+The `custom:` prefix stays: a rewound change that renamed it to `system:` was
+reversed, file by file, against the compiled originals.
+
+**D-172. Where a filing's numbers come from is said in the CLI and worker logs**
+(owner). A filing without XBRL, read from its HTML, or with values saved
+unverified, used to pass with no clear line: the HTML fallback and the
+no-inline-XBRL case were silent, and the worker log (root at WARNING) showed
+none of the pipeline's INFO lines.
+`harness.tracing.hooks.report_source` logs on the `filing.source` logger.
+The xbrl worker raises that logger to INFO; the CLI prints it on the console
+as a `[source]` line, marked ⚠ when it is a warning or error
+(`cli_setup.show_source_lines`; in `--verbose` the logger's own console
+output shows it), and the run log keeps it. One line per case, each starting with the accession:
+- XBRL found: statements and line counts read from SEC's tagged data (INFO);
+- no XBRL on EDGAR: the HTML is read with the extraction agent (WARNING),
+  then what it read, or that nothing was found and the filing is not saved
+  (ERROR);
+- XBRL failed to load: why, that the HTML is not used, and that a rerun
+  retries (ERROR);
+- the filing page has no inline XBRL: values cannot be matched to tagged cells
+  and are saved unverified when they do not match (WARNING), or skipped with
+  `SAVE_UNVERIFIED_VALUES=0`;
+- untagged rows added from the HTML, with their `custom:` names (WARNING);
+- no usable HTML to check against: every value saved unverified (WARNING);
+- after the check: N verified, N saved unverified, N withheld (WARNING when
+  any value is not verified, else INFO).
+
+**D-173. The end-of-run report shows only its summary table in the CLI and the
+worker log** (owner). The per-concept and per-guidance lists (newly inserted,
+upserted, deleted) were printed after every run and filled the console and
+worker log. `format_run_report_text(details=False)` stops after the stage
+table; `print_run_report` (CLI) and the xbrl worker's run log use it. The full
+report, lists included, is still saved in `gotham_run_reports`.
+
+## D-174 — Unfinished hierarchy agent never rewrites the stored tree
+
+A fresh PLTR load broke the income tree on the third filing: the agent merged
+`…IncludingAssessedTax` into `…ExcludingAssessedTax`, then looped on
+`remove_row`/`move_row` of the segmentation headers and ended with "no result
+produced". The step still used its half-applied preview, so members got
+`017.*` paths, persist inserted duplicates at "Default placement" and the
+stale copies stayed.
+
+- If the agent does not finish and a tree is stored, the preview is discarded.
+  The stored tree is used with the agent's recorded renames applied
+  (`keep_tag=incoming`), so the promotion renames the root and nothing is
+  duplicated. Logged as an error and shown as `[hierarchy] ! … keeping the stored tree`.
+- The safety-net placement of a new dimension member skips paths already
+  stored under that header (it counted only this filing's members, so a new
+  member reused a stored path).
+
+## D-175 — Net income measures are never merged by the hierarchy agent
+
+PLTR data check: in the annual tree the agent merged `NetIncomeLoss`
+(attributable to the company) into `ProfitLoss` (consolidated, includes
+non-controlling interest). Annual net income then showed the consolidated
+figure (FY2023: 217,375 incl. NCI 7,550), and the Q4 values, which are annual
+minus nine months, had no `NetIncomeLoss` for 2023-2025.
+
+`decide_mapping` now rejects a merge between any two of `NetIncomeLoss`,
+`ProfitLoss`, `NetIncomeLossAvailableToCommonStockholders*`,
+`NetIncomeLossAttributableToNoncontrollingInterest` and
+`IncomeLossFromContinuingOperations`, like the existing guard for total costs
+vs operating expenses.
+
+D-175 addendum: the agent guard alone was not enough. `find_existing` has a
+last-resort same-label match, and PLTR labels both `NetIncomeLoss` and
+`ProfitLoss` "Net loss", so the repository folded `ProfitLoss` into the
+`NetIncomeLoss` row (alias) on the FY2022 10-K. The check now lives in
+`domain/concepts/canonical.are_distinct_net_income` and is used by
+`decide_mapping` and by the label fallback in `find_existing`.
+
+## D-176 — An amendment with no financial statements is skipped, not failed
+
+Amendments are selected with their form (10-K -> 10-K/A, 10-Q -> 10-Q/A,
+20-F -> 20-F/A). TSLA's 10-K/A filings are Part III only; the XBRL loads but has
+no statements, which was reported as "failed". A `/A` filing with outcome
+`no_statements` is now a skip: `[source] amendment has no financial statements
+... nothing to save`, `[result] skipped`, exit 0. Originals with no statements
+still fail.
+
+## D-177 — A 10-Q/A is a quarterly report
+
+Testing amendment loading with Chevron's 10-Q/A (0000093410-22-000028) stored
+all its concepts and values in the annual collections: the routing and period
+code compared the form type to exactly "10-Q". `domain/forms.is_quarterly_form`
+(10-Q or 10-Q/A) now replaces those exact checks in repository routing,
+period and duration rules, XBRL period selection, filing-period type and the
+cash-flow helpers (27 sites). The same filing now lands in the quarterly
+collections (119 concepts, 137 values).
+
+Deliberately unchanged: `cumulative_cashflow_quarter` still treats only a plain
+10-Q as year-to-date (pinned by `test_year_to_date_values`). Not changed in
+this step: the CLI existence/skip checks in `scraper_existing.py` and
+`scraper_fiscal.py`, which still compare to "10-Q".
+
+D-177 addendum: the CLI period checks use the same helper. The period label,
+the "already stored" lookup, the reload delete filter and the `--fiscal-quarter`
+selection now treat a 10-Q/A like a 10-Q; before, a 10-Q/A reload filter had no
+quarter and would have deleted the whole fiscal year. Tested with Chevron's
+10-Q/A (quarterly collections) and ADM's restating 10-K/A (0000007084-24-000051,
+loaded after its original; annual FY2023 replaced, no duplicates). AMD's and
+Disney's 10-K/As carry no statements (MD&A fix, cover page) and are skipped.
+Left as exact "10-Q": the prior-quarter lookups in `scraper_fiscal.py`.
+
+## D-178 — `--fill-revised` and `--profile-only` from the admin UI
+
+The admin "Manual trigger" form (10-K / 10-Q / 20-F forms only) has two
+"Run only" options, one at a time, each replacing the normal load. The API takes
+`fill_revised` / `profile_only` (refused for 8-K/6-K and when both are set);
+they travel in the queue message. The XBRL worker runs them without loading any
+filing: `profile_only` calls `refresh_company_profile` (mode from the payload,
+default/upsert/replace), `fill_revised` calls
+`backfill_revised_values_for_company`, the same functions the CLI modes use.
+
+## D-179 — `--fill-revised` reads every filing the way the normal load does
+
+The revised-values pass used to skip a filing with no inline-XBRL cells and
+read statements from SEC's XBRL only. It now (1) extracts statements with the
+normal load's `_extract_statements` (SEC XBRL, and the HTML agent when EDGAR has
+no XBRL), (2) builds the sign verifier from any filing HTML, so a plain-HTML
+filing is checked against its tables, and (3) compares unverified, as the normal
+load does (D-170), when its tables cannot be matched. A filing whose HTML could
+not be downloaded is skipped (EDGAR always serves one, so a rerun retries it). A filing with inline cells
+whose sign check rejects it is still skipped. The progress line names the step
+(checking, downloading, verifying, reading, comparing, Q4 recalculation), and
+the worker summary lists the revised fiscal years like the CLI.
+
+## D-180 — the filing HTML is downloaded, never assumed local
+
+EDGAR always serves a filing's `.htm`, and a worker usually has no local copy. The
+normal load now downloads the page when it is not on disk (CLI route,
+`scraper_agent_write.py`); the persist step no longer saves values unverified when
+there is no page: the filing fails with "the filing HTML could not be downloaded -
+run again to retry" and nothing is saved. A page that is there but cannot be
+checked (scripts, stylesheets) is still saved unverified (D-170).
+`--fill-revised` does the same (D-179) and now logs a failed download as a warning.
+
+### D-180 addendum — fetched up front for every filing
+
+`_ensure_filing_html` (`scraper_statements.py`) finds the filing page or downloads
+it, and `_extract_statements` calls it first for every filing, so each later step
+(the agents' table tools, the sign check, persist) finds the page on disk. The HTML
+agent route and the agent-write step use the same helper.

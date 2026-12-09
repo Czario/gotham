@@ -64,6 +64,8 @@ class FilingAgentState(TypedDict):
     # write — used by the scraper to defer the --reload delete until the agent
     # has actually decided to write (so a skip can never delete existing data).
     pre_write_hook: NotRequired[Optional[Any]]
+    #: a destructive replace keeps the earlier quarters a Q2/Q3 cash flow is derived from
+    year_to_date_inputs_kept: NotRequired[bool]
     # Optional callable invoked by the persist node immediately after bundles
     # are written (before guidance extraction) — used to immediately deaccumulate
     # quarterly cash-flow statements into 3-month values.

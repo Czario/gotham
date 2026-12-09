@@ -570,3 +570,189 @@ def test_filing_graph_contains_revenue_cost_breakdowns_node():
     dummy = MagicMock()
     graph = build_filing_graph(dummy)
     assert "revenue_cost_breakdowns" in set(graph.get_graph().nodes)
+
+
+def test_breakdown_parent_role_may_be_the_line_items_tag():
+    """PLTR: the model named the revenue line by its tag, the tool rejected
+    it, and its step budget ran out before it retried; nothing was recovered."""
+    stored = [
+        {
+            "concept": "aapl:ServicesMember",
+            "label": "Services",
+            "parent_concept": "us-gaap:Revenues",
+            "path": "001.001.002",
+            "dimension_concept": True,
+        },
+        {
+            "concept": "aapl:ProductsMember",
+            "label": "Products",
+            "parent_concept": "us-gaap:CostOfRevenue",
+            "path": "002.001.001",
+            "dimension_concept": True,
+        },
+    ]
+    repo = MagicMock()
+    repo.collection.find.return_value = stored
+    norm_service = MagicMock()
+    norm_service._get_concept_repo_by_form_type.return_value = repo
+    bundle = _income_bundle(rev_dims=[], cost_dims=[])
+    rev_tag = str(bundle.concepts[0]["concept"])
+    cost_tag = str(bundle.concepts[1]["concept"])
+    html = """
+    <html><body>
+      <h3>Disaggregation of Revenue</h3>
+      <table><tr><td>Services</td><td>40</td></tr></table>
+      <h3>Cost of Sales by Category</h3>
+      <table><tr><td>Products</td><td>45</td></tr></table>
+    </body></html>
+    """
+
+    def submit(tag, member, label, value, call_id):
+        return {
+            "name": "submit_breakdown_rows",
+            "args": {
+                "parent_role": tag,
+                "segment_type": "product_service",
+                "unit_multiplier": 1_000_000.0,
+                "rows_json": json.dumps(
+                    [{"member": member, "label": label, "value": value}]
+                ),
+            },
+            "id": call_id,
+        }
+
+    llm = _StubBreakdownLLM(
+        [
+            submit(rev_tag, "aapl:ServicesMember", "Services", 40, "r1"),
+            submit(cost_tag, "aapl:ProductsMember", "Products", 45, "r2"),
+        ]
+    )
+    node = make_revenue_cost_breakdown_node(norm_service, chat_llm=llm)
+    out = node(
+        {
+            "cik": "0000320193",
+            "ticker": "AAPL",
+            "form_type": "10-Q",
+            "html_text": html,
+            "bundles": [bundle],
+        }
+    )
+    assert len(out["recovered_breakdowns"]) == 2
+    assert bundle.concepts[0]["dimensional_facts"][0]["value"] == 40_000_000.0
+    assert bundle.concepts[1]["dimensional_facts"][0]["value"] == 45_000_000.0
+
+
+def test_a_lone_cost_of_revenue_row_is_not_a_breakdown_table():
+    """PLTR's statements list one 'Cost of revenue' line; that started the
+    agent on a filing with no cost breakdown and it ran out of steps."""
+    from gotham.application.filings.agents.breakdowns.agent import (
+        _find_candidate_html_tables,
+    )
+
+    lone = """<html><body><table>
+      <tr><td></td><td>Three Months Ended</td></tr>
+      <tr><td>Revenue</td><td>289,366</td></tr>
+      <tr><td>Cost of revenue</td><td>94,385</td></tr>
+      <tr><td>Gross profit</td><td>194,981</td></tr>
+    </table></body></html>"""
+    assert _find_candidate_html_tables(lone)[1] == []
+
+    # MD&A section headings name the line, not a split.
+    for heading in ("Cost of Revenue and Gross Profit", "Cost of revenue"):
+        mdna = lone.replace("<table>", f"<h3>{heading}</h3><table>")
+        assert _find_candidate_html_tables(mdna)[1] == [], heading
+    titled = lone.replace("<table>", "<h3>Cost of Sales by Category</h3><table>")
+    assert len(_find_candidate_html_tables(titled)[1]) == 1
+
+    split = """<html><body><table>
+      <tr><td></td><td>Three Months Ended</td></tr>
+      <tr><td>Cost of sales:</td><td></td></tr>
+      <tr><td>Products</td><td>45</td></tr>
+      <tr><td>Services</td><td>15</td></tr>
+      <tr><td>Total cost of sales</td><td>60</td></tr>
+    </table></body></html>"""
+    assert len(_find_candidate_html_tables(split)[1]) == 1
+
+
+def test_breakdown_node_skips_llm_when_missing_stored_member_is_absent_from_html():
+    """When XBRL already extracted >= 2 revenue breakdowns and a historically
+    stored member (e.g. France) does not appear anywhere in the candidate
+    revenue HTML tables, do not fire the breakdown LLM loop."""
+    stored_dims = [
+        {
+            "concept": "country:US",
+            "label": "United States",
+            "parent_concept": "us-gaap:Revenues",
+            "path": "001.001.001",
+            "dimension_concept": True,
+        },
+        {
+            "concept": "country:GB",
+            "label": "United Kingdom",
+            "parent_concept": "us-gaap:Revenues",
+            "path": "001.001.002",
+            "dimension_concept": True,
+        },
+        {
+            "concept": "country:FR",
+            "label": "France",
+            "parent_concept": "us-gaap:Revenues",
+            "path": "001.001.003",
+            "dimension_concept": True,
+        },
+    ]
+    repo = MagicMock()
+    repo.collection.find.return_value = stored_dims
+    norm_service = MagicMock()
+    norm_service._get_concept_repo_by_form_type.return_value = repo
+
+    rev_dims = [
+        {
+            "value": 60_000_000.0,
+            "dimensions": {"StatementGeographicalAxis": "US"},
+            "dimension_details": {
+                "StatementGeographicalAxis": {
+                    "member_qname": "country:US",
+                    "member_label": "United States",
+                }
+            },
+        },
+        {
+            "value": 40_000_000.0,
+            "dimensions": {"StatementGeographicalAxis": "GB"},
+            "dimension_details": {
+                "StatementGeographicalAxis": {
+                    "member_qname": "country:GB",
+                    "member_label": "United Kingdom",
+                }
+            },
+        },
+    ]
+    bundle = _income_bundle(rev_dims=rev_dims, cost_dims=[])
+    html = """<html><body>
+      <h3>Disaggregation of Revenue by Geographic Region</h3>
+      <table>
+        <tr><td></td><td>Three Months Ended</td></tr>
+        <tr><td>United States</td><td>60,000</td></tr>
+        <tr><td>United Kingdom</td><td>40,000</td></tr>
+        <tr><td>Total revenue</td><td>100,000</td></tr>
+      </table>
+    </body></html>"""
+
+    class _NeverCalledLLM:
+        def bind_tools(self, _tools):
+            raise AssertionError(
+                "breakdown LLM should not run when France is absent from HTML"
+            )
+
+    node = make_revenue_cost_breakdown_node(norm_service, chat_llm=_NeverCalledLLM())
+    out = node(
+        {
+            "cik": "0001321655",
+            "ticker": "PLTR",
+            "form_type": "10-Q",
+            "html_text": html,
+            "bundles": [bundle],
+        }
+    )
+    assert out["bundles"] == [bundle]

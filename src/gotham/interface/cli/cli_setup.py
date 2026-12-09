@@ -1,6 +1,7 @@
 """Per-run setup of ``main``: logging, run log, progress UI, HTML path (D-145)."""
 
 import argparse
+import logging
 import os
 from pathlib import Path
 from typing import Any
@@ -56,6 +57,36 @@ def open_run_log(args: argparse.Namespace) -> Any:
     return run_log
 
 
+class _SourceLineHandler(logging.Handler):
+    """Prints ``filing.source`` lines on the console as ``[source]`` lines (D-172)."""
+
+    def __init__(self, progress: ProgressManager):
+        super().__init__(level=logging.INFO)
+        self.progress = progress
+
+    def emit(self, record: logging.LogRecord) -> None:
+        try:
+            mark = "  ⚠ " if record.levelno >= logging.WARNING else "  "
+            self.progress.status(f"{mark}[source]  {record.getMessage()}")
+        except Exception:  # noqa: BLE001 - a console line must never fail a run
+            pass
+
+
+def show_source_lines(progress: ProgressManager) -> None:
+    """Show where each filing's numbers come from on the console (D-172).
+
+    In verbose mode ``progress.status`` prints nothing: the logger's console
+    output already shows these lines.
+    """
+    from gotham.harness.tracing.hooks import SOURCE_LOGGER_NAME
+
+    source = logging.getLogger(SOURCE_LOGGER_NAME)
+    source.setLevel(logging.INFO)
+    for old in [h for h in source.handlers if isinstance(h, _SourceLineHandler)]:
+        source.removeHandler(old)
+    source.addHandler(_SourceLineHandler(progress))
+
+
 def start_progress(args: argparse.Namespace, is_verbose: bool) -> ProgressManager:
     """The progress UI, its SIGINT handler, and the startup log lines."""
     # Build the Rich progress manager (verbose=True disables live bars)
@@ -74,6 +105,7 @@ def start_progress(args: argparse.Namespace, is_verbose: bool) -> ProgressManage
         raise KeyboardInterrupt
 
     _signal.signal(_signal.SIGINT, _handle_sigint)
+    show_source_lines(progress)
 
     # Log startup information
     logger.info("=" * 80)

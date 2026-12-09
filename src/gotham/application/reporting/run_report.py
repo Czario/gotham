@@ -563,8 +563,12 @@ def save_run_report(db: Any, report: dict[str, Any]) -> Optional[str]:
         return None
 
 
-def format_run_report_text(report: dict[str, Any]) -> str:
-    """Format the exact DB report document into a clean, readable plain-text summary."""
+def format_run_report_text(report: dict[str, Any], *, details: bool = True) -> str:
+    """Format the exact DB report document into a clean, readable plain-text summary.
+
+    ``details=False`` stops after the stage table: the per-concept and
+    per-guidance lists stay in the saved DB report only (D-173).
+    """
     lines: list[str] = []
     sep = "=" * 78
     thin = "-" * 78
@@ -614,7 +618,7 @@ def format_run_report_text(report: dict[str, Any]) -> str:
     lines.append(thin)
 
     # Detailed per-stage breakdown
-    for st in report.get("stages") or []:
+    for st in (report.get("stages") or []) if details else []:
         c = st["concepts"]
         g = st["guidance"]
         lines.append(f"\n[{st['stage']}] ({st.get('duration_seconds', 0):.1f}s)")
@@ -705,9 +709,15 @@ def format_run_report_text(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def print_run_report(report: dict[str, Any], *, console: Any = None) -> str:
-    """Print the formatted run report to console and return the rendered text."""
-    text = format_run_report_text(report)
+def print_run_report(
+    report: dict[str, Any], *, console: Any = None, details: bool = False
+) -> str:
+    """Print the run report's summary to the console and return the text.
+
+    The per-concept lists are left out unless ``details`` (D-173); the full
+    report is in ``gotham_run_reports``.
+    """
+    text = format_run_report_text(report, details=details)
     if console is not None:
         try:
             console.print(text, markup=False, highlight=False)

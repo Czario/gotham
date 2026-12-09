@@ -1,5 +1,6 @@
 """``SECDataScraperApp``: what is already stored: lookups, reload filters and deletes (D-145)."""
 
+from gotham.domain.forms import is_quarterly_form
 from datetime import datetime
 from typing import Any, Dict, Optional
 
@@ -144,7 +145,7 @@ class ExistingFilingMixin(ScraperMixinBase):
                 return "FY?"
             if is_annual_form(form_type):
                 return f"FY{fiscal_year} Annual"
-            if form_type == "10-Q" and quarter:
+            if is_quarterly_form(form_type) and quarter:
                 return f"FY{fiscal_year} Q{quarter}"
             return f"FY{fiscal_year}"
         except (ValueError, TypeError, AttributeError):
@@ -269,7 +270,7 @@ class ExistingFilingMixin(ScraperMixinBase):
                 )
                 if fiscal_year is not None:
                     period_filter["reporting_period.fiscal_year"] = fiscal_year
-                    if form_type == "10-Q" and quarter is not None:
+                    if is_quarterly_form(form_type) and quarter is not None:
                         period_filter["reporting_period.quarter"] = quarter
                     period_added = True
             except (ValueError, TypeError, AttributeError):
@@ -422,12 +423,17 @@ class ExistingFilingMixin(ScraperMixinBase):
             return None
         period_filter: Dict[str, Any] = {"reporting_period.fiscal_year": fiscal_year}
         # Annual values are stored WITHOUT a quarter, so only 10-Q needs it.
-        if (form_type or "") == "10-Q" and quarter is not None:
+        if is_quarterly_form(form_type) and quarter is not None:
             period_filter["reporting_period.quarter"] = quarter
         return period_filter
 
     def _delete_reload_data(
-        self, cik: str, filing_info: Dict, *, force: bool = False
+        self,
+        cik: str,
+        filing_info: Dict,
+        *,
+        force: bool = False,
+        exclude_statements: Optional[list[str] | tuple[str, ...]] = None,
     ) -> None:
         """Delete a validated replacement period immediately before its write.
 
@@ -454,6 +460,12 @@ class ExistingFilingMixin(ScraperMixinBase):
                 "  [reload]  skipped delete: filing identity unavailable"
             )
             return
+
+        if exclude_statements and "statement_type" not in reload_filter:
+            reload_filter = {
+                **reload_filter,
+                "statement_type": {"$nin": list(exclude_statements)},
+            }
 
         if not force and not getattr(self, "replace", False):
             # Force upsert performs non-destructive upsert:

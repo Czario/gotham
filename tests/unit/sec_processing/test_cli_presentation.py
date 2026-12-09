@@ -146,3 +146,15 @@ def test_winner_worker_subclass_still_constructs():
             super().__init__(verbose=True, parallel=False)
 
     _Fake()
+
+
+def test_company_bar_shows_the_ticker_and_a_readable_step():
+    sys.argv = ["main"]
+    import gotham.interface.cli.sec_scraper as cli
+
+    pm = cli.ProgressManager(verbose=False)
+    pm._company_ticker = "PLTR"
+    assert pm._company_text("running filing agent...") == (
+        "PLTR   Validating and mapping statements"
+    )
+    assert pm._company_text("PLTR   guidance agent...") == "PLTR   Extracting guidance"

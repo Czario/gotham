@@ -2300,3 +2300,495 @@ def test_first_load_cannot_finalize_with_a_row_missing():
 
     assert any("omitted 1 new item" in str(m.content) for m in chat.seen)
     assert all(item.get("path") for item in bundle.concepts)
+
+
+def _broken_stored_tree():
+    """Stored roots whose order keys repeat ('a' twice), as PLTR income had."""
+    docs = [
+        {"concept": "us-gaap:Revenues", "path": "001", "order_key": "a"},
+        {"concept": "us-gaap:CostOfRevenue", "path": "002", "order_key": "b"},
+        {"concept": "us-gaap:ProfitLoss", "path": "003", "order_key": "a"},
+    ]
+    return [{**d, "parent_concept": None, "dimension_concept": False} for d in docs]
+
+
+def _lint_tools(docs):
+    from gotham.application.filings.tools.hierarchy import build_unified_hierarchy_tools
+
+    stored, sp, occ, idp, idok = _stored_context(docs)
+    filing = [{"concept": d["concept"]} for d in docs] + [
+        {"concept": "us-gaap:InterestExpense"},
+        {"concept": "us-gaap:GrossProfit"},
+    ]
+    proposal = {"merges": {}, "rows": [], "dims": []}
+    tools = build_unified_hierarchy_tools(
+        stored,
+        filing,
+        proposal,
+        stored_paths=sp,
+        occupied_paths=occ,
+        identity_paths=idp,
+        identity_order_keys=idok,
+        materialize=_materialize,
+        statement_type="income",
+    )
+    return {t.name: t for t in tools}
+
+
+def test_stored_defects_are_not_findings_for_the_agent():
+    """The agent may not redefine stored rows, so their defects are not its
+    findings; reporting them made it spend every step and end with no result."""
+    tb = _lint_tools(_broken_stored_tree())
+    res = tb["propose_hierarchy"].invoke(
+        {
+            "rows_json": json.dumps(
+                [{"concept": "us-gaap:InterestExpense", "parent": None, "order": 4}]
+            ),
+            "dims_json": "[]",
+        }
+    )
+    assert "order keys are not sequential" not in res
+    assert "FINDINGS" not in res
+
+
+def test_a_defect_the_proposal_adds_is_still_a_finding():
+    tb = _lint_tools(_broken_stored_tree())
+    res = tb["propose_hierarchy"].invoke(
+        {
+            "rows_json": json.dumps(
+                [
+                    {
+                        "concept": "us-gaap:GrossProfit",
+                        "parent": "us-gaap:Revenues",
+                        "order": 1,
+                    }
+                ]
+            ),
+            "dims_json": "[]",
+        }
+    )
+    assert "us-gaap:GrossProfit: primary line seems nested" in res
+
+
+def test_propose_hierarchy_accepts_rows_only_or_dims_only():
+    """Either rows_json or dims_json may be omitted without failing tool schema validation."""
+    tb = _lint_tools(_broken_stored_tree())
+    res_rows = tb["propose_hierarchy"].invoke(
+        {
+            "rows_json": [
+                {"concept": "us-gaap:InterestExpense", "parent": None, "order": 4}
+            ]
+        }
+    )
+    assert "Recorded and materialized 1 row(s) and 0 dim(s)." in res_rows
+    res_dims = tb["propose_hierarchy"].invoke(
+        {
+            "dims_json": [
+                {
+                    "concept": "country:FR",
+                    "label": "France",
+                    "parent_concept": "us-gaap:Revenues",
+                    "parent_header": "custom:RevenueGeographicSegmentation",
+                    "position": 0,
+                }
+            ]
+        }
+    )
+    assert "1 row(s) and 1 dim(s)" in res_dims
+
+
+def test_completeness_validator_maps_breakdowns_through_merged_parent():
+    """Merging an older parent tag into a stored parent satisfies completeness for
+    both stored and newly proposed dimensional breakdowns under that parent."""
+    rev_id = ObjectId()
+    stored_docs = [
+        {
+            "_id": rev_id,
+            "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+            "path": "001",
+            "order_key": "a",
+            "dimension_concept": False,
+        },
+        {
+            "_id": ObjectId(),
+            "concept": "custom:RevenueGeographicSegmentation",
+            "parent_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+            "path": "001.001",
+            "order_key": "a",
+            "abstract": True,
+            "dimension_concept": False,
+        },
+        {
+            "_id": ObjectId(),
+            "concept": "country:US",
+            "concept_id": rev_id,
+            "parent_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+            "parent_header": "custom:RevenueGeographicSegmentation",
+            "path": "001.001.001",
+            "order_key": "a",
+            "dimension_concept": True,
+        },
+    ]
+
+    class _QueryRepo:
+        def __init__(self, docs):
+            def _find(q=None, *a, **k):
+                q = q or {}
+                if q.get("dimension_concept") is True:
+                    return [d for d in docs if d.get("dimension_concept")]
+                if "dimension_concept" in q:
+                    return [d for d in docs if not d.get("dimension_concept")]
+                return list(docs)
+
+            self.collection = type("C", (), {"find": staticmethod(_find)})()
+
+    class _DimAwareService:
+        def _get_concept_repo_by_form_type(self, _ft):
+            return _QueryRepo(stored_docs)
+
+        def _get_value_repo_by_form_type(self, _ft):
+            return _Repo(
+                [
+                    {
+                        "concept_id": rev_id,
+                        "reporting_period": {
+                            "fiscal_year": 2026,
+                            "quarter": 3,
+                            "end_date": "2026-09-30",
+                        },
+                    }
+                ]
+            )
+
+    class _DimsOnlyAfterMergeChat:
+        def __init__(self):
+            self.step = 0
+
+        def bind_tools(self, tools):
+            return self
+
+        def invoke(self, _messages):
+            self.step += 1
+            if self.step == 1:
+                return AIMessage(
+                    content="",
+                    tool_calls=[
+                        {
+                            "name": "decide_mapping",
+                            "args": {
+                                "concept_json": {
+                                    "concept": "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+                                    "same_as": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                                }
+                            },
+                            "id": "m1",
+                        },
+                        {
+                            "name": "propose_hierarchy",
+                            "args": {
+                                "dims_json": [
+                                    {
+                                        "concept": "country:FR",
+                                        "label": "France",
+                                        "parent_concept": "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+                                        "parent_header": "custom:RevenueGeographicSegmentation",
+                                        "position": 1,
+                                    }
+                                ]
+                            },
+                            "id": "p1",
+                        },
+                    ],
+                )
+            return AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "finalize_hierarchy",
+                        "args": {"result_json": {"status": "done"}},
+                        "id": "f1",
+                    }
+                ],
+            )
+
+    bundle = _bundle(
+        [
+            {
+                "concept": "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+                "label": "Revenue",
+                "value": 100.0,
+            }
+        ],
+        dims=[
+            {
+                "concept": "country:US",
+                "label": "United States",
+                "parent_concept": "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+                "segment_type": "geographic",
+                "dimension_data": {"value": 60.0},
+            },
+            {
+                "concept": "country:FR",
+                "label": "France",
+                "parent_concept": "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+                "segment_type": "geographic",
+                "dimension_data": {"value": 40.0},
+            },
+        ],
+    )
+    bundle.reporting_period = {
+        "fiscal_year": 2020,
+        "quarter": 3,
+        "end_date": "2020-09-30",
+    }
+    chat = _DimsOnlyAfterMergeChat()
+    node = make_hierarchy_agent_node(_DimAwareService(), chat_llm=chat)
+    out = node({"bundles": [bundle], "ticker": "PLTR"})
+
+    assert out["hierarchy_plan"]["unresolved_statements"] == []
+    assert chat.step == 2
+    assert (
+        bundle.concepts[0]["_concept_target"]
+        == "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"
+    )
+    assert bundle.concepts[0]["path"] == "001"
+    by_dim = {d["concept"]: d for d in bundle.dimensional_concepts}
+    assert by_dim["country:US"]["path"] == "001.001.001"
+    assert by_dim["country:FR"]["path"].startswith("001.001.")
+
+
+def test_stored_parent_and_dim_aliases_trigger_zero_llm_fast_path():
+    """Once approved merges are stored in aliases, repeat filings skip the LLM
+    completely and resolve both _concept_target and breakdown paths."""
+    rev_id = ObjectId()
+    stored_docs = [
+        {
+            "_id": rev_id,
+            "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+            "aliases": [
+                "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+            ],
+            "path": "001",
+            "order_key": "a",
+            "dimension_concept": False,
+        },
+        {
+            "_id": ObjectId(),
+            "concept": "pltr:GovernmentOperatingSegmentMember",
+            "aliases": ["us-gaap:GovernmentMember"],
+            "concept_id": rev_id,
+            "parent_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+            "parent_header": "custom:RevenueBusinessSegmentSegmentation",
+            "path": "001.001.001",
+            "order_key": "a",
+            "dimension_concept": True,
+        },
+    ]
+
+    class _QueryRepo:
+        def __init__(self, docs):
+            def _find(q=None, *a, **k):
+                q = q or {}
+                if q.get("dimension_concept") is True:
+                    return [d for d in docs if d.get("dimension_concept")]
+                if "dimension_concept" in q:
+                    return [d for d in docs if not d.get("dimension_concept")]
+                return list(docs)
+
+            self.collection = type("C", (), {"find": staticmethod(_find)})()
+
+    class _DimAwareService:
+        def _get_concept_repo_by_form_type(self, _ft):
+            return _QueryRepo(stored_docs)
+
+        def _get_value_repo_by_form_type(self, _ft):
+            return _Repo([])
+
+    class _NeverCalledChat:
+        def bind_tools(self, _tools):
+            raise AssertionError("fast-path must not invoke the LLM")
+
+    bundle = _bundle(
+        [
+            {
+                "concept": "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+                "label": "Revenue",
+                "value": 100.0,
+            }
+        ],
+        dims=[
+            {
+                "concept": "us-gaap:GovernmentMember",
+                "label": "Government",
+                "parent_concept": "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+                "segment_type": "business",
+                "dimension_data": {"value": 55.0},
+            }
+        ],
+    )
+    node = make_hierarchy_agent_node(_DimAwareService(), chat_llm=_NeverCalledChat())
+    out = node({"bundles": [bundle], "ticker": "PLTR"})
+
+    assert out["hierarchy_plan"]["unresolved_statements"] == []
+    assert (
+        bundle.concepts[0]["_concept_target"]
+        == "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"
+    )
+    assert bundle.concepts[0]["path"] == "001"
+    dim = bundle.dimensional_concepts[0]
+    assert dim["_concept_target"] == "pltr:GovernmentOperatingSegmentMember"
+    assert dim["path"] == "001.001.001"
+    assert dim["parent_header"] == "custom:RevenueBusinessSegmentSegmentation"
+
+
+def test_get_or_create_concept_persists_merged_alias_on_surviving_concept():
+    """Attaching an incoming concept via _concept_target stores the incoming tag in aliases."""
+    from gotham.application.normalization.service_concepts import ConceptMixin
+
+    existing_id = ObjectId()
+    existing_doc = {
+        "_id": existing_id,
+        "concept": "us-gaap:ProfitLoss",
+        "aliases": ["us-gaap:ProfitLoss"],
+        "path": "010",
+    }
+    updates = []
+
+    class _FakeCol:
+        def update_one(self, flt, op):
+            updates.append((flt, op))
+
+    class _FakeConceptRepo:
+        collection = _FakeCol()
+
+        def find_existing(self, _cik, _st, concept_name, **_kw):
+            if concept_name == "us-gaap:ProfitLoss":
+                return existing_doc
+            return None
+
+    class _FakeService(ConceptMixin):
+        def __init__(self):
+            self.concept_cache = {}
+
+        def _get_concept_repo_by_form_type(self, _ft):
+            return _FakeConceptRepo()
+
+    svc = _FakeService()
+    cid = svc._get_or_create_concept(
+        "0001321655",
+        "cashflow",
+        {
+            "concept": "us-gaap:NetIncomeLoss",
+            "label": "Net loss",
+            "_concept_target": "us-gaap:ProfitLoss",
+        },
+        form_type="10-Q",
+    )
+    assert cid == existing_id
+    assert updates == [
+        ({"_id": existing_id}, {"$addToSet": {"aliases": "us-gaap:NetIncomeLoss"}})
+    ]
+
+
+def test_custom_member_stays_a_breakdown_not_a_header():
+    """custom:FranceMember (recovered from the HTML) became an abstract header,
+    so finalize reported it missing on every retry (PLTR FY2021 Q2)."""
+    rows = [{"concept": "us-gaap:Revenues", "parent": None, "order": 1}]
+    dims = [
+        {"concept": "custom:FranceMember", "parent": "us-gaap:Revenues", "order": 1},
+        {
+            "concept": "custom:RevenueGeographicSegmentation",
+            "parent": "us-gaap:Revenues",
+            "order": 2,
+        },
+    ]
+    out_rows, out_dims = _materialize(rows, dims, {})
+    assert "custom:FranceMember" in {d["concept"] for d in out_dims}
+    assert "custom:FranceMember" not in {r["concept"] for r in out_rows}
+    # A grouping header in dims still becomes a header row.
+    assert "custom:RevenueGeographicSegmentation" in {r["concept"] for r in out_rows}
+
+
+def test_custom_line_item_keeps_its_name_but_headers_are_renamed():
+    from gotham.application.filings.tools.hierarchy import build_unified_hierarchy_tools
+
+    filing = [
+        {"concept": "us-gaap:OtherNonoperatingIncomeExpense", "label": "Other income"},
+        {
+            "concept": "custom:ChangeInFairValueOfWarrants",
+            "label": "Change in fair value of warrants",
+            "value": 5.0,
+        },
+    ]
+    proposal = {"merges": {}, "rows": [], "dims": []}
+    tools = build_unified_hierarchy_tools(
+        [],
+        filing,
+        proposal,
+        materialize=_materialize,
+        statement_type="income",
+        sec_presentation={},  # a filing with a presentation tree renames headers
+    )
+    tb = {t.name: t for t in tools}
+    tb["propose_hierarchy"].invoke(
+        {
+            "rows_json": json.dumps(
+                [
+                    {
+                        "concept": "us-gaap:OtherNonoperatingIncomeExpense",
+                        "parent": None,
+                        "order": 1,
+                    },
+                    {
+                        "concept": "custom:ChangeInFairValueOfWarrants",
+                        "parent": "us-gaap:OtherNonoperatingIncomeExpense",
+                        "order": 1,
+                    },
+                    {
+                        "concept": "custom:SegmentSegmentation",
+                        "parent": "us-gaap:OtherNonoperatingIncomeExpense",
+                        "abstract": True,
+                        "order": 2,
+                    },
+                ]
+            ),
+            "dims_json": "[]",
+        }
+    )
+    names = {r["concept"] for r in proposal["rows"]}
+    assert "custom:ChangeInFairValueOfWarrants" in names
+    assert "custom:SegmentSegmentation" not in names  # renamed per parent
+    assert any(
+        n.endswith("Segmentation") and n != "custom:SegmentSegmentation" for n in names
+    )
+
+
+def test_decide_mapping_never_merges_net_income_measures():
+    """D-175: ProfitLoss (consolidated) and NetIncomeLoss (attributable) differ."""
+    from gotham.application.filings.tools.hierarchy import build_unified_hierarchy_tools
+
+    stored = [
+        {"concept": "us-gaap:ProfitLoss", "path": "012", "parent_concept": None},
+    ]
+    filing = [{"concept": "us-gaap:NetIncomeLoss", "dimension_concept": False}]
+    proposal: dict = {}
+    tools = {t.name: t for t in build_unified_hierarchy_tools(stored, filing, proposal)}
+    res = tools["decide_mapping"].invoke(
+        {
+            "concept_json": {
+                "concept": "us-gaap:NetIncomeLoss",
+                "same_as": "us-gaap:ProfitLoss",
+            }
+        }
+    )
+    assert res.startswith("Error")
+    assert "us-gaap:NetIncomeLoss" not in (proposal.get("merges") or {})
+
+
+def test_net_income_measures_are_distinct():
+    from gotham.domain.concepts.canonical import are_distinct_net_income
+
+    assert are_distinct_net_income("us-gaap:ProfitLoss", "us-gaap:NetIncomeLoss")
+    assert not are_distinct_net_income("us-gaap:NetIncomeLoss", "us-gaap:NetIncomeLoss")
+    assert not are_distinct_net_income("us-gaap:Revenues", "us-gaap:NetIncomeLoss")

@@ -97,7 +97,10 @@ def test_build_adk_llm_request_parameters_for_litellm_providers(
     assert ds_llm.model == "deepseek/deepseek-chat"
     assert ds_llm.request_kwargs == {
         "temperature": 0.0,
-        "timeout": float(filings_cfg.DEEPSEEK_REQUEST_TIMEOUT),
+        "timeout": min(
+            float(filings_cfg.DEEPSEEK_REQUEST_TIMEOUT),
+            float(filings_cfg.FILINGS_LLM_REQUEST_TIMEOUT),
+        ),
         "num_retries": 1,
         "api_key": "test-ds-key",
         "api_base": filings_cfg.DEEPSEEK_BASE_URL,
@@ -376,3 +379,24 @@ def test_filings_chat_retries_are_clamped_and_fall_back_to_one(
     monkeypatch.setattr(filings_cfg, "LLM_CHAT_MAX_RETRIES", value, raising=False)
     monkeypatch.setattr(filings_cfg, "MAX_RETRY_LIMIT", cap, raising=False)
     assert factory._configured_filings_chat_retries() == expected
+
+
+def test_filings_requests_are_capped_but_earnings_keep_their_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A stalled DeepSeek call held a PLTR filing for minutes at 240s a try."""
+    monkeypatch.setattr(filings_cfg, "DEEPSEEK_REQUEST_TIMEOUT", 240.0)
+    monkeypatch.setattr(filings_cfg, "FILINGS_LLM_REQUEST_TIMEOUT", 120.0)
+    monkeypatch.setattr(earnings_cfg, "DEEPSEEK_REQUEST_TIMEOUT", 240.0)
+    spec = resolve_model_spec(profile="filings", provider="deepseek")
+    assert spec.timeout_s == 120.0
+    # A shorter provider timeout still wins.
+    monkeypatch.setattr(filings_cfg, "DEEPSEEK_REQUEST_TIMEOUT", 60.0)
+    assert resolve_model_spec(profile="filings", provider="deepseek").timeout_s == 60.0
+    # An explicit per-call timeout is honoured as given.
+    explicit = resolve_model_spec(
+        profile="filings", provider="deepseek", request_timeout=300.0
+    )
+    assert explicit.timeout_s == 300.0
+    earnings = resolve_model_spec(profile="earnings", provider="deepseek")
+    assert earnings.timeout_s == 240.0

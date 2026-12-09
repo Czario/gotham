@@ -25,6 +25,7 @@ For per-filing incremental use, pass target_period_end to reconcile_company so
 only the freshly-processed filing's period is reconciled (still one API call).
 """
 
+from gotham.domain.forms import is_quarterly_form
 import logging
 from collections import defaultdict
 from datetime import datetime
@@ -455,6 +456,6 @@ class CompanyFactsReconciliationService:
             "fiscal_year": fiscal_year,
             "fiscal_year_convention": conv,
         }
-        if quarter is not None and form_type == "10-Q":
+        if quarter is not None and is_quarterly_form(form_type):
             rp["quarter"] = quarter
         return rp

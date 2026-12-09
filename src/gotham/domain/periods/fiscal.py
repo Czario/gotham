@@ -3,6 +3,7 @@
 Centralized period utilities to eliminate duplication across the codebase
 """
 
+from gotham.domain.forms import is_quarterly_form
 from datetime import datetime, timedelta
 from typing import Dict, Optional, Tuple, Any
 from dateutil.relativedelta import relativedelta
@@ -227,7 +228,7 @@ class PeriodMatcher:
         """Get the duration tolerance for a filing type - STRICT MODE"""
         if is_annual_form(form_type):
             return PeriodConfig.ANNUAL_DURATION_TOLERANCE
-        elif form_type == "10-Q":
+        elif is_quarterly_form(form_type):
             # Ultra strict for quarterly filings - must be exactly 3 months
             return PeriodConfig.QUARTERLY_STRICT_TOLERANCE
         return PeriodConfig.QUARTERLY_STRICT_TOLERANCE  # Default to strict quarterly
@@ -249,7 +250,7 @@ class PeriodMatcher:
             return False
 
         # STRICT ENFORCEMENT: For quarterly filings, absolutely no non-quarterly periods
-        if form_type == "10-Q" or target_duration_months == 3:
+        if is_quarterly_form(form_type) or target_duration_months == 3:
             # Ultra strict tolerance for quarterly periods
             duration_diff = abs(actual_duration_months - 3.0)
             if duration_diff > PeriodConfig.QUARTERLY_STRICT_TOLERANCE:
@@ -273,7 +274,7 @@ class PeriodMatcher:
         duration_months: float, form_type: Optional[str] = None
     ) -> bool:
         """Determine if a period should be rejected for not being quarterly"""
-        if form_type == "10-Q":
+        if is_quarterly_form(form_type):
             # Absolutely reject anything that's not exactly quarterly
             return not PeriodMatcher.is_strictly_quarterly_period(duration_months)
         return False  # Don't reject for other form types

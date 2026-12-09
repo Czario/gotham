@@ -14,6 +14,7 @@ JSONL audit trail from :mod:`filings_agent.audit`), never replacing them.
 from __future__ import annotations
 
 import logging
+import re
 import sys
 import threading
 import time
@@ -95,6 +96,72 @@ _SHORT_STAGE = {
 }
 
 
+# What the live filing bar says while each step runs: whole words, no
+# abbreviations ("✓norm ✓reven ▶hierarchy" read as noise to operators).
+_STAGE_TITLES = {
+    "normalize": "Normalizing the statements",
+    "revenue cost breakdown": "Checking revenue and cost breakdowns",
+    "validate": "Validating",
+    "review": "Reviewing findings",
+    "repair": "Repairing findings",
+    "hierarchy": "Building the hierarchy",
+    "hierarchy review": "Reviewing the hierarchy",
+    "concepts": "Resolving concepts",
+    "re-validate": "Validating the repairs",
+    "final validate": "Final validation",
+    "decide": "Deciding what to save",
+    "persist": "Saving",
+    "guidance": "Extracting guidance",
+    "guidance save": "Saving guidance",
+    "quarterly": "Computing quarterly values",
+    "companyfacts": "Reconciling with SEC company facts",
+    "reports": "Writing validation reports",
+}
+
+
+def _stage_title(label: str) -> str:
+    return _STAGE_TITLES.get(label) or (label[:1].upper() + label[1:])
+
+
+_PART_NAMES = {
+    "income": "income",
+    "balancesheet": "balance sheet",
+    "balance_sheet": "balance sheet",
+    "cashflow": "cash flow",
+    "cash_flow": "cash flow",
+    "equity": "equity",
+    "comprehensive_income": "comprehensive income",
+}
+
+# "income: running agent..." / "cashflow: done" — one statement's progress
+# inside a step that works on several statements at once.
+_PART_NOTE_RX = re.compile(r"^([a-z_]+):\s*(.+?)\.*$")
+
+_PART_STATES = {
+    "running agent": "running",
+    "running": "running",
+    "done": "done",
+    "fast-path": "unchanged",
+}
+
+
+def _fmt_elapsed(seconds: float) -> str:
+    s = int(max(0, seconds))
+    return f"{s // 60}m {s % 60:02d}s" if s >= 60 else f"{s}s"
+
+
+def _period_tag(filing: dict) -> str:
+    """``FY2020 Q3`` for a quarter, ``FY2020`` for a year, or ``""``."""
+    rp = filing.get("reporting_period")
+    rp = rp if isinstance(rp, dict) else {}
+    fy = rp.get("fiscal_year") or filing.get("fiscal_year")
+    if not fy:
+        return ""
+    q = rp.get("quarter") or rp.get("fiscal_quarter") or filing.get("quarter")
+    q_text = str(q).upper().lstrip("Q") if q else ""
+    return f"FY{fy} Q{q_text}" if q_text.isdigit() else f"FY{fy}"
+
+
 # Width of "  [label]" so every step line's text starts in the same column.
 _PREFIX_WIDTH = 20
 
@@ -151,7 +218,12 @@ def format_step_line(node_name: str, state: dict) -> Optional[str]:
     status = str(state.get("status") or "?")
 
     if node_name == "normalize_bundle_node":
-        if status in ("failed", "skipped"):
+        if status == "skipped":
+            return (
+                f"{_prefix('normalize')}– skipped — "
+                f"{(state.get('error') or 'skipped')[:70]}"
+            )
+        if status == "failed":
             return (
                 f"{_prefix('normalize')}✗ {(state.get('error') or 'no bundles')[:70]}"
             )
@@ -383,6 +455,8 @@ class StepPresenter:
         stage_writer: Optional[Callable[[str], None]] = None,
         detailed: bool = False,
         show_progress_line: bool = False,
+        clock: Callable[[], float] = time.monotonic,
+        tick_seconds: Optional[float] = 1.0,
     ):
         self._writer = writer or _default_writer
         self._stage_writer = stage_writer
@@ -396,6 +470,14 @@ class StepPresenter:
         self._filed_at: Optional[float] = None
         self._last_verdict: Optional[str] = None
         self._lock = threading.Lock()
+        self._clock = clock
+        self._tick_seconds = tick_seconds
+        self._tick_stop = threading.Event()
+        self._tick_thread: Optional[threading.Thread] = None
+        self._step_started: Optional[float] = None
+        self._parts: dict[str, tuple[str, float]] = {}
+        self._note = ""
+        self._ticker = ""
         self._write_failures = 0
         self._attached = False
 
@@ -418,30 +500,58 @@ class StepPresenter:
         return _SHORT_STAGE.get(label, label[:5])
 
     def _stage_text(self, ticker: str) -> str:
-        """One-line live status: ``AAPL  10-Q  ✓norm ✓valid ▶hierarchy``."""
+        """One-line live status, e.g. ``PLTR   FY2020 Q3 10-Q  ·  Building the
+        hierarchy 2m 24s  ·  income running 2m 10s, cash flow done``."""
         filing = self._filing or {}
         head = ticker or filing.get("ticker") or filing.get("cik") or "?"
-        parts = [f"{head:<6}"]
+        ident = [f"{head:<6}"]
+        period = _period_tag(filing)
+        if period:
+            ident.append(period)
         form = filing.get("form_type")
         if form:
-            parts.append(f"{str(form):<5}")
+            ident.append(str(form))
+        now = self._clock()
         with self._lock:
-            trail = [
-                f"{'✓' if ok else '✗'}{self._stage_token(label, ok)}"
-                for label, ok in self._completed[-4:]
-            ]
+            completed = list(self._completed)
             current = self._current
-        if trail:
-            parts.append(" ".join(trail))
+            started = self._step_started
+            parts = dict(self._parts)
+            note = self._note
         if current:
-            parts.append(f"▶{current}")
-        return " ".join(parts)
+            status = _stage_title(current)
+            if started is not None and now - started >= 1:
+                status += f" {_fmt_elapsed(now - started)}"
+            if parts:
+                shown = []
+                for name, (state, since) in parts.items():
+                    item = f"{name} {state}"
+                    if state == "running" and now - since >= 1:
+                        item += f" {_fmt_elapsed(now - since)}"
+                    shown.append(item)
+                status += "  ·  " + ", ".join(shown)
+            elif note:
+                status += f"  ·  {note[:60]}"
+        elif completed:
+            label, ok = completed[-1]
+            status = (
+                "Not saved (see findings)"
+                if label == "persist" and not ok
+                else f"{_stage_title(label)}: done"
+            )
+        else:
+            status = "Starting"
+        failed = sum(1 for _, ok in completed if not ok)
+        text = f"{' '.join(ident)}  ·  {status}"
+        if failed:
+            text += f"  ·  {failed} step{'s' if failed > 1 else ''} failed"
+        return text
 
     def _update_stage(self, ticker: str) -> None:
         if self._stage_writer is None:
             return
         try:
-            self._stage_writer(self._stage_text(ticker))
+            self._stage_writer(self._stage_text(ticker or self._ticker))
         except Exception:  # noqa: BLE001
             logger.debug("stage writer failed", exc_info=True)
 
@@ -471,7 +581,13 @@ class StepPresenter:
                     self._completed = []
                     if isinstance(node_state, dict):
                         self._filing = node_state
+                elif not self._filing and isinstance(node_state, dict):
+                    self._filing = node_state
                 self._current = label
+                self._step_started = self._clock()
+                self._parts = {}
+                self._note = ""
+                self._ticker = ticker or self._ticker
             if self.detailed:
                 if node_name == "normalize_bundle_node":
                     self._print_filing_header(node_state, ticker)
@@ -487,6 +603,9 @@ class StepPresenter:
             if all(existing != label for existing, _ in self._completed):
                 self._completed.append((label, ok))
             self._current = ""
+            self._step_started = None
+            self._parts = {}
+            self._note = ""
         self._update_stage(ticker)
 
         if self.detailed:
@@ -566,6 +685,8 @@ class StepPresenter:
         ok = status not in ("failed", "skipped")
 
         if node_name == "normalize_bundle_node":
+            if status in ("failed", "skipped"):
+                return _clip(state.get("error") or status, 70), False
             bundles = state.get("bundles") or []
             types = ", ".join(
                 str(getattr(b, "statement_type", "") or "")
@@ -820,26 +941,33 @@ class StepPresenter:
             self.write(text)
 
     def detail_callback(self, detail: str) -> None:
-        """Update live status in the filing bar when an agent step/tool runs."""
+        """Add an agent's progress note to the filing bar's current step.
+
+        Internal chatter ("finalizing...", tool calls) is not shown: it said
+        nothing an operator can use and replaced the step name.
+        """
+        from gotham.harness.tracing.hooks import is_chatter
+
         text = str(detail or "").strip()
-        if not text or self._stage_writer is None:
+        if not text or self._stage_writer is None or is_chatter(text):
             return
+        m = _PART_NOTE_RX.match(text)
         with self._lock:
-            filing = self._filing or {}
-            ticker = filing.get("ticker") or filing.get("cik") or "?"
-            form = filing.get("form_type") or ""
-            current = self._current or "agent"
-            short_cur = _SHORT_STAGE.get(current, current[:4])
-            trail = [
-                f"{'✓' if ok else '✗'}{self._stage_token(label, ok)}"
-                for label, ok in self._completed[-3:]
-            ]
-        trail_str = (" " + " ".join(trail)) if trail else ""
-        stage_desc = f"{ticker:<6} {str(form):<5}{trail_str} ▶{short_cur}: {text}"
-        try:
-            self._stage_writer(stage_desc)
-        except Exception:  # noqa: BLE001
-            pass
+            if m and m.group(1) in _PART_NAMES:
+                name = _PART_NAMES[m.group(1)]
+                state = _PART_STATES.get(m.group(2).strip().lower(), m.group(2))
+                prev = self._parts.get(name)
+                since = prev[1] if prev and prev[0] == state else self._clock()
+                self._parts[name] = (state, since)
+            else:
+                self._note = text
+        self._update_stage(self._ticker)
+
+    def _tick(self) -> None:
+        """Redraw the bar each second so a long step's clock keeps moving."""
+        while not self._tick_stop.wait(self._tick_seconds or 1.0):
+            if self._current:
+                self._update_stage(self._ticker)
 
     def close(self, summary: str = "") -> None:
         if summary:
@@ -880,6 +1008,12 @@ class StepPresenter:
         set_call_callback(_call)
         set_detail_callback(_detail)
         self._attached = True
+        if self._stage_writer is not None and self._tick_seconds:
+            self._tick_stop.clear()
+            self._tick_thread = threading.Thread(
+                target=self._tick, name="presenter-clock", daemon=True
+            )
+            self._tick_thread.start()
         return self
 
     def detach(self) -> None:
@@ -894,6 +1028,7 @@ class StepPresenter:
             set_call_callback(None)
             set_detail_callback(None)
             self._attached = False
+        self._tick_stop.set()
 
 
 def install_presenter(

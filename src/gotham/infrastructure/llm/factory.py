@@ -129,12 +129,20 @@ def _resolve_timeout(
         return float(request_timeout)
     cfg = _profile_cfg(profile)
     if provider == "groq":
-        return float(cfg.GROQ_REQUEST_TIMEOUT)
-    if provider == "deepseek":
-        return float(cfg.DEEPSEEK_REQUEST_TIMEOUT)
-    if provider == "gemini":
-        return float(cfg.GEMINI_REQUEST_TIMEOUT)
-    return 120.0
+        timeout = float(cfg.GROQ_REQUEST_TIMEOUT)
+    elif provider == "deepseek":
+        timeout = float(cfg.DEEPSEEK_REQUEST_TIMEOUT)
+    elif provider == "gemini":
+        timeout = float(cfg.GEMINI_REQUEST_TIMEOUT)
+    else:
+        timeout = 120.0
+    if profile == "filings":
+        # A stalled request must not hold a filing for the provider's whole
+        # timeout (DeepSeek 240s, times each retry): D-165.
+        cap = float(getattr(filings_cfg, "FILINGS_LLM_REQUEST_TIMEOUT", 0) or 0)
+        if cap > 0:
+            timeout = min(timeout, cap)
+    return timeout
 
 
 def _resolve_base_url(provider: str, *, profile: ProfileName) -> str | None:
