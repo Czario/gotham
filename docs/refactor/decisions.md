@@ -2780,3 +2780,12 @@ log. The XBRL worker also drops a milestone repeated back to back. Lines with
 ⚠ or ✗ are never chatter. The CLI prints chatter again with `-v` /
 `AGENT_STEPS=1`, and the run log file keeps every line. LLM calls are still
 counted.
+
+**D-159. Arelle fetches from SEC with our User-Agent** (owner).
+Arelle's default User-Agent (`Email/NotRegistered@arelle.org`) gets 403
+Forbidden from SEC. A worker with a warm Arelle cache never noticed, but a
+fresh machine loaded filings with 0 facts or no presentation links and
+retried until it failed. `FlexibleXBRLExtractor` and
+`SECURLDetector._validate_xbrl_instance` now set the controller's
+`webCache.httpUserAgent` to the SEC User-Agent (`SEC_USER_AGENT`, else the
+default, KB-23).

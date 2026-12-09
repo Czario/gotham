@@ -909,6 +909,8 @@ class SECURLDetector:
             # Initialize Arelle controller normally
             controller = Cntlr.Cntlr()
             controller.webCache.workOffline = False
+            # SEC refuses Arelle's default User-Agent (403) (D-159, KB-23)
+            controller.webCache.httpUserAgent = self.user_agent
             model_manager = ModelManager.initialize(controller)
 
             # Try to load the XBRL instance

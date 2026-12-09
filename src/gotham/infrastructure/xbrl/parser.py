@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 from arelle import Cntlr, ModelManager
 
 # Import SEC URL Detector for intelligent XBRL file discovery
+from gotham.infrastructure.config.settings import sec_user_agent_or
 from gotham.infrastructure.sec.url_detector import SECURLDetector
 
 from arelle import XbrlConst
@@ -48,6 +49,9 @@ class FlexibleXBRLExtractor(PeriodMixin, StatementMixin, FactMixin, DimensionMix
 
         # Initialize Arelle controller normally
         self.ctrl = Cntlr.Cntlr()
+        # SEC refuses Arelle's default User-Agent (403), which left a cold
+        # schema cache with 0 facts; fetch with ours (D-159, KB-23).
+        self.ctrl.webCache.httpUserAgent = sec_user_agent_or()
         self.model_manager = ModelManager.ModelManager(self.ctrl)
 
         # Suppress noisy Arelle warnings - apply comprehensive filtering
