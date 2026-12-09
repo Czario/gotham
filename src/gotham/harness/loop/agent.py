@@ -313,6 +313,36 @@ if not any(isinstance(f, _NoUsageWarning) for f in _ADK_METRICS_LOGGER.filters):
     _ADK_METRICS_LOGGER.addFilter(_NoUsageWarning())
 
 
+def _is_cancel(exc: BaseException | None) -> bool:
+    """True when *exc*, or an exception in its chain, is a background cancel."""
+    from gotham.harness.orchestration.background import BackgroundCancelledError
+
+    seen: set[int] = set()
+    while exc is not None and id(exc) not in seen:
+        if isinstance(exc, BackgroundCancelledError):
+            return True
+        seen.add(id(exc))
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
+class _NoCancelTraceback(logging.Filter):
+    """Drop ADK's "Root node failed" traceback for a cancelled background task.
+
+    A cancel (the run ended or timed out, HAR-9) is deliberate; the step
+    that owned the task logs it in one line (D-161). Real failures still log.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        exc = record.exc_info[1] if record.exc_info else None
+        return not _is_cancel(exc)
+
+
+_ADK_RUNNER_LOGGER = logging.getLogger("google_adk.google.adk.runners")
+if not any(isinstance(f, _NoCancelTraceback) for f in _ADK_RUNNER_LOGGER.filters):
+    _ADK_RUNNER_LOGGER.addFilter(_NoCancelTraceback())
+
+
 class _TranscriptModel(BaseLlm):
     """ADK model over a LangChain chat model, keeping the exact transcript."""
 

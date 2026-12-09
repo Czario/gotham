@@ -2799,3 +2799,12 @@ period", "[load concepts] loaded", "[save] upserting", the per-exhibit
 a result line that stays (fetch size, period, upserted counts, guidance,
 q4). They go to the job header as `status` events and still print in the
 verbose CLI. Lines with ⚠ or ✗ always stay in the log.
+
+**D-161. No traceback for a cancelled background task** (owner).
+When a filing run ends (failed, skipped) or the 10-minute guidance wait runs
+out, the pipeline cancels the background guidance task (HAR-9). ADK logged
+that cancel as "Root node gotham_agent failed" with a full traceback, though
+the guidance step already logs it in one warning line. A filter on ADK's
+runner logger (`harness/loop/agent.py`) drops that record when the
+exception chain holds a `BackgroundCancelledError`; other root-node failures
+still log in full.

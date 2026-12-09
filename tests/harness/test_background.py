@@ -78,3 +78,41 @@ def test_a_timed_out_join_cancels_the_task():
     assert task.cancelled
     with pytest.raises(BackgroundCancelledError):
         task.result(timeout=5)
+
+
+def _adk_root_failure(exc: BaseException, caplog) -> list[str]:
+    """Log ``exc`` the way ADK's runner does when a root node fails."""
+    import logging
+
+    import gotham.harness.loop.agent  # noqa: F401  (installs the ADK filters)
+
+    adk = logging.getLogger("google_adk.google.adk.runners")
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="google_adk.google.adk.runners"):
+        try:
+            raise exc
+        except BaseException:
+            adk.error("Root node %s failed.", "gotham_agent", exc_info=True)
+    return [r.getMessage() for r in caplog.records]
+
+
+def test_adk_does_not_log_a_traceback_for_a_cancelled_background_task(caplog):
+    """A cancelled task is not a failure; the step logs one line (D-161)."""
+    from gotham.harness.orchestration.background import BackgroundCancelledError
+
+    assert _adk_root_failure(BackgroundCancelledError("cancelled"), caplog) == []
+
+    # Wrapped by ADK (the cancel is the cause / context of its own error)
+    try:
+        try:
+            raise BackgroundCancelledError("cancelled")
+        except BackgroundCancelledError as inner:
+            raise RuntimeError("Dynamic node gotham_agent failed") from inner
+    except RuntimeError as outer:
+        assert _adk_root_failure(outer, caplog) == []
+
+
+def test_adk_still_logs_real_root_node_failures(caplog):
+    assert _adk_root_failure(ValueError("boom"), caplog) == [
+        "Root node gotham_agent failed."
+    ]
