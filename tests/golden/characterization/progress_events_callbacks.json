@@ -44,7 +44,7 @@
       {
         "elapsed_ms": null,
         "event": "worker_progress",
-        "kind": "call_industry",
+        "kind": "status",
         "load_request_id": null,
         "message": "[industry]  context injected",
         "node": "call",
@@ -57,7 +57,7 @@
       {
         "elapsed_ms": null,
         "event": "worker_progress",
-        "kind": "call",
+        "kind": "status",
         "load_request_id": null,
         "message": "[db]  query normalized_concepts",
         "node": "call",

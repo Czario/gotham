@@ -644,7 +644,9 @@ class TestRunBackfill(unittest.TestCase):
                 cb = get_node_callback()
                 if cb:
                     cb("fetch_filing_node", "start", state.get("ticker", "?"))
-                report_call("  [db]  query normalized_concepts_quarterly")
+                report_call(
+                    "  [db]  \u2713 upserted 3 concept(s) \u2192 concept_values_quarterly"
+                )
                 if cb:
                     cb("fetch_filing_node", "end", state.get("ticker", "?"), None, 12.0)
                 return super().invoke(state)

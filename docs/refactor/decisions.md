@@ -2789,3 +2789,13 @@ retried until it failed. `FlexibleXBRLExtractor` and
 `SECURLDetector._validate_xbrl_instance` now set the controller's
 `webCache.httpUserAgent` to the SEC User-Agent (`SEC_USER_AGENT`, else the
 default, KB-23).
+
+**D-160. Earnings logs keep results, not internal detail** (owner).
+Extends D-158. `is_chatter()` also marks an earnings run's internal detail:
+`[http]` requests, `[db] query`, `[agent doc]`, `[prescan]`, `[industry]`,
+the "AGENT extraction" banner, "agent period detection", "[check] new
+period", "[load concepts] loaded", "[save] upserting", the per-exhibit
+`[fetch] … → lines` and "guidance record(s) extracted". Each is followed by
+a result line that stays (fetch size, period, upserted counts, guidance,
+q4). They go to the job header as `status` events and still print in the
+verbose CLI. Lines with ⚠ or ✗ always stay in the log.

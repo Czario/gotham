@@ -28,6 +28,34 @@ def test_per_call_lines_are_chatter(msg):
     assert is_chatter(msg)
 
 
+# Internal detail of an earnings run: shown in the job header / verbose
+# CLI, not in the log (D-160). Each is followed by a result line that stays.
+@pytest.mark.parametrize(
+    "msg",
+    [
+        "  [http]  GET https://www.sec.gov/Archives/edgar/data/1/0001/ex991.htm",
+        "  [http]  PDF download  https://ir.example.com/q3.pdf",
+        "  [db]  query normalized_concepts_quarterly  concepts for CIK 0001792789",
+        "  [db]  query concept_values_quarterly  calculated concepts for CIK 1",
+        "  [agent doc]  59,042 chars, 1,438 lines → agent",
+        "  [pipeline]  🧠 AGENT extraction  (deepseek)",
+        "  [prescan]  statements likely in Exhibit EX-99.1 (lines 1-1438)",
+        "  [prescan]  strong statement signal (income) — skipping LLM indexer",
+        "  [prescan]  financial statements section extracted — 5,983 chars",
+        "  [industry]  context injected — SIC 7389 (Services-Business Services)",
+        "  [period]  agent period detection (DASH)",
+        "  [check]  new period — Three Months Ended September 30, 2026 (FY2026 Q3)",
+        "  [load concepts]  loaded 148/164 concept(s) (quarterly) [income]",
+        "  [save]  upserting 48 mapped + 37 derived concept(s) for CIK 1",
+        "  [save]  replace: upserting 48 mapped + 37 derived concept(s)",
+        "  [fetch]  Exhibit EX-99.1 — EX-99.1: 58,747 chars → lines 1-1438",
+        "  [guidance]  6 guidance record(s) extracted for DASH",
+    ],
+)
+def test_earnings_internal_detail_is_chatter(msg):
+    assert is_chatter(msg)
+
+
 @pytest.mark.parametrize(
     "msg",
     [
@@ -38,7 +66,17 @@ def test_per_call_lines_are_chatter(msg):
         "  [tool]  ⚠ submit_metrics rejected by verifier: missing revenue",
         "  [network]  ⚠ API connection issue, retrying",
         "  [auto-q4]  ✓ FY2025 Q4 calculated (12 values)",
-        "[industry]  context injected",
+        # earnings results that stay in the log
+        "  [fetch]  59,042 chars, 1,438 lines (1 exhibit(s))",
+        "  [period]  ✓ quarterly  FY2026  Three Months Ended September 30, 2026",
+        "  [db]  ✓ upserted 85 concept(s) → concept_values_quarterly  FY2026 Q3",
+        "  [guidance]  ✓ upserted 6/6 guidance record(s) for DASH",
+        "  [q4]  skipped — FY2026 Q3 is not annual",
+        "  [check]  skipped — period already loaded",
+        "  [pipeline]  deaccumulate: beginning cash for Q3 from Q2",
+        "  [pipeline]  ⚠ currency: EUR values omitted",
+        "  [save]  ⚠ omitted 2 value(s) with mismatched currency",
+        "  [period]  ✗ DASH not in normalize_data — cannot anchor",
         "",
     ],
 )
@@ -119,3 +157,42 @@ def test_earnings_cli_hides_chatter_but_counts_llm_calls(capsys):
     assert p.llm_calls == 1
     assert "calling llm" not in out and "took 2.0s" not in out
     assert "provider error" in out
+
+
+def test_earnings_worker_log_keeps_only_results_for_a_real_run():
+    """The call lines of a recorded DASH 8-K run (D-160)."""
+    from gotham.interface.workers.earnings_progress import make_call_callback
+
+    run = [
+        "  [http]  GET https://www.sec.gov/Archives/edgar/data/1792789/x/ex991.htm",
+        "  [fetch]  Exhibit EX-99.1 — EX-99.1: 58,747 chars → lines 1-1438",
+        "  [fetch]  59,042 chars, 1,438 lines (1 exhibit(s))",
+        "  [period]  agent period detection (DASH)",
+        "  [period]  ✓ quarterly  FY2026  Three Months Ended September 30, 2026",
+        "  [check]  new period — Three Months Ended September 30, 2026 (FY2026 Q3)",
+        "  [db]  query normalized_concepts_quarterly  concepts for CIK 0001792789",
+        "  [load concepts]  loaded 148/164 concept(s) (quarterly) [income]",
+        "  [pipeline]  🧠 AGENT extraction  (deepseek)",
+        "  [agent doc]  59,042 chars, 1,438 lines → agent",
+        "  [prescan]  statements likely in Exhibit EX-99.1 — EX-99.1",
+        "  [prescan]  strong statement signal (income) — skipping LLM indexer",
+        "  [prescan]  financial statements section extracted — 5,983 chars",
+        "  [industry]  context injected — SIC 7389 (Services-Business Services, NEC)",
+        "  [guidance]  6 guidance record(s) extracted for DASH",
+        "  [save]  upserting 48 mapped + 37 derived concept(s) for CIK 0001792789",
+        "  [db]  ✓ upserted 85 concept(s) → concept_values_quarterly  FY2026 Q3",
+        "  [guidance]  ✓ upserted 6/6 guidance record(s) for DASH",
+        "  [q4]  skipped — FY2026 Q3 is not annual; Q4 derives from annual filings only",
+    ]
+    pub = Pub()
+    cb = make_call_callback(pub, "DASH", [0])
+    for line in run:
+        cb(line)
+    logged = [m for m, k in pub.sent if k != "status"]
+    assert logged == [
+        "[fetch]  59,042 chars, 1,438 lines (1 exhibit(s))",
+        "[period]  ✓ quarterly  FY2026  Three Months Ended September 30, 2026",
+        "[db]  ✓ upserted 85 concept(s) → concept_values_quarterly  FY2026 Q3",
+        "[guidance]  ✓ upserted 6/6 guidance record(s) for DASH",
+        "[q4]  skipped — FY2026 Q3 is not annual; Q4 derives from annual filings only",
+    ]

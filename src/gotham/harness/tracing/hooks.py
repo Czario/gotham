@@ -73,7 +73,19 @@ def get_node_callback():
 
 
 _CHATTER_PREFIXES = ("calling ", "tool: ", "finalizing")
-_CHATTER_RX = re.compile(r"^\[(?:llm|timing)\]\s|^\[tool\]\s+step \d+ \u2192")
+_CHATTER_RX = re.compile(
+    r"^\[(?:llm|timing)\]\s|^\[tool\]\s+step \d+ \u2192"
+    # Earnings internal detail; a result line follows each (D-160).
+    r"|^\[(?:http|agent doc|prescan|industry)\]\s"
+    r"|^\[db\]\s+query\s"
+    r"|^\[pipeline\]\s+\U0001f9e0 AGENT extraction"
+    r"|^\[period\]\s+agent period detection"
+    r"|^\[check\]\s+new period"
+    r"|^\[load concepts\]\s+loaded "
+    r"|^\[save\]\s+.*upserting "
+    r"|^\[fetch\]\s+.*\u2192 lines "
+    r"|^\[guidance\]\s+\d+ guidance record\(s\) extracted"
+)
 
 
 def is_chatter(message: str) -> bool:
