@@ -7,6 +7,9 @@ uv sync
 uv run playwright install --only-shell chromium
 ```
 
+docker exec admin_backend-redis-1 redis-cli --scan --pattern 'sec:*'
+
+docker exec admin_backend-redis-1 redis-cli del sec:filings:10kq sec:filings:8k sec:filings:dlq:10kq
 ---
 
 ## SEC HTML sign verification
