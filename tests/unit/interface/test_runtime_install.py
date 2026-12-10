@@ -31,6 +31,7 @@ ENTRY_POINTS = [
     ("scripts/normalization/prune_disclosure_dimensions.py", "main"),
     ("scripts/normalization/rename_restated_fields.py", "main"),
     ("scripts/normalization/repair_orphan_values.py", "main"),
+    ("scripts/normalization/repair_stale_revised_values.py", "main"),
     ("scripts/store_value_filings.py", "main"),
 ]
 

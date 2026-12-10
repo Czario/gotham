@@ -916,3 +916,4 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 - D-180 addendum: every filing's HTML is fetched up front (_ensure_filing_html); 3 tests
 - D-181: transient SEC failures are remembered, retried in rounds, left filings keep the worker job open and resume only them; CLI + admin log text
 - D-182: worker clears concept/period/tracker caches at the start of each job (stale ids after data deleted behind it)
+- D-183: admin dialog latest-revised follows lineage + stale-value warning; repair_stale_revised_values script (dry run by default)

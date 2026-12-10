@@ -3170,3 +3170,14 @@ longer existed: no concept was created again, a load took seconds, wrote very fe
 concepts and values, and ended completed. A fresh CLI process, with an empty cache,
 loaded the same company correctly. `reset_job_caches` (app) / `reset_caches`
 (service) now clears them, and `_process_payload` calls it before every job.
+
+## D-183 — a revised cell's "latest" follows its lineage; repair for stale stored values
+
+The admin history dialog read "Latest Revised" from the cell's stored `value`, while the
+lineage list below it marks its last row as latest. When the stored value was left at an
+older revision (manual edit, revert that kept the revisions, older load) both cards showed
+the original and Net Difference read 0 although the lineage showed a revision. The dialog
+now takes "Latest Revised" from the newest lineage row and shows a warning when the stored
+value differs. `interface/scripts/normalization/repair_stale_revised_values.py` (dry run
+unless `--apply`) sets `value` to the newest non-preliminary revision and refreshes the
+delta in `revised_info`; `as_reported` and `revisions` are untouched.
