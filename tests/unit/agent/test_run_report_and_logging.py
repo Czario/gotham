@@ -291,7 +291,8 @@ def test_two_stage_8k_then_10q_snapshot_diff_and_report():
     # per-concept lists stay in the saved DB report
     summary = format_run_report_text(report, details=False)
     assert "RUN SUMMARY  #0001" in summary
-    assert "Stage" in summary and "Inserted" in summary
+    assert "inserted" in summary or "updated" in summary
+    assert "Unchanged" not in summary and "Retained" not in summary
     assert "Retained as-is from 8-K/6-K" not in summary
     assert "Bookings" not in summary
     assert "Capital Expenditure" not in summary
@@ -300,3 +301,21 @@ def test_two_stage_8k_then_10q_snapshot_diff_and_report():
     console = type("C", (), {"print": lambda self, t, **k: printed.append(t)})()
     assert print_run_report(report, console=console) == summary
     assert printed == [summary]
+
+
+def test_stage_line_names_only_what_happened():
+    from gotham.application.reporting.run_report import _stage_changes
+
+    def stage(c, g):
+        zero = {"inserted_count": 0, "updated_count": 0, "deleted_count": 0}
+        return {"concepts": {**zero, **c}, "guidance": {**zero, **g}}
+
+    assert _stage_changes(stage({}, {})) == "no changes"
+    assert (
+        _stage_changes(stage({"deleted_count": 149, "inserted_count": 149}, {}))
+        == "deleted 149, inserted 149"
+    )
+    assert (
+        _stage_changes(stage({"inserted_count": 3}, {"inserted_count": 2}))
+        == "inserted 3 | guidance inserted 2"
+    )

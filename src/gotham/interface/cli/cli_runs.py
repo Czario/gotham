@@ -142,6 +142,27 @@ def run_earnings_only(
         run_log.close()
 
 
+def _apply_replace_counts(stage: dict, app: Any, cik: str) -> None:
+    """After ``--replace``: say how many rows it removed and how many are stored
+    again in that scope. A before/after diff cannot (a row deleted and rewritten
+    with the same value looks unchanged), D-201."""
+    scopes = (getattr(app, "replace_scopes", None) or {}).get(cik) or []
+    if not scopes:
+        return
+    deleted = sum(n for _, n in scopes)
+    stored = 0
+    for col in (
+        getattr(app, "_cv_annual_col", None),
+        getattr(app, "_cv_quarterly_col", None),
+    ):
+        if col is None:
+            continue
+        for flt, _ in scopes:
+            stored += int(col.count_documents(flt))
+    stage["concepts"]["deleted_count"] = deleted
+    stage["concepts"]["inserted_count"] = stored
+
+
 def store_value_filings_after_load(
     db: Any, sec_client: Any, cik: str, label: str, *, dry_run: bool = False
 ) -> dict[str, Any]:
@@ -266,6 +287,7 @@ def run_xbrl(
             stage_forms=form_spec["xbrl_forms"],
             duration_seconds=_xbrl_elapsed,
         )
+        _apply_replace_counts(_stage, app, cik)
         _rep = build_run_report(
             serial_number=run_log.serial_number,
             ticker=lbl,

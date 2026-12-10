@@ -481,6 +481,10 @@ class ExistingFilingMixin(ScraperMixinBase):
         ann_del = self._cv_annual_col.delete_many(reload_filter)
         qtr_del = self._cv_quarterly_col.delete_many(reload_filter)
         total_del = ann_del.deleted_count + qtr_del.deleted_count
+        # the run report states what a replace removed and rewrote (D-201)
+        if not hasattr(self, "replace_scopes"):
+            self.replace_scopes = {}
+        self.replace_scopes.setdefault(cik, []).append((reload_filter, total_del))
         if total_del > 0:
             self.progress.status(
                 f"  [replace]  deleted {total_del} existing rows  ({period_desc})"

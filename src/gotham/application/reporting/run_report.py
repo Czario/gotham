@@ -563,6 +563,34 @@ def save_run_report(db: Any, report: dict[str, Any]) -> Optional[str]:
         return None
 
 
+def _stage_changes(st: dict[str, Any]) -> str:
+    """``deleted 149, inserted 149 | guidance inserted 2`` - parts that are zero are left out."""
+    c = st["concepts"]
+    g = st["guidance"]
+    parts = [
+        f"{word} {c[key]}"
+        for word, key in (
+            ("deleted", "deleted_count"),
+            ("inserted", "inserted_count"),
+            ("updated", "updated_count"),
+        )
+        if c.get(key)
+    ]
+    g_parts = [
+        f"{word} {g[key]}"
+        for word, key in (
+            ("deleted", "deleted_count"),
+            ("inserted", "inserted_count"),
+            ("updated", "updated_count"),
+        )
+        if g.get(key)
+    ]
+    text = ", ".join(parts) if parts else "no changes"
+    if g_parts:
+        text += " | guidance " + ", ".join(g_parts)
+    return text
+
+
 def format_run_report_text(report: dict[str, Any], *, details: bool = True) -> str:
     """Format the exact DB report document into a clean, readable plain-text summary.
 
@@ -601,20 +629,9 @@ def format_run_report_text(report: dict[str, Any], *, details: bool = True) -> s
     lines.append(sep)
 
     # Compact stage overview table
-    lines.append(
-        f"{'Stage':<14} {'Inserted':>8} {'Upserted':>8} {'Retained':>8} "
-        f"{'Deleted':>8} {'Unchanged':>9}   {'Guidance (Ins/Upd/Ret)':<22}"
-    )
-    lines.append(thin)
+    # Only what happened: deleted, inserted (and updated), guidance (D-201)
     for st in report.get("stages") or []:
-        c = st["concepts"]
-        g = st["guidance"]
-        g_str = f"{g['inserted_count']}/{g['updated_count']}/{g['retained_from_earnings_count']}"
-        lines.append(
-            f"{st['stage']:<14} {c['inserted_count']:>8} {c['updated_count']:>8} "
-            f"{c['retained_from_earnings_count']:>8} {c['deleted_count']:>8} "
-            f"{c['unchanged_count']:>9}   {g_str:<22}"
-        )
+        lines.append(f"{st['stage']}:  " + _stage_changes(st))
     lines.append(thin)
 
     # Detailed per-stage breakdown

@@ -3409,3 +3409,12 @@ META FY2023 went from 12 breakdowns missing to 4; the 2023 plan's severance rows
 The advisory income-statement check (D-185) printed after every company load, covering all
 stored years, so a single-filing run showed old problems unrelated to it. The call is
 removed. `check_company --cik <CIK>` stays for running it on demand.
+
+## D-201 — The run summary says what happened
+
+The summary table showed Upserted / Retained / Unchanged columns and, after `--replace`,
+"Deleted 0, Inserted 0" because a row deleted and rewritten with the same value looks
+unchanged in a before/after diff. It now prints one line per stage with only the parts that
+happened: `deleted N, inserted N, updated N | guidance inserted N`. After `--replace`,
+deleted is the number of rows the replace removed and inserted is the number stored again in
+the same scope. The detailed per-concept lists stay in the saved report.
