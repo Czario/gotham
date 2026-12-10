@@ -32,6 +32,9 @@ ENTRY_POINTS = [
     ("scripts/normalization/rename_restated_fields.py", "main"),
     ("scripts/normalization/repair_orphan_values.py", "main"),
     ("scripts/normalization/repair_stale_revised_values.py", "main"),
+    ("scripts/normalization/repair_net_income_aliases.py", "main"),
+    ("scripts/normalization/repair_dimension_rows.py", "main"),
+    ("scripts/normalization/check_company.py", "main"),
     ("scripts/store_value_filings.py", "main"),
 ]
 

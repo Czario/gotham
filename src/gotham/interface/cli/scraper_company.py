@@ -458,6 +458,9 @@ class CompanyRunMixin(ScraperMixinBase):
             else:
                 self.progress.set_status(f"{ticker:<6} no new filings")
 
+            if filings_processed > 0 and not self.guidance_only:
+                self._report_data_quality(cik, ticker)
+
             # Step 5: Log processing results
             logger.info(
                 f"Processed {filings_processed} filings, skipped {filings_skipped} existing filings for company CIK: {cik}"
@@ -486,6 +489,25 @@ class CompanyRunMixin(ScraperMixinBase):
                 "success": False,
                 "error": str(e),
             }
+
+    def _report_data_quality(self, cik: str, ticker: str) -> None:
+        """After a load, check the stored income statement across all periods and say
+        so in the CLI and the worker log (D-185). Never fails the load."""
+        try:
+            from gotham.interface.cli.company_quality import (
+                check_company_income,
+                quality_lines,
+            )
+
+            db = self._cv_annual_col.database
+            level, lines = quality_lines(check_company_income(db, cik))
+            for line in lines:
+                if level == "error" and line is lines[0]:
+                    self.progress.error(f"  {line}")
+                else:
+                    self.progress.status(f"  {line}")
+        except Exception as exc:  # noqa: BLE001 - a report must not fail a load
+            logger.warning("data check skipped for %s: %s", ticker, exc)
 
     def _filing_label(self, filing: Dict) -> str:
         """``FY2024 Q1 10-Q`` for the retry and left-over messages."""

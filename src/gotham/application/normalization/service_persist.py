@@ -179,8 +179,8 @@ class PersistMixin(ServiceMixinBase):
                 )
             return promoted_item
 
-        # Do NOT insert abstract wrapper concepts into the database (matching production reference
-        # companies TSLA, GOOGL, META, MSFT which have 0 abstract concepts in the DB).
+        # Do NOT insert abstract wrapper concepts into the database (matching the reference
+        # companies, which have 0 abstract concepts in the DB).
         # Exception: ``custom:`` prefixed grouping headers (e.g. custom:ProductSegmentation)
         # are deliberately abstract rows inserted by the hierarchy agent to group multi-
         # dimensional segment breakdowns.  They must be stored with abstract=True so the

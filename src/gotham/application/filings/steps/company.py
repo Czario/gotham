@@ -192,3 +192,28 @@ def make_finalize_reports_node(report_store: Any = None) -> Callable[[dict], dic
         }
 
     return finalize_validation_reports_node
+
+
+def make_merge_breakdowns_node(target_db: Any) -> Callable[[dict], dict]:
+    """Build the ``merge_duplicate_breakdowns`` node (D-193)."""
+
+    def merge_duplicate_breakdowns_node(state: dict) -> dict:
+        cik = state.get("cik")
+        if target_db is None or not cik:
+            return {**state, "status": _next_status(state, "breakdowns_merged")}
+        try:
+            from gotham.application.normalization.duplicate_breakdowns import (
+                merge_duplicate_breakdowns,
+            )
+
+            stats = merge_duplicate_breakdowns(target_db, str(cik))
+        except Exception as exc:  # noqa: BLE001 - cleanup, never fatal
+            logger.warning("merge_duplicate_breakdowns failed for %s: %s", cik, exc)
+            stats = {"error": str(exc)}
+        return {
+            **state,
+            "breakdown_merge": stats,
+            "status": _next_status(state, "breakdowns_merged"),
+        }
+
+    return merge_duplicate_breakdowns_node

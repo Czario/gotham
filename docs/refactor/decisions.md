@@ -3181,3 +3181,173 @@ now takes "Latest Revised" from the newest lineage row and shows a warning when 
 value differs. `interface/scripts/normalization/repair_stale_revised_values.py` (dry run
 unless `--apply`) sets `value` to the newest non-preliminary revision and refreshes the
 delta in `revised_info`; `as_reported` and `revisions` are untouched.
+
+## D-184 — Q4 of share counts and EPS; net income measures never merged by alias
+
+PLTR data check: Q4 weighted-average shares were the annual figure (the rule
+treated every "shares" concept as a balance), so Q4 2021 showed 1.92B where the
+quarters before it were 1.82B / 1.89B / 1.96B. Q4 EPS was annual minus Q1-Q3,
+which is not valid for a per-share value (the share count changes and each figure
+is rounded to a cent).
+
+`domain/statements/concept_kind.py` classifies a concept as flow, shares on a
+date, weighted shares or EPS. The Q4 writer now uses: flow = annual - Q1..Q3;
+shares on a date = annual; weighted shares = 4 x annual - (Q1 + Q2 + Q3) (left out
+when not positive); EPS = Q4 net income / Q4 weighted shares to a cent, with the
+net income line chosen attributable first, then ProfitLoss less non-controlling
+interest. An EPS whose inputs are missing is left out, not guessed. Each value
+carries a `derived` record (`q4_weighted_shares`, `q4_eps`). Other per-share lines
+(dividends, continuing operations per share) keep the subtraction.
+
+The D-175 guard did not cover aliases already stored on a concept row (PLTR annual
+`ProfitLoss` carried `NetIncomeLoss` as an alias), so facts of one measure kept
+landing on the other. `find_existing` now excludes a row of another net income
+measure from the alias and canonical lookups, and
+`interface/scripts/normalization/repair_net_income_aliases.py` (dry run unless
+`--apply`) removes such aliases. Values already merged are reloaded with Replace.
+
+## D-185 — check-company: income statement checks across a company's whole history
+
+The load validates one filing at a time, so problems that only show across periods
+(PLTR: Q4 shares equal to the annual figure, net income missing from every annual
+year, FY2025 net income holding the attributable figure, quarters not summing to the
+year) were never reported. `domain/statements/integrity.py` (pure) checks the stored
+annual, quarterly and Q4 values: gross profit, operating income, pretax against the
+lines the tree places between them (a line already included in another is allowed,
+a wrong sign is not), net income against pretax less tax and non-controlling
+interest, quarters summing to the year, weighted shares averaging to the year, EPS
+against net income over shares, and missing Q4, pretax, net income, EPS, or a net
+income line missing from the annual figures. Findings are `blocking` or `warning`.
+
+`python -m gotham.interface.scripts.normalization.check_company --cik CIK` prints
+them (exit 1 when blocking, writes nothing). After a load that saved a filing, the
+company run prints a short summary (`interface/cli/company_quality.py`), which the
+worker log shows as well; a blocking finding is logged as an error. It never fails a
+load: findings are advisory until the rules are trusted (decision for D-186).
+
+Run over the 485 companies stored on the development machine, 57 have no blocking
+finding; findings are spread over all years (for example Abbott FY2023 stores a gross
+profit of 58.1B on revenue of 40.1B), so the stored data needs triage before any
+finding can stop a load.
+
+## D-186 — Dimensions: disclosure axes are not statement breakdowns
+
+Revenue rows came with members from disclosure notes: `ConcentrationRiskByTypeAxis`
+(`GeographicConcentrationRiskMember` carried the whole revenue), related party
+(`ChiefExecutiveOfficerMember` under Sales & Marketing), `OtherCommitmentsAxis`. (Award type, plan name and income statement location were considered and left out: not clearly disclosure-only.)
+`domain/concepts/dimension_axes.py` lists these axes (`DISCLOSURE_AXES`) and
+`DimensionalContextFilter` drops a fact only when every real axis is a disclosure axis: PLTR's US revenue carries `ConcentrationRiskByTypeAxis` next to `StatementGeographicalAxis` and stays. The same module has `member_stem` /
+`same_member` (`CommercialMember` = `CommercialOperatingSegmentMember`), not yet used
+at write time.
+
+Not done, on purpose: `AccountsNotesLoans...ByLegalEntityOfCounterpartyTypeAxis` also
+adds stray rows, but PLTR's 2021 Government and Commercial revenue exists only on
+that axis, so dropping it loses data. Those facts must be mapped to the segment
+member first; merging by `same_member` at write time and Q4 for members follow in a
+later decision. Existing rows need a repair script (dry run first).
+
+## D-187 — Dimensions: counterparty-axis facts are segments; same-meaning members merge
+
+Supersedes the "not done" part of D-186. `remap_counterparty_axis` reads a member on
+the receivables counterparty-type axis, under the operating segments wrapper, as a
+`StatementBusinessSegmentsAxis` member (PLTR 2021 Government / Commercial revenue were
+stored only on a stray `OperatingSegmentsMember` row). `_get_or_create_dimensional_concept`
+applies it, then, when no row matches, reuses a sibling single-axis row of the same
+parent and breakdown whose member `same_member` (`CommercialMember` =
+`CommercialOperatingSegmentMember`). Never across namespaces.
+
+`interface/scripts/normalization/repair_dimension_rows.py` cleans stored rows (dry run
+by default): removes rows on disclosure axes only, merges same-meaning siblings into the
+older row, copying only periods the kept row lacks (the kept row's value wins). On
+local PLTR the dry run finds 6 disclosure rows and 1 merge (4 quarterly values moved).
+The stray 2021 rows keep their values until the filing is reloaded; Q4 for members
+is still open.
+
+## D-188 — Dimension repair is safe across companies; survey of stored breakdown rows
+
+Surveyed the 483 companies with dimensional rows on the development machine. The PLTR
+problems are not PLTR-only: ~200 sibling rows are the same segment under two names
+(`SoftwareMember` / `SoftwareSegmentMember`, `GlobalServices` / `GlobalServicesSegment`,
+`srt:` / `us-gaap:` / company namespace regions), 1,200 rows sit on disclosure-only
+axes, and many rows are named by the wrapper `OperatingSegmentsMember` while their axis
+carries the real segment. The counterparty-axis case is rare (6 rows, PLTR only).
+
+`repair_dimension_rows` first merged 10,695 rows because it compared concept names and
+treated one member under different contexts as a duplicate. It now reads the one real
+axis of a row, merges only differently named members of the same axis (or a remapped
+counterparty row with its segment), never touches unplaced rows (404/555) or wrapper
+members, and keeps the row with the real member name. Dry run over all companies:
+214 merges, 717 values moved. Applied only to PLTR so far.
+
+Not verified: that every dimensional fact of a filing was stored. That needs a per-filing
+comparison of the XBRL facts with the stored rows, which needs the SEC filings.
+
+## D-189 — Breakdown coverage check after each filing is written
+
+`domain/statements/coverage.py` lists the breakdowns a filing reports (dimensional facts
+with a number, after the extractor's own filter; disclosure-only axes and aggregate
+members left out; counterparty-axis facts read as segments) and says which no stored row
+answers to: same statement, same line item, member equal or `same_member` to the row's
+concept or one of its aliases. `application/filings/coverage.py` reads the stored rows
+written from the filing's accession; `persist` runs it after the statements are written,
+prints a `[coverage]` line when something is missing, and puts `breakdowns_missing` in the
+persist receipt. Advisory: it never fails a filing.
+
+Limits: it matches on line item and member, not on period or value, so a row stored for
+one period but missing for another is not seen; multi-axis facts count as covered when any
+of their members is stored. Next step if wanted: compare per period and value.
+
+## D-190 — Balance sheet parenthetical role is part of the balance sheet
+
+The statement role finder skipped every role whose name contains "parenthetical". For
+the balance sheet that role holds shares authorized / issued / outstanding and par value
+by class of stock (META: Class A and Class B, on `StatementClassOfStockAxis`), so those
+breakdowns were never extracted. Found on META's FY2023 10-K: 7 dimensional facts on the
+balance sheet before, 21 after. The parenthetical role is now attached to the balance
+sheet role (`companion_roles`) and its lines are merged under the shared root
+(`_merge_companion_root`); concepts the statement already has stay as they are. Other
+statements' parenthetical roles are still skipped. Reload needed for companies loaded
+before this change.
+
+Also seen on META, not changed here: the same balance line stored under two tags after the
+`fb:` to `meta:` rename (PP&E, equity investments, deferred revenue), the cross-namespace
+duplicate problem of D-187 on non-dimensional lines.
+
+## D-191 — No company-specific code; one line item is found by its local name
+
+Rule (from the owner): Gotham never carries code for one company, and all fixes are rules
+that hold for every filer; data is not repaired by hand.
+
+- Removed the only company-specific logic found: `_get_ticker_for_cik` in the XBRL
+  processor held a hard-coded CIK -> ticker table of ten companies. It now asks the SEC
+  ticker resolver, which covers every filer.
+- Company names in comments, docstrings and in the tests added during D-184..D-190 are
+  replaced by neutral examples. (Older tests keep real-company fixtures; they exercise
+  rules, not branches on a company.)
+- `find_existing` gets step 2b: the same local tag under another namespace prefix, or
+  with different capitalisation, is the same line item (a filer that renames its prefix
+  or restates its own tag as a standard one no longer gets two rows). Not applied to
+  dimensional rows or `custom:` headers; net income measures still differ by local name.
+  No repair of rows already stored: they are corrected by reloading.
+
+## D-192 — Wrapper axes never name a breakdown (replaces the counterparty-axis rule)
+
+D-187's `remap_counterparty_axis` named one axis. Replaced by a rule for any filer:
+a fact on a wrapper axis (consolidation items, ...) plus another axis is a breakdown by
+that other axis, whatever it is called. `real_axes` (domain) strips wrapper axes;
+`_determine_segment_info` drops them from the candidates when another axis exists, so the
+wrapper's member (`OperatingSegmentsMember`) can no longer become the row's name, and the
+coverage check and `repair_dimension_rows` read the same `real_axes`. Same member under
+two different axes is not merged (it can be two real breakdowns); only differently named
+members of one axis are (`same_member`).
+
+## D-193 — The same breakdown under two axes is merged after a company's load
+
+`domain/concepts/duplicate_breakdowns.py`: two breakdown rows of one line item, on
+different axes, with the same member (equal, or `same_member`) and the same value in every
+period both have (at least one shared, one non-zero) are one breakdown. The row with more
+periods stays; the other's missing periods move to it, its tag is added to the keeper's
+aliases, and it is deleted. Aggregate members, same-axis rows and rows with different
+numbers are never merged. Runs as company-stage step `merge_duplicate_breakdowns`
+(`application/normalization/duplicate_breakdowns.py`), after quarterly deaccumulation,
+non-fatal, no company-specific input.

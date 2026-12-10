@@ -37,6 +37,7 @@ class StatementMixin(ExtractorMixinBase):
         """Flexible statement role identification supporting multiple taxonomies"""
 
         identified_roles = {}
+        parenthetical_roles: List[str] = []
 
         # Dynamic concept discovery based on available taxonomies
         key_concepts = self._build_flexible_concept_patterns(modelXbrl)
@@ -80,7 +81,11 @@ class StatementMixin(ExtractorMixinBase):
                 "additional",
             ]
 
-            if any(exclude in role_desc for exclude in exclude_patterns):
+            hits = [exclude for exclude in exclude_patterns if exclude in role_desc]
+            # "Balance Sheets (Parenthetical)" carries share counts by class of
+            # stock and similar; it is kept as part of the balance sheet (D-190)
+            is_parenthetical = hits == ["parenthetical"]
+            if hits and not is_parenthetical:
                 continue
 
             # Get presentation relationship set for this role
@@ -108,6 +113,11 @@ class StatementMixin(ExtractorMixinBase):
             statement_match = self._classify_statement_type(
                 role_desc, all_concepts_in_role, key_concepts
             )
+
+            if statement_match and is_parenthetical:
+                if statement_match["type"] == "balance_sheet":
+                    parenthetical_roles.append(role_uri)
+                continue
 
             if statement_match:
                 statement_type = statement_match["type"]
@@ -218,6 +228,16 @@ class StatementMixin(ExtractorMixinBase):
                     "taxonomy_info": statement_match["taxonomy_info"],
                 }
 
+        balance = next(
+            (
+                r
+                for r in identified_roles.values()
+                if r["statement_type"] == "balance_sheet"
+            ),
+            None,
+        )
+        if balance is not None and parenthetical_roles:
+            balance["companion_roles"] = parenthetical_roles
         return identified_roles
 
     def _build_flexible_concept_patterns(

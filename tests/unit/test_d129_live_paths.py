@@ -200,14 +200,19 @@ def test_processor_keeps_the_latest_instant_and_unique_facts():
     assert p._combine_and_deduplicate_facts([]) == []
 
 
-def test_processor_scores_sec_files_and_builds_fallbacks():
+def test_processor_scores_sec_files_and_builds_fallbacks(monkeypatch):
     p = _processor()
     assert p._score_sec_file("aapl-20240928_lab.xml") == 0
     assert p._score_sec_file("aapl-20240928_htm.xml") == 115
     assert p._score_sec_file("instance.xml") == 100
     assert p._score_sec_file("0000320193-24-000123.txt") == 50
     assert p._score_sec_file("readme.pdf") == 0
-    assert p._get_ticker_for_cik("0000320193") == "aapl"
+    import gotham.infrastructure.sec.ticker_resolver as resolver
+
+    monkeypatch.setattr(
+        resolver, "resolve_cik", lambda cik: {"0000123456": "ABCD"}.get(cik)
+    )
+    assert p._get_ticker_for_cik("0000123456") == "abcd"
     assert p._get_ticker_for_cik("1") is None
     assert p._construct_fallback_url("https://x/", "0001-24-000001") == (
         "https://x/0001-24-000001.txt"

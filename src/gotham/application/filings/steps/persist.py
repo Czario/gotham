@@ -521,6 +521,28 @@ def _persist_unlocked(
         except Exception as exc:  # noqa: BLE001
             logger.warning("persist: revised Q4 recalculation withheld: %s", exc)
 
+    coverage_missing: list[Any] = []
+    try:
+        target_db = getattr(
+            getattr(norm_service, "db_connection", None), "target_db", None
+        )
+        if target_db is not None and state.get("cik") and state.get("accession_number"):
+            from gotham.application.filings.coverage import (
+                coverage_lines,
+                missing_for_filing,
+            )
+
+            _total, coverage_missing = missing_for_filing(
+                target_db,
+                str(state["cik"]),
+                str(state["accession_number"]),
+                statement_docs=state.get("statement_docs") or [],
+            )
+            for line in coverage_lines(_total, coverage_missing):
+                report_call(f"  [coverage]  {line}")
+    except Exception as exc:  # noqa: BLE001 - a report must not fail a load
+        logger.warning("persist: breakdown coverage check skipped: %s", exc)
+
     post_write_hook = state.get("post_write_hook")
     if callable(post_write_hook):
         try:
@@ -549,6 +571,7 @@ def _persist_unlocked(
         "concept_deletions": deletion_receipts,
         "revisions_recorded": revisions_recorded,
         "write_errors": write_errors,
+        "breakdowns_missing": len(coverage_missing),
         "action": plan.get("action"),
         "decided_by": plan.get("decided_by"),
         "decision_reason": plan.get("reason"),

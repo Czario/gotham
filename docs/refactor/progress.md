@@ -917,3 +917,13 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 - D-181: transient SEC failures are remembered, retried in rounds, left filings keep the worker job open and resume only them; CLI + admin log text
 - D-182: worker clears concept/period/tracker caches at the start of each job (stale ids after data deleted behind it)
 - D-183: admin dialog latest-revised follows lineage + stale-value warning; repair_stale_revised_values script (dry run by default)
+- D-184: Q4 weighted shares and EPS by concept kind; net income alias guard in find_existing; repair_net_income_aliases script
+- D-185: check-company (income statement integrity across periods), post-load data check line in CLI and worker log
+- D-186: disclosure axes (concentration risk, related party, other commitments) dropped from statement breakdowns; member merge pending
+- D-187: counterparty axis read as segment, same-meaning members merged at write, repair_dimension_rows script
+- D-188: dimension repair made safe across companies (214 merges dry run), survey of breakdown rows
+- D-189: per-filing breakdown coverage check in persist ([coverage] line, breakdowns_missing in receipt)
+- D-190: balance sheet parenthetical role merged into the balance sheet (class-of-stock breakdowns)
+- D-191: hard-coded CIK->ticker map removed (SEC resolver), neutral names, cross-namespace match by local name
+- D-192: wrapper axes never name a breakdown (general rule replaces the counterparty-axis special case)
+- D-193: company-stage merge of one breakdown stored under two axes (same member, same numbers)

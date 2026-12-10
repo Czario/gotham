@@ -37,6 +37,31 @@ from gotham.infrastructure.xbrl.parser_facts import FactMixin
 from gotham.infrastructure.xbrl.parser_dimensions import DimensionMixin
 
 
+def _concept_names(items: List[Any]) -> set:
+    """Concept names of a line item tree, children included."""
+    names: set = set()
+    for item in items:
+        names.add(item.concept_name)
+        names |= _concept_names(item.children)
+    return names
+
+
+def _merge_companion_root(main: List[Any], root: Any, present: set) -> None:
+    """Add a parenthetical role's lines to the statement.
+
+    The parenthetical usually starts from the same root as the statement itself
+    (``StatementOfFinancialPositionAbstract``): its lines then go under that root,
+    otherwise the whole tree is added. Concepts already in the statement stay as they are.
+    """
+    target = next((m for m in main if m.concept_name == root.concept_name), None)
+    if target is None:
+        main.append(root)
+        return
+    for child in root.children:
+        if child.concept_name not in present:
+            target.children.append(child)
+
+
 def _build_verified_tls_context() -> ssl.SSLContext:
     """Build a verified TLS client context combining system/OpenSSL CAs and certifi.
 
@@ -474,6 +499,17 @@ class FlexibleXBRLExtractor(PeriodMixin, StatementMixin, FactMixin, DimensionMix
                 logger.info(
                     f"📊 Extracted hierarchy for {role_info['statement_type']}: {len(statement_hierarchy)} items"
                 )
+
+                for companion_uri in role_info.get("companion_roles") or []:
+                    # parenthetical role of this statement: its lines join the statement
+                    present = _concept_names(statement_hierarchy)
+                    companion_rels = modelXbrl.relationshipSet(
+                        XbrlConst.parentChild, companion_uri
+                    )
+                    for root in self._extract_statement_hierarchy(
+                        modelXbrl, companion_rels, role_info
+                    ):
+                        _merge_companion_root(statement_hierarchy, root, present)
 
                 statements[role_info["statement_type"]] = {
                     "role_uri": actual_role_uri,

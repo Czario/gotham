@@ -105,3 +105,17 @@ def test_geographic_and_product_deterministic_naming():
     segment_type, concept = _service()._determine_segment_info(data)
     assert segment_type == "product_service"
     assert concept == "gtls:SpecialtyProductsMember"
+
+
+def test_a_wrapper_member_never_names_a_breakdown_on_another_axis():
+    """Whatever the other axis is called, its member is the row, not the wrapper's."""
+    for other in (
+        "StatementBusinessSegmentsAxis",
+        "SomeFilerSpecificAxis",
+        "ClientTypeAxis",
+    ):
+        data = _dim(
+            {WRAPPER_AXIS: "us-gaap:OperatingSegmentsMember", other: "x:BMember"}
+        )
+        _, concept = _service()._determine_segment_info(data)
+        assert concept == "x:BMember", other

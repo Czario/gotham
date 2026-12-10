@@ -327,7 +327,7 @@ def _load_succeeded(entry: Any, *, full_history: bool) -> bool:
 
 
 def _start_text(form_type: str, label: str, acc_desc: str) -> str:
-    """'Loading the latest 10-K/10-Q filing for Palantir Technologies Inc.'"""
+    """'Loading the latest 10-K/10-Q filing for Example Corp.'"""
     if acc_desc == "latest":
         what = f"the latest {form_type} filing"
     elif acc_desc == "all filings":

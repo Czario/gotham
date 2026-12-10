@@ -1800,21 +1800,15 @@ class EnhancedFinancialStatementProcessor:
         Returns:
             Ticker symbol or None
         """
-        # Expanded mapping of common CIKs to tickers
-        cik_to_ticker = {
-            "320193": "aapl",  # Apple
-            "1318605": "tsla",  # Tesla
-            "789019": "msft",  # Microsoft
-            "1652044": "googl",  # Alphabet
-            "1045810": "nvda",  # NVIDIA
-            "1018724": "amzn",  # Amazon
-            "1326801": "meta",  # Meta
-            "886982": "nflx",  # Netflix
-            "1067983": "baba",  # Alibaba
-            "1559720": "crm",  # Salesforce
-        }
+        # The SEC's own CIK -> ticker list (every company, nothing hard-coded)
+        try:
+            from gotham.infrastructure.sec.ticker_resolver import resolve_cik
 
-        return cik_to_ticker.get(cik.lstrip("0"))
+            ticker = resolve_cik(cik)
+        except Exception as exc:  # noqa: BLE001 - only a hint for file names
+            logger.debug("ticker lookup for CIK %s failed: %s", cik, exc)
+            return None
+        return ticker.lower() if ticker else None
 
     def _construct_fallback_url(self, directory_url: str, accession_number: str) -> str:
         """

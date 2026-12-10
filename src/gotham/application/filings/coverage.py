@@ -1,0 +1,107 @@
+"""Stored side of the breakdown coverage check (D-189)."""
+
+from __future__ import annotations
+
+from typing import Any, Iterable
+
+from gotham.domain.statements.coverage import (
+    Gap,
+    Stored,
+    expected_breakdowns,
+    missing_breakdowns,
+)
+
+
+def stored_breakdowns(db: Any, cik: str, accession: str) -> list[Stored]:
+    """The dimensional rows that hold a value written from this filing, with all
+    their values (a later filing may have replaced one)."""
+    out: list[Stored] = []
+    for kind in ("annual", "quarterly"):
+        ids = db[f"concept_values_{kind}"].distinct(
+            "concept_id", {"cik": cik, "accession_number": accession}
+        )
+        if not ids:
+            continue
+        parents: dict[Any, str] = {}
+        for row in db[f"normalized_concepts_{kind}"].find(
+            {"_id": {"$in": ids}, "dimension_concept": True},
+            {"concept": 1, "aliases": 1, "statement_type": 1, "concept_id": 1},
+        ):
+            parent_id = row.get("concept_id")
+            if parent_id not in parents:
+                p = db[f"normalized_concepts_{kind}"].find_one(
+                    {"_id": parent_id}, {"concept": 1}
+                )
+                parents[parent_id] = str((p or {}).get("concept") or "")
+            values = []
+            for v in db[f"concept_values_{kind}"].find({"concept_id": row["_id"]}):
+                rp = v.get("reporting_period") or {}
+                end = str(rp.get("period_date") or "")[:10]
+                if not end and hasattr(rp.get("end_date"), "strftime"):
+                    end = rp["end_date"].strftime("%Y-%m-%d")
+                if end and isinstance(v.get("value"), (int, float)):
+                    values.append((end, float(v["value"])))
+            names = (str(row.get("concept") or ""), *map(str, row.get("aliases") or []))
+            out.append(
+                Stored(
+                    str(row.get("statement_type") or ""),
+                    parents[parent_id].rsplit(":", 1)[-1],
+                    names,
+                    tuple(values),
+                )
+            )
+    return out
+
+
+def missing_for_filing(
+    db: Any, cik: str, accession: str, statement_docs: Iterable[dict]
+) -> tuple[int, list[Gap]]:
+    """``(how many breakdowns the filing has, those not stored)``."""
+    statements = [
+        (
+            str(d.get("statement_type") or ""),
+            d.get("data", d.get("financial_data", [])) or [],
+        )
+        for d in statement_docs
+    ]
+    # the extractor already dropped forecast/scenario/equity-column facts
+    expected = expected_breakdowns(statements)
+    return len(expected), missing_breakdowns(
+        expected, stored_breakdowns(db, cik, accession)
+    )
+
+
+def coverage_lines(total: int, missing: list[Gap], limit: int = 5) -> list[str]:
+    """Lines for the load log: nothing when everything is stored."""
+    if not missing:
+        return []
+    kinds = {
+        k: sum(1 for g in missing if g.kind == k) for k in ("row", "period", "value")
+    }
+    parts = ", ".join(
+        f"{n} {label}"
+        for label, n in (
+            ("without a row", kinds["row"]),
+            ("without a value for that period", kinds["period"]),
+            ("with a different value", kinds["value"]),
+        )
+        if n
+    )
+
+    def one(g: Gap) -> str:
+        e = g.expected
+        text = f"{e.statement}: {e.parent} / {', '.join(x.rsplit(':', 1)[-1] for x in e.members)}"
+        if g.kind != "row":
+            text += f" {e.end} ({e.value:,.0f}"
+            text += (
+                f", stored {g.stored_value:,.0f})"
+                if g.stored_value is not None
+                else ")"
+            )
+        return text
+
+    more = f" and {len(missing) - limit} more" if len(missing) > limit else ""
+    return [
+        f"Breakdown check: {len(missing)} of {total} breakdown(s) in the filing not stored ({parts})",
+        "  " + "; ".join(one(g) for g in missing[:limit]) + more,
+    ]

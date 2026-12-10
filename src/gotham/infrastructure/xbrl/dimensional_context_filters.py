@@ -8,6 +8,8 @@ import re
 import logging
 from typing import Dict, List, Optional, Any, Set
 
+from gotham.domain.concepts.dimension_axes import only_disclosure_axes
+
 logger = logging.getLogger(__name__)
 
 
@@ -35,7 +37,7 @@ class DimensionalContextFilter:
         "us-gaap:PlannedMember",
         "us-gaap:ProjectedMember",
         # Aggregate/total-segment members — value equals consolidated total, not a real breakdown.
-        # Company-specific variants (e.g. nflx:ReportableSegmentMember) are caught by the
+        # Company-specific variants (e.g. xyz:ReportableSegmentMember) are caught by the
         # 'reportable' EXCLUDED_KEYWORD; these cover the well-known srt qnames.
         "srt:ReportableSegmentsMember",
         "srt:OperatingSegmentsMember",
@@ -159,10 +161,13 @@ class DimensionalContextFilter:
             if isinstance(member_value, str) and member_value in cls.EXCLUDED_MEMBERS:
                 return True
 
-        # Check for excluded axes
+        # Check for excluded axes; disclosure-note axes (concentration risk, related
+        # party, other commitments) are not a breakdown of a statement line (D-186)
         for axis_name in dimensions.keys():
             if axis_name in cls.EXCLUDED_AXES:
                 return True
+        if dimensions and only_disclosure_axes(dimensions.keys()):
+            return True
 
         # Check dimension_details for excluded axes and members
         if isinstance(dimension_details, dict):

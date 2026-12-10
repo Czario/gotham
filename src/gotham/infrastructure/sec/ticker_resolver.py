@@ -88,7 +88,7 @@ def _load_unlocked() -> bool:
         logger.error(f"Failed to fetch ticker mappings from SEC API: {exc}")
 
     # Canonical mappings from local MongoDB `companies` collection take precedence
-    # so that tickers configured in our system (e.g. XOM -> 0000034088) always match
+    # so that tickers configured in our system (a ticker mapped to a CIK of our own choosing) always match
     # our stored historical data and backend queries, even if SEC company_tickers.json
     # maps a ticker to a newly formed holding entity CIK.
     try:

@@ -73,7 +73,7 @@ def normalize_axis(axis: Any) -> str:
 def normalize_member(member: Any) -> str:
     """Canonical token for a member, namespace preserved.
 
-    The namespace matters — ``meta:FamilyOfAppsMember`` and a same-named member
+    The namespace matters — ``abc:SegmentMember`` and a same-named member
     in another filer's namespace are different members — but case is folded.
     """
     text = str(member or "").strip()

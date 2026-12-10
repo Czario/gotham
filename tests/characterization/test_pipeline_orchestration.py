@@ -399,6 +399,11 @@ def test_company_graph_runs_every_step_whatever_the_status(monkeypatch):
         ),
     )
     monkeypatch.setattr(
+        cp,
+        "make_merge_breakdowns_node",
+        lambda *a, **k: rec.node("merge_duplicate_breakdowns"),
+    )
+    monkeypatch.setattr(
         cp, "make_stock_audit_node", lambda *a, **k: rec.node("stock_audit")
     )
     monkeypatch.setattr(
@@ -412,6 +417,7 @@ def test_company_graph_runs_every_step_whatever_the_status(monkeypatch):
     assert rec.order == [
         "quarterly_deaccumulation",
         "companyfacts_reconciliation",
+        "merge_duplicate_breakdowns",
         "stock_audit",
         "finalize_validation_reports",
     ]

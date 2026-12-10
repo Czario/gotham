@@ -116,6 +116,7 @@ def test_graph_runs_normalize_then_persist():
         "promotions": [],
         "concept_deletions": [],
         "write_errors": [],
+        "breakdowns_missing": 0,
         "revisions_recorded": [],
         "action": "write",
         "decided_by": "policy",

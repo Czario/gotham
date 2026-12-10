@@ -6,6 +6,7 @@ this mixin with the others.
 
 from typing import Any, Dict, Set
 
+from gotham.domain.concepts.dimension_axes import real_axes
 from gotham.application.normalization.service_base import (
     DimensionalConceptInfo,
     ServiceMixinBase,
@@ -146,8 +147,16 @@ class SegmentMixin(ServiceMixinBase):
             k: v for k, v in dimensions.items() if k != "explicitMember"
         }
 
+        # A fact on a wrapper axis (consolidation items ...) plus another axis is a
+        # breakdown by that other axis: the wrapper member must not become its name.
+        _real = real_axes(dimensions)
+        if _real and len(_real) < len(meaningful_dimensions):
+            meaningful_dimensions = {
+                k: v for k, v in meaningful_dimensions.items() if k in _real
+            }
+
         # Skip aggregate/total-segment members that duplicate the consolidated value.
-        # e.g. nflx:ReportableSegmentMember, srt:OperatingSegmentsMember (alone),
+        # e.g. xyz:ReportableSegmentMember, srt:OperatingSegmentsMember (alone),
         # AllSegmentsMember.  These are "we only have one segment" or "sum of all segments"
         # declarations that equal the parent line-item value exactly.
         # Reconciling/elimination members (MaterialReconcilingItemsMember, EliminationsMember)

@@ -16,6 +16,10 @@ from gotham.application.normalization.service_base import (
     ServiceMixinBase,
     logger,
 )
+from gotham.domain.concepts.dimension_axes import (
+    member_stem,
+    same_member,
+)
 from gotham.domain.concepts.labels import clean_label
 from gotham.domain.concepts.row_identity import (
     dimension_signature as _dim_sig,
@@ -27,6 +31,11 @@ from gotham.domain.concepts.row_identity import (
 from gotham.domain.statements.models import (
     ConceptDocument,
     ConceptKey,
+)
+
+
+_AGGREGATE_STEMS = frozenset(
+    {"operatingsegments", "reportablesegments", "allsegments", "eliminations", "total"}
 )
 
 
@@ -176,6 +185,43 @@ class DimensionalMixin(ServiceMixinBase):
             item, processed_dimensional_count, processed_metadata_count
         )
 
+    @staticmethod
+    def _find_same_meaning_member(
+        concept_repo: Any,
+        company_cik: str,
+        statement_type: str,
+        parent_concept_id: Optional[ObjectId],
+        segment_type: str,
+        concept: str,
+        parent_header: Optional[str],
+    ) -> Optional[Dict[str, Any]]:
+        """A row of the same parent and breakdown whose member means the same thing
+        (``CommercialMember`` vs ``CommercialOperatingSegmentMember``), D-187."""
+        if not parent_concept_id or not segment_type:
+            return None
+        if member_stem(concept) in _AGGREGATE_STEMS:
+            return None
+        query: Dict[str, Any] = {
+            "cik": company_cik,
+            "statement_type": statement_type,
+            "dimension_concept": True,
+            "concept_id": parent_concept_id,
+            "segment_type": segment_type,
+            "parent_header": parent_header if parent_header else {"$in": [None, ""]},
+        }
+        try:
+            rows = list(concept_repo.collection.find(query))
+        except TypeError:  # a collection that cannot be searched this way
+            return None
+        matches = [
+            row
+            for row in rows
+            if row.get("concept") != concept
+            and same_member(row.get("concept"), concept)
+            and "|" not in str(row.get("dimension_signature") or "")
+        ]
+        return matches[0] if len(matches) == 1 else None
+
     def _get_or_create_dimensional_concept(
         self,
         concept_id: ObjectId,
@@ -207,8 +253,8 @@ class DimensionalMixin(ServiceMixinBase):
 
         # Create cache key for dimensional concepts with form type, parent concept ID,
         # parent_header, AND dimension_signature so multi-axis slices (e.g.
-        # GoogleServicesMember + GoogleSearchAndOtherMember) never collide in cache
-        # with single-axis slices (GoogleServicesMember alone).
+        # ProductAMember + ProductBMember) never collide in cache
+        # with single-axis slices (ProductAMember alone).
         dimensional_key = ConceptKey(
             company_cik,
             statement_type,
@@ -264,6 +310,16 @@ class DimensionalMixin(ServiceMixinBase):
                 dimension_signature=_signature,
                 parent_header=parent_header,
                 label=incoming_label,
+            )
+        if not existing and not alias_target:
+            existing = self._find_same_meaning_member(
+                concept_repo,
+                company_cik,
+                statement_type,
+                concept_id,
+                segment_type,
+                concept,
+                parent_header,
             )
         if (
             existing

@@ -147,7 +147,7 @@ class BundleMixin(ServiceMixinBase):
         # Re-root: if all concrete concepts were nested under a dropped statement root header
         # (e.g. "001.001", "001.002", "001.004.001"), re-root them by stripping the
         # "001." prefix so Revenue starts at "001", Cost at "002", etc., matching
-        # production reference companies (TSLA, GOOGL, MSFT, META) with zero orphans.
+        # reference companies with zero orphans.
         concrete_paths = [
             item.get("path") for item in concrete_concepts if item.get("path")
         ]

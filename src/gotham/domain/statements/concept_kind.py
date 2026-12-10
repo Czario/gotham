@@ -1,0 +1,113 @@
+"""What kind of number a concept is, and so how its Q4 is found (D-184).
+
+``Q4 = annual - (Q1 + Q2 + Q3)`` is right only for amounts earned over a period.
+Other lines need another rule:
+
+* ``FLOW``: revenue, expenses, profit, dividends per share. Q4 = annual - Q1..Q3.
+* ``SHARES_ON_DATE``: shares outstanding on a date. Q4 = the annual figure.
+* ``WEIGHTED_SHARES``: a weighted-average share count. The annual figure is the
+  average of the four quarters, so Q4 = 4 x annual - (Q1 + Q2 + Q3). Copying the
+  annual figure gives a Q4 count that is wrong whenever the count changes in the year.
+* ``EPS``: earnings per share. It is not additive (the share count changes and
+  each figure is rounded to a cent), so Q4 = Q4 net income / Q4 weighted shares.
+
+Pure rules, no I/O.
+"""
+
+from __future__ import annotations
+
+from enum import Enum
+from typing import Optional, Sequence
+
+__all__ = [
+    "ConceptKind",
+    "classify",
+    "eps_inputs",
+    "q4_eps",
+    "q4_weighted_shares",
+]
+
+
+class ConceptKind(str, Enum):
+    FLOW = "flow"
+    SHARES_ON_DATE = "shares_on_date"
+    WEIGHTED_SHARES = "weighted_shares"
+    EPS = "eps"
+
+
+_EPS_NAMES = {
+    "earningspersharebasic",
+    "earningspersharediluted",
+    "earningspersharebasicanddiluted",
+}
+
+
+def _local(concept: str) -> str:
+    return (concept or "").split(":")[-1].lower()
+
+
+def classify(concept: str) -> ConceptKind:
+    """The kind of *concept* (a prefixed or bare tag name)."""
+    low = _local(concept)
+    if low in _EPS_NAMES:
+        return ConceptKind.EPS
+    # other per-share lines (dividends, income from continuing operations per
+    # share) keep the subtraction: dividends are additive, and the others have
+    # a numerator that is not net income
+    if "pershare" in low or "perbasicshare" in low or "perdilutedshare" in low:
+        return ConceptKind.FLOW
+    if "shares" in low:
+        return (
+            ConceptKind.WEIGHTED_SHARES
+            if "weightedaverage" in low
+            else ConceptKind.SHARES_ON_DATE
+        )
+    return ConceptKind.FLOW
+
+
+# net income lines tried in order, by whose profit the EPS is
+_BASIC_NUMERATORS = (
+    "NetIncomeLossAvailableToCommonStockholdersBasic",
+    "NetIncomeLoss",
+)
+_DILUTED_NUMERATORS = (
+    "NetIncomeLossAvailableToCommonStockholdersDiluted",
+    *_BASIC_NUMERATORS,
+)
+_BASIC_SHARES = (
+    "WeightedAverageNumberOfSharesOutstandingBasic",
+    "WeightedAverageNumberOfSharesOutstandingBasicAndDiluted",
+)
+_DILUTED_SHARES = (
+    "WeightedAverageNumberOfDilutedSharesOutstanding",
+    "WeightedAverageNumberOfSharesOutstandingBasicAndDiluted",
+)
+
+
+def eps_inputs(concept: str) -> Optional[tuple[Sequence[str], Sequence[str]]]:
+    """``(net income tags, weighted share tags)`` to divide for *concept*'s Q4, in
+    the order to try them, or ``None`` when *concept* is not a derivable EPS."""
+    low = _local(concept)
+    if low == "earningspersharebasic":
+        return _BASIC_NUMERATORS, _BASIC_SHARES
+    if low in ("earningspersharediluted", "earningspersharebasicanddiluted"):
+        return _DILUTED_NUMERATORS, _DILUTED_SHARES
+    return None
+
+
+def q4_weighted_shares(
+    annual: float, q1: float, q2: float, q3: float, *, ndigits: int = 0
+) -> Optional[float]:
+    """``4 x annual - (Q1 + Q2 + Q3)``; ``None`` when the result is not positive
+    (the quarters do not average to the annual figure, so it cannot be trusted)."""
+    result = 4.0 * annual - (q1 + q2 + q3)
+    return round(result, ndigits) if result > 0 else None
+
+
+def q4_eps(
+    q4_net_income: float, q4_shares: float, *, ndigits: int = 2
+) -> Optional[float]:
+    """``Q4 net income / Q4 weighted shares`` rounded to a cent, or ``None``."""
+    if not q4_shares or q4_shares <= 0:
+        return None
+    return round(q4_net_income / q4_shares, ndigits)

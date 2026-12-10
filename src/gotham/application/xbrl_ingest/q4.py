@@ -10,11 +10,19 @@ into ``concept_values_quarterly``:
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from gotham.application.xbrl_ingest.cash_flow_lines import add_cash_flow_lines
 from gotham.domain.earnings.deaccumulate import q4_from_annual
+from gotham.domain.statements.concept_kind import (
+    ConceptKind,
+    classify,
+    eps_inputs,
+    q4_eps,
+    q4_weighted_shares,
+)
 from gotham.domain.statements.derivation import (
     NOT_REPORTED,
     derivation,
@@ -43,9 +51,126 @@ def _reason_of_inputs(*infos: Optional[dict[str, Any]]) -> dict[str, Any]:
     return {}
 
 
-def _is_share_count_concept(concept: str) -> bool:
-    low = (concept or "").split(":")[-1].lower()
-    return "shares" in low and "pershare" not in low and "earningspershare" not in low
+def _local_name(concept: Any) -> str:
+    return str(concept or "").split(":")[-1]
+
+
+def _q4_inputs(
+    a_val: float,
+    a_doc_evidence: Optional[dict[str, Any]],
+    fiscal_year: int,
+    q_map: dict[int, float],
+    q_evid: dict[int, Optional[dict[str, Any]]],
+) -> list[dict[str, Any]]:
+    """The annual and Q1-Q3 inputs of a derived Q4, each with its evidence."""
+    return [
+        {
+            "role": "annual",
+            "fiscal_year": fiscal_year,
+            "value": float(a_val),
+            "evidence": a_doc_evidence,
+        }
+    ] + [
+        {
+            "role": f"q{q}",
+            "fiscal_year": fiscal_year,
+            "quarter": q,
+            "value": q_map.get(q),
+            "evidence": q_evid.get(q),
+        }
+        for q in (1, 2, 3)
+    ]
+
+
+@dataclass
+class _Q4Context:
+    """What one statement's Q4 helpers read: annual rows, quarterly ids and values."""
+
+    annual_by_local: dict[str, dict[str, Any]]
+    q_cid_by_local: dict[str, Any]
+    q_vals_by_cid: dict[Any, dict[int, float]]
+    q_evid_by_cid: dict[Any, dict[int, Optional[dict[str, Any]]]]
+    fiscal_year: int
+
+
+def _q4_of(
+    ctx: _Q4Context, local: str, *, weighted_shares: bool = False
+) -> Optional[tuple[float, dict[str, Any]]]:
+    """Q4 of one line (``local`` tag name) with its verified derivation, or ``None``
+    when the annual or a quarter is missing or an input is unverified."""
+    a_row = ctx.annual_by_local.get(local)
+    cid = ctx.q_cid_by_local.get(local)
+    if a_row is None or cid is None:
+        return None
+    qm = ctx.q_vals_by_cid.get(cid) or {}
+    if not all(q in qm for q in (1, 2, 3)):
+        return None
+    annual = float(a_row["value"])
+    if weighted_shares:
+        value = q4_weighted_shares(annual, qm[1], qm[2], qm[3])
+        method = "q4_weighted_shares"
+    else:
+        value = q4_from_annual(annual, qm[1], qm[2], qm[3], ndigits=6)
+        method = "q4_from_annual"
+    if value is None:
+        return None
+    record = derivation(
+        method,
+        _q4_inputs(
+            annual,
+            evidence_of(a_row),
+            ctx.fiscal_year,
+            qm,
+            ctx.q_evid_by_cid.get(cid) or {},
+        ),
+    )
+    return (value, record) if record is not None else None
+
+
+def _derived_input(role: str, found: tuple[float, dict[str, Any]]) -> dict[str, Any]:
+    return {"role": role, "value": found[0], "evidence": {"derived": found[1]}}
+
+
+def _eps_q4(ctx: _Q4Context, concept: str) -> Optional[tuple[float, dict[str, Any]]]:
+    """Q4 EPS = Q4 net income / Q4 weighted shares (EPS does not subtract)."""
+    spec = eps_inputs(concept)
+    if spec is None:
+        return None
+    numerators, share_tags = spec
+    net = next((r for r in (_q4_of(ctx, n) for n in numerators) if r), None)
+    if net is None:
+        # no net income attributable line: profit less non-controlling interest
+        profit = _q4_of(ctx, "ProfitLoss")
+        if profit is None:
+            return None
+        nci = _q4_of(ctx, "NetIncomeLossAttributableToNoncontrollingInterest")
+        if nci is None:
+            net = profit
+        else:
+            record = derivation(
+                "q4_profit_less_nci",
+                [_derived_input("profit_loss", profit), _derived_input("nci", nci)],
+            )
+            if record is None:
+                return None
+            net = (profit[0] - nci[0], record)
+    shares = next(
+        (r for r in (_q4_of(ctx, t, weighted_shares=True) for t in share_tags) if r),
+        None,
+    )
+    if shares is None:
+        return None
+    eps = q4_eps(net[0], shares[0])
+    if eps is None:
+        return None
+    record = derivation(
+        "q4_eps",
+        [
+            _derived_input("q4_net_income", net),
+            _derived_input("q4_weighted_shares", shares),
+        ],
+    )
+    return (eps, record) if record is not None else None
 
 
 def _build_quarterly_concept_lookup(q_concepts: list[dict[str, Any]]) -> dict[str, Any]:
@@ -170,6 +295,18 @@ def auto_calculate_q4_for_fiscal_year(
                         )
 
         loaded_quarters = {q for by_q in q_vals_by_cid.values() for q in by_q}
+
+        annual_by_local: dict[str, dict[str, Any]] = {}
+        for a_row in annual_vals:
+            a_concept = a_concept_map.get(a_row.get("concept_id"))
+            if a_concept and isinstance(a_row.get("value"), (int, float)):
+                annual_by_local.setdefault(_local_name(a_concept.get("concept")), a_row)
+        q_cid_by_local = {_local_name(k): v for k, v in q_lookup.items()}
+
+        ctx = _Q4Context(
+            annual_by_local, q_cid_by_local, q_vals_by_cid, q_evid_by_cid, fiscal_year
+        )
+
         count = 0
         for av in annual_vals:
             if (
@@ -206,6 +343,8 @@ def auto_calculate_q4_for_fiscal_year(
                 q_cid in q_revised_by_cid
             )
 
+            eps_derived: Optional[dict[str, Any]] = None
+            kind = ConceptKind.FLOW
             if stmt_type == "balancesheet":
                 q4_val = float(a_val)
                 q4_orig_val = a_orig_val
@@ -218,12 +357,40 @@ def auto_calculate_q4_for_fiscal_year(
                     for q in loaded_quarters - set(q_map):
                         q_map[q] = 0.0
                         q_evid_by_cid.setdefault(q_cid, {})[q] = dict(NOT_REPORTED)
-                if not balance and not all(q in q_map for q in (1, 2, 3)):
+                kind = classify(c_name)
+                # an EPS is found from Q4 net income and shares, so it needs no EPS quarters
+                if (
+                    not balance
+                    and kind is not ConceptKind.EPS
+                    and not all(q in q_map for q in (1, 2, 3))
+                ):
                     continue
                 q_orig = q_orig_by_cid.get(q_cid) or q_map
-                if balance or _is_share_count_concept(c_name):
+                if balance or kind is ConceptKind.SHARES_ON_DATE:
                     q4_val = float(a_val)
                     q4_orig_val = a_orig_val
+                elif kind is ConceptKind.EPS:
+                    eps_found = _eps_q4(ctx, c_name)
+                    if eps_found is None:
+                        continue
+                    q4_val, eps_derived = eps_found
+                    q4_orig_val = q4_val
+                elif kind is ConceptKind.WEIGHTED_SHARES:
+                    shares_val = q4_weighted_shares(
+                        float(a_val), q_map[1], q_map[2], q_map[3]
+                    )
+                    if shares_val is None:
+                        continue
+                    q4_val = shares_val
+                    q4_orig_val = (
+                        q4_weighted_shares(
+                            a_orig_val,
+                            q_orig.get(1, q_map[1]),
+                            q_orig.get(2, q_map[2]),
+                            q_orig.get(3, q_map[3]),
+                        )
+                        or q4_val
+                    )
                 else:
                     q4_val = q4_from_annual(
                         float(a_val), q_map[1], q_map[2], q_map[3], ndigits=6
@@ -379,23 +546,22 @@ def auto_calculate_q4_for_fiscal_year(
                     continue
             elif is_balance(evidence_of(av)):
                 derived = derivation("annual_balance", [a_input])
-            elif _is_share_count_concept(c_name):
+            elif kind is ConceptKind.SHARES_ON_DATE:
                 derived = derivation("annual_share_count", [a_input])
+            elif kind is ConceptKind.EPS:
+                derived = eps_derived
             else:
-                q_evid = q_evid_by_cid.get(q_cid) or {}
                 derived = derivation(
-                    "q4_from_annual",
-                    [a_input]
-                    + [
-                        {
-                            "role": f"q{q}",
-                            "fiscal_year": fiscal_year,
-                            "quarter": q,
-                            "value": (q_vals_by_cid.get(q_cid) or {}).get(q),
-                            "evidence": q_evid.get(q),
-                        }
-                        for q in (1, 2, 3)
-                    ],
+                    "q4_weighted_shares"
+                    if kind is ConceptKind.WEIGHTED_SHARES
+                    else "q4_from_annual",
+                    _q4_inputs(
+                        float(a_val),
+                        evidence_of(av),
+                        fiscal_year,
+                        q_vals_by_cid.get(q_cid) or {},
+                        q_evid_by_cid.get(q_cid) or {},
+                    ),
                 )
             if stmt_type != "balancesheet" and derived is None:
                 saw_unverified = True

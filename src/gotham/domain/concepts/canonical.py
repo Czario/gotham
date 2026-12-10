@@ -154,3 +154,13 @@ def are_distinct_net_income(a: str, b: str) -> bool:
     """True when ``a`` and ``b`` are two different net income measures."""
     la, lb = str(a).split(":")[-1], str(b).split(":")[-1]
     return la != lb and la in _DISTINCT_NET_INCOME and lb in _DISTINCT_NET_INCOME
+
+
+def other_net_income_tags(concept: str) -> list:
+    """The other net income measures, spelled with *concept*'s prefix; ``[]`` when
+    *concept* is not one. Used to keep a lookup off a row of another measure."""
+    prefix, _, local = str(concept).rpartition(":")
+    if local not in _DISTINCT_NET_INCOME:
+        return []
+    head = f"{prefix}:" if prefix else ""
+    return [f"{head}{n}" for n in sorted(_DISTINCT_NET_INCOME) if n != local]

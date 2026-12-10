@@ -4,6 +4,7 @@ Runs ONCE per company, after the per-filing loop has finished:
 
     quarterly_deaccumulation
         → companyfacts_reconciliation
+        → merge_duplicate_breakdowns
         → stock_audit
         → finalize_validation_reports
         → END
@@ -19,6 +20,7 @@ from gotham.harness.tracing.hooks import with_hooks
 from gotham.application.filings.steps.company import (
     make_companyfacts_node,
     make_finalize_reports_node,
+    make_merge_breakdowns_node,
     make_quarterly_node,
 )
 from gotham.application.filings.agents.stock_audit.agent import make_stock_audit_node
@@ -57,6 +59,11 @@ def build_company_graph(
             description="Reconcile missing non-dimensional gaps from SEC companyfacts API.",
         ),
         Step(
+            "merge_duplicate_breakdowns",
+            with_hooks(make_merge_breakdowns_node(target_db)),
+            description="Merge one breakdown stored twice under different axes.",
+        ),
+        Step(
             "stock_audit",
             with_hooks(
                 make_stock_audit_node(
@@ -77,7 +84,8 @@ def build_company_graph(
     # Static edges: every step runs whatever the status.
     routes = {
         "quarterly_deaccumulation": "companyfacts_reconciliation",
-        "companyfacts_reconciliation": "stock_audit",
+        "companyfacts_reconciliation": "merge_duplicate_breakdowns",
+        "merge_duplicate_breakdowns": "stock_audit",
         "stock_audit": "finalize_validation_reports",
         "finalize_validation_reports": END,
     }

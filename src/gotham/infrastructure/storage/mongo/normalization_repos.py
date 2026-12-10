@@ -12,6 +12,7 @@ from typing import Optional, Dict, Any, Iterator
 import logging
 import re as _re
 
+from gotham.domain.concepts.canonical import other_net_income_tags
 from gotham.domain.concepts.placement import has_placement, place
 from gotham.domain.concepts.row_identity import (
     POLLUTED_PATH_RX,
@@ -187,10 +188,40 @@ class ConceptRepository:
         }
         if parent_concept is not None:
             alias_query["parent_concept"] = parent_concept
+        # D-184: an alias left by an older run can name a different net income
+        # measure (NetIncomeLoss on the ProfitLoss row); never route onto it
+        other_net_income = other_net_income_tags(concept)
+        if other_net_income:
+            alias_query["concept"] = {"$nin": other_net_income}
         result = self.collection.find_one(alias_query)
         if result:
             logger.debug(f"Found existing concept via aliases: {concept}")
             return result
+
+        # 2b. Same tag under another namespace prefix or spelled with different
+        # capitalisation (a company renames its prefix, or restates its own tag as a
+        # standard one): the local name is the same line item (D-191)
+        if not dimension_concept and not str(concept).startswith("custom:"):
+            local = str(concept).rpartition(":")[2]
+            if local:
+                ns_query: Dict[str, Any] = {
+                    "cik": company_cik,
+                    "statement_type": statement_type,
+                    "dimension_concept": False,
+                    "path": {"$not": _POLLUTED_PATH_RX},
+                    "concept": {
+                        "$regex": f"^[^:]+:{_re.escape(local)}$",
+                        "$options": "i",
+                    },
+                }
+                if parent_concept is not None:
+                    ns_query["parent_concept"] = parent_concept
+                result = self.collection.find_one(ns_query)
+                if result:
+                    logger.debug(
+                        f"Found existing concept via local name: {concept} -> {result.get('concept')}"
+                    )
+                    return result
 
         # 3. Match via canonical equivalence class (for regular line items)
         if not dimension_concept and not str(concept).startswith("custom:"):
@@ -208,6 +239,8 @@ class ConceptRepository:
                         {"aliases": {"$in": list(eq_class)}},
                     ],
                 }
+                if other_net_income:
+                    canon_query["concept"] = {"$nin": other_net_income}
                 result = self.collection.find_one(canon_query)
                 if result:
                     logger.debug(
@@ -340,7 +373,7 @@ class ConceptRepository:
             return alias_res
 
         # Semantic label fallback under same parent: if incoming concept tag changed
-        # (e.g. meta:FamilyOfAppsMember -> us-gaap:AdvertisingMember), match the existing
+        # (e.g. a company member tag -> us-gaap:AdvertisingMember), match the existing
         # placed row with the same cleaned label so it is updated in place.
         if label:
             from gotham.domain.concepts.labels import clean_label as _clean_label
