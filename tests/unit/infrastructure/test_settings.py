@@ -52,7 +52,7 @@ class TestSettingsProfiles:
             monkeypatch.delenv(k, raising=False)
 
         s = Settings.from_env(profile="filings")
-        assert s.llm_provider == "deepseek"
+        assert s.llm_provider == ""
         assert s.deepseek_request_timeout == 240.0
         assert s.strict_accuracy is False
         assert s.agent_max_steps == 8
@@ -78,15 +78,15 @@ class TestSettingsProfiles:
             monkeypatch.delenv(k, raising=False)
 
         s = Settings.from_env(profile="earnings")
-        assert s.llm_provider == "deepseek"
+        assert s.llm_provider == ""
         assert s.deepseek_request_timeout == 120.0
         assert s.strict_accuracy is True
         assert s.agent_max_steps == 30
         assert s.memory_enabled is False
-        assert s.deepseek_model == "deepseek-chat"
-        assert s.groq_model == "openai/gpt-oss-120b"
-        assert s.gemini_model == "gemini-2.5-flash"
-        assert s.ollama_model == "llama3.1:8b"
+        assert s.deepseek_model == ""
+        assert s.groq_model == ""
+        assert s.gemini_model == ""
+        assert s.ollama_model == ""
         assert s.mongodb_db == "earnings_db"
         assert s.normalize_db_name == "normalize_data"
 

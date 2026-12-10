@@ -193,6 +193,7 @@ class BundleMixin(ServiceMixinBase):
                     "container_concept": dim_data.get("_container_concept"),
                     "segment_type": dim_info.segment_type,
                     "concept": dim_info.concept,
+                    "slice_signature": dim_info.signature,
                     "label": clean_label(label),
                     "dimension_data": dim_data,
                 }

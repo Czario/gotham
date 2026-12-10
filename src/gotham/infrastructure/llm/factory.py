@@ -109,14 +109,20 @@ def _resolve_model_id(
         return model
     if profile == "filings":
         return str(filings_cfg.get_model_name(provider, role=role))
-    # Earnings profile falls back to its configured per-provider model IDs.
-    if provider == "groq":
-        return str(earnings_cfg.GROQ_MODEL)
-    if provider == "deepseek":
-        return str(earnings_cfg.DEEPSEEK_MODEL)
-    if provider == "gemini":
-        return str(earnings_cfg.GEMINI_MODEL)
-    return str(earnings_cfg.OLLAMA_MODEL)
+    # Earnings profile uses its per-provider model IDs, which come from .env
+    # (``<PROVIDER>_MODEL`` or ``MODEL_NAME``); there is no built-in default.
+    per_provider = {
+        "groq": earnings_cfg.GROQ_MODEL,
+        "deepseek": earnings_cfg.DEEPSEEK_MODEL,
+        "gemini": earnings_cfg.GEMINI_MODEL,
+    }
+    model_id = str(per_provider.get(provider, earnings_cfg.OLLAMA_MODEL) or "")
+    if not model_id:
+        raise ValueError(
+            f"MODEL_NAME (or {provider.upper()}_MODEL) must be set in .env "
+            f"when LLM_PROVIDER={provider!r}"
+        )
+    return model_id
 
 
 def _resolve_timeout(
@@ -174,7 +180,9 @@ def resolve_model_spec(
     """Resolve a typed :class:`ModelSpec` from config/profile/role overrides."""
     reg = registry if registry is not None else DEFAULT_MODEL_REGISTRY
     cfg = _profile_cfg(profile)
-    raw_provider = (provider or cfg.LLM_PROVIDER).strip().lower()
+    raw_provider = (provider or cfg.LLM_PROVIDER or "").strip().lower()
+    if not raw_provider:
+        raise ValueError("LLM_PROVIDER must be set in .env")
     norm_provider = normalize_provider(raw_provider)
     model_id = _resolve_model_id(norm_provider, profile=profile, role=role, model=model)
     timeout_s = _resolve_timeout(
@@ -395,6 +403,7 @@ def build_chat_llm(
     profile: ProfileName = "filings",
     request_timeout: float | None = None,
     provider: str | None = None,
+    model: str | None = None,
     max_retries: int | None = None,
     role: str | None = None,
     settings: Settings | None = None,
@@ -408,6 +417,7 @@ def build_chat_llm(
     spec = resolve_model_spec(
         profile=profile,
         provider=raw_provider,
+        model=model,
         role=role,
         request_timeout=request_timeout,
         max_retries=max_retries,
@@ -529,12 +539,14 @@ def build_earnings_chat_llm(
     *,
     request_timeout: float | None = None,
     provider: str | None = None,
+    model: str | None = None,
 ) -> Any:
     """Build an earnings-profile tool-calling chat client."""
     return build_chat_llm(
         profile="earnings",
         request_timeout=request_timeout,
         provider=provider,
+        model=model,
     )
 
 

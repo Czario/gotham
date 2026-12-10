@@ -277,6 +277,14 @@ class PersistMixin(ServiceMixinBase):
 
         # PHASE 3: Dimensional concepts
         dimensional_concept_mapping: dict = {}
+        _placed_dims: set = set()
+        # every slice of this bundle: a stored row that already holds one of them is
+        # not a rename target for another (D-199)
+        self._bundle_slice_signatures = {
+            str(d.get("slice_signature") or "")
+            for d in bundle.dimensional_concepts
+            if d.get("slice_signature")
+        }
         for dim in bundle.dimensional_concepts:
             parent_concept_name = dim["parent_concept"]
             parent_concept_id = concept_mapping.get(parent_concept_name)
@@ -285,14 +293,19 @@ class PersistMixin(ServiceMixinBase):
                 parent_concept_name = dim["container_concept"]
             if parent_concept_id:
                 try:
+                    # Another slice with the same parent and lead member (severance
+                    # under a second plan) is a row of its own that takes a default
+                    # placement: the hierarchy placed only the first (D-199).
+                    _again = (parent_concept_name, dim["concept"]) in _placed_dims
+                    _placed_dims.add((parent_concept_name, dim["concept"]))
                     dim_concept_id = self._get_or_create_dimensional_concept(
                         concept_id=parent_concept_id,
                         company_cik=statement.company_cik,
                         statement_type=statement.statement_type,
                         dimension_data=dim["dimension_data"],
                         form_type=filing.form_type,
-                        assigned_path=dim.get("path"),
-                        assigned_order_key=dim.get("order_key"),
+                        assigned_path=None if _again else dim.get("path"),
+                        assigned_order_key=None if _again else dim.get("order_key"),
                         parent_header=dim.get(
                             "parent_header"
                         ),  # NEW: grouping header awareness
@@ -300,13 +313,14 @@ class PersistMixin(ServiceMixinBase):
                         allow_create=allow_new_concepts,
                     )
                     if dim_concept_id:
-                        dimensional_concept_mapping[
-                            (dim["parent_concept"], dim["concept"])
-                        ] = dim_concept_id
+                        dimensional_concept_mapping.setdefault(
+                            (dim["parent_concept"], dim["concept"]), dim_concept_id
+                        )
                         if dim.get("container_concept"):
-                            dimensional_concept_mapping[
-                                (dim["container_concept"], dim["concept"])
-                            ] = dim_concept_id
+                            dimensional_concept_mapping.setdefault(
+                                (dim["container_concept"], dim["concept"]),
+                                dim_concept_id,
+                            )
                 except Exception as e:
                     logger.warning(
                         f"Error creating dimensional concept {dim['concept']}: {e}"

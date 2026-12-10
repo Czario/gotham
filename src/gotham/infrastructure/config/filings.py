@@ -53,6 +53,10 @@ def get_model_name(provider: str, role: str | None = None) -> str:
     """Return the explicitly configured model name for the selected provider and optional role."""
     if provider not in {"deepseek", "groq", "gemini", "ollama"}:
         raise ValueError(f"Unsupported LLM_PROVIDER {provider!r}")
+    # Role models name a hosted model; a local Ollama run uses MODEL_NAME for
+    # every role, so switching LLM_PROVIDER to ollama needs no other env change.
+    if provider == "ollama":
+        role = None
     if role in ("hierarchy", "review", "html_extract") and HIERARCHY_MODEL:
         return HIERARCHY_MODEL
     if role == "guidance" and GUIDANCE_MODEL:

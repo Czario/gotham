@@ -38,7 +38,7 @@ from gotham.domain.earnings.period import (  # moved (S3.3); same objects
 )
 from gotham.harness.models.llm_json import parse_llm_json
 
-from gotham.application.earnings.runtime import runtime
+from gotham.application.earnings.runtime import runtime, settings
 
 logger = logging.getLogger(__name__)
 
@@ -317,6 +317,8 @@ def run_period_detection(
         finalize_description=FINALIZE_PERIOD_DESCRIPTION,
         parse_final_result=_parse_period_result,
         recovery_regex=_PERIOD_RECOVERY_RX,
+        llm_provider=(settings().PERIOD_LLM_PROVIDER or "").strip().lower() or None,
+        llm_model=(settings().PERIOD_LLM_MODEL or "").strip() or None,
     )
     if result is None:
         raise PeriodDetectionError(

@@ -927,3 +927,9 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 - D-191: hard-coded CIK->ticker map removed (SEC resolver), neutral names, cross-namespace match by local name
 - D-192: wrapper axes never name a breakdown (general rule replaces the counterparty-axis special case)
 - D-193: company-stage merge of one breakdown stored under two axes (same member, same numbers)
+- D-194: PERIOD_LLM_PROVIDER / PERIOD_LLM_MODEL route period detection to its own model
+- D-195: ollama ignores hosted role models; switch by LLM_PROVIDER + MODEL_NAME only
+- D-196: provider and model names come only from .env, no code defaults
+- D-197: routed loops budgeted by their own provider; OLLAMA_NUM_CTX 65536
+- D-198: decide_mapping refuses to merge differently named breakdown members
+- D-199: a breakdown row per slice (signature in the bundle key), facts routed by slice

@@ -119,7 +119,9 @@ class DuplicatePreventionManager:
             total_checked=len(concepts),
         )
 
-    def safe_insert_concept(self, concept_doc: ConceptDocument) -> Optional[ObjectId]:
+    def safe_insert_concept(
+        self, concept_doc: ConceptDocument, reserved_signatures: Any = None
+    ) -> Optional[ObjectId]:
         """
         Safely insert a concept with automatic order_key adjustment to prevent duplicates.
 
@@ -157,6 +159,10 @@ class DuplicatePreventionManager:
                 concept=concept_doc.concept,
                 parent_concept_id=concept_doc.concept_id,
                 context_id=concept_doc.context_id,
+                # another slice of the same member under one parent is another row (D-199)
+                dimension_signature=getattr(concept_doc, "dimension_signature", None),
+                parent_header=getattr(concept_doc, "parent_header", None),
+                reserved_signatures=reserved_signatures,
             )
             if existing:
                 logger.debug(

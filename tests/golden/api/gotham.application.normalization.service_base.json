@@ -1,6 +1,6 @@
 {
   "DimensionalConceptInfo": {
-    "init": "(parent_concept: ForwardRef('str'), segment_type: ForwardRef('str'), concept: ForwardRef('str'))",
+    "init": "(parent_concept: ForwardRef('str'), segment_type: ForwardRef('str'), concept: ForwardRef('str'), signature: ForwardRef('str') = '')",
     "kind": "class",
     "methods": {}
   },

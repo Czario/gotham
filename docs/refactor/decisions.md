@@ -3351,3 +3351,55 @@ aliases, and it is deleted. Aggregate members, same-axis rows and rows with diff
 numbers are never merged. Runs as company-stage step `merge_duplicate_breakdowns`
 (`application/normalization/duplicate_breakdowns.py`), after quarterly deaccumulation,
 non-fatal, no company-specific input.
+
+## D-194 — Period detection can use its own provider and model
+
+Period detection (8-K/6-K press releases) ran on the default model with no setting of its
+own. `PERIOD_LLM_PROVIDER` / `PERIOD_LLM_MODEL` (empty = default, like `INDEX_LLM_*`) route
+it to another model, for example a small local one. `run_agent_loop` (earnings) takes
+`llm_provider` / `llm_model`, and `build_chat_llm` takes `model`. Nothing else changes when
+the settings are empty.
+
+## D-195 — Switching to Ollama needs only LLM_PROVIDER and MODEL_NAME
+
+`HIERARCHY_MODEL` / `GUIDANCE_MODEL` name hosted models, so after switching `LLM_PROVIDER`
+to `ollama` they were sent to Ollama and failed. With `ollama`, every role now uses
+`MODEL_NAME`. Both pipelines (filings, earnings) already share the factory's Ollama path.
+
+## D-196 — No built-in provider or model names
+
+`LLM_PROVIDER` and the model (`MODEL_NAME`, or `<PROVIDER>_MODEL` for earnings) had defaults
+in code (deepseek, deepseek-chat, llama3.1:8b, ...). They now come only from `.env`; an
+empty provider or model raises a clear error. Base URLs keep their endpoint defaults.
+
+## D-197 — A routed loop is budgeted by its own provider
+
+The earnings loop sized its request budget from `LLM_PROVIDER`, so period detection routed
+to Ollama (D-194) with `LLM_PROVIDER=deepseek` got the 100k hosted budget against a smaller
+Ollama window and could be silently truncated. It now uses the routed provider. The local
+window default in `env.example` is 65536 (`OLLAMA_NUM_CTX`).
+
+## D-198 — The hierarchy agent cannot merge differently named breakdown members
+
+`decide_mapping` accepted any stored name as `same_as`. An agent run mapped one customer
+member onto the Commercial segment member, so a stored segment row held another member's
+values (the coverage check showed a 52M value against 1,296M). Two breakdown members now
+merge only when `same_member` agrees (same namespace, same stem after noise words);
+otherwise the agent is told to keep them apart. A real rename with a different name is
+merged later by `merge_duplicate_breakdowns` when the values match in every shared period.
+Stored rows already damaged need a reload; nothing is repaired by hand.
+
+## D-199 — One breakdown row per slice, not per lead member
+
+The bundle listed breakdown rows by (parent, segment type, lead member), so two facts with
+the same lead member but another second member (severance under the 2022 plan and under the
+2023 plan) shared one row and the second slice was lost. The key now includes the slice
+signature. Persist creates a row per slice, later slices of one name take a default
+placement (the hierarchy placed the first), and each fact is written to the row holding its
+own slice. Rows stay named by their lead member; identity is the signature (as D-185 says).
+
+D-199 also covers three places that returned an existing row by member name or label and
+ignored the slice: `safe_insert_concept` and the repository `insert` (no signature in the
+lookup), and the alias and label fallbacks of `find_dimensional_existing`, which now skip
+rows of slices the same filing reports on their own (`reserved_signatures`). A reload of
+META FY2023 went from 12 breakdowns missing to 4; the 2023 plan's severance rows now exist.

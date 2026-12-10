@@ -42,6 +42,9 @@ class DimensionalConceptInfo(NamedTuple):
     parent_concept: str
     segment_type: str
     concept: str
+    #: The full slice (every axis and member). Two facts with the same lead member
+    #: but another second member are different rows (D-199).
+    signature: str = ""
 
 
 class ServiceMixinBase:

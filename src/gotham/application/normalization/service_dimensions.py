@@ -115,9 +115,19 @@ class DimensionalMixin(ServiceMixinBase):
                 dimensional_concept_id = dimensional_concept_mapping.get(
                     (item["concept"], concept)
                 ) or dimensional_concept_mapping.get((true_parent, concept))
+                # The mapping is keyed by parent and lead member. A fact on another slice
+                # of the same lead member belongs to its own row (D-199).
+                _other_slice = bool(
+                    dimensional_concept_id
+                    and not self._row_has_slice(
+                        dimensional_concept_id, dimension_data, filing.form_type
+                    )
+                )
+                if _other_slice:
+                    dimensional_concept_id = None
 
                 # Dynamic fallback: ensure all segmentation data across all companies is captured
-                if not dimensional_concept_id and allow_new_concepts:
+                if not dimensional_concept_id and (allow_new_concepts or _other_slice):
                     cmap = concept_mapping or {}
                     parent_id = (
                         cmap.get(true_parent) or cmap.get(item["concept"]) or concept_id
@@ -135,11 +145,11 @@ class DimensionalMixin(ServiceMixinBase):
                                 )
                             )
                             if dimensional_concept_id:
-                                dimensional_concept_mapping[
-                                    (item["concept"], concept)
-                                ] = dimensional_concept_id
-                                dimensional_concept_mapping[(true_parent, concept)] = (
-                                    dimensional_concept_id
+                                dimensional_concept_mapping.setdefault(
+                                    (item["concept"], concept), dimensional_concept_id
+                                )
+                                dimensional_concept_mapping.setdefault(
+                                    (true_parent, concept), dimensional_concept_id
                                 )
                         except Exception as e:
                             logger.warning(
@@ -184,6 +194,28 @@ class DimensionalMixin(ServiceMixinBase):
         self._validate_no_fact_loss(
             item, processed_dimensional_count, processed_metadata_count
         )
+
+    def _row_has_slice(
+        self, row_id: ObjectId, dimension_data: dict, form_type: str
+    ) -> bool:
+        """True when stored row *row_id* holds this fact's dimensional slice.
+
+        A row without a stored signature (older data) is accepted as before.
+        """
+        want = _dim_sig(
+            dimension_data.get("dimensions"), dimension_data.get("dimension_details")
+        )
+        cache = self.__dict__.setdefault("_row_slice_cache", {})
+        if row_id not in cache:
+            try:
+                doc = self._get_concept_repo_by_form_type(
+                    form_type
+                ).collection.find_one({"_id": row_id}, {"dimension_signature": 1})
+            except Exception:  # noqa: BLE001 - an unreadable row keeps the old behaviour
+                doc = None
+            cache[row_id] = (doc or {}).get("dimension_signature")
+        have = cache[row_id]
+        return not have or not want or have == want
 
     @staticmethod
     def _find_same_meaning_member(
@@ -272,6 +304,7 @@ class DimensionalMixin(ServiceMixinBase):
 
         incoming_label = dimension_data.get("label")
         existing = None
+        _reserved = set(getattr(self, "_bundle_slice_signatures", ())) - {_signature}
         if alias_target:
             alias_q: Dict[str, Any] = {
                 "cik": company_cik,
@@ -287,6 +320,16 @@ class DimensionalMixin(ServiceMixinBase):
             if not existing and concept_id:
                 alias_q.pop("parent_header", None)
                 existing = concept_repo.collection.find_one(alias_q)
+            # An alias names a renamed member; it must not pull in the row of another
+            # slice that this filing also reports (the 2022 plan's row for the 2023 plan).
+            _own = str((existing or {}).get("dimension_signature") or "")
+            if (
+                existing
+                and _own
+                and _own != _signature
+                and _own in getattr(self, "_bundle_slice_signatures", ())
+            ):
+                existing = None
 
         parent_doc = (
             concept_repo.collection.find_one({"_id": concept_id}, {"path": 1})
@@ -310,6 +353,7 @@ class DimensionalMixin(ServiceMixinBase):
                 dimension_signature=_signature,
                 parent_header=parent_header,
                 label=incoming_label,
+                reserved_signatures=_reserved,
             )
         if not existing and not alias_target:
             existing = self._find_same_meaning_member(
@@ -848,7 +892,9 @@ class DimensionalMixin(ServiceMixinBase):
         # Use the appropriate repository for insertion with duplicate prevention
         duplicate_manager = DuplicatePreventionManager(self.config, concept_repo)
         dimensional_concept_id = duplicate_manager.safe_insert_concept(
-            dimensional_concept_doc
+            dimensional_concept_doc,
+            reserved_signatures=set(getattr(self, "_bundle_slice_signatures", ()))
+            - {str(dimensional_concept_doc.dimension_signature or "")},
         )
 
         if dimensional_concept_id is None:

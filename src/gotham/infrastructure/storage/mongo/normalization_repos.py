@@ -288,8 +288,12 @@ class ConceptRepository:
         dimension_signature: Optional[str] = None,
         parent_header: Optional[str] = None,
         label: Optional[str] = None,
+        reserved_signatures: Optional[Any] = None,
     ) -> Optional[Dict[str, Any]]:
         """Find an existing dimensional concept.
+
+        ``reserved_signatures`` are slices the same filing reports on their own: the
+        alias and label fallbacks (renamed members) never return their rows (D-199).
 
         Identity is ``(cik, statement_type, parent concept, member, dimensional
         slice, parent_header)``.  ``context_id`` is deliberately NOT used: it is
@@ -368,8 +372,12 @@ class ConceptRepository:
             alias_query["parent_header"] = parent_header
         else:
             alias_query["parent_header"] = {"$in": [None, ""]}
+        reserved = set(reserved_signatures or ())
         alias_res = self.collection.find_one(alias_query)
-        if alias_res:
+        if (
+            alias_res
+            and str(alias_res.get("dimension_signature") or "") not in reserved
+        ):
             return alias_res
 
         # Semantic label fallback under same parent: if incoming concept tag changed
@@ -396,6 +404,8 @@ class ConceptRepository:
                     if _clean_label(
                         doc.get("label")
                     ) == cleaned_target and not is_polluted_path(doc.get("path")):
+                        if str(doc.get("dimension_signature") or "") in reserved:
+                            continue
                         return doc
 
         return None
@@ -492,6 +502,9 @@ class ConceptRepository:
                 concept_doc.concept,
                 concept_doc.concept_id,  # parent concept_id
                 concept_doc.context_id,
+                # another slice of the same member under one parent is another row (D-199)
+                dimension_signature=getattr(concept_doc, "dimension_signature", None),
+                parent_header=getattr(concept_doc, "parent_header", None),
             )
         else:
             # For regular concepts, simple name-based matching.  Custom

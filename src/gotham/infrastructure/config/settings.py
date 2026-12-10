@@ -148,31 +148,31 @@ class Settings(BaseModel):
     redis_queue_name: str = "sec:filings"
 
     # ── LLM providers & secrets ────────────────────────────────────────────
-    llm_provider: str = "deepseek"
+    llm_provider: str = ""
     model_name: str = ""
     hierarchy_model: str = ""
     guidance_model: str = ""
 
     deepseek_api_key: SecretStr = SecretStr("")
-    deepseek_model: str = "deepseek-chat"
+    deepseek_model: str = ""
     deepseek_base_url: str = "https://api.deepseek.com/v1"
     deepseek_request_timeout: float = 240.0
     deepseek_thinking: str = ""
     deepseek_reasoning_effort: str = ""
 
     groq_api_key: SecretStr = SecretStr("")
-    groq_model: str = "openai/gpt-oss-120b"
+    groq_model: str = ""
     groq_base_url: str = "https://api.groq.com/openai/v1"
     groq_request_timeout: float = 60.0
     groq_rpm: int = 30
     groq_tpm: int = 12000
 
     gemini_api_key: SecretStr = SecretStr("")
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = ""
     gemini_request_timeout: float = 120.0
 
     ollama_base_url: str = "http://localhost:11434"
-    ollama_model: str = "llama3.1:8b"
+    ollama_model: str = ""
     ollama_num_ctx: int = 32768  # HAR-2 (D-84): was 4096, smaller than the prompts
     # HAR-1 (D-83): estimated request size above which agent loops compact
     llm_context_tokens: int = 100_000
@@ -187,6 +187,8 @@ class Settings(BaseModel):
 
     index_llm_provider: str = ""
     index_llm_model: str = ""
+    period_llm_provider: str = ""
+    period_llm_model: str = ""
 
     # ── Retries, loop caps, cache ──────────────────────────────────────────
     llm_chat_max_retries: int = 1
@@ -244,6 +246,10 @@ class Settings(BaseModel):
         """Return the configured model name for *provider* and optional *role*."""
         if provider not in {"deepseek", "groq", "gemini", "ollama"}:
             raise ValueError(f"Unsupported LLM_PROVIDER {provider!r}")
+        # Role models name a hosted model; a local Ollama run uses MODEL_NAME for
+        # every role, so switching LLM_PROVIDER to ollama needs no other env change.
+        if provider == "ollama":
+            role = None
         if role in ("hierarchy", "review", "html_extract") and self.hierarchy_model:
             return self.hierarchy_model
         if role == "guidance" and self.guidance_model:
@@ -285,12 +291,12 @@ class Settings(BaseModel):
             mongodb_collection=os.getenv("MONGODB_COLLECTION", "earnings"),
             redis_url=os.getenv("REDIS_URL", "redis://localhost:6379/0"),
             redis_queue_name=os.getenv("REDIS_QUEUE_NAME", "sec:filings"),
-            llm_provider=os.getenv("LLM_PROVIDER", "deepseek").strip().lower(),
+            llm_provider=os.getenv("LLM_PROVIDER", "").strip().lower(),
             model_name=model_name,
             hierarchy_model=os.getenv("HIERARCHY_MODEL", "").strip(),
             guidance_model=os.getenv("GUIDANCE_MODEL", "").strip(),
             deepseek_api_key=SecretStr(os.getenv("DEEPSEEK_API_KEY", "")),
-            deepseek_model=os.getenv("DEEPSEEK_MODEL") or model_name or "deepseek-chat",
+            deepseek_model=os.getenv("DEEPSEEK_MODEL") or model_name,
             deepseek_base_url=os.getenv(
                 "DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1"
             ),
@@ -302,16 +308,16 @@ class Settings(BaseModel):
             .strip()
             .lower(),
             groq_api_key=SecretStr(os.getenv("GROQ_API_KEY", "")),
-            groq_model=os.getenv("GROQ_MODEL") or model_name or "openai/gpt-oss-120b",
+            groq_model=os.getenv("GROQ_MODEL") or model_name,
             groq_base_url=os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
             groq_request_timeout=float(os.getenv("GROQ_REQUEST_TIMEOUT", "60")),
             groq_rpm=int(os.getenv("GROQ_RPM", "30")),
             groq_tpm=int(os.getenv("GROQ_TPM", "12000")),
             gemini_api_key=SecretStr(os.getenv("GEMINI_API_KEY", "")),
-            gemini_model=os.getenv("GEMINI_MODEL") or model_name or "gemini-2.5-flash",
+            gemini_model=os.getenv("GEMINI_MODEL") or model_name,
             gemini_request_timeout=float(os.getenv("GEMINI_REQUEST_TIMEOUT", "120")),
             ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
-            ollama_model=os.getenv("OLLAMA_MODEL") or model_name or "llama3.1:8b",
+            ollama_model=os.getenv("OLLAMA_MODEL") or model_name,
             ollama_num_ctx=int(os.getenv("OLLAMA_NUM_CTX", "32768")),
             llm_context_tokens=int(os.getenv("LLM_CONTEXT_TOKENS", "100000")),
             llm_max_output_tokens=int(os.getenv("LLM_MAX_OUTPUT_TOKENS", "8192")),
@@ -323,6 +329,8 @@ class Settings(BaseModel):
             or ".filings_agent/traces.jsonl",
             index_llm_provider=os.getenv("INDEX_LLM_PROVIDER", "").strip().lower(),
             index_llm_model=os.getenv("INDEX_LLM_MODEL", "").strip(),
+            period_llm_provider=os.getenv("PERIOD_LLM_PROVIDER", "").strip().lower(),
+            period_llm_model=os.getenv("PERIOD_LLM_MODEL", "").strip(),
             llm_chat_max_retries=min(
                 MAX_RETRY_LIMIT, max(0, int(os.getenv("LLM_CHAT_MAX_RETRIES", "1")))
             ),

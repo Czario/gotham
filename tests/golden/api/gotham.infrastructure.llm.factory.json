@@ -5,11 +5,11 @@
   },
   "build_chat_llm": {
     "kind": "function",
-    "signature": "(*, profile: 'ProfileName' = 'filings', request_timeout: 'float | None' = None, provider: 'str | None' = None, max_retries: 'int | None' = None, role: 'str | None' = None, settings: 'Settings | None' = None) -> 'Any'"
+    "signature": "(*, profile: 'ProfileName' = 'filings', request_timeout: 'float | None' = None, provider: 'str | None' = None, model: 'str | None' = None, max_retries: 'int | None' = None, role: 'str | None' = None, settings: 'Settings | None' = None) -> 'Any'"
   },
   "build_earnings_chat_llm": {
     "kind": "function",
-    "signature": "(*, request_timeout: 'float | None' = None, provider: 'str | None' = None) -> 'Any'"
+    "signature": "(*, request_timeout: 'float | None' = None, provider: 'str | None' = None, model: 'str | None' = None) -> 'Any'"
   },
   "build_earnings_llm": {
     "kind": "function",

@@ -19,6 +19,7 @@ from gotham.domain.concepts.segmentation import (
     build_parent_specific_segmentation_header,
 )
 from gotham.domain.concepts.canonical import are_distinct_net_income
+from gotham.domain.concepts.dimension_axes import same_member
 from gotham.domain.periods.fiscal import is_annual_form
 from gotham.application.sec_sources import sec_sources
 
@@ -530,6 +531,21 @@ def build_unified_hierarchy_tools(
                 return (
                     f"Error: '{concept}' (total costs + operating expenses) is NOT equivalent to "
                     f"'{same_as}' (operating expenses only). Keep them separate or pass same_as=null."
+                )
+            member_names = {
+                r.get("concept")
+                for r in (*stored_rows, *filing_rows)
+                if r.get("dimension_concept")
+            }
+            if (
+                concept in member_names
+                and same_as in member_names
+                and not same_member(concept, same_as)
+            ):
+                return (
+                    f"Error: '{concept}' and '{same_as}' are different breakdown members "
+                    f"(different names), so their values must not be mixed in one row. "
+                    f"Keep them separate or pass same_as=null."
                 )
             if are_distinct_net_income(concept, same_as):
                 return (

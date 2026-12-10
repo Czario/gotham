@@ -22,6 +22,8 @@ class EarningsSettings(Protocol):
     LLM_PROVIDER: str
     INDEX_LLM_PROVIDER: str
     INDEX_LLM_MODEL: str
+    PERIOD_LLM_PROVIDER: str
+    PERIOD_LLM_MODEL: str
     TARGET_STATEMENTS: list[str]
     EXTRACTION_MAX_CHARS: int
     DEACCUMULATE_YTD_CASHFLOW: bool

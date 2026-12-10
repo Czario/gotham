@@ -412,6 +412,8 @@ def run_agent_loop(
     recovery_regex: re.Pattern | None = None,
     no_scale_keys: set[str] | None = None,
     granted_permissions: Collection[ToolPermission] | None = None,
+    llm_provider: str | None = None,
+    llm_model: str | None = None,
 ) -> dict[str, Any] | None:
     """Run the tool-calling agent loop — shared by extraction and period detection.
 
@@ -428,6 +430,9 @@ def run_agent_loop(
         finalize_name: Name of the terminal tool (extraction: ``finalize_extraction``,
             period detection: ``finalize_period``).
         finalize_description: Docstring for the terminal tool.
+        llm_provider / llm_model: Route this loop to another provider/model
+            (period detection can use a small local model); default is the
+            profile's configured provider and model.
         parse_final_result: Parser for the terminal tool's JSON result (sent as text).  Defaults
             to the scale-aware extraction parser bound to *dollar_multiplier*.
         recovery_regex: Pattern used to recover a final JSON blob from the last AI
@@ -453,7 +458,11 @@ def run_agent_loop(
 
     # Build chat model
     try:
-        chat_llm = build_chat_llm()
+        chat_llm = (
+            build_chat_llm(provider=llm_provider, model=llm_model)
+            if llm_provider or llm_model
+            else build_chat_llm()
+        )
     except ValueError as exc:
         # HAR-16 (D-93): fail loudly; "no result" hid a missing/unsupported model
         raise ConfigError(f"agent loop unavailable for {ticker}: {exc}") from exc
@@ -474,7 +483,8 @@ def run_agent_loop(
         chat_llm=chat_llm,
         max_steps=max(1, max_steps or config.AGENT_MAX_STEPS),
         context_tokens=agent_context_tokens(
-            config.LLM_PROVIDER,
+            # a routed loop (period detection) is sized by the model it really uses
+            llm_provider or config.LLM_PROVIDER,
             config.LLM_CONTEXT_TOKENS,
             config.OLLAMA_NUM_CTX,
             output_reserve=config.LLM_MAX_OUTPUT_TOKENS,

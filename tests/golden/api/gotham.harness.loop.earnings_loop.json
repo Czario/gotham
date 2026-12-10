@@ -21,6 +21,6 @@
   },
   "run_agent_loop": {
     "kind": "function",
-    "signature": "(system_prompt: 'str', initial_message: 'str', tools: 'list', *, ticker: 'str' = '?', dollar_multiplier: 'int' = 1, shares_multiplier: 'int' = 1, max_steps: 'int | None' = None, finalize_name: 'str' = 'finalize_extraction', finalize_description: 'str' = 'Call this when you are done. Pass a single JSON object string containing your final result (decisions, findings, or records).', parse_final_result: 'Callable[[str], dict[str, Any] | None] | None' = None, recovery_regex: 're.Pattern | None' = None, no_scale_keys: 'set[str] | None' = None, granted_permissions: 'Collection[ToolPermission] | None' = None) -> 'dict[str, Any] | None'"
+    "signature": "(system_prompt: 'str', initial_message: 'str', tools: 'list', *, ticker: 'str' = '?', dollar_multiplier: 'int' = 1, shares_multiplier: 'int' = 1, max_steps: 'int | None' = None, finalize_name: 'str' = 'finalize_extraction', finalize_description: 'str' = 'Call this when you are done. Pass a single JSON object string containing your final result (decisions, findings, or records).', parse_final_result: 'Callable[[str], dict[str, Any] | None] | None' = None, recovery_regex: 're.Pattern | None' = None, no_scale_keys: 'set[str] | None' = None, granted_permissions: 'Collection[ToolPermission] | None' = None, llm_provider: 'str | None' = None, llm_model: 'str | None' = None) -> 'dict[str, Any] | None'"
   }
 }

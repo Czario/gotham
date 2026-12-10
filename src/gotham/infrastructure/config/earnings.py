@@ -38,6 +38,8 @@ DEEPSEEK_REQUEST_TIMEOUT: float = _S.deepseek_request_timeout
 
 INDEX_LLM_PROVIDER: str = _S.index_llm_provider
 INDEX_LLM_MODEL: str = _S.index_llm_model
+PERIOD_LLM_PROVIDER: str = _S.period_llm_provider
+PERIOD_LLM_MODEL: str = _S.period_llm_model
 
 GEMINI_API_KEY: str = _S.gemini_api_key.get_secret_value()
 GEMINI_MODEL: str = _S.gemini_model

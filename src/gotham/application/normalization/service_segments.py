@@ -7,6 +7,7 @@ this mixin with the others.
 from typing import Any, Dict, Set
 
 from gotham.domain.concepts.dimension_axes import real_axes
+from gotham.domain.concepts.row_identity import dimension_signature as _dim_sig
 from gotham.application.normalization.service_base import (
     DimensionalConceptInfo,
     ServiceMixinBase,
@@ -108,6 +109,10 @@ class SegmentMixin(ServiceMixinBase):
                         parent_concept=true_parent_concept,  # Use the explicit parent from concept_name
                         segment_type=segment_type,
                         concept=concept,
+                        signature=_dim_sig(
+                            dimension_data.get("dimensions"),
+                            dimension_data.get("dimension_details"),
+                        ),
                     )
                     dimensional_concepts.add(dim_info)
                     dimension_data_map[dim_info] = dimension_data
