@@ -133,6 +133,8 @@ class ConceptMixin(ServiceMixinBase):
             dimension_concept=item.get("dimension", False),
             parent_concept=parent_scope,
             label=None if item.get("_label_shared") else item.get("label"),
+            label_parent=item.get("parent_concept"),
+            reserved_concepts=getattr(self, "_bundle_concepts", None),
         )
         adopted_legacy_header = False
         if existing is None and parent_scope is not None:

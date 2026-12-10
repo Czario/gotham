@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from gotham.application.xbrl_ingest.cash_flow_lines import add_cash_flow_lines
+from gotham.domain.concepts.labels import line_label_key
 from gotham.domain.earnings.deaccumulate import q4_from_annual
 from gotham.domain.statements.concept_kind import (
     ConceptKind,
@@ -173,6 +174,21 @@ def _eps_q4(ctx: _Q4Context, concept: str) -> Optional[tuple[float, dict[str, An
     return (eps, record) if record is not None else None
 
 
+def _same_parent(a_doc: dict[str, Any], q_doc: dict[str, Any]) -> bool:
+    """Two rows with one label are one line only under the same parent line."""
+    pa = _local_name(a_doc.get("parent_concept"))
+    pq = _local_name(q_doc.get("parent_concept"))
+    return not (pa and pq and pa != pq)
+
+
+def _label_matches(
+    a_doc: dict[str, Any], q_by_label: dict[str, list[dict[str, Any]]]
+) -> list[dict[str, Any]]:
+    """Quarterly rows of the annual row's line, found by label (D-207)."""
+    key = line_label_key(a_doc.get("label"))
+    return [d for d in q_by_label.get(key, []) if _same_parent(a_doc, d)] if key else []
+
+
 def _build_quarterly_concept_lookup(q_concepts: list[dict[str, Any]]) -> dict[str, Any]:
     """Map concept / canonical_concept / aliases -> quarterly concept _id."""
     lookup: dict[str, Any] = {}
@@ -199,12 +215,19 @@ def auto_calculate_q4_for_fiscal_year(
     only_annual_concept_ids: Optional[set] = None,
     only_existing: bool = False,
     statement_types: Optional[tuple[str, ...] | list[str]] = None,
+    on_existing: str = "overwrite",
+    counts: Optional[Dict[str, int]] = None,
 ) -> Dict[str, int]:
     """Compute and upsert Q4 values for ``(cik, fiscal_year)`` when required periods exist.
 
     Returns a dict ``{statement_type: count_written}`` for statements where Q4
-    values were computed.
+    values were computed. ``on_existing="skip"`` leaves a stored Q4 as it is
+    (``--cal-q4`` without ``--upsert``); ``counts`` collects inserted / updated /
+    skipped. An annual row is matched to its quarterly row by concept, canonical
+    concept and aliases, then by label under the same parent (D-207); quarters
+    stored under another row of the same label fill the quarters it lacks.
     """
+    tally = counts if counts is not None else {}
     if db is None or not cik or not isinstance(fiscal_year, int):
         return {}
 
@@ -256,6 +279,11 @@ def auto_calculate_q4_for_fiscal_year(
         q_lookup = _build_quarterly_concept_lookup(q_concepts)
         if not q_lookup:
             continue
+        q_by_label: dict[str, list[dict[str, Any]]] = {}
+        for q_doc in q_concepts:
+            key = line_label_key(q_doc.get("label"))
+            if key and not q_doc.get("abstract"):
+                q_by_label.setdefault(key, []).append(q_doc)
 
         # For income & cashflow, preload Q1, Q2, Q3 values keyed by (concept_id, quarter)
         q_vals_by_cid: dict[Any, dict[int, float]] = {}
@@ -329,8 +357,24 @@ def auto_calculate_q4_for_fiscal_year(
                     q_cid = q_lookup.get(str(alias))
                     if q_cid:
                         break
+            same_label = _label_matches(a_doc, q_by_label)
+            if not q_cid and len(same_label) == 1:
+                q_cid = same_label[0]["_id"]
             if not q_cid:
                 continue
+            if stmt_type != "balancesheet":
+                # the line reported under another tag in some quarters
+                for other in same_label:
+                    if other["_id"] == q_cid:
+                        continue
+                    for q, val in (q_vals_by_cid.get(other["_id"]) or {}).items():
+                        if q not in (q_vals_by_cid.get(q_cid) or {}):
+                            q_vals_by_cid.setdefault(q_cid, {})[q] = val
+                            q_evid_by_cid.setdefault(q_cid, {})[q] = (
+                                q_evid_by_cid.get(other["_id"]) or {}
+                            ).get(q)
+                            orig = (q_orig_by_cid.get(other["_id"]) or {}).get(q, val)
+                            q_orig_by_cid.setdefault(q_cid, {})[q] = orig
 
             av_as_rep = av.get("as_reported")
             a_orig_val = (
@@ -571,7 +615,11 @@ def auto_calculate_q4_for_fiscal_year(
                 if derived is None
                 else {"derived": derived, "sec_html_sign": None}
             )
+            if existing and on_existing == "skip":
+                tally["skipped"] = tally.get("skipped", 0) + 1
+                continue
             if existing:
+                tally["updated"] = tally.get("updated", 0) + 1
                 existing_as_rep = existing.get("as_reported")
                 if (
                     isinstance(existing_as_rep, dict)
@@ -619,6 +667,7 @@ def auto_calculate_q4_for_fiscal_year(
                 if q4_revised_info:
                     ins_doc["revised_info"] = q4_revised_info
                 qv_col.insert_one(ins_doc)
+                tally["inserted"] = tally.get("inserted", 0) + 1
             else:
                 continue
             count += 1
@@ -634,3 +683,93 @@ def auto_calculate_q4_for_fiscal_year(
         reject_unverified_value("Derived Q4 value")
 
     return written
+
+
+Q4_MODES = ("default", "upsert", "replace")
+
+
+def calculate_q4_for_company(
+    db: Any,
+    cik: str,
+    *,
+    mode: str = "default",
+    fiscal_years: Optional[list[int]] = None,
+    statement_types: Optional[list[str]] = None,
+) -> Dict[str, Any]:
+    """``--cal-q4``: calculate Q4 from the stored annual and Q1-Q3 values (D-207).
+
+    Same rules as a stock load: ``default`` keeps a stored Q4 and fills only the
+    missing ones, ``upsert`` recalculates and updates stored Q4 values, ``replace``
+    deletes the Q4 values in scope first. Q4 values that came from an 8-K/6-K
+    earnings release are never deleted here. Nothing is downloaded.
+    """
+    from gotham.domain.errors import SignVerificationError
+
+    if mode not in Q4_MODES:
+        raise ValueError(f"unknown Q4 mode {mode!r}")
+    stmts = list(statement_types or ("income", "balancesheet", "cashflow"))
+    stored = {
+        fy
+        for fy in db["concept_values_annual"].distinct(
+            "reporting_period.fiscal_year",
+            {"cik": cik, "statement_type": {"$in": stmts}},
+        )
+        if isinstance(fy, int)
+    }
+    # the requested years that have an annual value; all of them when none asked
+    years = sorted(stored & set(fiscal_years) if fiscal_years else stored)
+    tally: Dict[str, int] = {"inserted": 0, "updated": 0, "skipped": 0, "deleted": 0}
+    no_inputs: list[int] = []
+    unverified: list[int] = []
+    for fy in years:
+        if mode == "replace":
+            tally["deleted"] += (
+                db["concept_values_quarterly"]
+                .delete_many(
+                    {
+                        "cik": cik,
+                        "statement_type": {"$in": stmts},
+                        "reporting_period.fiscal_year": fy,
+                        "reporting_period.quarter": 4,
+                        "dimension_value": {"$ne": True},
+                        "earning_data": {"$ne": True},
+                    }
+                )
+                .deleted_count
+            )
+        q4_scope = {
+            "cik": cik,
+            "statement_type": {"$in": stmts},
+            "reporting_period.fiscal_year": fy,
+            "reporting_period.quarter": 4,
+            "dimension_value": {"$ne": True},
+        }
+        rows_before = db["concept_values_quarterly"].count_documents(q4_scope)
+        inserted_before = tally["inserted"]
+        before = sum(tally.values())
+        try:
+            auto_calculate_q4_for_fiscal_year(
+                db,
+                cik,
+                fy,
+                statement_types=stmts,
+                on_existing="skip" if mode == "default" else "overwrite",
+                counts=tally,
+            )
+        except SignVerificationError:
+            unverified.append(fy)
+            continue
+        finally:
+            # rows written by helper steps (cash flow lines) count as inserted too
+            added = (
+                db["concept_values_quarterly"].count_documents(q4_scope) - rows_before
+            )
+            tally["inserted"] = inserted_before + max(added, 0)
+        if sum(tally.values()) == before:
+            no_inputs.append(fy)
+    return {
+        **tally,
+        "fiscal_years": years,
+        "no_inputs": no_inputs,
+        "unverified": unverified,
+    }

@@ -164,6 +164,16 @@ def build_main_parser() -> argparse.ArgumentParser:
         "are only inserted into existing hierarchy concepts.",
     )
     proc.add_argument(
+        "--cal-q4",
+        action="store_true",
+        dest="cal_q4",
+        help="Calculate Q4 from the stored annual and Q1-Q3 values for the selected "
+        "companies (no download, no agents). Default fills only missing Q4 values; "
+        "with --upsert it recalculates stored ones; with --replace it deletes the Q4 "
+        "values in scope first. Scope with --fiscal-year 2026 [--fiscal-quarter Q4], "
+        "--year/--end-year (fiscal years) and --statement; no period runs all years.",
+    )
+    proc.add_argument(
         "--fill-revised",
         "--fill-restated",  # former name, still accepted
         action="store_true",
@@ -390,6 +400,7 @@ def require_form_spec(args: argparse.Namespace) -> Dict[str, Any]:
         and not args.fix_hierarchy
         and not args.profile_only
         and not getattr(args, "fill_revised", False)
+        and not getattr(args, "cal_q4", False)
     ):
         if args.earnings:
             print(

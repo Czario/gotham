@@ -1660,7 +1660,18 @@ def make_hierarchy_agent_node(
             plan_by_concept = {
                 (r.get("parent"), r.get("concept")): r for r in rows if r.get("concept")
             }
-            stored_merge_targets = dict(stored_main_alias_to_concept)
+            # a stored alias never routes a line onto another line this filing
+            # reports on its own (accrued "Inventory" vs the Inventory asset, D-208)
+            reported_lines = {
+                str(i.get("concept"))
+                for i in concrete
+                if isinstance(i, dict) and i.get("concept")
+            }
+            stored_merge_targets = {
+                alias: target
+                for alias, target in dict(stored_main_alias_to_concept).items()
+                if not (str(target) in reported_lines and str(alias) != str(target))
+            }
             stored_merge_targets.update(
                 {
                     concept: merge.get("same_as")

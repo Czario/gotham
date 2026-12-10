@@ -75,6 +75,7 @@ STATEMENT_ALIASES: Dict[str, str] = {
     "income-statement": "income",
     "incomestatement": "income",
     "is": "income",
+    "in": "income",  # the admin app's code for the income statement
     "balancesheet": "balancesheet",
     "balance_sheet": "balancesheet",
     "balance-sheet": "balancesheet",

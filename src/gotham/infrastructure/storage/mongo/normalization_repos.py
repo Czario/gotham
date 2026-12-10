@@ -150,8 +150,15 @@ class ConceptRepository:
         dimension_concept: bool = False,
         parent_concept: Optional[str] = None,
         label: Optional[str] = None,
+        label_parent: Optional[str] = None,
+        reserved_concepts: Optional[Any] = None,
     ) -> Optional[Dict[str, Any]]:
         """Find existing concept (regular or dimensional).
+
+        The label fallback is the last resort and never returns a row that is
+        another line of the same filing (``reserved_concepts``) or that hangs
+        under another parent line than the incoming row (``label_parent``): an
+        accrued "Inventory" liability is not the "Inventory" asset (D-208).
 
         ``parent_concept`` scopes the lookup for ``custom:`` grouping headers:
         the SAME header name legitimately exists under several parents (e.g.
@@ -194,6 +201,26 @@ class ConceptRepository:
         if other_net_income:
             alias_query["concept"] = {"$nin": other_net_income}
         result = self.collection.find_one(alias_query)
+        reserved_here = {str(c) for c in (reserved_concepts or ()) if c} - {
+            str(concept)
+        }
+        if result and str(result.get("concept") or "") in reserved_here:
+            # the filing reports both tags as lines of their own: the alias that
+            # tied this tag to the other line's row is wrong; drop it (D-208)
+            from gotham.domain.concepts.canonical import canonical_concept
+
+            fix: Dict[str, Any] = {"$pull": {"aliases": concept}}
+            if result.get("canonical_concept") == concept:
+                fix["$set"] = {
+                    "canonical_concept": canonical_concept(str(result.get("concept")))
+                }
+            self.collection.update_one({"_id": result["_id"]}, fix)
+            logger.warning(
+                "Dropped alias %s from %s: both are lines of the same filing",
+                concept,
+                result.get("concept"),
+            )
+            result = None
         if result:
             logger.debug(f"Found existing concept via aliases: {concept}")
             return result
@@ -241,6 +268,14 @@ class ConceptRepository:
                 }
                 if other_net_income:
                     canon_query["concept"] = {"$nin": other_net_income}
+                if reserved_here:
+                    canon_query["concept"] = {
+                        **(canon_query.get("concept") or {}),
+                        "$nin": sorted(
+                            set((canon_query.get("concept") or {}).get("$nin", []))
+                            | reserved_here
+                        ),
+                    }
                 result = self.collection.find_one(canon_query)
                 if result:
                     logger.debug(
@@ -264,11 +299,25 @@ class ConceptRepository:
                 }
                 if parent_concept is not None:
                     lbl_query["parent_concept"] = parent_concept
+                reserved = {str(c) for c in (reserved_concepts or ()) if c} - {
+                    str(concept)
+                }
+                want_parent = str(label_parent or "").rpartition(":")[2]
                 for doc in self.collection.find(lbl_query):
                     if _clean_label(
                         doc.get("label")
                     ) == target_lbl and not is_polluted_path(doc.get("path")):
                         if are_distinct_net_income(concept, doc.get("concept") or ""):
+                            continue
+                        if reserved & {
+                            str(doc.get("concept") or ""),
+                            *map(str, doc.get("aliases") or []),
+                        }:
+                            continue
+                        has_parent = str(doc.get("parent_concept") or "").rpartition(
+                            ":"
+                        )[2]
+                        if want_parent and has_parent and want_parent != has_parent:
                             continue
                         return doc
 

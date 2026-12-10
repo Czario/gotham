@@ -17,7 +17,7 @@
       "find_by_id": "(self, concept_id: bson.objectid.ObjectId) -> Optional[Dict[str, Any]]",
       "find_dimensional_candidates_by_parent_name": "(self, company_cik: str, statement_type: str, concept: str, parent_concept_name: str, dimension_signature: str, parent_header: Optional[str] = None, label: Optional[str] = None) -> list[typing.Dict[str, typing.Any]]",
       "find_dimensional_existing": "(self, company_cik: str, statement_type: str, segment_type: str, concept: str, parent_concept_id: Optional[bson.objectid.ObjectId] = None, context_id: Optional[str] = None, dimension_signature: Optional[str] = None, parent_header: Optional[str] = None, label: Optional[str] = None, reserved_signatures: Optional[Any] = None) -> Optional[Dict[str, Any]]",
-      "find_existing": "(self, company_cik: str, statement_type: str, concept: str, dimension_concept: bool = False, parent_concept: Optional[str] = None, label: Optional[str] = None) -> Optional[Dict[str, Any]]",
+      "find_existing": "(self, company_cik: str, statement_type: str, concept: str, dimension_concept: bool = False, parent_concept: Optional[str] = None, label: Optional[str] = None, label_parent: Optional[str] = None, reserved_concepts: Optional[Any] = None) -> Optional[Dict[str, Any]]",
       "insert": "(self, concept_doc: gotham.domain.statements.models.ConceptDocument) -> bson.objectid.ObjectId"
     }
   },

@@ -940,3 +940,5 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 - D-204: note lines that add up to a balance sheet line at every date become its parts, nested (PP&E, inventory, accrued and other liabilities, debt)
 - D-205: new rows (and members) follow their parent row's stored path
 - D-206: a row the hierarchy agent moves takes its stored subtree along
+- D-207: --cal-q4 (default skip / --upsert / --replace); Q4 matches lines by label under the same parent
+- D-208: label fallback and aliases never merge two lines of the same filing (accrued inventory vs inventory)

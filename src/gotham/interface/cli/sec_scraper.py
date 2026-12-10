@@ -44,6 +44,7 @@ from gotham.interface.cli.cli_earnings import _dispatch_earnings_cli
 from gotham.interface.cli.cli_mixed import _run_mixed_forms_cli
 from gotham.interface.cli.cli_modes import (
     run_download_only,
+    run_cal_q4,
     run_fill_revised,
     run_fix_hierarchy,
     run_profile_only,
@@ -159,6 +160,10 @@ def _run_filings(
     # --profile-only: create/update company_profiles directly
     if args.profile_only:
         run_profile_only(args, companies, progress, html_download_path)
+        return
+
+    if getattr(args, "cal_q4", False):
+        run_cal_q4(args, companies, progress, target_statement=target_statement)
         return
 
     # Mixed XBRL + earnings forms (--form 8k-10k-10q, --form 20f-6k)

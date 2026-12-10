@@ -3475,3 +3475,46 @@ follows the row it breaks down (`_path_under_header`, D-203). Rows kept as store
 prefix and were stranded (RIVN: accounts receivable moved from `003.001.004` to `003.004.005`, its
 Amazon member stayed at `003.001.004.001.001`). A row that moves now moves the rows below it, except
 rows the agent placed itself in the same update.
+
+## D-207 — `--cal-q4`, and Q4 matches a line by label too
+
+`--cal-q4` calculates Q4 from the stored annual and Q1-Q3 values for the selected companies, with no
+download and no agents (`calculate_q4_for_company`). It follows the load rules: by default a stored
+Q4 is kept and only missing ones are written; `--upsert` recalculates and updates stored Q4 values;
+`--replace` deletes the Q4 values in scope first. A Q4 that came from an 8-K/6-K earnings release
+is never deleted. A period is given as `--fiscal-year 2026` (with `--fiscal-quarter Q4` allowed;
+another quarter is refused) or a `--year`/`--end-year` range of fiscal years; with none, every stored
+year runs, like a normal load. `--statement` limits the statements. Automatic Q4 during a 10-K load is
+unchanged (it still updates a stored Q4).
+
+The admin app offers the same as a maintenance task, "Calculate Q4": the job carries `cal_q4`, the
+write mode, an optional fiscal year (quarter Q4) and statement, and the 10-K/10-Q worker runs it
+without loading a filing. The admin statement code `in` is now accepted for the income statement
+(an admin load filtered to Income used to fail on it).
+
+The Q4 writer matched an annual row to its quarterly row by concept, canonical concept and aliases
+only, so a line tagged differently in the 10-K and the 10-Qs got no Q4. It now also matches by label
+(`line_label_key`: case, spacing and note references ignored) under the same parent line, when that
+label names exactly one quarterly row. Quarters stored under another row with the same label and
+parent fill the quarters the matched row lacks.
+
+## D-208 — A line of the filing is never matched onto another line's row by label
+
+Found on RIVN after D-204: the accrued liabilities part "Inventory" (`rivn:AccruedInventoryCurrent`)
+found the stored "Inventory" asset row (`us-gaap:InventoryNet`) through the label fallback of
+`find_existing`, which searched the whole statement; the save then renamed that row and aliased the two
+tags, so the asset and the liability became one row under accrued liabilities. Now:
+
+- the label fallback skips a row whose tag (or alias) is another line of the same filing
+  (`reserved_concepts`, the lines of the bundle) and a row under another parent line (`label_parent`);
+- the canonical-equivalence match skips rows of other lines of the filing;
+- when an alias lookup lands on a row whose tag is another line of the same filing, that alias is wrong:
+  it is dropped from the row (and its canonical concept reset), and the incoming line gets its own row.
+
+- the hierarchy step no longer turns a stored alias into a "same line as" target when that target is
+  another line reported in the same filing (the stale alias kept routing `InventoryNet` onto the
+  accrued row).
+
+A company stored with such a merge is repaired by reloading it: on RIVN's latest 10-Q, Inventory
+(1,779 = raw materials and WIP 1,090 + finished goods 689) is again its own row under current assets
+and accrued inventory (59) stays under accrued liabilities.

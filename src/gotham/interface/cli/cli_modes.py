@@ -143,6 +143,78 @@ def run_profile_only(
         )
 
 
+def run_cal_q4(
+    args: argparse.Namespace,
+    companies: List[str],
+    progress: ProgressManager,
+    *,
+    target_statement: Optional[str],
+) -> None:
+    """``--cal-q4``: Q4 from stored annual and Q1-Q3 values (D-207)."""
+    from gotham.application.xbrl_ingest.q4 import calculate_q4_for_company
+
+    if args.upsert and args.replace:
+        print("❌ --cal-q4: use --upsert or --replace, not both")
+        sys.exit(1)
+    mode = "replace" if args.replace else ("upsert" if args.upsert else "default")
+    # period: --fiscal-year [--fiscal-quarter Q4], or a --year..--end-year range of
+    # fiscal years; none given runs every stored year, like a normal load
+    if args.fiscal_quarter and str(args.fiscal_quarter).upper().lstrip("Q") != "4":
+        print("❌ --cal-q4 calculates Q4 only: use --fiscal-quarter Q4 or leave it out")
+        sys.exit(1)
+    if args.fiscal_year:
+        fiscal_years: Optional[List[int]] = [args.fiscal_year]
+    elif args.end_year is not None:
+        fiscal_years = list(range(args.year, args.end_year + 1))
+    else:
+        fiscal_years = None
+    db = _safe_get_report_db()
+    if db is None:
+        print("❌ --cal-q4: database unavailable")
+        sys.exit(1)
+    print(f"\nCalculating Q4 for {len(companies)} company(ies) (mode={mode})...")
+    for cik in companies:
+        lbl = progress.cik_labels.get(cik) or cik
+        res = calculate_q4_for_company(
+            db,
+            cik,
+            mode=mode,
+            fiscal_years=fiscal_years,
+            statement_types=[target_statement] if target_statement else None,
+        )
+        parts = [
+            f"{word} {res[key]}"
+            for word, key in (
+                ("deleted", "deleted"),
+                ("inserted", "inserted"),
+                ("updated", "updated"),
+                ("skipped (already stored)", "skipped"),
+            )
+            if res.get(key)
+        ]
+        years = res["fiscal_years"]
+        span = (
+            (
+                f"FY{years[0]} Q4"
+                if len(years) == 1
+                else f"FY{years[0]}-FY{years[-1]} Q4"
+            )
+            if years
+            else "no annual data"
+        )
+        print(f"  {lbl} ({cik}) {span}: " + (", ".join(parts) or "no changes"))
+        if res["no_inputs"]:
+            print(
+                "    no Q4 (annual or Q1-Q3 missing): "
+                + ", ".join(f"FY{y}" for y in res["no_inputs"])
+            )
+        if res["unverified"]:
+            print(
+                "    not written (inputs not verified against the filing): "
+                + ", ".join(f"FY{y}" for y in res["unverified"])
+            )
+
+
 def run_fill_revised(
     app: SECDataScraperApp, companies: List[str], progress: ProgressManager
 ) -> None:

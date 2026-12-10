@@ -87,7 +87,7 @@ def _run_single_mode(
     label: str,
     pub: Any,
 ) -> bool:
-    """The admin's ``--profile-only`` and ``--fill-revised``: no filing is loaded.
+    """The admin's ``--profile-only``, ``--fill-revised`` and ``--cal-q4``: no filing is loaded.
 
     ``profile_only`` refreshes the company profile; ``fill_revised`` re-checks
     the stored filings (and amendments) for revised values.  Same as the CLI
@@ -107,7 +107,11 @@ def _run_single_mode(
     try:
         app.progress = WorkerProgressManager(pub, ticker or cik)
         with WorkerHeartbeat(pub, ticker or cik, interval_s=60):
-            if profile_only:
+            if _payload_flag(payload, "cal_q4"):
+                text = _run_cal_q4(
+                    payload, cik=cik, label=label, mode=profile_mode, pub=pub
+                )
+            elif profile_only:
                 from gotham.application.company_profile.agent import (
                     refresh_company_profile,
                 )
@@ -167,6 +171,56 @@ def _run_single_mode(
     )
     pub.close()
     return True
+
+
+def _run_cal_q4(
+    payload: dict[str, Any], *, cik: str, label: str, mode: str, pub: Any
+) -> str:
+    """``--cal-q4`` from the admin: Q4 from stored values, for the year asked or all (D-207)."""
+    from gotham.application.xbrl_ingest.q4 import calculate_q4_for_company
+    from gotham.domain.forms import canonicalize_statement_type
+
+    quarter = str(payload.get("quarter") or "").strip().upper().lstrip("Q")
+    if quarter and quarter != "4":
+        raise ValueError("cal_q4 calculates Q4 only: leave the quarter blank or use Q4")
+    raw_fy = payload.get("fiscal_year")
+    fiscal_years = [int(raw_fy)] if raw_fy not in (None, "") else None
+    raw_stmt = payload.get("statement")
+    stmt = canonicalize_statement_type(str(raw_stmt).strip()) if raw_stmt else None
+    statements = [stmt] if stmt else None
+    scope = f"FY{fiscal_years[0]} Q4" if fiscal_years else "every year"
+    pub.publish(
+        "start",
+        f"Calculating Q4 for {label} ({scope}, mode={mode})",
+        kind="step_start",
+    )
+    res = calculate_q4_for_company(
+        get_database(),
+        cik,
+        mode=mode,
+        fiscal_years=fiscal_years,
+        statement_types=statements,
+    )
+    parts = [
+        f"{name} {res.get(key, 0)}"
+        for key, name in (
+            ("deleted", "deleted"),
+            ("inserted", "inserted"),
+            ("updated", "updated"),
+            ("skipped", "kept (already stored)"),
+        )
+        if res.get(key)
+    ]
+    years = res.get("fiscal_years") or []
+    span = (
+        (f"FY{years[0]}" if len(years) == 1 else f"FY{years[0]}-FY{years[-1]}")
+        if years
+        else "no annual data"
+    )
+    text = f"✓ Q4 for {label} {span}: {', '.join(parts) or 'no changes'}"
+    if res.get("unverified"):
+        text += f"; sign not verified: FY {', '.join(map(str, res['unverified']))}"
+    return text
 
 
 def _target_forms_for_payload(form_type: str) -> list[str]:
@@ -484,7 +538,10 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     if callable(reset_caches):
         reset_caches()
 
-    if _payload_flag(payload, "profile_only") or _payload_flag(payload, "fill_revised"):
+    if any(
+        _payload_flag(payload, key)
+        for key in ("profile_only", "fill_revised", "cal_q4")
+    ):
         return _run_single_mode(
             app, payload, cik=cik, ticker=ticker, label=label, pub=pub
         )

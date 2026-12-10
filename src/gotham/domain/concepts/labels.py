@@ -170,6 +170,22 @@ def label_match_key(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip().lower()
 
 
+_NOTE_REF_RX = re.compile(r"\((?:see\s+)?notes?\s+[^)]*\)", re.IGNORECASE)
+
+
+def line_label_key(label: Optional[str]) -> str:
+    """Key for matching one statement line across filings by its label.
+
+    Lower case, spaces collapsed, note references dropped and a trailing colon
+    removed: "Property, plant, and equipment, net (Note 5)" and "...net (Note 7)"
+    are the same line. Empty for no label.
+    """
+    if not label:
+        return ""
+    text = _NOTE_REF_RX.sub(" ", str(label))
+    return label_match_key(text).rstrip(":").strip()
+
+
 # ── Raw labels with an appended XBRL member (earnings concept rows) ─────────
 
 _CONCEPT_PREFIX_RX = re.compile(r"(?:us-gaap|system|ifrs-full|dei|srt):", re.IGNORECASE)

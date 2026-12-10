@@ -197,6 +197,10 @@ class PersistMixin(ServiceMixinBase):
         ]
         promoted_ids: list = []
         ambiguous = shared_labels(promoted_concepts)
+        # the lines of this filing: a label fallback never lands on one of them (D-208)
+        self._bundle_concepts = {
+            str(i.get("concept")) for i in promoted_concepts if i.get("concept")
+        }
         for item in promoted_concepts:
             label = (clean_label(item.get("label")) or "").lower()
             item["_label_shared"] = label in ambiguous
