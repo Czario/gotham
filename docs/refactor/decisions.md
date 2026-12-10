@@ -3403,3 +3403,9 @@ ignored the slice: `safe_insert_concept` and the repository `insert` (no signatu
 lookup), and the alias and label fallbacks of `find_dimensional_existing`, which now skip
 rows of slices the same filing reports on their own (`reserved_signatures`). A reload of
 META FY2023 went from 12 breakdowns missing to 4; the 2023 plan's severance rows now exist.
+
+## D-200 — The data check no longer runs after a load
+
+The advisory income-statement check (D-185) printed after every company load, covering all
+stored years, so a single-filing run showed old problems unrelated to it. The call is
+removed. `check_company --cik <CIK>` stays for running it on demand.

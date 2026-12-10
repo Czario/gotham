@@ -933,3 +933,4 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 - D-197: routed loops budgeted by their own provider; OLLAMA_NUM_CTX 65536
 - D-198: decide_mapping refuses to merge differently named breakdown members
 - D-199: a breakdown row per slice (signature in the bundle key), facts routed by slice
+- D-200: end-of-load data check removed; check_company script remains
