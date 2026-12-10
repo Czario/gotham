@@ -3418,3 +3418,60 @@ unchanged in a before/after diff. It now prints one line per stage with only the
 happened: `deleted N, inserted N, updated N | guidance inserted N`. After `--replace`,
 deleted is the number of rows the replace removed and inserted is the number stored again in
 the same scope. The detailed per-concept lists stay in the saved report.
+
+## D-202 — Two checks that flagged correct filings
+
+Found by checking RIVN after a reload (17 blocking income findings, 1 blocking balance finding, all false).
+1. Net income = pretax - tax assumed the tax line is positive. A filing may print the provision in
+   brackets, which Gotham stores as shown (negative). The check now accepts whichever sign of the tax
+   line reconciles.
+2. Assets = liabilities + equity ignored redeemable preferred stock shown between the two (pre-IPO
+   filings). The identity now adds the temporary-equity line when the filing reports one.
+No stored value changed; only the checks.
+
+## D-203 — A member's path stays under its grouping header's stored path
+
+Found on RIVN: revenue members were numbered under another header than the one they name
+(`parent_header`), and two members shared a path. The hierarchy agent numbers members under the
+headers of its own filing, while a header stored by an earlier filing can sit at another path.
+The agent's choice of header stands; a new or existing member whose path is not under the stored
+header's path now takes the next free slot under it (`_path_under_header`). The same holds for a stored row the repository hands back when the member lookup missed it. Reload a company to
+repair rows stored before this. Not addressed: a member placed under the wrong header (Amazon under
+a segment header) is the agent's choice and is not changed here.
+
+## D-204 — Note lines that make up a balance sheet line
+
+A balance sheet shows one line per item; the note table behind it (PP&E by type, inventory by stage,
+accrued liabilities, other liabilities, debt less discount) was never extracted, because values
+were only collected for concepts that are lines of a statement, and the missing-concept discovery
+counts any concept presented in a note as already covered. Filings do not link those parts to the
+line in their calculation linkbase (0 of 17 lines on RIVN and MSFT), so the parts are found by
+arithmetic (`domain/statements/components.py`, `_attach_note_components`):
+
+- In every note role (`... - Disclosure - ...`) a group that lists a balance sheet line offers its
+  sibling lines (instant, monetary, not on the statement) as candidates.
+- The smallest set that adds up to the line, each part added or taken off, is taken, and it must add
+  up at every date the note reports with the same signs. Each part is broken down again from the
+  lines left over, so PP&E net = gross - accumulated depreciation and gross = land + buildings + ...
+- Maturity and amortization schedules (payments due by year, future amortization) are never parts.
+- A part carries its own dimensional members (PP&E gross by type) as breakdowns; its sign reaches
+  the statement processor as a summation weight with `source: note_components`.
+
+Measured on the latest 10-Q: RIVN 5 lines (PP&E, inventory, accrued liabilities, long-term debt,
+other liabilities), MSFT 2 (PP&E with its five types, intangibles), AAPL 3, NVDA 4. Balance sheet only.
+A company loaded before this needs a reload.
+
+## D-205 — A new row follows the stored path of its parent row
+
+The note components of D-204 were first written at the agent's own numbering (`003.005.005.x`) while
+their parent, PP&E net, was stored at another path, so the tree broke. After the rows of a statement
+are written, a new row whose path is not under its parent's stored path moves, with its new
+subtree, to the next free slot under it (`_rehome_under_parents`); a member with no stored header
+follows the row it breaks down (`_path_under_header`, D-203). Rows kept as stored are never moved.
+
+## D-206 — A row the hierarchy agent moves takes its stored subtree along
+
+`apply_hierarchy_updates` rewrote only the moved row's path; stored breakdown members kept the old
+prefix and were stranded (RIVN: accounts receivable moved from `003.001.004` to `003.004.005`, its
+Amazon member stayed at `003.001.004.001.001`). A row that moves now moves the rows below it, except
+rows the agent placed itself in the same update.

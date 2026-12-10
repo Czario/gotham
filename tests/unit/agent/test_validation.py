@@ -108,6 +108,21 @@ def test_balance_sheet_identity_reconciles():
     assert check_math(_bundle("balancesheet", items)) == []
 
 
+def test_redeemable_preferred_stock_between_liabilities_and_equity_reconciles():
+    items = [
+        _item("us-gaap:Assets", 8_000_000, path="001", order_key="a"),
+        _item("us-gaap:Liabilities", 4_000_000, path="002", order_key="b"),
+        _item(
+            "us-gaap:TemporaryEquityCarryingAmountAttributableToParent",
+            7_000_000,
+            path="003",
+            order_key="c",
+        ),
+        _item("us-gaap:StockholdersEquity", -3_000_000, path="004", order_key="d"),
+    ]
+    assert check_math(_bundle("balancesheet", items)) == []
+
+
 def test_balance_sheet_identity_mismatch_is_high():
     items = [
         _item("us-gaap:Assets", 5_000_000, path="001", order_key="a"),

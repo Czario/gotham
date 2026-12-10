@@ -45,6 +45,12 @@ _EQUITY_ALIASES: tuple[str, ...] = (
     "us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
     "us-gaap:StockholdersEquity",
 )
+_TEMPORARY_EQUITY_ALIASES: tuple[str, ...] = (
+    "us-gaap:TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests",
+    "us-gaap:TemporaryEquityCarryingAmountAttributableToParent",
+    "us-gaap:TemporaryEquityCarryingAmount",
+    "us-gaap:RedeemablePreferredStockCarryingAmount",
+)
 
 
 @dataclass(frozen=True)
@@ -55,6 +61,9 @@ class SumIdentity:
     target: tuple[str, ...]
     terms: tuple[tuple[tuple[str, ...], int], ...]
     statement_type: str
+    # added when the filing reports it, never required (e.g. redeemable preferred
+    # stock shown between liabilities and equity)
+    optional_terms: tuple[tuple[tuple[str, ...], int], ...] = ()
 
 
 _INCOME_IDENTITIES: tuple[SumIdentity, ...] = (
@@ -84,6 +93,7 @@ _BALANCE_IDENTITIES: tuple[SumIdentity, ...] = (
         ("us-gaap:Assets",),
         ((("us-gaap:Liabilities",), 1), (_EQUITY_ALIASES, 1)),
         "balancesheet",
+        optional_terms=((_TEMPORARY_EQUITY_ALIASES, 1),),
     ),
 )
 
@@ -141,6 +151,15 @@ def check_math(bundle: Any) -> list[Finding]:
 
         if not complete:
             continue
+
+        for aliases, sign in identity.optional_terms:
+            term_name, term_value = _resolve(vmap, aliases)
+            if term_name is not None and term_value is not None:
+                used[term_name] = term_value
+                expected_stored += sign * term_value
+                expected_abs_subtrahends += sign * (
+                    abs(term_value) if sign < 0 else term_value
+                )
 
         if _close(target_value, expected_stored) or _close(
             target_value, expected_abs_subtrahends

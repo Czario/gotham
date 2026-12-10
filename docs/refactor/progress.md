@@ -935,3 +935,8 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 - D-199: a breakdown row per slice (signature in the bundle key), facts routed by slice
 - D-200: end-of-load data check removed; check_company script remains
 - D-201: run summary shows only deleted / inserted / updated and guidance; replace counts are real
+- D-202: tax-sign-aware net income check; balance identity includes redeemable preferred stock
+- D-203: dimensional member path follows its grouping header's stored path
+- D-204: note lines that add up to a balance sheet line at every date become its parts, nested (PP&E, inventory, accrued and other liabilities, debt)
+- D-205: new rows (and members) follow their parent row's stored path
+- D-206: a row the hierarchy agent moves takes its stored subtree along

@@ -185,7 +185,12 @@ def _check_period(
         for part in _BREAKS_NET_INCOME_IDENTITY
     )
     if identity_holds and pretax is not None and tax is not None:
+        # a filing may show the tax line as a deduction in brackets, which is stored
+        # as shown, so either sign of the line can be the one that reconciles
+        reported = profit if profit is not None else attributable
         base = pretax - tax
+        if reported is not None and abs(pretax + tax - reported) < abs(base - reported):
+            base = pretax + tax
         if profit is not None:
             _identity(
                 out,

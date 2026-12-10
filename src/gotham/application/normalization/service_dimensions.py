@@ -4,6 +4,7 @@ Methods moved verbatim from ``service.py``; the service class there combines
 this mixin with the others.
 """
 
+import re
 from typing import Any, Dict, Optional
 
 from bson import ObjectId
@@ -253,6 +254,48 @@ class DimensionalMixin(ServiceMixinBase):
             and "|" not in str(row.get("dimension_signature") or "")
         ]
         return matches[0] if len(matches) == 1 else None
+
+    @staticmethod
+    def _path_under_header(
+        concept_repo: Any,
+        company_cik: str,
+        statement_type: str,
+        parent_header: Optional[str],
+        path: Optional[str],
+        parent_id: Any = None,
+    ) -> Optional[str]:
+        """Keep a member's path under the stored row of its grouping header (D-203).
+
+        The hierarchy agent numbers members under the headers of its own filing,
+        while a header stored by an earlier filing may sit at another path. The
+        agent's choice of header stands; only the path follows the stored header:
+        the next free slot under it.
+        """
+        if not (parent_header or parent_id is not None) or not path:
+            return path
+        if is_polluted_path(path):
+            return path
+        scope = {"cik": company_cik, "statement_type": statement_type}
+        header = concept_repo.collection.find_one(
+            {**scope, "concept": parent_header, "dimension_concept": {"$ne": True}},
+            {"path": 1},
+        )
+        header_path = (header or {}).get("path")
+        if not header_path and parent_id is not None:
+            # no stored header: the member hangs on the row it breaks down
+            header_path = (
+                concept_repo.collection.find_one({"_id": parent_id}, {"path": 1}) or {}
+            ).get("path")
+        if not header_path or is_polluted_path(header_path):
+            return path
+        if path.startswith(header_path + "."):
+            return path
+        used = concept_repo.collection.distinct(
+            "path",
+            {**scope, "path": {"$regex": "^" + re.escape(header_path) + r"\.\d+$"}},
+        )
+        last = max((int(p.rsplit(".", 1)[1]) for p in used), default=0)
+        return f"{header_path}.{last + 1:03d}"
 
     def _get_or_create_dimensional_concept(
         self,
@@ -513,6 +556,19 @@ class DimensionalMixin(ServiceMixinBase):
                 updates["level"] = updates["hierarchy_level"]
             if not existing.get("order_key") and assigned_order_key:
                 updates["order_key"] = assigned_order_key
+            _current = updates.get("path") or existing.get("path")
+            _homed = self._path_under_header(
+                concept_repo,
+                company_cik,
+                statement_type,
+                parent_header or existing.get("parent_header"),
+                _current,
+                concept_id,
+            )
+            if _homed and _homed != _current:
+                updates["path"] = _homed
+                updates["hierarchy_level"] = len(_homed.split(".")) - 1
+                updates["level"] = updates["hierarchy_level"]
             # Parent ObjectIds can change when a parent concept is promoted or
             # repaired. Keep this member attached to the current parent while
             # preserving its dimensional concept ID across filings.
@@ -583,6 +639,32 @@ class DimensionalMixin(ServiceMixinBase):
                 assigned_order_key=assigned_order_key,
                 parent_header=parent_header,
             )
+            # the repository may hand back a stored row (same member found by
+            # its own lookup): that row keeps hanging under its header (D-203)
+            stored = concept_repo.collection.find_one(
+                {"_id": dimensional_concept_id}, {"path": 1, "parent_header": 1}
+            )
+            if stored and stored.get("path"):
+                homed = self._path_under_header(
+                    concept_repo,
+                    company_cik,
+                    statement_type,
+                    parent_header or stored.get("parent_header"),
+                    stored["path"],
+                    concept_id,
+                )
+                if homed and homed != stored["path"]:
+                    depth = len(homed.split(".")) - 1
+                    concept_repo.collection.update_one(
+                        {"_id": dimensional_concept_id},
+                        {
+                            "$set": {
+                                "path": homed,
+                                "hierarchy_level": depth,
+                                "level": depth,
+                            }
+                        },
+                    )
 
         # Cache the result
         self.concept_cache[cache_key] = dimensional_concept_id
@@ -751,7 +833,14 @@ class DimensionalMixin(ServiceMixinBase):
         # path/order_key — never invent one deterministically.  An unresolved
         # member is left unplaced (None); the agent's check_hierarchy() critic
         # reports it so it is fixed before finalize.
-        path = assigned_path
+        path = self._path_under_header(
+            concept_repo,
+            company_cik,
+            statement_type,
+            parent_header,
+            assigned_path,
+            concept_id,
+        )
         order_key = assigned_order_key
 
         # Create base dimensional concept document using ConceptDocument with dimension_concept=True

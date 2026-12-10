@@ -5,6 +5,7 @@ this mixin with the others.
 """
 
 from gotham.domain.forms import is_quarterly_form
+import re
 from datetime import datetime
 from typing import Any, Dict, Optional
 
@@ -18,6 +19,7 @@ from gotham.application.normalization.service_base import (
 )
 from gotham.application.sec_sources import sec_sources
 from gotham.domain.concepts.labels import clean_label, shared_labels
+from gotham.domain.concepts.row_identity import is_polluted_path
 from gotham.domain.statements.models import (
     StatementBundle,
 )
@@ -275,6 +277,15 @@ class PersistMixin(ServiceMixinBase):
             f"Promotion: promoted {len(promoted_concepts)} concept(s) (abstract wrappers skipped)"
         )
 
+        if allow_new_concepts:
+            self._rehome_under_parents(
+                concept_repo,
+                statement.company_cik,
+                statement.statement_type,
+                promoted_concepts,
+                promoted_ids,
+            )
+
         # PHASE 3: Dimensional concepts
         dimensional_concept_mapping: dict = {}
         _placed_dims: set = set()
@@ -442,6 +453,78 @@ class PersistMixin(ServiceMixinBase):
 
         self._active_verifier = None
         return True
+
+    @staticmethod
+    def _rehome_under_parents(
+        concept_repo: Any,
+        cik: str,
+        statement_type: str,
+        items: list,
+        ids: list,
+    ) -> None:
+        """Keep a new row's path under the stored path of its parent row (D-205).
+
+        The hierarchy agent numbers a new row inside its own tree; the parent it
+        names may be stored at another path (written by an earlier filing). The
+        agent's choice of parent stands; the row, with the rows of this statement
+        below it, moves to the next free slot under the parent's stored path.
+        Only a row that took the agent's path is moved, never one kept as stored.
+        """
+        col = concept_repo.collection
+        scope = {"cik": cik, "statement_type": statement_type}
+        mine = {i for i in ids if i}
+        order = sorted(
+            (
+                (item, cid)
+                for item, cid in zip(items, ids, strict=True)
+                if cid and item.get("path") and item.get("parent_concept")
+            ),
+            key=lambda pair: len(str(pair[0]["path"]).split(".")),
+        )
+        for item, cid in order:
+            row = col.find_one({"_id": cid}, {"path": 1})
+            old = (row or {}).get("path")
+            if not old or old != item.get("path") or is_polluted_path(old):
+                continue
+            parent = col.find_one(
+                {
+                    **scope,
+                    "concept": item["parent_concept"],
+                    "dimension_concept": {"$ne": True},
+                },
+                {"path": 1},
+            )
+            base = (parent or {}).get("path")
+            if not base or is_polluted_path(base) or old.startswith(base + "."):
+                continue
+            used = col.distinct(
+                "path",
+                {**scope, "path": {"$regex": "^" + re.escape(base) + r"\.\d+$"}},
+            )
+            last = max((int(p.rsplit(".", 1)[1]) for p in used), default=0)
+            new = f"{base}.{last + 1:03d}"
+            for doc in col.find(
+                {
+                    "_id": {"$in": list(mine)},
+                    "path": {"$regex": "^" + re.escape(old) + r"(\.|$)"},
+                },
+                {"path": 1},
+            ):
+                moved = new + doc["path"][len(old) :]
+                depth = len(moved.split(".")) - 1
+                col.update_one(
+                    {"_id": doc["_id"]},
+                    {"$set": {"path": moved, "hierarchy_level": depth, "level": depth}},
+                )
+            col.update_one({"_id": cid}, {"$set": {"parent_path": base}})
+            for other, ocid in zip(items, ids, strict=True):
+                if (
+                    ocid
+                    and other.get("path")
+                    and str(other["path"]).startswith(old + ".")
+                ):
+                    other["path"] = new + str(other["path"])[len(old) :]
+            item["path"] = new
 
     def _persist_comparative_period_slices(
         self,
@@ -717,8 +800,26 @@ class PersistMixin(ServiceMixinBase):
 
         The hierarchy agent owns these fields (path/order_key/parent/level) via
         its tool calls; this is a dumb writer that persists exactly what the
-        agent finalized.
+        agent finalized. A row that moves takes the rows below it along, except
+        the ones the agent placed itself (D-206): a stored member keeps hanging
+        under its line instead of staying at the line's old path.
         """
+        placed = {u.get("_id") for u in updates or [] if u.get("_id")}
+        moves: list[tuple[Any, dict, str]] = []
+        for update in updates or []:
+            concept_id = update.get("_id")
+            new_path = update.get("path")
+            if not concept_id or not new_path or is_polluted_path(new_path):
+                continue
+            for repo in (self.quarterly_concept_repo, self.annual_concept_repo):
+                row = repo.collection.find_one(
+                    {"_id": concept_id}, {"path": 1, "cik": 1, "statement_type": 1}
+                )
+                if row:
+                    old = row.get("path")
+                    if old and old != new_path and not is_polluted_path(old):
+                        moves.append((repo, row, str(new_path)))
+                    break
         for update in updates or []:
             concept_id = update.get("_id")
             if not concept_id:
@@ -755,6 +856,25 @@ class PersistMixin(ServiceMixinBase):
                     other_repo.collection.update_one(
                         {"_id": concept_id}, {"$set": fields}
                     )
+        for repo, row, new_path in sorted(
+            moves, key=lambda m: len(str(m[1]["path"]).split("."))
+        ):
+            old = str(row["path"])
+            for doc in repo.collection.find(
+                {
+                    "cik": row.get("cik"),
+                    "statement_type": row.get("statement_type"),
+                    "path": {"$regex": "^" + re.escape(old + ".")},
+                    "_id": {"$nin": list(placed)},
+                },
+                {"path": 1},
+            ):
+                moved = new_path + str(doc["path"])[len(old) :]
+                depth = len(moved.split(".")) - 1
+                repo.collection.update_one(
+                    {"_id": doc["_id"]},
+                    {"$set": {"path": moved, "hierarchy_level": depth, "level": depth}},
+                )
 
     def update_hierarchy_seed_metadata(self, cik: str, hierarchy_plan: dict) -> None:
         """Persist P5 hierarchy seed metadata after financial data writes."""

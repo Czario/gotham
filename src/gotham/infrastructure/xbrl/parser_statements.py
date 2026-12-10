@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 from arelle import XbrlConst
 
 
+from gotham.domain.statements.components import decompose
 from gotham.infrastructure.xbrl.parser_models import (
     ExtractorMixinBase,
     DimensionalContext,
@@ -536,7 +537,144 @@ class StatementMixin(ExtractorMixinBase):
             if root_item:
                 hierarchy.append(root_item)
 
+        if self.current_statement_type == "balance_sheet":
+            self._attach_note_components(modelXbrl, hierarchy)
+
         return hierarchy
+
+    @staticmethod
+    def _is_disclosure_role(modelXbrl, role_uri: str) -> bool:
+        """A note (``... - Disclosure - ... (Details)``), not a primary statement."""
+        for role_type in (getattr(modelXbrl, "roleTypes", {}) or {}).get(role_uri, []):
+            if "Disclosure" in (getattr(role_type, "definition", "") or ""):
+                return True
+        return False
+
+    def _attach_note_components(self, modelXbrl, hierarchy) -> None:
+        """Add the note lines that make up a balance sheet line (D-204).
+
+        In the note's table the statement line sits beside its parts (PP&E net next
+        to gross cost and accumulated depreciation). The parts are the sibling lines
+        whose values add up to the statement line at the same date; they become
+        children of that line, with their own dimensional members.
+        """
+        face: Dict[str, Any] = {}
+
+        def collect(items):
+            for item in items:
+                if not item.abstract and item.concept_name:
+                    face.setdefault(item.concept_name, item)
+                collect(item.children)
+
+        collect(hierarchy)
+        if not face:
+            return
+
+        by_concept: Dict[str, List[Any]] = {}
+        for fact in modelXbrl.facts:
+            try:
+                if (
+                    fact.concept is not None
+                    and fact.context is not None
+                    and not fact.context.qnameDims
+                    and fact.isNumeric
+                    and not fact.isNil
+                    and fact.context.isInstantPeriod
+                ):
+                    by_concept.setdefault(str(fact.concept.qname), []).append(fact)
+            except Exception:  # noqa: BLE001
+                continue
+
+        def at_dates(qname: str) -> Dict[Any, float]:
+            out: Dict[Any, float] = {}
+            for fact in by_concept.get(qname, []):
+                try:
+                    out[fact.context.endDatetime] = float(fact.xValue)
+                except (TypeError, ValueError):
+                    continue
+            return out
+
+        taken = set(face)
+        all_roles = modelXbrl.relationshipSet(XbrlConst.parentChild)
+        roles = sorted(
+            {
+                rel.linkrole
+                for rel in (all_roles.modelRelationships if all_roles else [])
+                if getattr(rel, "linkrole", None)
+            }
+        )
+
+        def concrete(node) -> bool:
+            return (
+                node is not None
+                and not getattr(node, "isAbstract", False)
+                and getattr(node, "periodType", None) == "instant"
+                and getattr(node, "isMonetary", False)
+            )
+
+        def attach(parent, found, rel_set) -> None:
+            for name, sign, subs in found:
+                child = self._build_hierarchy_tree(
+                    modelXbrl, nodes[name], rel_set, parent.level + 1
+                )
+                if not child:
+                    continue
+                child.children = []  # the arithmetic gives its parts, not the note tree
+                child.parent_concept = parent.concept_name
+                child.calculations = {
+                    **(child.calculations or {}),
+                    "is_summation_child": True,
+                    "summation_parents": [
+                        {
+                            "concept": parent.concept_name,
+                            "weight": float(sign),
+                            "source": "note_components",
+                        }
+                    ],
+                }
+                parent.children.append(child)
+                taken.add(name)
+                attach(child, subs, rel_set)
+
+        for role in roles:
+            if not self._is_disclosure_role(modelXbrl, role):
+                continue
+            rel_set = modelXbrl.relationshipSet(XbrlConst.parentChild, role)
+            if not rel_set:
+                continue
+            # every group in the note that lists a balance sheet line: the line's
+            # siblings are the candidates for its parts
+            for group in {
+                rel.fromModelObject
+                for rel in rel_set.modelRelationships
+                if rel.fromModelObject is not None
+                and rel.toModelObject is not None
+                and str(rel.toModelObject.qname) in face
+            }:
+                kids = [
+                    r.toModelObject
+                    for r in rel_set.fromModelObject(group)
+                    if concrete(r.toModelObject)
+                ]
+                nodes = {str(k.qname): k for k in kids}
+                for line in [k for k in kids if str(k.qname) in face]:
+                    if str(line.qname) not in face or face[str(line.qname)].children:
+                        continue
+                    dated = at_dates(str(line.qname))
+                    pool = {
+                        name: at_dates(name)
+                        for name in nodes
+                        if name not in taken and name != str(line.qname)
+                    }
+                    found = decompose(dated, pool) if dated and len(pool) >= 2 else []
+                    if not found:
+                        logger.debug(
+                            "note parts of %s in %s do not add up; skipped",
+                            line.qname,
+                            role,
+                        )
+                        continue
+                    attach(face[str(line.qname)], found, rel_set)
 
     def _build_hierarchy_tree(
         self, modelXbrl, concept, pres_rel_set, level=0, visited=None

@@ -148,3 +148,11 @@ def test_summarize_counts_by_severity():
     del quarterly[(2024, 4)]
     counts = summarize(check_income_statement(annual, quarterly))
     assert counts[BLOCKING] >= 1
+
+
+def test_tax_shown_as_a_bracketed_deduction_still_reconciles():
+    """A filing may print the provision as (4); it is stored negative (D-202)."""
+    annual, quarterly = _year()
+    for row in [*annual.values(), *quarterly.values()]:
+        row["IncomeTaxExpenseBenefit"] = -row["IncomeTaxExpenseBenefit"]
+    assert check_income_statement(annual, quarterly) == []
