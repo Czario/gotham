@@ -265,6 +265,21 @@ class SECDataScraperApp(
         }
         return {"income", "balancesheet", "cashflow"} <= statement_types
 
+    def reset_job_caches(self) -> None:
+        """Start a job with nothing remembered from the last one.
+
+        The worker keeps one app for every job. Concept ids, period dates and
+        fiscal-year lookups cached in memory go stale when the data is deleted
+        or changed outside the process.
+        """
+        reset = getattr(self._norm_service, "reset_caches", None)
+        if callable(reset):
+            reset()
+        for name in ("_fye_cache", "_fy_convention_cache"):
+            cache = getattr(self, name, None)
+            if isinstance(cache, dict):
+                cache.clear()
+
     def cleanup(self):
         """Clean up resources"""
         try:

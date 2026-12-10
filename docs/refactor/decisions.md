@@ -3141,3 +3141,32 @@ checked (scripts, stylesheets) is still saved unverified (D-170).
 it, and `_extract_statements` calls it first for every filing, so each later step
 (the agents' table tools, the sign check, persist) finds the page on disk. The HTML
 agent route and the agent-write step use the same helper.
+
+## D-181 — filings the SEC did not serve are remembered and finished
+
+A filing that fails because the SEC did not answer (a 504 while Arelle fetches the
+taxonomy, an XBRL or page download that fails) used to be counted as failed; in a
+complete-history load the job still ended as done, so nothing came back to it.
+Now such a filing is tagged transient (`_transient_failure_reason`) and the company
+loop remembers it: after the pass it retries those filings in rounds
+(`FILING_RETRY_ROUNDS` default 2, `FILING_RETRY_DELAY_S` default 20, doubling, max
+300) and reports each round (CLI and the worker's log, "↻ ... trying again in 20s").
+What is still not loaded is returned as `left` (accession, form, period, reason).
+In the worker, `left` keeps the job open (`_load_succeeded` is False), the job is
+retried by the existing attempt limit, and the retry loads only what is missing: the
+payload carries `resume_left`, which forces the default (skip stored) mode so a
+replace or upsert is not repeated. The admin log says which filings are left and
+whether another automatic try follows. Filings that fail for a real reason
+(pre-iXBRL values that cannot be verified, rejected statements) are not retried.
+
+## D-182 — the worker forgets its in-memory caches at the start of every job
+
+The XBRL worker builds one app and runs every job with it. The normalization service
+keeps `concept_cache` (concept key to database id), canonical period dates and the
+tracker cache in memory, and `_get_or_create_concept` returns a cached id without
+asking the database. After a company's data was deleted behind the worker's back
+(the admin "delete, then load again" flow), the cached ids pointed at rows that no
+longer existed: no concept was created again, a load took seconds, wrote very few
+concepts and values, and ended completed. A fresh CLI process, with an empty cache,
+loaded the same company correctly. `reset_job_caches` (app) / `reset_caches`
+(service) now clears them, and `_process_payload` calls it before every job.

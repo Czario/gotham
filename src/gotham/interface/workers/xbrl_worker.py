@@ -305,6 +305,16 @@ def _load_succeeded(entry: Any, *, full_history: bool) -> bool:
         return bool(entry)
     if not entry.get("success", False):
         return False
+    left = entry.get("left") or []
+    if left:
+        # filings the SEC did not serve: the job is not done, it is retried and
+        # then loads only these
+        logger.warning(
+            "%d filing(s) are still not loaded (SEC did not answer); the job "
+            "will be retried",
+            len(left),
+        )
+        return False
     failed = int(entry.get("failed", 0) or 0)
     if failed and full_history:
         logger.warning(
@@ -362,6 +372,27 @@ def _full_load_text(counts: dict[str, Any], elapsed: str) -> str | None:
     return f"\u2713 Loaded all filings in {elapsed}: {', '.join(parts)}"
 
 
+def _nothing_new_text(counts: dict[str, Any], elapsed: str) -> str | None:
+    """A latest load that found its filing already stored saved nothing; say so.
+
+    '✓ Nothing new in 1.7s: the latest filing is already stored. To load it again,
+    use Upsert (fill gaps) or Replace (reload it)'
+    """
+    try:
+        saved = int(counts.get("processed") or 0)
+        stored = int(counts.get("skipped") or 0)
+        failed = int(counts.get("failed") or 0)
+    except (TypeError, ValueError):
+        return None
+    if saved or failed or not stored:
+        return None
+    return (
+        f"\u2713 Nothing new in {elapsed}: the latest filing is already stored, so "
+        "no values were written. To load it again use Upsert (fill gaps) or "
+        "Replace (reload it)"
+    )
+
+
 def _failure_detail(outcome: Any) -> str:
     """Why the filing agent's last run did not save, in one sentence.
 
@@ -378,6 +409,22 @@ def _failure_detail(outcome: Any) -> str:
     action = outcome.get("action")
     decided = f" (decision: {action})" if action else ""
     return f"the filing was not written{decided}: {reason}"
+
+
+#: the worker's retry limit (set from ``--max-attempts`` when it starts)
+_MAX_ATTEMPTS = 3
+
+
+def _left_text(left: list[dict[str, Any]]) -> str:
+    """'2 filings are still not loaded (the SEC did not answer): FY2024 Q1 10-Q, ...'"""
+    names = ", ".join(
+        f"{item.get('period') or '?'} {item.get('form') or ''}".strip()
+        for item in left[:6]
+    )
+    more = f" and {len(left) - 6} more" if len(left) > 6 else ""
+    why = str(left[0].get("reason") or "the SEC did not answer")
+    noun = "filing is" if len(left) == 1 else "filings are"
+    return f"{len(left)} {noun} still not loaded ({why}): {names}{more}"
 
 
 def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
@@ -430,6 +477,12 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
 
     label = payload.get("company_name") or ticker or cik
     pub = WorkerProgressPublisher(redis_url, ticker or cik, load_request_id)
+
+    # The app lives across jobs: forget what the last job (or data deleted since
+    # it ran) left in memory, so concepts are looked up in the database again.
+    reset_caches = getattr(app, "reset_job_caches", None)
+    if callable(reset_caches):
+        reset_caches()
 
     if _payload_flag(payload, "profile_only") or _payload_flag(payload, "fill_revised"):
         return _run_single_mode(
@@ -486,8 +539,17 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     # - upsert:  reprocess & update differing values / fill gaps non-destructively
     # - replace: delete all existing values for target period first, then insert fresh
     mode = str(payload.get("mode") or "default").strip().lower()
-    app.replace = bool(payload.get("replace")) or mode == "replace"
-    app.reload = bool(payload.get("upsert")) or app.replace or mode == "upsert"
+    # A retry after the SEC did not serve some filings loads only those: the
+    # others are stored, so a replace or upsert would redo them for nothing.
+    resume_left = _payload_flag(payload, "resume_left")
+    if resume_left:
+        mode = "default"
+    app.replace = (
+        bool(payload.get("replace")) or mode == "replace"
+    ) and not resume_left
+    app.reload = (
+        bool(payload.get("upsert")) or app.replace or mode == "upsert"
+    ) and not resume_left
     app.no_new_concept = bool(payload.get("no_new_concept"))
     app.target_statement = target_statement
     app.target_forms = _target_forms_for_payload(form_type)
@@ -528,6 +590,12 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
         else "all filings"
     )
     pub.publish("start", _start_text(form_type, label, acc_desc), kind="step_start")
+    if resume_left:
+        pub.publish(
+            "info",
+            "↻ Continuing: only the filings that were not loaded last time are loaded",
+            kind="step_end",
+        )
     logger.info(
         "Processing %s filing for %s (CIK %s) accession=%s mode=%s no_new_concept=%s statement=%s",
         form_type,
@@ -545,6 +613,8 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     app._last_report_date = None
     app._last_form_type = None
     full_load_counts: dict[str, Any] | None = None
+    left_filings: list[dict[str, Any]] = []
+    latest_counts: dict[str, Any] | None = None
     t0 = perf_counter()
     try:
         with WorkerHeartbeat(pub, ticker or cik, interval_s=60):
@@ -562,6 +632,10 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
                 entry = res_map.get(cik) if isinstance(res_map, dict) else None
                 if not app.latest and isinstance(entry, dict):
                     full_load_counts = entry
+                if app.latest and isinstance(entry, dict):
+                    latest_counts = entry
+                if isinstance(entry, dict):
+                    left_filings = list(entry.get("left") or [])
                 success = _load_succeeded(entry, full_history=not app.latest)
                 # Filings load oldest first, so revised values are recorded
                 # as they load; --fill-revised re-checks stored filings.
@@ -661,19 +735,53 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
             )
 
         summary = (
-            _full_load_text(full_load_counts, elapsed_str)
-            if full_load_counts is not None
-            else None
-        ) or _saved_text(
-            getattr(app, "_last_period_label", None),
-            getattr(app, "_last_report_date", None) or payload.get("period_of_report"),
-            getattr(app, "_last_form_type", None) or form_type,
-            elapsed_str,
+            (
+                _full_load_text(full_load_counts, elapsed_str)
+                if full_load_counts is not None
+                else None
+            )
+            or (
+                _nothing_new_text(latest_counts, elapsed_str)
+                if latest_counts is not None
+                else None
+            )
+            or _saved_text(
+                getattr(app, "_last_period_label", None),
+                getattr(app, "_last_report_date", None)
+                or payload.get("period_of_report"),
+                getattr(app, "_last_form_type", None) or form_type,
+                elapsed_str,
+            )
         )
         pub.publish("summary", summary, kind="summary")
         logger.info(
             "✅ Saved filing %s for %s  elapsed=%s", acc_desc, label, elapsed_str
         )
+    elif left_filings:
+        # remembered for the retry: the next try loads only these
+        detail = _left_text(left_filings)
+        payload["resume_left"] = True
+        payload["left_filings"] = [
+            str(item.get("accession") or "") for item in left_filings
+        ]
+        payload["last_error"] = detail
+        tried = int(payload.get("attempts") or 0) + 1
+        if tried < _MAX_ATTEMPTS:
+            next_step = (
+                f"It is tried again automatically (try {tried} of {_MAX_ATTEMPTS} "
+                "done); filings already loaded are kept."
+            )
+        else:
+            next_step = (
+                f"All {_MAX_ATTEMPTS} automatic tries are used. Nothing was lost: "
+                "load this company again and only these are loaded."
+            )
+        pub.publish(
+            "summary",
+            f"↻ Not complete after {elapsed_str}: {detail[:200]}. {next_step}",
+            kind="summary",
+        )
+        logger.warning("↻ Incomplete load for %s: %s", label, detail)
     else:
         detail = _failure_detail(getattr(app, "_last_agent_outcome", None))
         pub.publish(
@@ -733,6 +841,8 @@ def main(argv: list[str] | None = None) -> None:
 
     install_runtime()  # D-140: adapters behind the application's ports
     args = _parse_args(argv)
+    global _MAX_ATTEMPTS
+    _MAX_ATTEMPTS = args.max_attempts
 
     root = logging.getLogger()
     root.handlers.clear()

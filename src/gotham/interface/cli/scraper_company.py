@@ -1,5 +1,6 @@
 """``SECDataScraperApp``: processing one company or a list of companies (D-145)."""
 
+import os
 import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional
@@ -209,6 +210,9 @@ class CompanyRunMixin(ScraperMixinBase):
             filings_processed = 0
             filings_skipped = 0
             filings_failed = 0
+            # filings that failed for a reason a later try can fix (the SEC
+            # did not answer): remembered, retried below, reported if left
+            unloaded: List[tuple] = []
             from gotham.application.normalization.revisions.backfill import (
                 expand_forms_with_amendments,
             )
@@ -414,6 +418,9 @@ class CompanyRunMixin(ScraperMixinBase):
                         form_type=filing.get("form"),
                         filing_date=filing.get("filingDate"),
                     )
+                    _why = getattr(self, "_last_filing_transient", None)
+                    if _why:
+                        unloaded.append((filing, _why))
 
                 # Update company bar with live filing counts
                 _done = filings_processed + filings_skipped + filings_failed
@@ -430,6 +437,14 @@ class CompanyRunMixin(ScraperMixinBase):
                 time.sleep(0.1)
 
             self.progress.close_filing_bar()
+
+            left: List[Dict[str, Any]] = []
+            if unloaded and not self.guidance_only:
+                retried = self._retry_unloaded_filings(cik, ticker, unloaded)
+                filings_processed += retried["saved"]
+                filings_skipped += retried["skipped"]
+                filings_failed -= retried["saved"] + retried["skipped"]
+                left = retried["left"]
 
             # Step 4: Run post-processing only when this run actually saved a
             # filing. If every selected filing was skipped (or guidance-only),
@@ -454,6 +469,7 @@ class CompanyRunMixin(ScraperMixinBase):
                 "processed": filings_processed,
                 "skipped": filings_skipped,
                 "failed": filings_failed,
+                "left": left,
                 "success": True,
             }
 
@@ -470,6 +486,91 @@ class CompanyRunMixin(ScraperMixinBase):
                 "success": False,
                 "error": str(e),
             }
+
+    def _filing_label(self, filing: Dict) -> str:
+        """``FY2024 Q1 10-Q`` for the retry and left-over messages."""
+        period = self._format_filing_period(filing, self.current_company_data)
+        return f"{period} {filing.get('form', '')}".strip()
+
+    def _retry_unloaded_filings(
+        self, cik: str, ticker: str, unloaded: List[tuple]
+    ) -> Dict[str, Any]:
+        """Try again the filings that failed because the SEC did not answer.
+
+        A few rounds with a growing pause (``FILING_RETRY_ROUNDS``, default 2;
+        ``FILING_RETRY_DELAY_S``, default 20, doubling, at most 300). What is
+        still not loaded is returned as ``left`` so the caller, and the worker
+        job, can finish it later; only these filings are tried again.
+        """
+        rounds = max(0, int(os.getenv("FILING_RETRY_ROUNDS", "2") or 0))
+        delay = max(0.0, float(os.getenv("FILING_RETRY_DELAY_S", "20") or 0))
+        remaining = list(unloaded)
+        saved = skipped = 0
+
+        for rnd in range(1, rounds + 1):
+            if not remaining:
+                break
+            shown = ", ".join(self._filing_label(f) for f, _ in remaining[:6])
+            more = f" and {len(remaining) - 6} more" if len(remaining) > 6 else ""
+            wait = min(delay * 2 ** (rnd - 1), 300.0)
+            self.progress.status(
+                f"  ↻ {len(remaining)} filing(s) not loaded, {remaining[0][1]}: "
+                f"{shown}{more}"
+            )
+            self.progress.status(
+                f"  ↻ trying again in {wait:.0f}s (round {rnd}/{rounds})"
+            )
+            time.sleep(wait)
+            still: List[tuple] = []
+            for filing, _reason in remaining:
+                accession = filing.get("accessionNumber", "")
+                self._last_filing_skipped = False
+                self._last_filing_transient = None
+                self.progress.set_status(
+                    f"{ticker:<6} retry {self._filing_label(filing)}  {accession}"
+                )
+                ok = self.process_filing_with_full_data(cik, filing)
+                if ok:
+                    saved += 1
+                    self._last_period_label = self._format_filing_period(
+                        filing, self.current_company_data
+                    )
+                    self._last_form_type = filing.get("form") or None
+                    self._record_filing_session(
+                        cik,
+                        accession,
+                        "saved",
+                        form_type=filing.get("form"),
+                        filing_date=filing.get("filingDate"),
+                    )
+                    self.progress.status(
+                        f"  ✓ {self._filing_label(filing)} loaded on the retry"
+                    )
+                elif getattr(self, "_last_filing_skipped", False):
+                    skipped += 1
+                elif self._last_filing_transient:
+                    still.append((filing, self._last_filing_transient))
+            remaining = still
+
+        left = [
+            {
+                "accession": f.get("accessionNumber", ""),
+                "form": f.get("form", ""),
+                "period": self._format_filing_period(f, self.current_company_data),
+                "reason": why,
+            }
+            for f, why in remaining
+        ]
+        if left:
+            names = ", ".join(self._filing_label(f) for f, _ in remaining[:6])
+            self.progress.error(
+                f"  ⚠ {len(left)} filing(s) still not loaded ({left[0]['reason']}): "
+                f"{names}. Nothing was lost: run the same load again and only "
+                "these are loaded (the worker does this by itself)."
+            )
+        elif unloaded:
+            self.progress.status("  ✓ every filing that failed earlier is now loaded")
+        return {"saved": saved, "skipped": skipped, "left": left}
 
     def process_multiple_companies(
         self, ciks: List[str], resume: bool = True

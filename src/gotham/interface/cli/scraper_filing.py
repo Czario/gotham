@@ -399,6 +399,17 @@ class FilingRunMixin(ScraperMixinBase):
             )
             return False
 
+    def _transient_failure_reason(self) -> Optional[str]:
+        """Why the last filing failed when a later try can fix it (SEC did not
+        answer, the filing page was not downloaded), else ``None``."""
+        outcome = str(getattr(self.financial_processor, "last_outcome", "") or "")
+        if outcome in ("xbrl_unreachable", "xbrl_load_failed"):
+            return "the SEC did not answer (the XBRL could not be downloaded)"
+        agent = getattr(self, "_last_agent_outcome", None) or {}
+        if "could not be downloaded" in str(agent.get("reason") or ""):
+            return "the filing page could not be downloaded from the SEC"
+        return None
+
     def process_filing_with_full_data(self, cik: str, filing_info: Dict) -> bool:
         """
         Process a filing with full data (online mode).
@@ -410,6 +421,7 @@ class FilingRunMixin(ScraperMixinBase):
         Returns:
             bool: True if processing successful, False otherwise
         """
+        self._last_filing_transient = None
         # Validate required fields
         required_fields = ["accessionNumber", "form"]
         if not validate_required_fields(
@@ -562,6 +574,7 @@ class FilingRunMixin(ScraperMixinBase):
                 )
             except AttributeError:
                 pass  # failure_logger disabled
+            self._last_filing_transient = self._transient_failure_reason()
             return False
 
     def _determine_filing_failure_reason(

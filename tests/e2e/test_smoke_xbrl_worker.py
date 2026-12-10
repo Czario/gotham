@@ -369,3 +369,97 @@ def test_fill_revised_runs_the_revision_backfill_and_loads_no_filing(qw, monkeyp
     assert calls == [("0000320193", "AAPL")]
     assert app.seen == []
     assert app.progress == "original-progress"
+
+
+LEFT = [
+    {
+        "accession": "0001874178-24-000042",
+        "form": "10-Q",
+        "period": "FY2024 Q1",
+        "reason": "the SEC did not answer (the XBRL could not be downloaded)",
+    }
+]
+
+
+class LeftOverApp(RecorderApp):
+    """A complete-history load where the SEC did not serve one filing."""
+
+    def process_multiple_companies(self, ciks, resume=True):
+        self._snapshot("latest", tuple(ciks))
+        return {
+            ciks[0]: {
+                "success": True,
+                "processed": 69,
+                "skipped": 0,
+                "failed": 1,
+                "left": LEFT,
+            }
+        }
+
+
+def test_filings_the_sec_did_not_serve_keep_the_job_open_and_are_remembered(qw):
+    payload = {
+        "load_request_id": "65f000000000000000000001",
+        "ticker": "AAPL",
+        "latest": False,
+    }
+    assert qw._process_payload(LeftOverApp(), payload) is False
+    assert payload["resume_left"] is True
+    assert payload["left_filings"] == ["0001874178-24-000042"]
+    assert "FY2024 Q1 10-Q" in payload["last_error"]
+
+
+def test_the_retry_loads_only_what_is_left_and_never_replaces_again(qw):
+    app = LeftOverApp()
+    payload = {
+        "load_request_id": "65f000000000000000000001",
+        "ticker": "AAPL",
+        "latest": False,
+        "mode": "replace",
+        "replace": True,
+        "resume_left": True,
+        "attempts": 1,
+    }
+    qw._process_payload(app, payload)
+    seen = app.seen[0]
+    assert seen["replace"] is False and seen["reload"] is False
+
+
+def test_left_text_names_the_filings_and_why(qw):
+    text = qw._left_text(LEFT * 2)
+    assert text.startswith("2 filings are still not loaded")
+    assert "FY2024 Q1 10-Q" in text and "SEC did not answer" in text
+    assert qw._left_text(LEFT).startswith("1 filing is still not loaded")
+
+
+def test_nothing_new_text_says_nothing_was_written(qw):
+    text = qw._nothing_new_text({"processed": 0, "skipped": 1, "failed": 0}, "1.7s")
+    assert text and "already stored" in text and "no values were written" in text
+    assert "Upsert" in text and "Replace" in text
+    # a real save or a failure is not "nothing new"
+    assert (
+        qw._nothing_new_text({"processed": 1, "skipped": 0, "failed": 0}, "1s") is None
+    )
+    assert (
+        qw._nothing_new_text({"processed": 0, "skipped": 1, "failed": 1}, "1s") is None
+    )
+    assert (
+        qw._nothing_new_text({"processed": 0, "skipped": 0, "failed": 0}, "1s") is None
+    )
+
+
+def test_every_job_starts_with_the_apps_caches_reset(qw):
+    class App(RecorderApp):
+        resets = 0
+
+        def reset_job_caches(self):
+            self.resets += 1
+
+    app = App()
+    qw._process_payload(
+        app, {"ticker": "AAPL", "load_request_id": "65f000000000000000000001"}
+    )
+    qw._process_payload(
+        app, {"ticker": "AAPL", "load_request_id": "65f000000000000000000002"}
+    )
+    assert app.resets == 2

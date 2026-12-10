@@ -914,3 +914,5 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 - D-179: --fill-revised reads plain-HTML / no-XBRL filings like the normal load; per-step progress text; FY list in the admin summary
 - D-180: filing HTML is always downloaded when not local; missing page after download = filing fails and retries (not saved unverified)
 - D-180 addendum: every filing's HTML is fetched up front (_ensure_filing_html); 3 tests
+- D-181: transient SEC failures are remembered, retried in rounds, left filings keep the worker job open and resume only them; CLI + admin log text
+- D-182: worker clears concept/period/tracker caches at the start of each job (stale ids after data deleted behind it)

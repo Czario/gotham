@@ -107,6 +107,23 @@ class FinancialNormalizationService(
         # Key is (ConceptKey, form_type) to separate annual and quarterly concepts
         self.concept_cache: Dict[tuple, ObjectId] = {}
 
+    def reset_caches(self) -> None:
+        """Forget everything this service remembers about the database.
+
+        A long-lived process (the worker) keeps concept ids and period dates in
+        memory. When data is deleted behind its back, those ids point at rows
+        that no longer exist, so concepts are not created again and a load
+        writes almost nothing. Called at the start of every worker job.
+        """
+        self.concept_cache.clear()
+        quarterly = getattr(self, "quarterly_service", None)
+        period_dates = getattr(quarterly, "_canonical_period_date_cache", None)
+        if isinstance(period_dates, dict):
+            period_dates.clear()
+        tracker = getattr(self, "db_tracker", None)
+        if tracker is not None and hasattr(tracker, "_cache_valid"):
+            tracker._cache_valid = False
+
     def _get_concept_repo_by_form_type(self, form_type: str) -> Any:
         """Get the appropriate concept repository based on form type."""
         if _is_annual_form_type(form_type):
