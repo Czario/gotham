@@ -1,10 +1,12 @@
-"""Cash flow lines a quarter has that no filing reports for it (D-147).
+"""Cash flow lines a period has that no filing reports for it (D-147, D-211).
 
-* beginning cash balance = ending balance - the quarter's change in cash
-* free cash flow = operating cash flow - capital spending
+* beginning cash balance = ending balance - the period's change in cash
+* free cash flow = operating cash flow - capital spending (quarters only)
 
-Both are computed from the quarter's stored values and written only with a
-verified derivation of those inputs.
+Both are computed from the period's stored values and written only with a
+verified derivation of those inputs. A filing's own opening-balance line is
+not stored (it repeats the closing line's tag), so a fiscal year gets its
+beginning balance here too.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 from gotham.domain.concepts.placement import has_placement, place
+from gotham.domain.statements.balance_lines import beginning_label
 from gotham.domain.statements.derivation import derivation, evidence_of, is_balance
 
 BEGINNING_BALANCE = (
@@ -40,8 +43,11 @@ def _input(role: str, row: dict) -> dict[str, Any]:
 def add_cash_flow_lines(
     values: Any, concepts: Any, cik: str, fiscal_year: int, quarter: Optional[int]
 ) -> None:
-    """Write the beginning balance and free cash flow of one stored quarter."""
-    if quarter not in (1, 2, 3, 4):
+    """Write the beginning balance and free cash flow of one stored quarter.
+
+    ``quarter=None`` is the fiscal year itself: only its beginning balance.
+    """
+    if quarter is not None and quarter not in (1, 2, 3, 4):
         return
     period = {
         "cik": cik,
@@ -78,7 +84,7 @@ def add_cash_flow_lines(
         None,
     )
     if ending and change:
-        label = f"{ending[1].get('label') or 'Cash'}, beginning balances"
+        label = beginning_label(ending[1].get("label"))
         _store(
             values,
             concepts,
@@ -91,6 +97,8 @@ def add_cash_flow_lines(
             ),
         )
 
+    if quarter is None:
+        return
     operating, capex = _first(rows, _OPERATING), _first(rows, _CAPEX)
     if operating and capex:
         _store(
@@ -138,6 +146,9 @@ def _store(
         concept_id = concepts.insert_one(new).inserted_id
     else:
         concept_id = doc["_id"]
+        # a label this code wrote before D-211 ("..., beginning balances")
+        if str(doc.get("label") or "").endswith(", beginning balances"):
+            concepts.update_one({"_id": concept_id}, {"$set": {"label": label}})
     period = source.get("reporting_period") or {}
     values.update_one(
         {

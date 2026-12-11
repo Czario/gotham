@@ -8,6 +8,7 @@ from typing import Dict, Optional
 
 from bson import ObjectId
 
+from gotham.domain.statements.balance_lines import is_period_start_role
 from gotham.application.normalization.service_base import (
     _ALWAYS_SKIP_CONTAINS,
     _NON_FIN_NS,
@@ -68,6 +69,14 @@ class BundleMixin(ServiceMixinBase):
         # carry XBRL presentation tags such as "[Member]" ("Rest Of World
         # [Member]") and redundant "Segment" words; those must never be
         # persisted.  Done in place so hierarchy/source views stay consistent.
+        # D-211: an opening-balance line repeats its closing line's tag and
+        # carries the closing number; the opening balance is derived instead
+        statement.financial_data = [
+            _item
+            for _item in statement.financial_data
+            if _item.get("abstract")
+            or not is_period_start_role(_item.get("preferred_label_role"))
+        ]
         for _item in statement.financial_data:
             clean_labels_in_item(_item)
             for _fact in _item.get("dimensional_facts") or []:

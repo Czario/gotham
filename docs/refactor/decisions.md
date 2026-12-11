@@ -3551,3 +3551,10 @@ The same change removes chart share links, chart analytics, the `us_gaap_taxonom
 `ratio_run_log` writer in the admin apps and the ratio engine. The collections (with
 `backup_metadata_migrations`, which no code wrote) were dropped from the local database; another
 environment drops them once by hand.
+
+## D-211 — The opening cash line is derived, never read from the closing line's fact
+- A cash flow statement shows the cash tag twice: the opening line (preferred label `periodStartLabel`) and the closing line (`periodEndLabel`). The parser read one fact for the tag, the closing balance, and took the label from the concept's first arc, so the stored row said "Beginning of period" while holding the end-of-period number (RIVN FY2025: 3,579M stored, 5,294M right).
+- The tree builder now takes each node's label and role from the arc that placed it, so the closing line keeps its own label.
+- A non-abstract row with the `periodStartLabel` role is dropped where bundles are built; it is the one place both parser paths reach.
+- The opening balance is derived as closing balance minus the change in cash (D-147). Quarters already had this; fiscal years now get it too, after an annual cash flow is written, for the filing's year and its two comparative years. Free cash flow stays quarters only.
+- The derived line's label is written from the closing label ("... End of period" becomes "... beginning of period"); a label written as "..., beginning balances" is updated when the line is next written.

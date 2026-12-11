@@ -227,3 +227,36 @@ def test_the_gate_tells_a_year_to_date_context_from_a_quarter():
     assert verifier.is_year_to_date("ytd")
     assert not verifier.is_year_to_date("q")
     assert not verifier.is_year_to_date("absent")
+
+
+def test_a_fiscal_year_gets_only_its_beginning_balance():
+    db = mongomock.MongoClient()["t"]
+    rows = {CASH: (3579.0, True), CHANGE: (-1715.0, False), OCF: (9.0, False)}
+    for name, (value, instant) in rows.items():
+        cid = db.concepts.insert_one(
+            {
+                "cik": "1",
+                "statement_type": "cashflow",
+                "concept": name,
+                "label": "Cash—End of period",
+                "path": "004",
+            }
+        ).inserted_id
+        db.values.insert_one(
+            {
+                "cik": "1",
+                "statement_type": "cashflow",
+                "concept_id": cid,
+                "value": value,
+                "dimension_value": False,
+                "reporting_period": {"fiscal_year": 2025, "quarter": None},
+                **_sign(name, **({"instant": True} if instant else {})),
+            }
+        )
+    add_cash_flow_lines(db.values, db.concepts, "1", 2025, None)
+
+    derived = list(db.values.find({"derived": {"$exists": True}}))
+    assert [v["value"] for v in derived] == [5294.0]
+    concept = db.concepts.find_one({"_id": derived[0]["concept_id"]})
+    assert concept["concept"] == BEGINNING_BALANCE
+    assert concept["label"] == "Cash—beginning of period"

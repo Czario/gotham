@@ -17,6 +17,7 @@ from gotham.application.normalization.service_base import (
     _is_annual_form_type,
     logger,
 )
+from gotham.application.xbrl_ingest.cash_flow_lines import add_cash_flow_lines
 from gotham.application.sec_sources import sec_sources
 from gotham.domain.concepts.labels import clean_label, shared_labels
 from gotham.domain.concepts.row_identity import is_polluted_path
@@ -454,6 +455,32 @@ class PersistMixin(ServiceMixinBase):
                 form_type=filing.form_type,
                 canonical_accession_number=filing.accession_number,
             )
+
+        # D-211: a fiscal year's opening cash is derived from its stored
+        # closing balance and change in cash, for the year and its comparatives
+        if (
+            not only_if_revised
+            and fy
+            and statement.statement_type == "cashflow"
+            and _is_annual_form_type(filing.form_type)
+        ):
+            concept_repo = self._get_concept_repo_by_form_type(filing.form_type)
+            for year in (fy, fy - 1, fy - 2):
+                try:
+                    add_cash_flow_lines(
+                        self.annual_value_repo.collection,
+                        concept_repo.collection,
+                        statement.company_cik,
+                        year,
+                        None,
+                    )
+                except Exception as exc:  # noqa: BLE001 — a derived line never fails the statement
+                    logger.warning(
+                        "persist: beginning cash for %s FY%s not derived: %s",
+                        statement.company_cik,
+                        year,
+                        exc,
+                    )
 
         self._active_verifier = None
         return True

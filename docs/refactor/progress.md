@@ -944,3 +944,4 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 - D-208: label fallback and aliases never merge two lines of the same filing (accrued inventory vs inventory)
 - D-209: validation_reports, pipeline_runs, llm_usage, agent_transcripts, agent_failures and run_reports removed with their writers
 - D-210: filings ledger writer and the restated-rename script (with its backup collections) removed
+- D-211: the opening cash line repeats the closing tag; it is dropped and derived (closing - change), now for fiscal years too

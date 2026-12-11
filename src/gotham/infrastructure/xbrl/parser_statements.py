@@ -677,9 +677,15 @@ class StatementMixin(ExtractorMixinBase):
                     attach(face[str(line.qname)], found, rel_set)
 
     def _build_hierarchy_tree(
-        self, modelXbrl, concept, pres_rel_set, level=0, visited=None
+        self, modelXbrl, concept, pres_rel_set, level=0, visited=None, arc=None
     ):
-        """Recursively build hierarchy tree for a concept with enhanced dimensional support."""
+        """Recursively build hierarchy tree for a concept with enhanced dimensional support.
+
+        ``arc`` is the presentation relationship that placed this node. A
+        concept the statement shows twice (cash at the beginning and at the
+        end of the period) has one arc per line, each with its own preferred
+        label, so the label and role come from this arc, not the first one.
+        """
 
         if visited is None:
             visited = set()
@@ -825,6 +831,9 @@ class StatementMixin(ExtractorMixinBase):
         parent_rels = pres_rel_set.toModelObject(concept)
         if parent_rels:
             order = min(rel.order for rel in parent_rels)
+            if arc is not None:
+                order = getattr(arc, "order", order)
+                parent_rels = [arc]
             for rel in parent_rels:
                 pref = getattr(rel, "preferredLabel", None)
                 if pref:
@@ -1028,7 +1037,12 @@ class StatementMixin(ExtractorMixinBase):
             if hasattr(child_rel, "toModelObject"):
                 child_concept = child_rel.toModelObject
                 child_item = self._build_hierarchy_tree(
-                    modelXbrl, child_concept, pres_rel_set, level + 1, visited.copy()
+                    modelXbrl,
+                    child_concept,
+                    pres_rel_set,
+                    level + 1,
+                    visited.copy(),
+                    arc=child_rel,
                 )
                 if child_item:
                     child_item.parent_concept = concept_name
