@@ -275,3 +275,50 @@ def test_differently_named_members_stay_apart_without_the_llm():
     assert merge_duplicate_breakdowns(db, CIK, llm=None)["rows_merged"] == 0
     no = _Llm('{"index": null, "confidence": "high"}')
     assert merge_duplicate_breakdowns(db, CIK, llm=no)["rows_merged"] == 0
+
+
+def _find_in(repo, header, signature=SEGMENT, reserved=()):
+    return repo.find_dimensional_existing(
+        CIK,
+        "income",
+        "business_segment",
+        "pltr:CommercialMember",
+        PARENT,
+        dimension_signature=signature,
+        parent_header=header,
+        reserved_signatures=set(reserved),
+    )
+
+
+def test_a_member_without_a_header_finds_the_same_slice_stored_under_one():
+    repo = _repo({"concept": "pltr:CommercialMember", "dimension_signature": SEGMENT})
+    assert _find_in(repo, None)["parent_header"] == HEADER
+
+
+def test_a_member_with_a_header_finds_the_same_slice_stored_without_one():
+    repo = _repo(
+        {
+            "concept": "pltr:CommercialMember",
+            "dimension_signature": SEGMENT,
+            "parent_header": None,
+        }
+    )
+    assert _find_in(repo, HEADER) is not None
+
+
+def test_a_member_stored_under_two_headers_is_not_guessed():
+    repo = _repo(
+        {"concept": "pltr:CommercialMember", "dimension_signature": SEGMENT},
+        {
+            "concept": "pltr:CommercialMember",
+            "dimension_signature": SEGMENT,
+            "parent_header": "custom:Other",
+            "path": "001.002.001",
+        },
+    )
+    assert _find_in(repo, None) is None
+
+
+def test_another_slice_is_never_taken_by_the_header_rule():
+    repo = _repo({"concept": "pltr:CommercialMember", "dimension_signature": SEGMENT})
+    assert _find_in(repo, None, signature="customer=pltr:commercialmember") is None

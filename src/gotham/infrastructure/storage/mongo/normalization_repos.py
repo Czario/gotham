@@ -405,6 +405,32 @@ class ConceptRepository:
             if res:
                 return res
 
+        # D-214: the same slice stored with a grouping header while this filing gives
+        # none (or the reverse). A missing header is missing information, not another
+        # grouping, so a single stored row of the same parent, member and slice is
+        # the row. Two such rows (the member really sits under two headers) stay apart.
+        if dimension_signature is not None:
+            other_header: Dict[str, Any] = (
+                {"$in": [None, ""]} if parent_header else {"$nin": [None, ""]}
+            )
+            header_query: Dict[str, Any] = {
+                "cik": company_cik,
+                "statement_type": statement_type,
+                "$or": [{"concept": concept}, {"aliases": concept}],
+                "dimension_concept": True,
+                "dimension_signature": dimension_signature,
+                "parent_header": other_header,
+                "path": {"$not": _POLLUTED_PATH_RX},
+            }
+            if parent_concept_id:
+                header_query["concept_id"] = parent_concept_id
+            try:
+                same_slice = list(self.collection.find(header_query))
+            except (AttributeError, TypeError):  # a store that cannot list rows
+                same_slice = []
+            if len(same_slice) == 1 and not is_polluted_path(same_slice[0].get("path")):
+                return same_slice[0]
+
         # D-212: the same member under the same parent, tagged on another axis
         # (a filer moves "Government" from the segment axis to a customer-type
         # axis). The member name decides before any label does. A slice this

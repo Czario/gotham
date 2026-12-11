@@ -3576,3 +3576,9 @@ environment drops them once by hand.
 - One module does it: `application/normalization/row_naming.py` (`name_updates`, `apply_names`, `incoming_is_newer`, `row_is_newer`) over the pure rule in `domain/concepts/primary_name.py` (`merge_names`). Top-level line reuse, breakdown reuse, in-place promotion, promotion into an existing row, coalescing duplicates and the company merge all call it. A new merge path calls it; it does not write names itself.
 - A promotion renames in favour of the promoted tag; a promotion into an existing row keeps that row's name and takes the loser's concept as an alias.
 - PLTR: Government revenue is one row named `pltr:GovernmentOperatingSegmentMember` / "Government Operating", with `us-gaap:GovernmentMember` in `aliases`; reloading FY2020 afterwards does not take the name back.
+
+## D-214 — A missing grouping header does not make a member a different row
+- PLTR's 2026 10-Qs: the hierarchy agent gave Commercial the grouping header `custom:RevenueSegmentSegmentation` in Q1 and Q2 and none in Q3. The lookup scoped by header (a headerless member only matched headerless rows), so Q3 became a second `pltr:CommercialMember` row at `001.003`.
+- After the exact lookup, `find_dimensional_existing` now takes the single stored row of the same parent, member (or alias) and slice whose header is missing where the incoming one is present, or present where the incoming one is missing. A missing header is missing information, not another grouping.
+- Two such rows (the member is stored under two headers) stay apart: nothing is guessed. Two different headers never match each other, and a different slice never matches.
+- Rows already split need a reload of the stock from the filings; nothing is merged by hand.
