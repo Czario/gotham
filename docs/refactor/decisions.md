@@ -3558,3 +3558,21 @@ environment drops them once by hand.
 - A non-abstract row with the `periodStartLabel` role is dropped where bundles are built; it is the one place both parser paths reach.
 - The opening balance is derived as closing balance minus the change in cash (D-147). Quarters already had this; fiscal years now get it too, after an annual cash flow is written, for the filing's year and its two comparative years. Free cash flow stays quarters only.
 - The derived line's label is written from the closing label ("... End of period" becomes "... beginning of period"); a label written as "..., beginning balances" is updated when the line is next written.
+
+## D-212 — A breakdown member is matched by name, then label, then meaning
+- PLTR's Government revenue line was tagged three ways (2020 segment axis, 2021 customer-type axis, 2022 `pltr:GovernmentOperatingSegmentMember`) and stored as three rows.
+- A member is now looked up in this order under the same line item and grouping header: exact slice; the same member name on another single axis (new: the name decides before any label); alias; label; same stem (D-187); the LLM (new). Only then is a new row created.
+- The label lookup used `dimension_data["label"]`, which a breakdown fact does not carry, so it never ran. It now uses the label a new row gets (the member's own label).
+- The LLM is asked only about single-axis rows of the same line item and grouping that this filing does not also report (D-199), and a row is reused only on a "high" answer. A member this filing reports on its own is never offered, which keeps the D-198 case (a customer member onto the live Commercial segment) apart. `MEMBER_LLM_MATCH=0` turns it off; answers are cached per member for the run.
+- The company stage never received the database, so the D-193 merge and the stock audit never ran. Both CLI paths now pass it.
+- The D-193 company merge compares qualified member names (the bare local name hid the namespace, so `GovernmentMember` and `GovernmentOperatingSegmentMember` looked alike and were skipped as one axis). Two differently named members whose numbers agree in every shared period merge when the LLM says they mean the same, on any axis; one filing can report both (PLTR FY2022: the segment under its new name and the customer-type line under the old one).
+- Line items without a breakdown already match by name, alias and label (D-208), and the hierarchy agent decides renamed line items with `decide_mapping`.
+- Every merge keeps all names (see D-213).
+- Rows split before this change join when the filings that wrote them are reloaded; nothing is merged by hand.
+
+## D-213 — The newest filing names a merged row; older concept names go to aliases
+- When two rows turn out to be one line (reuse by name, label, alias, stem or the LLM; a coalesced duplicate; a promoted concept; the company merge), the latest filing's concept name and label become the row's own. Every older concept name moves to `aliases`. Labels are never kept as aliases. Existing aliases stay, nothing repeats, and the row's own name is never one of its aliases.
+- "Latest" is decided by period: an incoming fact is newer when it ends after the last period the row holds a value for; an equal period is not newer (one filing reporting a line under two names keeps the stored name); an unknown date counts as newer (a first write). Two stored rows compare by last period, then first period. The comparison is made before values move between rows.
+- One module does it: `application/normalization/row_naming.py` (`name_updates`, `apply_names`, `incoming_is_newer`, `row_is_newer`) over the pure rule in `domain/concepts/primary_name.py` (`merge_names`). Top-level line reuse, breakdown reuse, in-place promotion, promotion into an existing row, coalescing duplicates and the company merge all call it. A new merge path calls it; it does not write names itself.
+- A promotion renames in favour of the promoted tag; a promotion into an existing row keeps that row's name and takes the loser's concept as an alias.
+- PLTR: Government revenue is one row named `pltr:GovernmentOperatingSegmentMember` / "Government Operating", with `us-gaap:GovernmentMember` in `aliases`; reloading FY2020 afterwards does not take the name back.

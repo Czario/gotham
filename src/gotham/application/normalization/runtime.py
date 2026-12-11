@@ -46,6 +46,8 @@ class NormalizationRuntime:
     revision_llm_verify_enabled: Callable[[], bool]
     #: builds the filings text LLM (``format_json`` keyword)
     build_llm: Callable[..., Any]
+    #: whether a renamed breakdown member may be matched by the LLM (D-212)
+    member_llm_match_enabled: Callable[[], bool]
 
 
 RUNTIME: Slot[NormalizationRuntime] = Slot("normalization")

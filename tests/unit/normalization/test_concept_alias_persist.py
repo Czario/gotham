@@ -160,10 +160,9 @@ def test_in_place_concept_update_reuses_id_and_records_aliases(mocker):
     assert update_arg["$set"]["concept"] == "us-gaap:CostOfGoodsAndServicesSold"
     assert update_arg["$set"]["label"] == "Cost of operations and services"
     assert update_arg["$set"]["form_type"] == "10-Q"
-    # Both old and new tags added to aliases array
-    added_aliases = set(update_arg["$addToSet"]["aliases"]["$each"])
-    assert "us-gaap:CostOfRevenue" in added_aliases
-    assert "us-gaap:CostOfGoodsAndServicesSold" in added_aliases
+    # the old tag is kept as an alias; the row's own name is never one (D-213)
+    aliases = update_arg["$set"].get("aliases", existing_doc["aliases"])
+    assert aliases == ["us-gaap:CostOfRevenue"]
 
 
 def test_concept_repository_find_existing_with_canonical_and_aliases(mocker):

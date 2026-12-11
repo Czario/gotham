@@ -88,3 +88,10 @@ class AppConfig:
                 source_db_name=source_db_name,
             )
         )
+
+
+def member_llm_match_enabled() -> bool:
+    """``MEMBER_LLM_MATCH`` (default on): may the LLM say a renamed breakdown
+    member is a stored row of the same line item (D-212)? Read on each call."""
+    val = os.getenv("MEMBER_LLM_MATCH", "1").strip().lower()
+    return val not in ("0", "false", "no", "off")

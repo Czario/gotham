@@ -259,6 +259,9 @@ def run_batch_mode(
         company_graph = build_company_graph(
             quarterly_service=_build_quarterly_service(norm_service),
             reconciliation_provider=None,
+            target_db=getattr(
+                getattr(norm_service, "db_connection", None), "target_db", None
+            ),
         )
         summaries = []
         for cik, statements in accumulated.items():

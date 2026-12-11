@@ -16,8 +16,14 @@ from gotham.application.normalization.service_base import (
     ServiceMixinBase,
     logger,
 )
+from gotham.application.normalization.row_naming import (
+    apply_names,
+    incoming_is_newer,
+    name_updates,
+)
 from gotham.domain.concepts.canonical import canonical_concept
 from gotham.domain.concepts.labels import clean_label
+from gotham.domain.concepts.primary_name import period_end
 from gotham.domain.concepts.row_identity import is_polluted_path
 from gotham.domain.statements.models import (
     ConceptDocument,
@@ -213,35 +219,28 @@ class ConceptMixin(ServiceMixinBase):
                 # - Adds both existing concept and incoming concept to aliases array
                 # - Updates updated_at timestamp
                 # - Keeps path and order_key strictly frozen!
-                cleaned_existing_label = clean_label(existing.get("label"))
-                cleaned_incoming_label = clean_label(item.get("label"))
                 update_fields: Dict[str, Any] = {"updated_at": datetime.utcnow()}
-                if cleaned_incoming_label and cleaned_incoming_label != existing.get(
-                    "label"
-                ):
-                    update_fields["label"] = cleaned_incoming_label
-                elif cleaned_existing_label and cleaned_existing_label != existing.get(
-                    "label"
-                ):
-                    update_fields["label"] = cleaned_existing_label
+                # D-213: the latest filing names the row, older names go to aliases
+                update_fields.update(
+                    name_updates(
+                        existing,
+                        {"concept": item.get("concept"), "label": item.get("label")},
+                        incoming_is_newer(
+                            getattr(
+                                self._get_value_repo_by_form_type(form_type),
+                                "collection",
+                                None,
+                            ),
+                            concept_id,
+                            period_end(item.get("end_date") or item.get("period")),
+                        ),
+                    )
+                )
 
                 if form_type and form_type != existing.get("form_type"):
                     update_fields["form_type"] = form_type
 
                 incoming_concept = item.get("concept")
-                existing_concept = existing.get("concept")
-                aliases_to_add = set()
-                if existing.get("aliases") and isinstance(
-                    existing.get("aliases"), list
-                ):
-                    aliases_to_add.update(existing["aliases"])
-                if existing_concept:
-                    aliases_to_add.add(existing_concept)
-                if incoming_concept:
-                    aliases_to_add.add(incoming_concept)
-
-                if incoming_concept and incoming_concept != existing_concept:
-                    update_fields["concept"] = incoming_concept
 
                 # Completely ignore 404/555 concepts: never modify their path/order_key/hide.
                 if is_polluted_path(existing.get("path")):
@@ -266,10 +265,6 @@ class ConceptMixin(ServiceMixinBase):
                         update_fields["parent_concept"] = item["parent_concept"]
 
                 update_op: Dict[str, Any] = {"$set": update_fields}
-                if aliases_to_add:
-                    update_op["$addToSet"] = {
-                        "aliases": {"$each": sorted(list(aliases_to_add))}
-                    }
 
                 concept_repo.collection.update_one({"_id": concept_id}, update_op)
             logger.debug(
@@ -389,17 +384,16 @@ class ConceptMixin(ServiceMixinBase):
             # update the stored concept row in-place by its _id.
             # Its _id, path, order_key, hierarchy_level, and all values pointing to it
             # remain completely untouched — zero movement, zero collision, zero deletion.
-            aliases = list(loser.get("aliases") or [])
-            if from_concept not in aliases:
-                aliases.append(from_concept)
-            new_label = (winner_item or {}).get("label") or loser.get("label")
-            update_fields: dict[str, Any] = {
-                "concept": to_concept,
-                "label": new_label,
-                "aliases": aliases,
-            }
-            if loser.get("canonical_concept") in (None, from_concept):
-                update_fields["canonical_concept"] = to_concept
+            # the promoted tag is the newest: it names the row, the old tag is an alias
+            update_fields: dict[str, Any] = name_updates(
+                loser,
+                {
+                    "concept": to_concept,
+                    "label": (winner_item or {}).get("label") or loser.get("label"),
+                },
+                True,
+            )
+            update_fields.setdefault("concept", to_concept)
             concept_repo.collection.update_one(
                 {"_id": loser["_id"]},
                 {"$set": update_fields},
@@ -579,6 +573,15 @@ class ConceptMixin(ServiceMixinBase):
             )
             receipt["deleted"] = False
         else:
+            # D-213: the winner (the newest tag) keeps its name and label and
+            # every name the loser was known by
+            apply_names(
+                concept_repo.collection,
+                winner_id,
+                winner,
+                {**loser, "concept": from_concept},
+                False,
+            )
             deleted = concept_repo.collection.delete_one({"_id": loser["_id"]})
             receipt["deleted"] = bool(getattr(deleted, "deleted_count", 0))
 

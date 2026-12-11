@@ -136,6 +136,7 @@ def _install_normalization(factory: Any) -> None:
             sec_user_agent=lambda: config.sec_user_agent(),
             revision_llm_verify_enabled=lambda: config.revision_llm_verify_enabled(),
             build_llm=lambda **kw: factory.build_filings_llm(**kw),
+            member_llm_match_enabled=lambda: config.member_llm_match_enabled(),
         )
     )
 

@@ -12,6 +12,13 @@ from bson import ObjectId
 from gotham.application.normalization.duplicate_prevention import (
     DuplicatePreventionManager,
 )
+from gotham.application.normalization.member_match import pick_same_member
+from gotham.application.normalization.row_naming import (
+    apply_names,
+    incoming_is_newer,
+    name_updates,
+    row_is_newer,
+)
 from gotham.application.normalization.runtime import runtime
 from gotham.application.normalization.service_base import (
     ServiceMixinBase,
@@ -22,6 +29,7 @@ from gotham.domain.concepts.dimension_axes import (
     same_member,
 )
 from gotham.domain.concepts.labels import clean_label
+from gotham.domain.concepts.primary_name import period_end
 from gotham.domain.concepts.row_identity import (
     dimension_signature as _dim_sig,
 )
@@ -38,6 +46,38 @@ from gotham.domain.statements.models import (
 _AGGREGATE_STEMS = frozenset(
     {"operatingsegments", "reportablesegments", "allsegments", "eliminations", "total"}
 )
+
+
+def _primary_axis_details(concept: str, dimension_details: Any) -> dict:
+    """The ``dimension_details`` entry of the row's own member.
+
+    A multi-axis fact (consolidation items + business segments) names its row by
+    the meaningful member, so the label comes from that axis, not the first one.
+    """
+    if not isinstance(dimension_details, dict):
+        return {}
+    targets = [concept]
+    if "_" in concept:
+        targets.append(concept.split("_")[-1])
+    for target in targets:
+        for details in dimension_details.values():
+            if isinstance(details, dict) and details.get("member_qname") == target:
+                return details
+    for details in dimension_details.values():
+        if isinstance(details, dict) and "member_qname" in details:
+            return details
+    return {}
+
+
+def _member_row_label(concept: str, dimension_data: dict) -> Optional[str]:
+    """The label a breakdown row is stored with: its member's label first."""
+    details = _primary_axis_details(concept, dimension_data.get("dimension_details"))
+    return (
+        details.get("member_label")
+        or details.get("member_local_name")
+        or dimension_data.get("fact_label")
+        or dimension_data.get("label")
+    )
 
 
 class DimensionalMixin(ServiceMixinBase):
@@ -255,6 +295,93 @@ class DimensionalMixin(ServiceMixinBase):
         ]
         return matches[0] if len(matches) == 1 else None
 
+    def _llm_same_member(
+        self,
+        concept_repo: Any,
+        company_cik: str,
+        statement_type: str,
+        parent_concept_id: Optional[ObjectId],
+        parent_header: Optional[str],
+        concept: str,
+        label: Optional[str],
+        signature: str,
+        reserved: set,
+    ) -> Optional[Dict[str, Any]]:
+        """Last resort before a new row: ask the LLM whether this member is a
+        stored row of the same line item renamed (D-212)."""
+        if not parent_concept_id or not signature or "|" in signature:
+            return None
+        if member_stem(concept) in _AGGREGATE_STEMS:
+            return None
+        cache = self.__dict__.setdefault("_member_llm_cache", {})
+        key = (
+            company_cik,
+            statement_type,
+            str(parent_concept_id),
+            parent_header,
+            concept,
+        )
+        if key in cache:
+            return cache[key]
+        query: Dict[str, Any] = {
+            "cik": company_cik,
+            "statement_type": statement_type,
+            "dimension_concept": True,
+            "concept_id": parent_concept_id,
+            "parent_header": parent_header if parent_header else {"$in": [None, ""]},
+        }
+        try:
+            rows = list(concept_repo.collection.find(query))
+        except TypeError:  # a collection that cannot be searched this way
+            return None
+        candidates = [
+            row
+            for row in rows
+            if row.get("concept") != concept
+            and concept not in (row.get("aliases") or [])
+            and not is_polluted_path(row.get("path"))
+            and "|" not in str(row.get("dimension_signature") or "")
+            and str(row.get("dimension_signature") or "") not in reserved
+            and member_stem(row.get("concept")) not in _AGGREGATE_STEMS
+        ]
+        found = None
+        llm = self._member_llm() if candidates else None
+        if llm is not None:
+            parent = concept_repo.collection.find_one(
+                {"_id": parent_concept_id}, {"label": 1}
+            )
+            found = pick_same_member(
+                llm,
+                parent_label=(parent or {}).get("label"),
+                member=concept,
+                label=label,
+                signature=signature,
+                candidates=candidates,
+            )
+            if found is not None:
+                logger.info(
+                    "member %s matched stored row %s (%s) by LLM",
+                    concept,
+                    found.get("concept"),
+                    found.get("_id"),
+                )
+        cache[key] = found
+        return found
+
+    def _member_llm(self) -> Any:
+        """The LLM for member matching, built once; None when it is off."""
+        if "_member_llm_client" in self.__dict__:
+            return self.__dict__["_member_llm_client"]
+        client = None
+        try:
+            rt = runtime()
+            if rt.member_llm_match_enabled():
+                client = rt.build_llm(format_json=True)
+        except Exception as exc:  # noqa: BLE001 - no LLM means no match
+            logger.debug("member match LLM unavailable: %s", exc)
+        self.__dict__["_member_llm_client"] = client
+        return client
+
     @staticmethod
     def _path_under_header(
         concept_repo: Any,
@@ -345,7 +472,11 @@ class DimensionalMixin(ServiceMixinBase):
             logger.debug(f"Found dimensional concept in cache: {concept}")
             return self.concept_cache[cache_key]
 
-        incoming_label = dimension_data.get("label")
+        # D-212: the label a new row would get, so a member re-tagged on another
+        # axis finds its row by label (the fact carries no "label" of its own)
+        incoming_label = dimension_data.get("label") or _member_row_label(
+            concept, dimension_data
+        )
         existing = None
         _reserved = set(getattr(self, "_bundle_slice_signatures", ())) - {_signature}
         if alias_target:
@@ -407,6 +538,18 @@ class DimensionalMixin(ServiceMixinBase):
                 segment_type,
                 concept,
                 parent_header,
+            )
+        if not existing and not alias_target and allow_create:
+            existing = self._llm_same_member(
+                concept_repo,
+                company_cik,
+                statement_type,
+                concept_id,
+                parent_header,
+                concept,
+                incoming_label,
+                _signature,
+                _reserved,
             )
         if (
             existing
@@ -508,37 +651,28 @@ class DimensionalMixin(ServiceMixinBase):
                     f"existing={existing.get('segment_type')}, determined={segment_type}. Using existing."
                 )
             updates = {}
-            is_stored_winner_alias = bool(
-                alias_target or concept in (existing.get("aliases") or [])
+            # D-213: the latest filing names the row, older names go to aliases
+            updates.update(
+                name_updates(
+                    existing,
+                    {
+                        "concept": concept,
+                        "label": _member_row_label(concept, dimension_data),
+                    },
+                    incoming_is_newer(
+                        getattr(
+                            self._get_value_repo_by_form_type(form_type),
+                            "collection",
+                            None,
+                        ),
+                        dimensional_concept_id,
+                        period_end(
+                            dimension_data.get("end_date")
+                            or dimension_data.get("period")
+                        ),
+                    ),
+                )
             )
-            if existing.get("concept") != concept:
-                if is_stored_winner_alias:
-                    # Stored concept is the newer surviving tag; record incoming older tag in aliases
-                    concept_repo.collection.update_one(
-                        {"_id": dimensional_concept_id},
-                        {"$addToSet": {"aliases": concept}},
-                    )
-                else:
-                    updates["concept"] = concept
-                    old_concept = existing.get("concept")
-                    if old_concept:
-                        concept_repo.collection.update_one(
-                            {"_id": dimensional_concept_id},
-                            {"$addToSet": {"aliases": old_concept}},
-                        )
-            # Update label when merging / reusing (keep stored winner's label if incoming is older alias)
-            cleaned_incoming_label = clean_label(dimension_data.get("label"))
-            cleaned_existing_label = clean_label(existing.get("label"))
-            if (
-                not is_stored_winner_alias
-                and cleaned_incoming_label
-                and cleaned_incoming_label != existing.get("label")
-            ):
-                updates["label"] = cleaned_incoming_label
-            elif cleaned_existing_label and cleaned_existing_label != existing.get(
-                "label"
-            ):
-                updates["label"] = cleaned_existing_label
 
             # Completely ignore 404/555 dimensional concepts: never change path/order_key/hide.
             if is_polluted_path(existing.get("path")):
@@ -720,6 +854,8 @@ class DimensionalMixin(ServiceMixinBase):
                     (winner_doc or {}).get("label"),
                 )
                 continue
+            # decided before the values move: afterwards both rows hold the same periods
+            duplicate_is_newer = row_is_newer(values, winner_id, duplicate_id)
             old_values = list(
                 values.find(
                     {
@@ -794,6 +930,15 @@ class DimensionalMixin(ServiceMixinBase):
                     remaining_vals,
                 )
             else:
+                # D-213: the kept row keeps every name the duplicate was known by
+                kept = concept_repo.collection.find_one({"_id": winner_id})
+                apply_names(
+                    concept_repo.collection,
+                    winner_id,
+                    kept if isinstance(kept, dict) else {},
+                    duplicate,
+                    duplicate_is_newer,
+                )
                 deleted = concept_repo.collection.delete_one({"_id": duplicate_id})
                 removed_rows += bool(getattr(deleted, "deleted_count", 0))
 
@@ -856,43 +1001,8 @@ class DimensionalMixin(ServiceMixinBase):
             segment_type=segment_type,
         )
 
-        # Extract member_label as label and member_qname as concept from source database
-        dimension_details = dimension_data.get("dimension_details", {})
-
-        # For multi-axis facts (e.g. ConsolidationItemsAxis + StatementBusinessSegmentsAxis),
-        # the `concept` parameter was already correctly identified by _determine_segment_info
-        # as the semantically meaningful member (e.g. aapl:AmericasSegmentMember).
-        # We must find the axis whose member_qname MATCHES `concept` so we use the right label,
-        # rather than blindly taking the first axis (which may be a consolidation/wrapper axis).
-        def _find_primary_axis_details() -> dict:
-            """Return the dimension_details entry whose member_qname matches `concept` (or the last component of a composite concept)."""
-            target_members = [concept]
-            if "_" in concept:
-                target_members.append(concept.split("_")[-1])
-            for target in target_members:
-                for _ax, _details in dimension_details.items():
-                    if (
-                        isinstance(_details, dict)
-                        and _details.get("member_qname") == target
-                    ):
-                        return _details
-            # Fallback: return first axis details that has a member_qname
-            for _ax, _details in dimension_details.items():
-                if isinstance(_details, dict) and "member_qname" in _details:
-                    return _details
-            return {}
-
-        primary_axis_details = _find_primary_axis_details()
-
-        # Use label from the primary (semantically correct) axis
-        if primary_axis_details.get("member_label"):
-            dimensional_concept_doc.label = primary_axis_details["member_label"]
-        elif primary_axis_details.get("member_local_name"):
-            dimensional_concept_doc.label = primary_axis_details["member_local_name"]
-        elif "fact_label" in dimension_data:
-            dimensional_concept_doc.label = dimension_data["fact_label"]
-        elif "label" in dimension_data:
-            dimensional_concept_doc.label = dimension_data["label"]
+        # label from the axis of the row's own member, not a wrapper axis
+        dimensional_concept_doc.label = _member_row_label(concept, dimension_data)
 
         # For typed-date concepts the member has no label at all; build one from
         # the fact label (e.g. "Revenue, Remaining Performance Obligation, Percentage")

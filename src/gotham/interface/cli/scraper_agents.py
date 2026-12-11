@@ -78,10 +78,14 @@ class AgentWiringMixin(ScraperMixinBase):
         """Build the company-stage graph (P7) over the normalizer's target DB."""
         from gotham.application.filings.company_pipeline import build_company_graph
 
+        norm_svc = getattr(self, "_norm_service", None)
+        db_conn = getattr(norm_svc, "db_connection", None)
         return build_company_graph(
             quarterly_service=self._quarterly_service,
             reconciliation_provider=self._build_reconciliation_service,
             enable_reconciliation=self.enable_reconciliation,
+            # D-212: without the database the breakdown merge and audit never ran
+            target_db=getattr(db_conn, "target_db", None),
         )
 
     def _run_company_agent_stage(

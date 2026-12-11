@@ -168,8 +168,12 @@ def test_promotion_does_not_repath_an_existing_winner(mocker):
 
     service.promote_concept("0000789019", "income", "10-Q", OLD_TAG, NEW_TAG)
 
-    # only the delete of the loser — no placement update for the winner
-    concept_repo.collection.update_one.assert_not_called()
+    # the winner keeps its placement; it only gains the loser's name (D-212)
+    (call,) = concept_repo.collection.update_one.call_args_list
+    assert call.args == (
+        {"_id": winner["_id"]},
+        {"$set": {"aliases": [OLD_TAG]}},
+    )
 
 
 def test_promotion_is_idempotent_when_loser_is_gone(mocker):
@@ -304,8 +308,11 @@ def test_promotion_reparents_children_with_agent_placed_paths(mocker):
 
     assert receipt["dimensional_children_moved"] == 1
     assert receipt["unplaced_children"] == []
-    update = concept_repo.collection.update_one.call_args
-    assert update[0][0] == {"_id": child["_id"]}
+    update = next(
+        c
+        for c in concept_repo.collection.update_one.call_args_list
+        if c.args[0] == {"_id": child["_id"]}
+    )
     fields = update[0][1]["$set"]
     assert fields["path"] == "005.006.001"  # from the AGENT's plan
     assert fields["parent_path"] == "005.006"
@@ -349,7 +356,11 @@ def test_promotion_without_agent_path_keeps_child_path_and_reports_it(mocker):
 
     assert receipt["dimensional_children_moved"] == 1
     assert receipt["unplaced_children"] == ["aapl:RetailMember"]
-    fields = concept_repo.collection.update_one.call_args[0][1]["$set"]
+    fields = next(
+        c.args[1]["$set"]
+        for c in concept_repo.collection.update_one.call_args_list
+        if "$set" in c.args[1]
+    )
     assert "path" not in fields  # never invented
     assert fields["concept_id"] == winner["_id"]
 

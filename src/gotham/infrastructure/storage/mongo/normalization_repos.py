@@ -405,6 +405,39 @@ class ConceptRepository:
             if res:
                 return res
 
+        # D-212: the same member under the same parent, tagged on another axis
+        # (a filer moves "Government" from the segment axis to a customer-type
+        # axis). The member name decides before any label does. A slice this
+        # filing also reports on its own stays a row of its own (D-199).
+        if dimension_signature is not None and "|" not in dimension_signature:
+            reserved_now = set(reserved_signatures or ())
+            member_query: Dict[str, Any] = {
+                "cik": company_cik,
+                "statement_type": statement_type,
+                "$or": [{"concept": concept}, {"aliases": concept}],
+                "dimension_concept": True,
+                "path": {"$not": _POLLUTED_PATH_RX},
+            }
+            if parent_concept_id:
+                member_query["concept_id"] = parent_concept_id
+            if parent_header:
+                member_query["parent_header"] = parent_header
+            else:
+                member_query["parent_header"] = {"$in": [None, ""]}
+            try:
+                same_member_rows = sorted(
+                    self.collection.find(member_query), key=lambda d: str(d["_id"])
+                )
+            except (AttributeError, TypeError):  # a store that cannot list rows
+                same_member_rows = []
+            for doc in same_member_rows:
+                own = str(doc.get("dimension_signature") or "")
+                if "|" in own or own in reserved_now:
+                    continue
+                if is_polluted_path(doc.get("path")):
+                    continue
+                return doc
+
         # Alias match under same parent + parent_header: when a member tag is in ``aliases``,
         # its ``dimension_signature`` embeds the old/new member QName and therefore differs
         # from the primary concept's ``dimension_signature``. Match by ``aliases`` without
