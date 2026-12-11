@@ -18,7 +18,6 @@ SRC = Path(__file__).resolve().parents[3] / "src" / "gotham" / "interface"
 ENTRY_POINTS = [
     ("cli/earnings.py", "main"),
     ("cli/earnings_backfill.py", "main"),
-    ("cli/earnings_failures.py", "main"),
     ("cli/filings_cli.py", "main"),
     ("cli/sec_scraper.py", "main"),
     ("cli/sec_scraper.py", "load_statement_cli"),
@@ -29,7 +28,6 @@ ENTRY_POINTS = [
     ("scripts/normalization/backfill_parent_linkage.py", "main"),
     ("scripts/normalization/duplicates.py", "main"),
     ("scripts/normalization/prune_disclosure_dimensions.py", "main"),
-    ("scripts/normalization/rename_restated_fields.py", "main"),
     ("scripts/normalization/repair_orphan_values.py", "main"),
     ("scripts/normalization/repair_stale_revised_values.py", "main"),
     ("scripts/normalization/repair_net_income_aliases.py", "main"),

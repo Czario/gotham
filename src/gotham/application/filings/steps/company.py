@@ -8,8 +8,6 @@ filing graph:
 * ``companyfacts_reconciliation`` — the SEC companyfacts gap-fill backstop
   (``CompanyFactsReconciliationService``), insert-only with
   ``source='sec_companyfacts'`` provenance.
-* ``finalize_validation_reports`` — closes the company's ``validation_reports``
-  rows, recording the company-stage summary on them.
 
 Every node is best-effort: it records its own status and never raises.  A node
 never downgrades an existing ``failed`` status, so an earlier failure stays
@@ -153,45 +151,6 @@ def make_companyfacts_node(
         }
 
     return companyfacts_reconciliation_node
-
-
-def make_finalize_reports_node(report_store: Any = None) -> Callable[[dict], dict]:
-    """Build the ``finalize_validation_reports`` node."""
-
-    def finalize_validation_reports_node(state: dict) -> dict:
-        cik = state.get("cik")
-        if report_store is None:
-            return {
-                **state,
-                "report_finalization": {"status": "unavailable", "finalized": 0},
-                "status": _next_status(state, "finalized"),
-            }
-
-        summary = {
-            "deaccumulation": (state.get("deaccumulation") or {}).get("status"),
-            "reconciliation": (state.get("reconciliation") or {}).get("status"),
-            "reconciliation_filled": (state.get("reconciliation") or {}).get("filled"),
-        }
-        try:
-            finalized = report_store.finalize_company(str(cik), summary)
-        except Exception as exc:  # noqa: BLE001 — audit stamping is best-effort
-            logger.warning("validation-report finalization failed for %s: %s", cik, exc)
-            return {
-                **state,
-                "report_finalization": {
-                    "status": "failed",
-                    "finalized": 0,
-                    "error": str(exc),
-                },
-                "status": "failed",
-            }
-        return {
-            **state,
-            "report_finalization": {"status": "ok", "finalized": int(finalized or 0)},
-            "status": _next_status(state, "finalized"),
-        }
-
-    return finalize_validation_reports_node
 
 
 def make_merge_breakdowns_node(target_db: Any) -> Callable[[dict], dict]:

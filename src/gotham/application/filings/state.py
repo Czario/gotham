@@ -152,7 +152,7 @@ class CompanyAgentState(TypedDict):
 
     Runs once per company after its filings are processed, mirroring the
     scraper's former inline post-processing: quarterly deaccumulation, SEC
-    companyfacts gap reconciliation, and finalization of validation reports.
+    companyfacts gap reconciliation, breakdown merge and the stock audit.
     Every node is best-effort — a failure is recorded, never raised.
     """
 
@@ -167,7 +167,6 @@ class CompanyAgentState(TypedDict):
     deaccumulation: NotRequired[Optional[dict]]
     reconciliation: NotRequired[Optional[dict]]
     stock_audit: NotRequired[Optional[dict]]
-    report_finalization: NotRequired[Optional[dict]]
     error: NotRequired[Optional[str]]
 
 
@@ -204,7 +203,6 @@ def company_state_summary(state: CompanyAgentState) -> dict[str, Any]:
         "deaccumulation": (state.get("deaccumulation") or {}).get("status"),
         "reconciliation": (state.get("reconciliation") or {}).get("status"),
         "reconciliation_filled": (state.get("reconciliation") or {}).get("filled"),
-        "report_finalization": (state.get("report_finalization") or {}).get("status"),
     }
 
 

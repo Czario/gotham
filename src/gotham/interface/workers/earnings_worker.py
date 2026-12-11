@@ -41,12 +41,10 @@ from gotham.harness.tools.sandbox import UnsafePathError, jailed_path
 from gotham.interface.composition import company_profile_kwargs
 from gotham.interface.workers.progress_text import elapsed_text
 from gotham.interface.workers.base import (
-    REQUEST_DELETED,
     add_queue_arguments,
     blocking_redis_client,
     consume,
     job_scope,
-    record_run,
     requeue_delay_s,
     update_load_request_status,
 )
@@ -387,7 +385,6 @@ def _process_payload(
     set_call_callback(make_call_callback(pub, ticker, llm_call_count))
     set_detail_callback(None)  # spinner text — not needed in worker
 
-    from datetime import datetime, timezone
     from gotham.application.reporting.run_report import (
         build_run_report,
         diff_stage,
@@ -671,11 +668,9 @@ def main(argv: list[str] | None = None) -> None:
         check_agent_provider,
         install_company_lock,
         install_tracing,
-        install_run_records,
     )
 
     check_agent_provider("earnings")  # HAR-16: fail at startup, not per job
-    install_run_records()  # OBS-1/OBS-2: llm_usage + agent_transcripts in Mongo
     install_company_lock()  # CONC-1a: one company's writes at a time, across workers
     install_tracing("earnings-worker")  # OBS-5: OTEL_TRACING=1 writes spans
     logger.info(
@@ -710,13 +705,6 @@ def main(argv: list[str] | None = None) -> None:
                 "Unexpected form_type %r on earnings queue — skipping", form_type
             )
             jobs.ack(raw_message)
-            record_run(
-                payload,
-                pipeline="earnings",
-                outcome="rejected",
-                run_id=None,
-                error=f"unsupported form_type {form_type!r}",
-            )
             return
 
         # ── Process the filing ────────────────────────────────────────────────
@@ -732,26 +720,8 @@ def main(argv: list[str] | None = None) -> None:
                 payload.get("ticker"),
             )
             jobs.ack(raw_message)
-            record_run(
-                payload,
-                pipeline="earnings",
-                outcome="rejected",
-                run_id=None,
-                error=REQUEST_DELETED,
-            )
             return
-        # OBS-3: one run id for this attempt's usage, transcripts and run record
-        run_id, started = uuid.uuid4().hex, datetime.now(timezone.utc)
-
-        def finish(outcome: str, error: str | None = None) -> None:
-            record_run(
-                payload,
-                pipeline="earnings",
-                outcome=outcome,
-                run_id=run_id,
-                started=started,
-                error=error,
-            )
+        run_id = uuid.uuid4().hex  # one id for this attempt's traces and limits
 
         try:
             with job_scope(
@@ -796,7 +766,6 @@ def main(argv: list[str] | None = None) -> None:
             _update_load_request_status(payload, "completed", period_of_report=_period)
             jobs.ack(raw_message)
             _cleanup_temporary_filing(payload)
-            finish("completed", error="")
         else:
             # _process_payload already set payload["last_error"] from the
             # graph's final state. Copy it into the retry payload before
@@ -820,7 +789,6 @@ def main(argv: list[str] | None = None) -> None:
                 _update_load_request_status(payload, "failed")
                 _cleanup_temporary_filing(payload)
                 jobs.move_to(raw_message, dead_letter_queue, serialize_message(payload))
-                finish("dead_lettered")
             elif payload["attempts"] < args.max_attempts:
                 logger.warning(
                     "8-K job failed; retrying attempt %d/%d for %s",
@@ -830,7 +798,6 @@ def main(argv: list[str] | None = None) -> None:
                 )
                 time.sleep(requeue_delay_s(args.retry_delay, payload["attempts"]))
                 jobs.move_to(raw_message, queue_name, serialize_message(payload))
-                finish("retrying")
             else:
                 logger.error(
                     "8-K job exhausted %d retries; moving to dead-letter queue '%s' for %s",
@@ -841,7 +808,6 @@ def main(argv: list[str] | None = None) -> None:
                 _update_load_request_status(payload, "failed")
                 _cleanup_temporary_filing(payload)
                 jobs.move_to(raw_message, dead_letter_queue, serialize_message(payload))
-                finish("dead_lettered")
 
     try:
         consume(

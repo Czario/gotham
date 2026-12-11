@@ -78,7 +78,6 @@ def _run(monkeypatch, w, script, outcomes, argv):
 
 def _check(log, gone_raw, pipeline):
     assert ["ack", gone_raw] in log
-    assert ["run", pipeline, "GONE", "rejected", None, False] in log
     assert not any(e[:2] == ["process", "GONE"] for e in log)
     assert any(e[:2] == ["process", "OK"] for e in log)  # the next job still runs
 

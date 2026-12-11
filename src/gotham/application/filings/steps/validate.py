@@ -14,7 +14,7 @@ there must never fail the filing.
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Optional
+from typing import Callable
 
 from gotham.domain.filings.validation import validate_bundles
 from gotham.domain.filings.validation.revisions import (
@@ -24,8 +24,8 @@ from gotham.domain.filings.validation.revisions import (
 logger = logging.getLogger(__name__)
 
 
-def make_validate_node(report_store: Optional[Any] = None) -> Callable[[dict], dict]:
-    """Build the ``validate`` node, optionally persisting its report."""
+def make_validate_node() -> Callable[[dict], dict]:
+    """Build the ``validate`` node (its report stays on the state, D-209)."""
 
     def validate_node(state: dict) -> dict:
         bundles = state.get("bundles") or []
@@ -54,14 +54,6 @@ def make_validate_node(report_store: Optional[Any] = None) -> Callable[[dict], d
         for cw in comp_warnings:
             cw["needs_decision"] = False
             findings.append(cw)
-
-        if report_store is not None:
-            try:
-                report_store.save(report)
-            except Exception as exc:  # noqa: BLE001 — audit trail is best-effort
-                logger.warning(
-                    "validation report save failed for %s: %s", state.get("cik"), exc
-                )
 
         logger.info(
             "validate: %s — %d finding(s), %d blocking (CIK %s %s)",

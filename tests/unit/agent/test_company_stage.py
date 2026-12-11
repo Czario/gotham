@@ -1,4 +1,4 @@
-"""P7 — company-stage graph (quarterly → companyfacts → finalize) and batch runner."""
+"""P7 — company-stage graph (quarterly → companyfacts → breakdowns → stock audit) and batch runner."""
 
 from unittest.mock import Mock
 
@@ -33,24 +33,10 @@ class FakeReconciliation:
         return {"filled": self.filled}
 
 
-class FakeReportStore:
-    def __init__(self, *, finalized=3, fail=False):
-        self.calls = []
-        self.finalized = finalized
-        self.fail = fail
-
-    def finalize_company(self, cik, summary=None):
-        self.calls.append((cik, summary))
-        if self.fail:
-            raise RuntimeError("finalize boom")
-        return self.finalized
-
-
-def _graph(quarterly=None, recon=None, store=None, **kwargs):
+def _graph(quarterly=None, recon=None, **kwargs):
     return build_company_graph(
         quarterly_service=quarterly or FakeQuarterly(),
         reconciliation_provider=(lambda: recon) if recon is not None else None,
-        report_store=store,
         **kwargs,
     )
 
@@ -61,30 +47,26 @@ def _graph(quarterly=None, recon=None, store=None, **kwargs):
 def test_company_stage_runs_all_three_nodes():
     quarterly = FakeQuarterly()
     recon = FakeReconciliation(filled=2)
-    store = FakeReportStore(finalized=3)
 
-    final = _graph(quarterly, recon, store).invoke(
+    final = _graph(quarterly, recon).invoke(
         new_company_state(cik="0000320193", quarterly_statements=[{"a": 1}, {"b": 2}])
     )
     assert final["status"] == "finalized"
 
     assert quarterly.calls == [("0000320193", 2)]
     assert recon.calls == [("0000320193", "annual"), ("0000320193", "quarterly")]
-    assert store.calls and store.calls[0][0] == "0000320193"
     assert final["status"] == "finalized"
     assert final["deaccumulation"]["status"] == "ok"
     assert final["reconciliation"]["status"] == "ok"
     assert final["reconciliation"]["filled"] == 4
-    assert final["report_finalization"] == {"status": "ok", "finalized": 3}
 
     summary = company_state_summary(final)
     assert summary["deaccumulation"] == "ok"
     assert summary["reconciliation"] == "ok"
-    assert summary["report_finalization"] == "ok"
 
 
 def test_company_stage_skips_deaccumulation_without_statements():
-    final = _graph(FakeQuarterly(), FakeReconciliation(), FakeReportStore()).invoke(
+    final = _graph(FakeQuarterly(), FakeReconciliation()).invoke(
         new_company_state(cik="1")
     )
     assert final["deaccumulation"] == {"status": "no_statements", "statements": 0}
@@ -93,9 +75,9 @@ def test_company_stage_skips_deaccumulation_without_statements():
 
 def test_company_stage_reconciliation_disabled():
     recon = FakeReconciliation()
-    final = _graph(
-        FakeQuarterly(), recon, FakeReportStore(), enable_reconciliation=False
-    ).invoke(new_company_state(cik="1", quarterly_statements=[{"a": 1}]))
+    final = _graph(FakeQuarterly(), recon, enable_reconciliation=False).invoke(
+        new_company_state(cik="1", quarterly_statements=[{"a": 1}])
+    )
     assert final["reconciliation"]["status"] == "disabled"
     assert recon.calls == []
 
@@ -104,7 +86,6 @@ def test_company_stage_reconciliation_unavailable():
     graph = build_company_graph(
         quarterly_service=FakeQuarterly(),
         reconciliation_provider=lambda: None,
-        report_store=FakeReportStore(),
     )
     final = graph.invoke(new_company_state(cik="1", quarterly_statements=[{"a": 1}]))
     assert final["reconciliation"]["status"] == "unavailable"
@@ -114,24 +95,12 @@ def test_company_stage_failures_are_recorded_not_raised():
     final = _graph(
         FakeQuarterly(fail=True),
         FakeReconciliation(fail=True),
-        FakeReportStore(fail=True),
     ).invoke(new_company_state(cik="1", quarterly_statements=[{"a": 1}]))
 
     assert final["deaccumulation"]["status"] == "failed"
     assert final["reconciliation"]["status"] == "failed"
-    assert final["report_finalization"]["status"] == "failed"
     # Every node failed; the run is reported as failed rather than raising.
     assert final["status"] == "failed"
-
-
-def test_company_stage_missing_report_store():
-    graph = build_company_graph(
-        quarterly_service=FakeQuarterly(),
-        reconciliation_provider=lambda: None,
-        report_store=None,
-    )
-    final = graph.invoke(new_company_state(cik="1"))
-    assert final["report_finalization"]["status"] == "unavailable"
 
 
 # ── batch runner ────────────────────────────────────────────────────────────
@@ -222,7 +191,7 @@ def test_run_company_stage_records_session(monkeypatch):
 
     with TemporaryDirectory() as tmp:
         session = RunSession(f"{tmp}/s.jsonl")
-        graph = _graph(FakeQuarterly(), FakeReconciliation(), FakeReportStore())
+        graph = _graph(FakeQuarterly(), FakeReconciliation())
         final = run_company_stage(
             graph, cik="1", ticker="TEST", statements=[{"a": 1}], session=session
         )

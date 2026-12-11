@@ -40,7 +40,6 @@ from gotham.interface.cli.cli_companies import print_run_plan, resolve_companies
 from gotham.interface.cli.cli_download import (  # noqa: F401
     should_process_filing_for_download_period,
 )
-from gotham.interface.cli.cli_earnings import _dispatch_earnings_cli
 from gotham.interface.cli.cli_mixed import _run_mixed_forms_cli
 from gotham.interface.cli.cli_modes import (
     run_download_only,
@@ -74,11 +73,6 @@ def main(argv: Optional[Sequence[str]] = None):
     raw_argv = list(argv) if argv is not None else sys.argv[1:]
     args = build_main_parser().parse_args(raw_argv)
     check_input_options(args)
-
-    # Read-only failure report doesn't require --form
-    if args.failures:
-        _dispatch_earnings_cli(args, raw_argv, earnings_forms=["8-K"])
-        return
 
     form_spec = require_form_spec(args)
 

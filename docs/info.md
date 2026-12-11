@@ -30,7 +30,7 @@ Gotham: Overview of Capabilities, Commands & AI Integration
   • Redis Queue Worker: Distributed task processing (sec-scraper-worker) for
   processing filings in bulk via Redis queues.
   • Audit Trails & Validation Reports: Every statement runs through accounting mathematical balance
-  checks, producing detailed validation findings in validation_reports.
+  checks; the findings decide what is written and are shown in the run summary.
   ──────
   ## 2. CLI Commands & Quick Reference
 

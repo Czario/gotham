@@ -88,7 +88,6 @@ uv run main --companies MSFT --profile-only --upsert
 uv run main --companies MSFT --fix-hierarchy            # dry run: prints the proposed changes
 uv run main --companies MSFT --fix-hierarchy --apply    # validated, backed up, then written
 uv run main --companies MSFT --fill-revised  # backfill ONLY revised values for already-inserted companies
-uv run main --failures --companies MSFT
 uv run load-statement --company AAPL --fiscal-year 2024 --quarter Q1 -s income --upsert
 ```
 
@@ -136,7 +135,6 @@ uv run earnings-8k-worker                     # local 8-K/6-K/IR PDF worker
 | `--accession ACC [...]` | Pin exact accession number(s) for `8-K`/`6-K` |
 | `--quarterly-only` | Skip annual filings for `8-K`/`6-K` |
 | `--dry-run` | Preview `8-K`/`6-K` candidates / test connectivity without LLM calls or writes |
-| `--failures` | List degraded/failed `8-K`/`6-K` runs from MongoDB |
 | `--no-download-html-filings` | Skip downloading filing HTML files |
 | `--only-download-files` | Download HTML filings only (no extraction or DB writes) |
 | `--verbose` / `--debug` | Detailed INFO / DEBUG logs |

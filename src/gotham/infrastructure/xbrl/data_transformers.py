@@ -50,37 +50,6 @@ class CompanyDataTransformer:
         }
 
 
-class FilingDataTransformer:
-    """Transform filing data for database storage"""
-
-    @staticmethod
-    def transform_filing_data(filing_info: Dict, company_cik: str) -> Dict:
-        """Transform filing information into structured format"""
-        # Parse acceptance datetime if provided
-        acceptance_datetime = None
-        if filing_info.get("acceptanceDateTime"):
-            try:
-                acceptance_datetime = datetime.strptime(
-                    filing_info["acceptanceDateTime"], "%Y-%m-%dT%H:%M:%S.%fZ"
-                )
-            except (ValueError, TypeError):
-                try:
-                    acceptance_datetime = datetime.strptime(
-                        filing_info["acceptanceDateTime"], "%Y-%m-%dT%H:%M:%S"
-                    )
-                except (ValueError, TypeError):
-                    acceptance_datetime = None
-
-        return {
-            "cik": str(company_cik),
-            "accession_number": filing_info["accessionNumber"],
-            "form_type": filing_info["form"],
-            "filing_date": datetime.strptime(filing_info["filingDate"], "%Y-%m-%d"),
-            "acceptance_datetime": acceptance_datetime,
-            "created_at": datetime.now(),
-        }
-
-
 class FinancialDataTransformer:
     @staticmethod
     def transform_statement_data(

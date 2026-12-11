@@ -70,28 +70,12 @@
     "b'{\"ticker\": \"BYT\", \"form_type\": \"10-Q\"}'"
   ],
   [
-    "run",
-    "filings",
-    "BYT",
-    "completed",
-    null,
-    true
-  ],
-  [
     "pop",
     5
   ],
   [
     "ack",
     "{\"ticker\": \"BAD\", \"form_type\": \"8-K\"}"
-  ],
-  [
-    "run",
-    "filings",
-    "BAD",
-    "rejected",
-    null,
-    false
   ],
   [
     "pop",
@@ -119,14 +103,6 @@
     "{\"ticker\": \"OK\", \"form_type\": \"10-K\", \"load_request_id\": \"x\"}"
   ],
   [
-    "run",
-    "filings",
-    "OK",
-    "completed",
-    null,
-    true
-  ],
-  [
     "pop",
     5
   ],
@@ -150,14 +126,6 @@
     "{\"ticker\": \"RETRY\", \"filing_type\": \"10-q\", \"attempts\": 0}",
     "q",
     "{\"attempts\":1,\"failed_at\":1700000000.0,\"filing_type\":\"10-q\",\"ticker\":\"RETRY\"}"
-  ],
-  [
-    "run",
-    "filings",
-    "RETRY",
-    "retrying",
-    1,
-    true
   ],
   [
     "pop",
@@ -187,14 +155,6 @@
     "{\"attempts\":2,\"failed_at\":1700000000.0,\"form_type\":\"10-K\",\"ticker\":\"DONE\"}"
   ],
   [
-    "run",
-    "filings",
-    "DONE",
-    "dead_lettered",
-    2,
-    true
-  ],
-  [
     "pop",
     5
   ],
@@ -218,14 +178,6 @@
     "{\"ticker\": \"BOOM\", \"form_type\": \"10-K\"}",
     "q",
     "{\"attempts\":1,\"failed_at\":1700000000.0,\"form_type\":\"10-K\",\"last_error\":\"kaput\",\"ticker\":\"BOOM\"}"
-  ],
-  [
-    "run",
-    "filings",
-    "BOOM",
-    "retrying",
-    1,
-    true
   ],
   [
     "pop",

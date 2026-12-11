@@ -91,7 +91,6 @@ def make_decide_node(
     *,
     chat_llm: Any = None,
     on_event: Any = None,
-    report_store: Any = None,
     strict_accuracy: Optional[bool] = None,
 ) -> Callable[[dict], dict]:
     """Build the ``decide`` node."""
@@ -126,17 +125,6 @@ def make_decide_node(
                 )
 
         payload = decision.to_dict()
-
-        if report_store is not None:
-            try:
-                report_store.update_decision(
-                    state.get("cik"),
-                    state.get("accession_number"),
-                    state.get("form_type"),
-                    payload,
-                )
-            except Exception as exc:  # noqa: BLE001 — audit is best-effort
-                logger.warning("could not record write decision: %s", exc)
 
         if on_event is not None:
             try:

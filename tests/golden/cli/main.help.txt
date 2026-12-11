@@ -5,7 +5,7 @@ usage: main [-h] [--companies CIK_OR_TICKER [CIK_OR_TICKER ...]] [--file FILE] [
             [--no-new-concept] [--cal-q4] [--fill-revised] [--no-revised] [--guidance-only]
             [--profile-only] [--no-download-html-filings] [--only-download-files] [--form FORM]
             [--earnings] [--accession ACCESSION [ACCESSION ...]] [--quarterly-only] [--dry-run]
-            [--failures] [--verbose] [--debug]
+            [--verbose] [--debug]
 
 SEC EDGAR Data Scraper — downloads and normalises annual/quarterly 10-K/10-Q/20-F XBRL filings from the SEC API into MongoDB.
 
@@ -107,7 +107,6 @@ Form / 8-K & 6-K Earnings selection:
   --quarterly-only      With 8-K/6-K earnings: skip annual filings and post-save Q4 derivation.
   --dry-run             With 8-K/6-K earnings: preview matching filings / test connectivity
                         without LLM calls or database writes.
-  --failures            List degraded/failed 8-K/6-K earnings runs from MongoDB.
 
 Output / logging:
   --verbose             Print detailed per-filing log output. Disables the progress bars.

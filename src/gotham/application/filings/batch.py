@@ -164,7 +164,6 @@ def run_company_stage(
 
     quarterly = final.get("deaccumulation") or {}
     reconciliation = final.get("reconciliation") or {}
-    finalization = final.get("report_finalization") or {}
 
     if session is not None:
         session.record_company(
@@ -175,7 +174,6 @@ def run_company_stage(
             deaccumulation=quarterly.get("status"),
             reconciliation=reconciliation.get("status"),
             reconciliation_filled=reconciliation.get("filled"),
-            report_finalization=finalization.get("status"),
             error=final.get("error"),
         )
     if audit is not None:
@@ -187,7 +185,6 @@ def run_company_stage(
             deaccumulation=quarterly.get("status"),
             reconciliation=reconciliation.get("status"),
             reconciliation_filled=reconciliation.get("filled"),
-            report_finalization=finalization.get("status"),
             error=final.get("error"),
         )
     return final

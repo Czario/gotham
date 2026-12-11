@@ -16,7 +16,6 @@ from gotham.infrastructure.storage.mongo import (
     earnings_values,
     filings_guidance,
     guidance_store,
-    validation_reports,
 )
 from gotham.infrastructure.storage.redis import client as redis_client_mod
 from gotham.infrastructure.storage.redis import queue as redis_queue_mod
@@ -114,9 +113,6 @@ def test_storage_modules_delegate_to_shared_mongo_factory(
     assert earnings_values._get_client() is mock_client
     assert filings_guidance._get_db().client is mock_client
     assert guidance_store._get_db().client is mock_client
-    store = validation_reports.build_report_store()
-    assert store is not None
-    assert store._collection.database.client is mock_client
 
 
 def test_redis_factories_share_single_implementation(

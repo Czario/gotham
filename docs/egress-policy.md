@@ -46,9 +46,6 @@ Choose `LLM_PROVIDER=ollama` when prompts must stay on your own hosts.
 - `.llm_cache/` is the dev-only LLM response cache, off unless `LLM_CACHE=1`.
   It stores full prompts, including filing text, on the local disk. It is
   git-ignored. Do not enable it on shared or production hosts.
-- `agent_transcripts` (Mongo, OBS-2) stores full prompts, replies and tool
-  results for replay. Keep the database private and set retention to match
-  your policy.
 - `traces.jsonl` (`OTEL_TRACES_FILE`, OBS-5) exists only when
   `OTEL_TRACING=1`. ADK's model-call spans include the full request and
   response by default, so prompt text is stored there too. Set

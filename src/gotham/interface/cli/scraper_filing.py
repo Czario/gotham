@@ -4,7 +4,6 @@ import time
 from datetime import datetime
 from typing import Dict, Optional
 
-from gotham.infrastructure.sec.submissions import FOREIGN_ANNUAL_FORMS
 from gotham.domain.periods.fiscal import is_annual_form
 from gotham.infrastructure.observability.error_handling import (
     safe_processing_operation,
@@ -81,13 +80,6 @@ class FilingRunMixin(ScraperMixinBase):
                     "reportDate": None,
                     "cik": cik,
                 }
-
-            if (
-                target_filing.get("form") in FOREIGN_ANNUAL_FORMS
-                and not self.guidance_only
-            ):
-                if not self._record_foreign_annual_filing(cik, target_filing):
-                    return False
 
             # Get ticker for logging
             ticker = self.sec_client.get_ticker_from_cik(cik) or f"CIK_{cik}"

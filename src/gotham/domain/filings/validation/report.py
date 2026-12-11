@@ -1,9 +1,7 @@
 """Validation report — the audit record produced for every filing.
 
-A report is built by :func:`filings_agent.validation.validator.validate_bundles`
-and persisted to the ``validation_reports`` collection by the validate node (see
-``filings_agent/reports.py``).  Reports are written even when persistence of the
-statement data is refused, so a rejected filing is always traceable.
+A report is built by :func:`validate_bundles` and kept on the filing state,
+where the decide node reads its findings. It is not stored (D-209).
 """
 
 from __future__ import annotations

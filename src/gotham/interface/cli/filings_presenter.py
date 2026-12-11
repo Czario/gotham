@@ -40,7 +40,6 @@ NODE_LABELS: dict[str, str] = {
     "save_guidance_node": "guidance save",
     "quarterly_deaccumulation_node": "quarterly",
     "companyfacts_reconciliation_node": "companyfacts",
-    "finalize_validation_reports_node": "reports",
 }
 
 # Step names printed in the per-filing step list (start → end).
@@ -61,7 +60,6 @@ STEP_LABELS: dict[str, str] = {
     "save_guidance_node": "guidance save",
     "quarterly_deaccumulation_node": "quarterly",
     "companyfacts_reconciliation_node": "companyfacts",
-    "finalize_validation_reports_node": "reports",
 }
 
 # Filing-scoped stages shown in the "✓a → ✓b → ▶c" progress line.
@@ -398,13 +396,6 @@ def format_step_line(node_name: str, state: dict) -> Optional[str]:
         return (
             f"{_prefix('companyfacts')}{info.get('status', '?')}"
             f"  ·  filled {info.get('filled', 0)} gap value(s)"
-        )
-
-    if node_name == "finalize_validation_reports_node":
-        info = state.get("report_finalization") or {}
-        return (
-            f"{_prefix('reports')}{info.get('status', '?')}"
-            f"  ·  finalized {info.get('finalized', 0)} report(s)"
         )
 
     return None
@@ -852,12 +843,6 @@ class StepPresenter:
             if not info.get("filled"):
                 return None, ok
             return f"{_plural(int(info['filled']), 'gap value')} filled", ok
-
-        if node_name == "finalize_validation_reports_node":
-            info = state.get("report_finalization") or {}
-            if not info.get("finalized"):
-                return None, ok
-            return f"{_plural(int(info['finalized']), 'report')} finalized", ok
 
         return None, ok
 

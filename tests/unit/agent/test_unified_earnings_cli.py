@@ -342,12 +342,6 @@ def test_main_without_form_processes_nothing():
     mock_backfill.assert_not_called()
 
 
-def test_main_earnings_failures():
-    with patch("gotham.interface.cli.earnings_failures.main") as mock_failures:
-        sec_scraper_cli.main(["--failures", "--companies", "MSFT"])
-    mock_failures.assert_called_once_with(["--ticker", "MSFT"])
-
-
 def test_main_guidance_only_with_combined_forms():
     """--guidence-only with combined forms runs guidance-only on both XBRL and earnings."""
     fake_client = MagicMock()

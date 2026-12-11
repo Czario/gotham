@@ -29,12 +29,10 @@ from gotham.interface.workers.progress_text import (
     step_text,
 )
 from gotham.interface.workers.base import (
-    REQUEST_DELETED,
     add_queue_arguments,
     blocking_redis_client,
     consume,
     job_scope,
-    record_run,
     requeue_delay_s,
     update_load_request_status,
 )
@@ -483,7 +481,6 @@ def _left_text(left: list[dict[str, Any]]) -> str:
 
 def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     """Process one XBRL filing message (10-K, 10-Q, 20-F, 10-K/10-Q, amendments)."""
-    from datetime import datetime, timezone
     from pathlib import Path
     from gotham.infrastructure.observability.run_logger import RunLogSession
     from gotham.application.reporting.run_report import (
@@ -930,11 +927,9 @@ def main(argv: list[str] | None = None) -> None:
         check_agent_provider,
         install_company_lock,
         install_tracing,
-        install_run_records,
     )
 
     check_agent_provider("filings")  # HAR-16: fail at startup, not per job
-    install_run_records()  # OBS-1/OBS-2: llm_usage + agent_transcripts in Mongo
     install_company_lock()  # CONC-1a: one company's writes at a time, across workers
     install_tracing("xbrl-worker")  # OBS-5: OTEL_TRACING=1 writes spans
 
@@ -972,13 +967,6 @@ def main(argv: list[str] | None = None) -> None:
                 form_type,
             )
             jobs.ack(raw_message)
-            record_run(
-                payload,
-                pipeline="filings",
-                outcome="rejected",
-                run_id=None,
-                error=f"unsupported form_type {form_type!r}",
-            )
             return
 
         attempts = int(payload.get("attempts") or 0)
@@ -993,26 +981,8 @@ def main(argv: list[str] | None = None) -> None:
                 payload.get("ticker"),
             )
             jobs.ack(raw_message)
-            record_run(
-                payload,
-                pipeline="filings",
-                outcome="rejected",
-                run_id=None,
-                error=REQUEST_DELETED,
-            )
             return
-        # OBS-3: one run id for this attempt's usage, transcripts and run record
-        run_id, started = uuid.uuid4().hex, datetime.now(timezone.utc)
-
-        def finish(outcome: str, error: str | None = None) -> None:
-            record_run(
-                payload,
-                pipeline="filings",
-                outcome=outcome,
-                run_id=run_id,
-                started=started,
-                error=error,
-            )
+        run_id = uuid.uuid4().hex  # one id for this attempt's traces and limits
 
         try:
             with job_scope(
@@ -1047,7 +1017,6 @@ def main(argv: list[str] | None = None) -> None:
                 or getattr(app, "_last_report_date", None),
             )
             jobs.ack(raw_message)
-            finish("completed", error="")
         else:
             payload["attempts"] = attempts + 1
             payload["failed_at"] = time.time()
@@ -1064,7 +1033,6 @@ def main(argv: list[str] | None = None) -> None:
                     queue_name,
                     json.dumps(payload, sort_keys=True, separators=(",", ":")),
                 )
-                finish("retrying")
             else:
                 logger.error(
                     "Filing job exhausted %d retries; moving to dead-letter queue '%s' for %s",
@@ -1078,7 +1046,6 @@ def main(argv: list[str] | None = None) -> None:
                     dead_letter_queue,
                     json.dumps(payload, sort_keys=True, separators=(",", ":")),
                 )
-                finish("dead_lettered")
 
     try:
         consume(

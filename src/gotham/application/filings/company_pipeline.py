@@ -6,7 +6,6 @@ Runs ONCE per company, after the per-filing loop has finished:
         → companyfacts_reconciliation
         → merge_duplicate_breakdowns
         → stock_audit
-        → finalize_validation_reports
         → END
 """
 
@@ -19,7 +18,6 @@ from gotham.harness.orchestration.workflow import END, ReplaceState, Step, Workf
 from gotham.harness.tracing.hooks import with_hooks
 from gotham.application.filings.steps.company import (
     make_companyfacts_node,
-    make_finalize_reports_node,
     make_merge_breakdowns_node,
     make_quarterly_node,
 )
@@ -32,7 +30,6 @@ def build_company_graph(
     *,
     quarterly_service: Any,
     reconciliation_provider: Any = None,
-    report_store: Any = None,
     enable_reconciliation: bool = True,
     frequencies: tuple[str, ...] = ("annual", "quarterly"),
     include_edge: bool = True,
@@ -67,17 +64,11 @@ def build_company_graph(
             "stock_audit",
             with_hooks(
                 make_stock_audit_node(
-                    report_store,
                     target_db=target_db,
                     chat_llm=audit_chat_llm,
                 )
             ),
             description="Complete-stock audit for hierarchy health, cross-period continuity, and scale consistency.",
-        ),
-        Step(
-            "finalize_validation_reports",
-            with_hooks(make_finalize_reports_node(report_store)),
-            description="Finalize validation reports for the company run.",
         ),
     ]
 
@@ -86,8 +77,7 @@ def build_company_graph(
         "quarterly_deaccumulation": "companyfacts_reconciliation",
         "companyfacts_reconciliation": "merge_duplicate_breakdowns",
         "merge_duplicate_breakdowns": "stock_audit",
-        "stock_audit": "finalize_validation_reports",
-        "finalize_validation_reports": END,
+        "stock_audit": END,
     }
 
     # company-level post-processing and complete-stock audit workflow

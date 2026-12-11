@@ -43,24 +43,13 @@ def _dispatch_earnings_cli(
     """Dispatch 8-K/6-K earnings runs (live latest or historical backfill)."""
     import re as _re
 
-    if args.failures:
-        from gotham.interface.cli.earnings_failures import main as failures_main
-
-        fail_argv: list[str] = []
-        if args.companies:
-            fail_argv.extend(["--ticker", *args.companies])
-        failures_main(fail_argv)
-        return
-
     tokens = (
         list(override_tokens)
         if override_tokens is not None
         else _collect_company_tokens(args)
     )
     if not tokens:
-        print(
-            "❌ Earnings mode requires --companies TICKER/CIK [...] or --file FILE (or --failures)"
-        )
+        print("❌ Earnings mode requires --companies TICKER/CIK [...] or --file FILE")
         sys.exit(1)
 
     ciks = [t.zfill(10) for t in tokens if _re.fullmatch(r"\d{1,10}", t)]

@@ -77,18 +77,6 @@ class _FakeNormService:
         return True
 
 
-class _FakeReportStore:
-    def __init__(self):
-        self.saved = []
-        self.decisions = []
-
-    def save(self, report):
-        self.saved.append(report)
-
-    def update_decision(self, cik, accession_number, form_type, decision):
-        self.decisions.append(decision)
-
-
 def _state():
     state = new_state(
         cik="0000320193",
@@ -130,8 +118,7 @@ def test_gate_refuses_filing_with_high_finding(monkeypatch):
 
     monkeypatch.setattr(cfg, "STRICT_ACCURACY", True)  # strict gate under test
     svc = _FakeNormService([_bundle(_income_items(gp=999_999))])
-    store = _FakeReportStore()
-    graph = build_filing_graph(svc, report_store=store)
+    graph = build_filing_graph(svc)
 
     final = graph.invoke(_state())
 
@@ -141,10 +128,6 @@ def test_gate_refuses_filing_with_high_finding(monkeypatch):
     assert final["decision"]["decided_by"] == "policy"
     assert svc.persist_calls == []  # nothing written
     assert final["validation_report"]["status"] == "fail"
-    # The report (and the decision) are recorded even though nothing was written.
-    assert len(store.saved) >= 1
-    assert store.saved[-1].status == "fail"
-    assert store.decisions and store.decisions[-1]["action"] == "skip"
 
 
 def test_gate_allows_clean_filing(hierarchy_router):
@@ -215,16 +198,12 @@ def test_graph_runs_normalize_then_validate_then_persist(hierarchy_router):
             events.append("persist")
             return super().persist_statement_bundle(bundle, **k)
 
-    class _Store:
-        def save(self, report):
-            events.append("validate-report")
-
     svc = _Svc([_bundle(_income_items())])
-    graph = build_filing_graph(svc, report_store=_Store())
+    graph = build_filing_graph(svc)
     final = graph.invoke(_state())
 
     assert final["status"] == "saved"
-    assert events == ["normalize", "validate-report", "validate-report", "persist"]
+    assert events == ["normalize", "persist"]
 
 
 @pytest.fixture

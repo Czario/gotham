@@ -260,11 +260,6 @@ def build_main_parser() -> argparse.ArgumentParser:
         help="With 8-K/6-K earnings: preview matching filings / test connectivity "
         "without LLM calls or database writes.",
     )
-    earn.add_argument(
-        "--failures",
-        action="store_true",
-        help="List degraded/failed 8-K/6-K earnings runs from MongoDB.",
-    )
 
     # --- Output / logging -------------------------------------------------
     log = parser.add_argument_group("Output / logging")

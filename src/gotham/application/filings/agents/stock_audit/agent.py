@@ -363,7 +363,6 @@ def run_complete_stock_audit(
 
 
 def make_stock_audit_node(
-    report_store: Any = None,
     *,
     target_db: Any = None,
     chat_llm: Any = None,
@@ -373,8 +372,6 @@ def make_stock_audit_node(
     def stock_audit_node(state: dict[str, Any]) -> dict[str, Any]:
         cik = str(state.get("cik") or "")
         db = target_db
-        if db is None and report_store is not None:
-            db = getattr(report_store, "_db", None) or getattr(report_store, "db", None)
 
         try:
             audit_summary = run_complete_stock_audit(
@@ -384,9 +381,11 @@ def make_stock_audit_node(
             logger.warning("stock_audit failed for %s: %s", cik, exc)
             audit_summary = {"status": "failed", "error": str(exc), "total_issues": 0}
 
+        # the last step of the company stage
         return {
             **state,
             "stock_audit": audit_summary,
+            "status": "failed" if state.get("status") == "failed" else "finalized",
         }
 
     return stock_audit_node

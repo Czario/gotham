@@ -77,15 +77,10 @@ class AgentWiringMixin(ScraperMixinBase):
     def _build_company_agent_graph(self):
         """Build the company-stage graph (P7) over the normalizer's target DB."""
         from gotham.application.filings.company_pipeline import build_company_graph
-        from gotham.infrastructure.storage.mongo.validation_reports import (
-            ValidationReportStore,
-        )
 
-        report_store = ValidationReportStore(self._norm_service.db_connection.target_db)
         return build_company_graph(
             quarterly_service=self._quarterly_service,
             reconciliation_provider=self._build_reconciliation_service,
-            report_store=report_store,
             enable_reconciliation=self.enable_reconciliation,
         )
 
@@ -137,14 +132,9 @@ class AgentWiringMixin(ScraperMixinBase):
         if self._filing_graph is not None:
             return self._filing_graph
         from gotham.application.filings.pipeline import build_filing_graph
-        from gotham.infrastructure.storage.mongo.validation_reports import (
-            ValidationReportStore,
-        )
 
-        report_store = ValidationReportStore(self._norm_service.db_connection.target_db)
         self._filing_graph = build_filing_graph(
             self._norm_service,
-            report_store=report_store,
             on_event=self._agent_event_sink(),
         )
         return self._filing_graph

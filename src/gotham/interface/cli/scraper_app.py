@@ -11,7 +11,6 @@ from gotham.infrastructure.xbrl.statement_processor import (
 )
 from gotham.infrastructure.xbrl.data_transformers import (
     CompanyDataTransformer,
-    FilingDataTransformer,
     FinancialDataTransformer,
 )
 from gotham.interface.cli.progress_ui import (
@@ -94,7 +93,6 @@ class SECDataScraperApp(
         # Per-company state (sequential-only — no threading needed)
         self.current_company_data = None
         self.current_company_doc = None
-        self._foreign_filing_collection_ready = False
         # Outcome of the last filing the agent processed (decision / failure reason)
         self._last_agent_outcome: Optional[Dict[str, Any]] = None
         self._last_period_label: Optional[str] = None
@@ -200,7 +198,6 @@ class SECDataScraperApp(
         )
 
         self.company_transformer = CompanyDataTransformer()
-        self.filing_transformer = FilingDataTransformer()
         self.financial_transformer = FinancialDataTransformer()
 
         logger.info("SEC Data Scraper initialized successfully")
@@ -237,24 +234,7 @@ class SECDataScraperApp(
 
     def setup_database(self):
         # Normalized schemas/indexes are managed by the normalization service.
-        # The per-accession SEC filings ledger is ensured lazily when processing
-        # a foreign annual report; legacy raw financial_statements are not used.
         return True
-
-    @staticmethod
-    def _normalize_sec_boolean(value: Any) -> Optional[bool]:
-        """Normalize SEC submissions booleans, which may be JSON 0/1 integers."""
-        if isinstance(value, bool):
-            return value
-        if isinstance(value, int) and value in (0, 1):
-            return value == 1
-        if isinstance(value, str):
-            normalized = value.strip().lower()
-            if normalized in {"true", "1", "yes"}:
-                return True
-            if normalized in {"false", "0", "no"}:
-                return False
-        return None
 
     @staticmethod
     def _has_complete_annual_statement_set(prepared_statements: List[tuple]) -> bool:

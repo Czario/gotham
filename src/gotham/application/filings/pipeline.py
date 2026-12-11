@@ -98,7 +98,6 @@ def build_filing_graph(
     norm_service: Any,
     *,
     enforce_allowed_types: bool = True,
-    report_store: Any = None,
     review_chat_llm: Any = None,
     guidance_chat_llm: Any = None,
     mda_provider: Any = None,
@@ -221,13 +220,13 @@ def build_filing_graph(
         ),
         Step(
             "validate",
-            _wrap(make_validate_node(report_store), "validate_node", decision_chat_llm),
+            _wrap(make_validate_node(), "validate_node", decision_chat_llm),
             description="Run deterministic validation suite including SEC presentation diff.",
         ),
         Step(
             "validate_final",
             _wrap(
-                make_validate_node(report_store),
+                make_validate_node(),
                 "validate_final_node",
                 decision_chat_llm,
             ),
@@ -239,7 +238,6 @@ def build_filing_graph(
                 make_decide_node(
                     chat_llm=decision_chat_llm,
                     on_event=on_event,
-                    report_store=report_store,
                 ),
                 "decide_node",
                 decision_chat_llm,

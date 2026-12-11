@@ -2,10 +2,8 @@
 
 import os
 import time
-from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from gotham.infrastructure.sec.submissions import FOREIGN_ANNUAL_FORMS
 from gotham.interface.cli.progress_ui import (
     ProcessingSummary,
 )
@@ -17,72 +15,6 @@ from gotham.interface.cli.scraper_base import ScraperMixinBase, logger
 
 class CompanyRunMixin(ScraperMixinBase):
     """Mixin of ``SECDataScraperApp``: processing one company or a list of companies."""
-
-    def _record_foreign_annual_filing(self, cik: str, filing: Dict[str, Any]) -> bool:
-        """Idempotently retain SEC metadata for each 20-F/20-F/A accession."""
-        form_type = str(filing.get("form") or filing.get("form_type") or "").upper()
-        if form_type not in FOREIGN_ANNUAL_FORMS:
-            return True
-
-        accession = filing.get("accessionNumber") or filing.get("accession_number")
-        if not accession:
-            logger.error("Cannot record foreign annual filing without accession number")
-            return False
-
-        try:
-            if not getattr(self, "_foreign_filing_collection_ready", False):
-                from gotham.infrastructure.config.mongodb import (
-                    ensure_filing_metadata_collection,
-                )
-
-                ensure_filing_metadata_collection(self.db)
-                self._foreign_filing_collection_ready = True
-
-            cik_value = str(cik).strip()
-            if cik_value.isdigit():
-                cik_value = cik_value.zfill(10)
-            filing_record = self.filing_transformer.transform_filing_data(
-                filing, cik_value
-            )
-            created_at = filing_record.pop("created_at", datetime.utcnow())
-            report_date = filing.get("reportDate") or filing.get("report_date")
-            try:
-                filing_record["report_date"] = (
-                    datetime.strptime(str(report_date)[:10], "%Y-%m-%d")
-                    if report_date
-                    else None
-                )
-            except (TypeError, ValueError):
-                filing_record["report_date"] = None
-            filing_record.update(
-                {
-                    "primary_document": filing.get("primaryDocument"),
-                    "primary_doc_description": filing.get("primaryDocDescription"),
-                    "is_xbrl": self._normalize_sec_boolean(filing.get("isXBRL")),
-                    "updated_at": datetime.utcnow(),
-                }
-            )
-
-            self.db["filings"].update_one(
-                {"cik": cik_value, "accession_number": str(accession)},
-                {
-                    "$set": filing_record,
-                    "$setOnInsert": {
-                        "_id": self._make_filing_id(str(accession)),
-                        "created_at": created_at,
-                    },
-                },
-                upsert=True,
-            )
-            return True
-        except Exception as exc:  # noqa: BLE001 — filing provenance is required
-            logger.exception(
-                "Failed to persist SEC filing metadata for %s/%s: %s",
-                cik,
-                accession,
-                exc,
-            )
-            return False
 
     def process_company(
         self, cik: str, summary: Optional["ProcessingSummary"] = None
@@ -270,10 +202,6 @@ class CompanyRunMixin(ScraperMixinBase):
             for i, filing in enumerate(filing_iterator, 1):
                 accession_number = filing.get("accessionNumber", "")
                 form_type = filing.get("form", "")
-                if form_type in FOREIGN_ANNUAL_FORMS and not self.guidance_only:
-                    if not self._record_foreign_annual_filing(cik, filing):
-                        filings_failed += 1
-                        continue
                 filing_date_short = (filing.get("filingDate") or "")[:7]  # YYYY-MM
                 filing_bar.update(1)
 

@@ -3518,3 +3518,36 @@ tags, so the asset and the liability became one row under accrued liabilities. N
 A company stored with such a merge is repaired by reloading it: on RIVN's latest 10-Q, Inventory
 (1,779 = raw materials and WIP 1,090 + finished goods 689) is again its own row under current assets
 and accrued inventory (59) stays under accrued liabilities.
+
+## D-209 — Run logs that nothing reads are no longer stored
+
+Six `normalize_data` collections were written but read by no app: `validation_reports` (one report
+per filing), `pipeline_runs` (each worker job's final status), `llm_usage` (one row per model call),
+`agent_transcripts` (full agent conversations), `agent_failures` (steps that fell back) and
+`run_reports` (no writer left). Their writers are removed, so they are never created again:
+
+- `ValidationReportStore` is gone. The validate node keeps its report on the filing state, where the
+  decide node reads the findings; the company stage's `finalize_validation_reports` step is removed and
+  the stock audit, now the last step, marks the stage `finalized`.
+- The workers no longer install Mongo usage, transcript and failure sinks or write run records
+  (`install_run_records`, `record_run`, `MongoRunStore`). The per-job token and cost limit still prices
+  calls (`usage_store.price_record`); degraded failures are still logged at WARNING.
+- `earnings-failures` and `main --failures`, which read `pipeline_runs`, are removed.
+
+The stock audit and the D-193 breakdown merge took their database from the report store, which never
+exposed one, so both were already skipped in loads; that is unchanged here. The six collections were
+dropped from the local database; another environment drops them once by hand.
+
+## D-210 — The `filings` ledger and the restated-rename backups are no longer written
+
+- A 20-F or 20-F/A load no longer upserts SEC metadata into `filings`. Nothing read that ledger, and a
+  failed write failed the filing. `ensure_filing_metadata_collection`, `COLLECTIONS_CONFIG` (its only
+  user), `FilingDataTransformer` and `_normalize_sec_boolean` are removed with it. The legacy
+  `FilingRepository` still reads `filings` from the source database; nothing writes it.
+- `rename_restated_fields.py` (D-149) is removed. Its rename has been applied: no stored value still
+  carries the old field names. It was the only writer of `concept_values_*_restated_backup`.
+
+The same change removes chart share links, chart analytics, the `us_gaap_taxonomy` model and the
+`ratio_run_log` writer in the admin apps and the ratio engine. The collections (with
+`backup_metadata_migrations`, which no code wrote) were dropped from the local database; another
+environment drops them once by hand.

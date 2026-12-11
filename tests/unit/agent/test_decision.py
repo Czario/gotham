@@ -277,14 +277,6 @@ def test_apply_agent_plan_ignores_garbage():
 # ── decide node ─────────────────────────────────────────────────────────────
 
 
-class FakeStore:
-    def __init__(self):
-        self.decisions = []
-
-    def update_decision(self, cik, accession_number, form_type, decision):
-        self.decisions.append(decision)
-
-
 def _state(bundles, findings):
     return {
         "cik": "0000320193",
@@ -297,10 +289,8 @@ def _state(bundles, findings):
 
 
 def test_decide_node_records_the_policy_decision():
-    store = FakeStore()
     events = []
     node = make_decide_node(
-        report_store=store,
         on_event=lambda e, **f: events.append((e, f)),
         strict_accuracy=True,  # strict: blocking finding → skip
     )
@@ -309,19 +299,16 @@ def test_decide_node_records_the_policy_decision():
     assert out["status"] == "decided"
     assert out["write_plan"]["action"] == ACTION_SKIP
     assert out["decision"] == out["write_plan"]
-    assert store.decisions and store.decisions[0]["action"] == "skip"
     assert events and events[0][0] == "write_decision"
 
 
 def test_decide_node_never_blocks_by_default():
     """Default is advisory: a high finding is recorded but the filing is written."""
-    store = FakeStore()
-    node = make_decide_node(report_store=store)
+    node = make_decide_node()
     out = node(_state([bundle("income")], [math_finding()]))
 
     assert out["status"] == "decided"
     assert out["write_plan"]["action"] == ACTION_WRITE
-    assert store.decisions and store.decisions[0]["action"] == "write"
 
 
 class StubDecisionChat:

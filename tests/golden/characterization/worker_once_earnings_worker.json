@@ -107,14 +107,6 @@
       "{\"ticker\": \"T\", \"form_type\": \"8-K\"}"
     ],
     [
-      "run",
-      "earnings",
-      "T",
-      "completed",
-      null,
-      true
-    ],
-    [
       "close"
     ]
   ],

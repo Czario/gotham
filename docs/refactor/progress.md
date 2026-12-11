@@ -942,3 +942,5 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 - D-206: a row the hierarchy agent moves takes its stored subtree along
 - D-207: --cal-q4 (default skip / --upsert / --replace); Q4 matches lines by label under the same parent
 - D-208: label fallback and aliases never merge two lines of the same filing (accrued inventory vs inventory)
+- D-209: validation_reports, pipeline_runs, llm_usage, agent_transcripts, agent_failures and run_reports removed with their writers
+- D-210: filings ledger writer and the restated-rename script (with its backup collections) removed

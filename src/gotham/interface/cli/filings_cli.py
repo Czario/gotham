@@ -153,7 +153,6 @@ def run_once(
     persist: bool,
     guidance_only: bool = False,
     norm_service: Any = None,
-    report_store: Any = None,
 ) -> dict:
     """Run one filing through the graph (or compute+validate) and return the state."""
     state = load_fixture_state(fixture)
@@ -168,23 +167,18 @@ def run_once(
 
     if persist:
         from gotham.application.filings.pipeline import build_filing_graph
-        from gotham.infrastructure.storage.mongo.validation_reports import (
-            build_report_store,
-        )
 
-        if report_store is None:
-            report_store = build_report_store()
-        graph = build_filing_graph(norm_service, report_store=report_store)
+        graph = build_filing_graph(norm_service)
         return graph.invoke(state)
 
-    # Compute + validate only: no statement writes (the report store is not used).
+    # Compute + validate only: no statement writes.
     from gotham.application.filings.steps.normalize import make_normalize_node
     from gotham.application.filings.steps.validate import make_validate_node
 
     state = make_normalize_node(norm_service)(state)
     if state.get("status") in ("failed", "skipped"):
         return state
-    return make_validate_node(None)(state)
+    return make_validate_node()(state)
 
 
 def load_batch_states(path: str | Path) -> list[dict]:
@@ -239,9 +233,6 @@ def run_batch_mode(
         build_filing_graph,
         build_guidance_only_graph,
     )
-    from gotham.infrastructure.storage.mongo.validation_reports import (
-        build_report_store,
-    )
     from gotham.infrastructure.observability.session_ledger import build_session
 
     states = load_batch_states(batch_path)
@@ -257,7 +248,7 @@ def run_batch_mode(
     if guidance_only:
         graph = build_guidance_only_graph()
     else:
-        graph = build_filing_graph(norm_service, report_store=build_report_store())
+        graph = build_filing_graph(norm_service)
 
     out = run_batch(graph, states, session=session, audit=audit, skip_saved=resume)
 
@@ -268,7 +259,6 @@ def run_batch_mode(
         company_graph = build_company_graph(
             quarterly_service=_build_quarterly_service(norm_service),
             reconciliation_provider=None,
-            report_store=build_report_store(),
         )
         summaries = []
         for cik, statements in accumulated.items():

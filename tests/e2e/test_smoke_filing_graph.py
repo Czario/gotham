@@ -33,12 +33,10 @@ FLAT_TREE = [
 def test_clean_filing_is_saved(router):
     router.payloads["propose_hierarchy"] = FLAT_TREE
     svc = _pg._FakeNormService([_pg._bundle(_pg._income_items())])
-    store = _pg._FakeReportStore()
-    final = build_filing_graph(svc, report_store=store).invoke(_pg._state())
+    final = build_filing_graph(svc).invoke(_pg._state())
     assert final["status"] == "saved"
     assert len(svc.persist_calls) == 1
     assert final["validation_report"]["status"] == "pass"
-    assert store.saved, "validation report must be recorded"
     assert "finalize_hierarchy" in router.finalize_targets()
 
 
@@ -56,11 +54,10 @@ def test_filing_with_blocking_finding_is_not_written(router, monkeypatch):
 
     monkeypatch.setattr(cfg, "STRICT_ACCURACY", True)
     svc = _pg._FakeNormService([_pg._bundle(_pg._income_items(gp=999_999))])
-    store = _pg._FakeReportStore()
-    final = build_filing_graph(svc, report_store=store).invoke(_pg._state())
+    final = build_filing_graph(svc).invoke(_pg._state())
     assert final["status"] == "skipped"
     assert svc.persist_calls == []
-    assert store.decisions[-1]["action"] == "skip"
+    assert final["decision"]["action"] == "skip"
 
 
 def test_normalize_failure_ends_the_run(router):

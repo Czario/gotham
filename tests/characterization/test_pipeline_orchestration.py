@@ -406,22 +406,14 @@ def test_company_graph_runs_every_step_whatever_the_status(monkeypatch):
     monkeypatch.setattr(
         cp, "make_stock_audit_node", lambda *a, **k: rec.node("stock_audit")
     )
-    monkeypatch.setattr(
-        cp,
-        "make_finalize_reports_node",
-        lambda *a, **k: rec.node(
-            "finalize_validation_reports", lambda s: {**s, "done": 1}
-        ),
-    )
     out = cp.build_company_graph(quarterly_service=object()).invoke({"cik": "1"})
     assert rec.order == [
         "quarterly_deaccumulation",
         "companyfacts_reconciliation",
         "merge_duplicate_breakdowns",
         "stock_audit",
-        "finalize_validation_reports",
     ]
-    assert out == {"status": "x", "done": 1}
+    assert out == {"status": "x"}
 
 
 def test_filings_persist_is_never_retried(monkeypatch):

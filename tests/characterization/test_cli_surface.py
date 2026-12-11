@@ -28,7 +28,6 @@ SCRIPTS = {
     "earnings": "gotham.interface.cli.earnings:main",
     "earnings-backfill": "gotham.interface.cli.earnings_backfill:main",
     "earnings-8k-worker": "gotham.interface.workers.earnings_worker:main",
-    "earnings-failures": "gotham.interface.cli.earnings_failures:main",
 }
 
 _RUNNER = """

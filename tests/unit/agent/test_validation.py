@@ -330,14 +330,6 @@ def test_checks_run_per_bundle():
 # ── validate node ───────────────────────────────────────────────────────────
 
 
-class _FakeStore:
-    def __init__(self):
-        self.saved = []
-
-    def save(self, report):
-        self.saved.append(report)
-
-
 def _state(bundles):
     return {
         "cik": "0000320193",
@@ -349,7 +341,7 @@ def _state(bundles):
 
 
 def test_validate_node_records_report_and_never_fails():
-    node = make_validate_node(_FakeStore())
+    node = make_validate_node()
     out = node(_state([_bundle(items=_income_items(gp=999_999))]))
 
     assert out["status"] == "validated"  # never blocks here
@@ -358,25 +350,8 @@ def test_validate_node_records_report_and_never_fails():
     assert len(out["findings"]) == 1
 
 
-def test_validate_node_persists_report():
-    store = _FakeStore()
-    node = make_validate_node(store)
-    node(_state([_bundle(items=_income_items())]))
-    assert len(store.saved) == 1
-    assert store.saved[0].status == "pass"
-
-
-def test_validate_node_survives_store_failure():
-    class _Boom:
-        def save(self, report):
-            raise RuntimeError("mongo down")
-
-    out = make_validate_node(_Boom())(_state([_bundle(items=_income_items())]))
-    assert out["status"] == "validated"
-
-
-def test_validate_node_without_store():
-    out = make_validate_node(None)(_state([_bundle(items=_income_items())]))
+def test_validate_node_keeps_its_report_on_the_state():
+    out = make_validate_node()(_state([_bundle(items=_income_items())]))
     assert out["status"] == "validated"
     assert out["validation_report"]["status"] == "pass"
 

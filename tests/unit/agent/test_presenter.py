@@ -205,12 +205,6 @@ def test_hierarchy_and_company_summaries():
             "reconciliation": {"status": "ok", "filled": 4},
         },
     )
-    assert "finalized 2" in format_step_line(
-        "finalize_validation_reports_node",
-        {
-            "report_finalization": {"status": "ok", "finalized": 2},
-        },
-    )
 
 
 def test_unknown_node_has_no_summary():
@@ -585,19 +579,8 @@ def test_company_steps_are_listed():
         {"status": "reconciled", "reconciliation": {"status": "ok", "filled": 1}},
         1200.0,
     )
-    presenter.node_callback(
-        "finalize_validation_reports_node",
-        "end",
-        "AAPL",
-        {
-            "status": "finalized",
-            "report_finalization": {"status": "ok", "finalized": 2},
-        },
-        5.0,
-    )
     assert "quarterly" in rec.text and "2 statements deaccumulated" in rec.text
     assert "companyfacts" in rec.text and "1 gap value filled" in rec.text
-    assert "reports" in rec.text and "2 reports finalized" in rec.text
 
 
 def test_company_steps_stay_silent_when_nothing_happened():
@@ -734,7 +717,6 @@ def test_every_graph_node_has_a_label():
         "save_guidance_node",
         "quarterly_deaccumulation_node",
         "companyfacts_reconciliation_node",
-        "finalize_validation_reports_node",
     ):
         assert node in NODE_LABELS, f"missing label for {node}"
 

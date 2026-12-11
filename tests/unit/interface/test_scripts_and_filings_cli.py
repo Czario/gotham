@@ -174,7 +174,6 @@ def test_filings_cli_run_once_paths(tmp_path: Path) -> None:
             str(fx),
             persist=True,
             norm_service=MagicMock(),
-            report_store=MagicMock(),
         )
     assert out["status"] == "saved"
 
