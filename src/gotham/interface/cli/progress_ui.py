@@ -25,6 +25,38 @@ from rich.text import Text
 logger = logging.getLogger(__name__)
 
 
+class _RecordingConsole(Console):
+    """A Console that also hands every printed line to ``sink`` as plain text.
+
+    The admin's Gotham log view shows what the console printed. Rich redraws
+    the live bar with control codes, so only ``print`` calls are captured, not
+    the bar; the bar's current text goes to ``progress_sink`` instead.
+    """
+
+    sink: Optional[Any] = None
+
+    def print(self, *objects: Any, **kwargs: Any) -> None:  # type: ignore[override]
+        super().print(*objects, **kwargs)
+        sink = self.sink
+        if sink is None:
+            return
+        try:
+            import io
+
+            buf = io.StringIO()
+            plain = Console(
+                file=buf,
+                width=160,
+                color_system=None,
+                force_terminal=False,
+                highlight=False,
+            )
+            plain.print(*objects, **kwargs)
+            sink(buf.getvalue())
+        except Exception:  # noqa: BLE001 - recording must never break the console
+            pass
+
+
 # ---------------------------------------------------------------------------
 # Progress display (Rich)
 # ---------------------------------------------------------------------------
@@ -92,7 +124,9 @@ class ProgressManager:
         self.verbose = verbose
         self.parallel = parallel
         # ``console`` is injectable so the display can be captured in tests.
-        self.console = console or Console(highlight=False, soft_wrap=True)
+        self.console = console or _RecordingConsole(highlight=False, soft_wrap=True)
+        #: Called with (description, completed, total) when the company bar moves.
+        self.progress_sink: Optional[Any] = None
         self._progress = Progress(
             SpinnerColumn(style="cyan"),
             TextColumn(
@@ -190,6 +224,7 @@ class ProgressManager:
             self._progress.update(
                 self._company_task, description=f"{ticker:<6} Loading filings"
             )
+            self._report_progress()
 
     def advance_company(
         self,
@@ -224,6 +259,18 @@ class ProgressManager:
                 self._progress.update(
                     self._company_task, description=f"{ticker:<6} {status}"
                 )
+            self._report_progress()
+
+    def _report_progress(self) -> None:
+        """Pass the company bar's current text to ``progress_sink`` (lock held)."""
+        sink = self.progress_sink
+        if sink is None or self._company_task is None:
+            return
+        try:
+            task = self._progress.tasks[self._company_task]
+            sink(str(task.description), int(task.completed), int(task.total or 0))
+        except Exception:  # noqa: BLE001
+            pass
 
     def finish_companies(self) -> None:
         self.close_filing_bar()
@@ -283,6 +330,7 @@ class ProgressManager:
             self._progress.update(
                 self._company_task, description=self._company_text(msg)
             )
+            self._report_progress()
 
     def _company_text(self, msg: str) -> str:
         from gotham.interface.workers.progress_text import step_text

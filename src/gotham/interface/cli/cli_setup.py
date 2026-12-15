@@ -8,6 +8,7 @@ from typing import Any
 
 from gotham.interface.cli.progress_ui import (
     ProgressManager,
+    _RecordingConsole,
 )
 from gotham.domain.forms import (
     parse_sec_filing_url,
@@ -85,6 +86,52 @@ def show_source_lines(progress: ProgressManager) -> None:
     for old in [h for h in source.handlers if isinstance(h, _SourceLineHandler)]:
         source.removeHandler(old)
     source.addHandler(_SourceLineHandler(progress))
+
+
+def start_run_recording(
+    args: argparse.Namespace,
+    raw_argv: Any,
+    run_log: Any,
+    progress: ProgressManager,
+) -> Any:
+    """Record the console output of this run for the admin's Gotham log view.
+
+    Returns the recorder (call ``finish`` when the run ends), or None for a dry
+    run or when MongoDB is not available. Never raises.
+    """
+    if getattr(args, "dry_run", False):
+        return None
+    try:
+        from gotham.infrastructure.observability.cli_run_recorder import (
+            CliRunRecorder,
+        )
+        from gotham.infrastructure.storage.mongo.client import get_database
+
+        tickers = list(args.companies or []) or [
+            Path(args.file).stem if args.file else "RUN"
+        ]
+        command = "main " + " ".join(str(a) for a in raw_argv)
+        recorder = CliRunRecorder(
+            get_database(),
+            serial_number=run_log.serial_number,
+            tickers=[str(t).upper() for t in tickers],
+            command=command,
+            forms_requested=str(getattr(args, "form", "") or ""),
+            mode=(
+                "replace" if args.replace else "upsert" if args.upsert else "default"
+            ),
+            log_file=str(run_log.path),
+            started_at_utc=run_log.started_at_utc,
+        )
+        recorder.start()
+        recorder.add_text("$ " + command)
+        if isinstance(progress.console, _RecordingConsole):
+            progress.console.sink = recorder.add_text
+        progress.progress_sink = recorder.set_progress
+        return recorder
+    except Exception:  # noqa: BLE001 - recording must never stop a run
+        logger.warning("CLI run recording could not start", exc_info=True)
+        return None
 
 
 def start_progress(args: argparse.Namespace, is_verbose: bool) -> ProgressManager:
