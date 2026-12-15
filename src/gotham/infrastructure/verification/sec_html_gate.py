@@ -1693,7 +1693,18 @@ def _mark_unverified(
                 marker["ytd"] = True
         except Exception:  # noqa: BLE001 - period flags are best effort
             pass
+    if statement_type == "cashflow" and _is_balance_item(item):
+        # a page without inline tags does not say it; the XBRL fact does (D-219)
+        marker["instant"] = True
     item["sec_verification"] = marker
+
+
+def _is_balance_item(item: dict[str, Any]) -> bool:
+    """The XBRL fact is a balance on a date, not an amount for a period."""
+    period_type = item.get("period_type")
+    if period_type in ("instant", "duration"):
+        return period_type == "instant"
+    return bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}( 00:00:00)?", str(item.get("period"))))
 
 
 def _target_dimensions(item: dict[str, Any]) -> dict[str, Any]:
@@ -1823,6 +1834,14 @@ def verify_statement_bundle(
                 )
         except SignVerificationError as exc:
             return not_verified(item, concept, str(exc))
+        # D-218: does the filing print the figure with the opposite of its XBRL sign
+        # (a provision in brackets)? Checked again at write time the item already
+        # carries the printed sign, so the first answer stands.
+        seen = item.get("sec_html_sign")
+        if isinstance(seen, dict) and "reversed" in seen:
+            is_reversed: bool | None = seen["reversed"]
+        else:
+            is_reversed = value * match.value < 0 if value else None
         item.pop("sec_verification", None)
         item["value"] = match.value
         sign: dict[str, Any] = {
@@ -1831,6 +1850,8 @@ def verify_statement_bundle(
             "concept": match.concept,
             "displayed_text": match.displayed_text,
         }
+        if is_reversed is not None:
+            sign["reversed"] = is_reversed
         if match.fact_id.startswith(_NOID_PREFIX):
             # the filing gave this fact no id; record how it was found
             sign["matched_by"] = "concept_context"

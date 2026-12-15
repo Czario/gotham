@@ -16,6 +16,7 @@ from typing import Any, Dict, Optional
 
 from gotham.application.xbrl_ingest.cash_flow_lines import add_cash_flow_lines
 from gotham.domain.concepts.labels import line_label_key
+from gotham.domain.concepts.row_identity import SEPARATOR, slice_key
 from gotham.domain.earnings.deaccumulate import q4_from_annual
 from gotham.domain.statements.concept_kind import (
     ConceptKind,
@@ -189,14 +190,46 @@ def _label_matches(
     return [d for d in q_by_label.get(key, []) if _same_parent(a_doc, d)] if key else []
 
 
-def _build_quarterly_concept_lookup(q_concepts: list[dict[str, Any]]) -> dict[str, Any]:
-    """Map concept / canonical_concept / aliases -> quarterly concept _id."""
+def _dim_key(doc: dict[str, Any]) -> Optional[str]:
+    """Line item and slice of a breakdown row; the filer's prefix does not matter (D-217)."""
+    line, signature = (
+        _local_name(doc.get("parent_concept")),
+        doc.get("dimension_signature"),
+    )
+    return f"{line}|{slice_key(signature)}" if line and signature else None
+
+
+def _axes_of(doc: dict[str, Any]) -> tuple[str, ...]:
+    """The axes a breakdown row is split by."""
+    pairs = str(doc.get("dimension_signature") or "").split(SEPARATOR)
+    return tuple(sorted(p.partition("=")[0] for p in pairs if p))
+
+
+def _row_key(concept_doc: dict[str, Any], dim: bool) -> str:
+    """What names a row in the year and in the quarters: a tag, or line item and slice."""
+    if dim:
+        return _dim_key(concept_doc) or str(concept_doc.get("_id"))
+    return _local_name(concept_doc.get("concept"))
+
+
+def _build_quarterly_concept_lookup(
+    q_concepts: list[dict[str, Any]], dim: bool = False
+) -> dict[str, Any]:
+    """Map concept / canonical_concept / aliases -> quarterly concept _id.
+
+    For breakdown rows (``dim``) the key is the line item and slice instead.
+    """
     lookup: dict[str, Any] = {}
     for doc in q_concepts:
-        if doc.get("dimension_concept"):
+        if bool(doc.get("dimension_concept")) != dim:
             continue
         cid = doc.get("_id")
         if not cid:
+            continue
+        if dim:
+            key = _dim_key(doc)
+            if key and key not in lookup:
+                lookup[key] = cid
             continue
         for key in (doc.get("concept"), doc.get("canonical_concept")):
             if key and key not in lookup:
@@ -245,14 +278,16 @@ def auto_calculate_q4_for_fiscal_year(
         if statement_types
         else ("income", "balancesheet", "cashflow")
     )
-    for stmt_type in target_stmts:
+    # a line of the statement (False) and a breakdown row of it (True) follow one rule
+    for stmt_type, dim in [(st, d) for st in target_stmts for d in (False, True)]:
+        row_filter: Any = True if dim else {"$ne": True}
         annual_vals = list(
             av_col.find(
                 {
                     "cik": cik,
                     "statement_type": stmt_type,
                     "reporting_period.fiscal_year": fiscal_year,
-                    "dimension_value": {"$ne": True},
+                    "dimension_value": row_filter,
                 }
             )
         )
@@ -272,11 +307,11 @@ def auto_calculate_q4_for_fiscal_year(
                 {
                     "cik": cik,
                     "statement_type": stmt_type,
-                    "dimension_concept": {"$ne": True},
+                    "dimension_concept": row_filter,
                 }
             )
         )
-        q_lookup = _build_quarterly_concept_lookup(q_concepts)
+        q_lookup = _build_quarterly_concept_lookup(q_concepts, dim=dim)
         if not q_lookup:
             continue
         q_by_label: dict[str, list[dict[str, Any]]] = {}
@@ -299,7 +334,7 @@ def auto_calculate_q4_for_fiscal_year(
                     "statement_type": stmt_type,
                     "reporting_period.fiscal_year": fiscal_year,
                     "reporting_period.quarter": {"$in": [1, 2, 3]},
-                    "dimension_value": {"$ne": True},
+                    "dimension_value": row_filter,
                 }
             ):
                 cid = qv.get("concept_id")
@@ -328,8 +363,16 @@ def auto_calculate_q4_for_fiscal_year(
         for a_row in annual_vals:
             a_concept = a_concept_map.get(a_row.get("concept_id"))
             if a_concept and isinstance(a_row.get("value"), (int, float)):
-                annual_by_local.setdefault(_local_name(a_concept.get("concept")), a_row)
-        q_cid_by_local = {_local_name(k): v for k, v in q_lookup.items()}
+                annual_by_local.setdefault(_row_key(a_concept, dim), a_row)
+        q_cid_by_local = (
+            dict(q_lookup) if dim else {_local_name(k): v for k, v in q_lookup.items()}
+        )
+        q_by_slice: dict[str, list[dict[str, Any]]] = {}
+        if dim:
+            for q_doc in q_concepts:
+                key = _dim_key(q_doc)
+                if key:
+                    q_by_slice.setdefault(key, []).append(q_doc)
 
         ctx = _Q4Context(
             annual_by_local, q_cid_by_local, q_vals_by_cid, q_evid_by_cid, fiscal_year
@@ -349,19 +392,42 @@ def auto_calculate_q4_for_fiscal_year(
             if not a_doc or a_doc.get("abstract"):
                 continue
 
-            c_name = str(a_doc.get("concept") or "")
+            # a breakdown row is told apart by its line item and slice; the kind of
+            # value (flow, share count) is the line item's
+            c_name = (
+                str(a_doc.get("parent_concept") or "")
+                if dim
+                else str(a_doc.get("concept") or "")
+            )
             canon_name = str(a_doc.get("canonical_concept") or "")
-            q_cid = q_lookup.get(c_name) or q_lookup.get(canon_name)
-            if not q_cid:
-                for alias in a_doc.get("aliases") or []:
-                    q_cid = q_lookup.get(str(alias))
-                    if q_cid:
-                        break
+            if dim:
+                key = _dim_key(a_doc)
+                q_cid = q_lookup.get(key) if key else None
+            else:
+                q_cid = q_lookup.get(c_name) or q_lookup.get(canon_name)
+                if not q_cid:
+                    for alias in a_doc.get("aliases") or []:
+                        q_cid = q_lookup.get(str(alias))
+                        if q_cid:
+                            break
             same_label = _label_matches(a_doc, q_by_label)
+            if dim:
+                # the same slice kept on another row (a changed prefix), or the same
+                # label on the same axes (a renamed member)
+                same_label = [
+                    d
+                    for d in same_label
+                    if _axes_of(d) == _axes_of(a_doc) and d.get("dimension_concept")
+                ]
+                for d in q_by_slice.get(_dim_key(a_doc) or "", []):
+                    if d not in same_label:
+                        same_label.append(d)
             if not q_cid and len(same_label) == 1:
                 q_cid = same_label[0]["_id"]
             if not q_cid:
                 continue
+            if dim and classify(c_name) is ConceptKind.EPS:
+                continue  # a per-share figure is found from net income and shares
             if stmt_type != "balancesheet":
                 # the line reported under another tag in some quarters
                 for other in same_label:
@@ -566,7 +632,7 @@ def auto_calculate_q4_for_fiscal_year(
                     "concept_id": q_cid,
                     "reporting_period.fiscal_year": fiscal_year,
                     "reporting_period.quarter": 4,
-                    "dimension_value": {"$ne": True},
+                    "dimension_value": row_filter,
                 }
             )
             av_sign = (
@@ -653,7 +719,7 @@ def auto_calculate_q4_for_fiscal_year(
                     "reporting_period": q4_rp,
                     "value": q4_val,
                     "created_at": now,
-                    "dimension_value": False,
+                    "dimension_value": dim,
                     "calculated": bool(av.get("calculated", False)),
                     "source": "auto_q4_from_annual",
                     "accession_number": av.get("accession_number"),
@@ -673,8 +739,8 @@ def auto_calculate_q4_for_fiscal_year(
             count += 1
 
         if count > 0:
-            written[stmt_type] = count
-            if stmt_type == "cashflow":
+            written[stmt_type] = written.get(stmt_type, 0) + count
+            if stmt_type == "cashflow" and not dim:
                 add_cash_flow_lines(qv_col, qc_col, cik, fiscal_year, 4)
 
     if not written and saw_unverified:
@@ -731,7 +797,6 @@ def calculate_q4_for_company(
                         "statement_type": {"$in": stmts},
                         "reporting_period.fiscal_year": fy,
                         "reporting_period.quarter": 4,
-                        "dimension_value": {"$ne": True},
                         "earning_data": {"$ne": True},
                     }
                 )
@@ -742,7 +807,6 @@ def calculate_q4_for_company(
             "statement_type": {"$in": stmts},
             "reporting_period.fiscal_year": fy,
             "reporting_period.quarter": 4,
-            "dimension_value": {"$ne": True},
         }
         rows_before = db["concept_values_quarterly"].count_documents(q4_scope)
         inserted_before = tally["inserted"]

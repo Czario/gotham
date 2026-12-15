@@ -796,3 +796,30 @@ def test_q3_cash_flow_replace_runs_when_earlier_quarters_are_kept():
     )
     assert out["status"] == "saved"
     assert called == [True]
+
+
+def test_a_verified_value_says_whether_it_is_printed_reversed():
+    """D-218: kept when the gate runs again on the value it already signed."""
+
+    def verified(fact_id, context, value, year):
+        item = {
+            "concept": "us-gaap:CashFlow",
+            "value": value,
+            "fact_id": fact_id,
+            "context_id": context,
+        }
+        bundle = SimpleNamespace(
+            statement_type="cashflow",
+            form_type="10-K",
+            reporting_period={"end_date": f"{year}-12-31", "fiscal_year": year},
+            values=[],
+            concepts=[item],
+            dimensional_facts=[],
+            comparative_periods=[],
+        )
+        for _ in range(2):
+            verify_statement_bundle(bundle, SecHtmlSignVerifier(HTML))
+        return item["value"], item["sec_html_sign"]["reversed"]
+
+    assert verified("f1", "current", 1_234_000.0, 2024) == (-1_234_000.0, True)
+    assert verified("f2", "prior", 1_234_000.0, 2023) == (1_234_000.0, False)

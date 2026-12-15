@@ -8,6 +8,7 @@
       "quarterly_statements",
       "reconciliation",
       "run_id",
+      "sign_alignment",
       "status",
       "stock_audit",
       "ticker"

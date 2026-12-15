@@ -238,8 +238,12 @@ def merge_value_observation(
     is_comparative: bool = False,
     is_earning_release: bool = False,
     only_if_revised: bool = False,
+    fill_missing: bool = False,
 ) -> Dict[str, Any]:
     """Merge an incoming observation with ``existing_doc``.
+
+    ``fill_missing`` lets a comparative column write a period that holds no value
+    (D-216). It is the first figure known for that period, so it is not a revision.
 
     Returns a dict with:
       * ``action``: ``"insert"`` | ``"update"`` | ``"skip"``
@@ -282,10 +286,11 @@ def merge_value_observation(
 
     # ── Case 1: Brand-new (cik, concept_id, period) slot ────────────────────
     if not existing_doc:
-        if only_if_revised:
+        fills = fill_missing and is_comparative
+        if only_if_revised and not fills:
             return {"action": "skip", "is_revised": False, "value_changed": False}
         as_reported = _snapshot_from_rev(obs) if role == "original_primary" else None
-        is_revised = role == "comparative_revision"
+        is_revised = role == "comparative_revision" and not fills
         revised_info = (
             {
                 "previous_value": None,

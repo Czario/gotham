@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 
 from gotham.domain.concepts.aliases import INCOME_STATEMENT_MARKERS
 from gotham.domain.periods.fiscal import is_annual_form
+from gotham.domain.statements.components import note_parent
 from gotham.infrastructure.observability.error_handling import (
     format_filing_log_message,
 )
@@ -513,6 +514,7 @@ class StatementMixin(ScraperMixinBase):
                         ),
                         "parent_concept": getattr(item, "parent_concept", None),
                         "sec_parent_concept": getattr(item, "sec_parent_concept", None),
+                        "note_parent": note_parent(getattr(item, "calculations", None)),
                         "reading_order": getattr(item, "reading_order", None),
                         "calculation_weight": getattr(item, "calculation_weight", None),
                         "balance_type": getattr(item, "balance_type", None),
@@ -555,6 +557,7 @@ class StatementMixin(ScraperMixinBase):
                     "preferred_label_role": getattr(item, "preferred_label_role", None),
                     "parent_concept": getattr(item, "parent_concept", None),
                     "sec_parent_concept": getattr(item, "sec_parent_concept", None),
+                    "note_parent": note_parent(getattr(item, "calculations", None)),
                     "reading_order": getattr(item, "reading_order", None),
                     "calculation_weight": getattr(item, "calculation_weight", None),
                     "balance_type": getattr(item, "balance_type", None),

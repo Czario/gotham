@@ -19,7 +19,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from gotham.domain.concepts.row_identity import WRAPPER_AXES, normalize_axis
+from gotham.domain.concepts.row_identity import (
+    WRAPPER_AXES,
+    member_owner,
+    normalize_axis,
+)
 
 __all__ = [
     "DISCLOSURE_AXES",
@@ -87,10 +91,10 @@ def same_member(a: Any, b: Any) -> bool:
 
     Same namespace (or one without), and the same stem. ``us-gaap:GovernmentMember``
     and ``x:GovernmentMember`` stay apart: a different owner is a different member.
+    Two prefixes of the filer's own are one owner: the filer was renamed (D-217).
     """
-    pa, _, _ = str(a or "").rpartition(":")
-    pb, _, _ = str(b or "").rpartition(":")
-    if pa and pb and pa.lower() != pb.lower():
+    pa, pb = member_owner(a), member_owner(b)
+    if pa and pb and pa != pb:
         return False
     sa, sb = member_stem(a), member_stem(b)
     return bool(sa) and sa == sb

@@ -4,6 +4,27 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-15: Income breakdowns and comparatives (D-215 to D-222)
+
+Branch `fix/income-breakdowns-and-comparatives`, not committed. General rules,
+found on META: income lines take their parts from the notes (D-215), later
+filings fill empty prior periods (D-216), rows split by a change of the filer's
+prefix join (D-217), one sign convention per income line (D-218), a comparative
+year-to-date cash flow figure keeps the stored sign and a balance is never
+subtracted (D-219), a proven part sits under its line (D-220), a narrower slice
+that only repeats a wider one is merged (D-221), and a breakdown row gets Q4 by
+the same code as a line (D-222).
+
+Gate: format, lint, imports, types, 3198 hermetic tests, integration, e2e and
+security pass. `make check` stops at the per-file coverage floor: 15 files are
+below it, and the same 15 (and one more) are below it on the commit before.
+
+META after a reload and `--cal-q4 --upsert`: the five income statement issues
+are fixed; cash cells far from their own filing 306 -> 45 (restatements and a
+few unread cases); 331 Q4 breakdown cells added, none changed.
+
+Next: coverage floors; see `known-bugs.md` KB-30 to KB-33.
+
 ## 2026-12-07: Architecture finish (owner: "first do it, split properly"), done
 
 Goal: every `.importlinter` ignore list empty (Stage 7 standard), and split

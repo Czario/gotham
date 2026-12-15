@@ -17,7 +17,7 @@ from typing import Optional, Sequence, Union
 
 Number = Union[int, float]
 
-__all__ = ["q4_from_annual", "quarter_from_ytd"]
+__all__ = ["q4_from_annual", "quarter_from_ytd", "ytd_in_stored_sign"]
 
 
 def quarter_from_ytd(
@@ -48,6 +48,20 @@ def quarter_from_ytd(
         total = None
     result = ytd if total is None else ytd - total
     return round(result, ndigits) if ndigits is not None else result
+
+
+def ytd_in_stored_sign(
+    ytd: Number, prior_quarters: Sequence[Number], quarter: Number
+) -> Number:
+    """*ytd* with the sign its stored quarters use (D-219).
+
+    A later filing repeats a year-to-date figure, and may give a payment as a plain
+    amount where the stored quarters hold it as printed, in brackets. Subtracting
+    one from the other would add them. *quarter* is the stored figure of the quarter
+    the year-to-date ends in: the sign that lands nearer to the stored total is used.
+    """
+    total = sum(prior_quarters) + quarter
+    return -ytd if abs(-ytd - total) < abs(ytd - total) else ytd
 
 
 def q4_from_annual(

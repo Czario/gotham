@@ -287,6 +287,10 @@ def extract_comparative_period_slices(
                     if cf.get("decimals") is not None
                     else item.get("decimals"),
                     "unit": cf.get("unit") or item.get("unit"),
+                    "period_type": cf.get("period_type"),
+                    # the line's label says whether it is shown negated (D-170)
+                    "preferred_label_role": cf.get("preferred_label_role")
+                    or item.get("preferred_label_role"),
                     "calculated": is_calc,
                     "source": "comparative_xbrl",
                 }

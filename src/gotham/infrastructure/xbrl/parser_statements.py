@@ -21,7 +21,12 @@ logger = logging.getLogger(__name__)
 from arelle import XbrlConst
 
 
-from gotham.domain.statements.components import decompose
+from gotham.domain.statements.components import (
+    decompose,
+    is_income_result,
+    is_reconciliation_concept,
+    latest_reported_period,
+)
 from gotham.infrastructure.xbrl.parser_models import (
     ExtractorMixinBase,
     DimensionalContext,
@@ -537,8 +542,12 @@ class StatementMixin(ExtractorMixinBase):
             if root_item:
                 hierarchy.append(root_item)
 
-        if self.current_statement_type == "balance_sheet":
-            self._attach_note_components(modelXbrl, hierarchy)
+        if self.current_statement_type in ("balance_sheet", "income_statement"):
+            self._attach_note_components(
+                modelXbrl,
+                hierarchy,
+                duration=self.current_statement_type == "income_statement",
+            )
 
         return hierarchy
 
@@ -550,13 +559,20 @@ class StatementMixin(ExtractorMixinBase):
                 return True
         return False
 
-    def _attach_note_components(self, modelXbrl, hierarchy) -> None:
-        """Add the note lines that make up a balance sheet line (D-204).
+    def _attach_note_components(
+        self, modelXbrl, hierarchy, duration: bool = False
+    ) -> None:
+        """Add the note lines that make up a statement line (D-204, D-215).
 
         In the note's table the statement line sits beside its parts (PP&E net next
         to gross cost and accumulated depreciation). The parts are the sibling lines
         whose values add up to the statement line at the same date; they become
         children of that line, with their own dimensional members.
+
+        ``duration`` is the income statement: tax by current and deferred, pretax
+        income by country, other income by kind. There the parts may sit in
+        sub-groups beside the total ("Current:", "Deferred:"), tax rate
+        reconciliations are left out, and the sum must hold in two periods.
         """
         face: Dict[str, Any] = {}
 
@@ -579,17 +595,38 @@ class StatementMixin(ExtractorMixinBase):
                     and not fact.context.qnameDims
                     and fact.isNumeric
                     and not fact.isNil
-                    and fact.context.isInstantPeriod
+                    and (
+                        fact.context.isStartEndPeriod
+                        if duration
+                        else fact.context.isInstantPeriod
+                    )
                 ):
                     by_concept.setdefault(str(fact.concept.qname), []).append(fact)
             except Exception:  # noqa: BLE001
                 continue
 
         def at_dates(qname: str) -> Dict[Any, float]:
+            # a total may be tagged again in the text, rounded: the most precise
+            # fact of a period is its value
             out: Dict[Any, float] = {}
+            precision: Dict[Any, float] = {}
             for fact in by_concept.get(qname, []):
                 try:
-                    out[fact.context.endDatetime] = float(fact.xValue)
+                    context = fact.context
+                    key = (
+                        (context.endDatetime, context.startDatetime)
+                        if duration
+                        else context.endDatetime
+                    )
+                    value = float(fact.xValue)
+                    decimals = str(getattr(fact, "decimals", None) or "")
+                    digits = (
+                        float("inf")
+                        if decimals.upper() == "INF"
+                        else float(decimals or "-inf")
+                    )
+                    if key not in out or digits > precision[key]:
+                        out[key], precision[key] = value, digits
                 except (TypeError, ValueError):
                     continue
             return out
@@ -608,9 +645,30 @@ class StatementMixin(ExtractorMixinBase):
             return (
                 node is not None
                 and not getattr(node, "isAbstract", False)
-                and getattr(node, "periodType", None) == "instant"
+                and getattr(node, "periodType", None)
+                == ("duration" if duration else "instant")
                 and getattr(node, "isMonetary", False)
             )
+
+        def members(group, rel_set) -> list:
+            """The lines of a note group; on the income statement with the lines
+            of its sub-groups."""
+            out, seen = [], set()
+
+            def walk(node) -> None:
+                if node in seen:
+                    return
+                seen.add(node)
+                for rel in rel_set.fromModelObject(node):
+                    child = rel.toModelObject
+                    if concrete(child):
+                        if child not in out:
+                            out.append(child)
+                    elif duration and getattr(child, "isAbstract", False):
+                        walk(child)
+
+            walk(group)
+            return out
 
         def attach(parent, found, rel_set) -> None:
             for name, sign, subs in found:
@@ -642,31 +700,60 @@ class StatementMixin(ExtractorMixinBase):
             rel_set = modelXbrl.relationshipSet(XbrlConst.parentChild, role)
             if not rel_set:
                 continue
-            # every group in the note that lists a balance sheet line: the line's
+            # every group in the note that lists a statement line: the line's
             # siblings are the candidates for its parts
-            for group in {
-                rel.fromModelObject
-                for rel in rel_set.modelRelationships
-                if rel.fromModelObject is not None
-                and rel.toModelObject is not None
-                and str(rel.toModelObject.qname) in face
-            }:
-                kids = [
-                    r.toModelObject
-                    for r in rel_set.fromModelObject(group)
-                    if concrete(r.toModelObject)
-                ]
+            groups = list(
+                dict.fromkeys(
+                    rel.fromModelObject
+                    for rel in rel_set.modelRelationships
+                    if rel.fromModelObject is not None
+                    and rel.toModelObject is not None
+                    and str(rel.toModelObject.qname) in face
+                )
+            )
+            if duration:
+                # a total listed inside one of its own sub-groups ("Foreign:") has
+                # its parts in the groups around it: the nearest group first
+                for group in groups:
+                    for rel in rel_set.toModelObject(group):
+                        if rel.fromModelObject not in groups:
+                            groups.append(rel.fromModelObject)
+            for group in groups:
+                kids = members(group, rel_set)
                 nodes = {str(k.qname): k for k in kids}
                 for line in [k for k in kids if str(k.qname) in face]:
                     if str(line.qname) not in face or face[str(line.qname)].children:
+                        continue
+                    if duration and is_income_result(str(line.qname)):
                         continue
                     dated = at_dates(str(line.qname))
                     pool = {
                         name: at_dates(name)
                         for name in nodes
-                        if name not in taken and name != str(line.qname)
+                        if name not in taken
+                        and name != str(line.qname)
+                        and not (duration and is_reconciliation_concept(name))
                     }
-                    found = decompose(dated, pool) if dated and len(pool) >= 2 else []
+                    if duration and dated:
+                        dated = latest_reported_period(dated, pool)
+                    found = (
+                        decompose(
+                            dated,
+                            pool,
+                            min_dates=2 if duration else 1,
+                            balances=(
+                                {
+                                    n: getattr(k, "balance", None)
+                                    for n, k in nodes.items()
+                                }
+                                if duration
+                                else None
+                            ),
+                            side=getattr(line, "balance", None),
+                        )
+                        if dated and len(pool) >= 2
+                        else []
+                    )
                     if not found:
                         logger.debug(
                             "note parts of %s in %s do not add up; skipped",

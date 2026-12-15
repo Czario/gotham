@@ -3582,3 +3582,41 @@ environment drops them once by hand.
 - After the exact lookup, `find_dimensional_existing` now takes the single stored row of the same parent, member (or alias) and slice whose header is missing where the incoming one is present, or present where the incoming one is missing. A missing header is missing information, not another grouping.
 - Two such rows (the member is stored under two headers) stay apart: nothing is guessed. Two different headers never match each other, and a different slice never matches.
 - Rows already split need a reload of the stock from the filings; nothing is merged by hand.
+
+## D-215 — Income statement lines take their parts from the notes
+- D-204 gave balance sheet lines their note parts. The income statement had none, so tax (current / deferred), pretax income (US / foreign) and other income lost their breakdown in every year the filer showed it only in a note.
+- The same rule now runs on the income statement, for every company: the note lines beside a statement line become its children when their values add up to it. Differences from the balance sheet: the sum must hold in two periods; parts may sit in sub-groups of the note ("Current:"), or around a total that sits inside one; of a figure tagged twice, the most precise wins; tax rate reconciliations are never parts; result lines (gross profit, operating income, net income) are never split.
+- The XBRL balance (debit or credit) fixes the sign of each part. Without it an equation can be read backwards (federal tax = total tax - state tax), which a trial over 154 filings of many companies showed.
+- The cross-statement check compares `NetIncomeLoss` by exact name. It matched by substring, so `NetIncomeLossAvailableToCommonStockholdersBasic` stood in for net income and correct filings were blocked.
+
+## D-216 — A later filing fills a prior period that has no value
+- Comparative columns only revised stored values. They now also fill an empty cell of a line or breakdown that already has a row, in a period that is already loaded. No row and no period is created this way.
+- A filled value is the first figure known for the period: it is not marked revised, and it names the filing it came from.
+- Nothing is filled when the period already holds the same figure on a row with the same label and parent (the filer re-tagged the line). `--fill-revised` still writes revisions only.
+
+## D-217 — The filer's own prefix is not part of a member's identity
+- A company that changes its name or ticker changes the prefix of every member it defined (`fb:` to `meta:`), and each breakdown became two rows. Within one company every prefix that is not a published taxonomy (`STANDARD_PREFIXES`) now counts as the filer. `us-gaap:X` and the filer's `X` stay different members.
+- The load looks a slice up this way after the exact lookup, on any number of axes. The company stage joins rows already split, also when one lacks its grouping header (D-214), without needing a shared period. Rows stay apart when a shared period holds different numbers or when they sit under two different headers.
+
+## D-218 — One sign convention per income statement line
+- Values keep the sign their filing prints (D-170). One company prints the same line both ways over the years ("(Provision for) benefit from" and "Provision for"), so one column was minus and the next plus.
+- The gate now records on every verified value whether it is printed `reversed`, the opposite of its XBRL sign. After a company's filings are loaded, the `align_sign_conventions` step gives each income line the convention of its newest value, over the annual and quarterly rows together, and calculates the affected Q4 again. A changed value carries `aligned: true` in its evidence.
+- Not changed: values that do not say how they were printed (loaded before this), calculated values, values read from another XBRL tag, and every other statement. A real benefit in a year of charges stays negative.
+- Loading a filing again compares with the printed sign, so the step can run any number of times.
+
+## D-219 — A comparative year-to-date figure becomes a quarter in the stored sign
+- Quarters are stored with the sign the filing prints; a comparative year-to-date figure arrived with its XBRL sign. For a payment shown in brackets the subtraction then added: `29.5 - (-12.9)`. META's capital spending of Q3 2025 was stored as -103.7B instead of -18.8B, and Q4, the year less its quarters, followed.
+- The figure now takes the sign that lands nearer to the stored total of its quarters, and a comparative value carries its line's negated label like any other value (D-170).
+- A balance on a date (closing cash) is recognised by its XBRL period type also when the page has no inline tags. It is never subtracted.
+- A three-month cash flow column that fills a gap (D-216) counts as a quarter already.
+- A year whose stored value a comparative changes in any way, also back to the right one, gets its Q4 calculated again. Before, only a revision did.
+
+## D-220 — A proven part of a line is stored under that line
+- The hierarchy agent left US and foreign pretax income at the top level although their sum is pretax income (D-215). When the agent gives such a row no parent, the line it adds up to is its parent, for new rows and for rows already stored at the top level. A parent the agent or the stock names stands.
+
+## D-221 — A narrower slice that only repeats a wider one is merged into it
+- "Advertising" and "Advertising within Family of Apps" held the same number every year. The company stage drops the narrower row when it has the same member, its slice contains the wider one, and every period it holds is on the wider row with the same number, in two periods or more.
+
+## D-222 — A breakdown row has a Q4 by the rules of a line of the statement
+- Q4 was calculated for the lines of a statement only, so a row such as "Family of Apps" or "US & Canada" kept Q1-Q3 and the year but no Q4. The Q4 calculation (`application/xbrl_ingest/q4.py`) now runs once for the lines and once for the breakdown rows, with the same code: year less Q1-Q3 (D-207), the same evidence rule (D-134), share counts averaged, balance sheet Q4 = year, revised inputs make a revised Q4, a stored Q4 stays unless the run overwrites it, `--cal-q4` counts and replaces them like the others.
+- A breakdown row is told apart by its line item and slice instead of its tag, whatever the prefix of the filer (D-217). Rows are also matched by label under the same parent when they have the same axes (a renamed member), and quarters kept on another row of the same slice fill the quarters a row lacks. The kind of value is the one of its line item; a per-share breakdown is left out, as an EPS is found from net income and shares.

@@ -80,6 +80,54 @@ def normalize_member(member: Any) -> str:
     return text.lower()
 
 
+# Prefixes of published taxonomies. Every other prefix is the filer's own, whatever it
+# is called: a filer that changes its name or ticker changes the prefix of every member
+# it defined, and nothing else.
+STANDARD_PREFIXES: frozenset[str] = frozenset(
+    {
+        "country",
+        "currency",
+        "custom",
+        "cyd",
+        "dei",
+        "ecd",
+        "exch",
+        "ifrs",
+        "ifrs-full",
+        "invest",
+        "naics",
+        "sic",
+        "srt",
+        "stpr",
+        "system",
+        "us-gaap",
+    }
+)
+
+
+def member_owner(member: Any) -> str:
+    """Who defined a member: a standard prefix, ``own`` for the filer, ``""`` unknown."""
+    prefix, sep, _ = normalize_member(member).rpartition(":")
+    if not sep:
+        return ""
+    return prefix if prefix in STANDARD_PREFIXES else "own"
+
+
+def slice_key(signature: Any) -> str:
+    """A dimension signature with the filer's own prefix folded to ``own``.
+
+    Rows of **one company** with the same key are one slice even when the filer's
+    prefix changed between two filings (D-217). Stored signatures keep the prefix.
+    """
+    pairs = []
+    for pair in str(signature or "").split(SEPARATOR):
+        axis, sep, member = pair.partition("=")
+        if sep and member_owner(member) == "own":
+            member = "own:" + member.rsplit(":", 1)[-1]
+        pairs.append(f"{axis}{sep}{member}")
+    return SEPARATOR.join(pairs)
+
+
 def _iter_dimension_pairs(
     dimensions: Optional[Mapping[str, Any]],
     dimension_details: Optional[Mapping[str, Any]] = None,

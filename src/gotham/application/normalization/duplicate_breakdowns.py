@@ -13,10 +13,18 @@ from typing import Any
 from gotham.application.normalization.member_match import pick_same_member
 from gotham.application.normalization.runtime import runtime
 from gotham.domain.concepts.dimension_axes import real_axes
+from gotham.domain.concepts.row_identity import (
+    dimension_signature,
+    normalize_member,
+    slice_key,
+)
 from gotham.application.normalization.row_naming import apply_names, row_is_newer
 from gotham.domain.concepts.duplicate_breakdowns import (
     BreakdownRow,
+    SliceRow,
     duplicate_pairs,
+    narrower_duplicates,
+    same_slice_pairs,
     single_axis,
 )
 
@@ -64,6 +72,53 @@ def _meaning_check(concepts: Any, docs: dict, llm: Any) -> Any:
     return same_meaning
 
 
+def _merge_rows(
+    concepts: Any, values: Any, keep: Any, drop: Any, docs: dict, stats: dict
+) -> None:
+    """Move the dropped row's missing periods and names to the kept row; delete it."""
+    # decided before the values move: afterwards the dropped row holds none
+    drop_is_newer = row_is_newer(values, keep, drop)
+    have = {_period(v) for v in values.find({"concept_id": keep})}
+    for v in list(values.find({"concept_id": drop})):
+        if _period(v) not in have:
+            values.update_one({"_id": v["_id"]}, {"$set": {"concept_id": keep}})
+            stats["values_moved"] += 1
+    values.delete_many({"concept_id": drop})
+    changed = apply_names(concepts, keep, docs[keep], docs[drop], drop_is_newer)
+    docs[keep] = {**docs[keep], **changed}
+    concepts.delete_one({"_id": drop})
+    stats["rows_merged"] += 1
+
+
+def _merge_same_slices(
+    concepts: Any, values: Any, query: dict, stats: dict[str, int], pairs_of: Any
+) -> None:
+    """Join rows of one line item that ``pairs_of`` finds to be one (D-217, D-221)."""
+    docs = {d["_id"]: d for d in concepts.find(query)}
+    rows = [
+        SliceRow(
+            doc["_id"],
+            (doc.get("statement_type"), doc.get("concept_id")),
+            slice_key(
+                doc.get("dimension_signature")
+                or dimension_signature(
+                    doc.get("dimensions"), doc.get("dimension_details")
+                )
+            ),
+            doc.get("parent_header") or None,
+            {
+                _period(v): float(v["value"])
+                for v in values.find({"concept_id": doc["_id"]})
+                if isinstance(v.get("value"), (int, float))
+            },
+            normalize_member(doc.get("concept")),
+        )
+        for doc in sorted(docs.values(), key=lambda d: str(d["_id"]))
+    ]
+    for keep, drop in pairs_of(rows):
+        _merge_rows(concepts, values, keep, drop, docs, stats)
+
+
 def merge_duplicate_breakdowns(db: Any, cik: str, llm: Any = _UNSET) -> dict[str, int]:
     """Merge duplicate breakdown rows of one company; returns counts.
 
@@ -83,6 +138,8 @@ def merge_duplicate_breakdowns(db: Any, cik: str, llm: Any = _UNSET) -> dict[str
             "dimension_concept": True,
             "path": {"$nin": [None, "", "404", "555"]},
         }
+        _merge_same_slices(concepts, values, query, stats, same_slice_pairs)
+        _merge_same_slices(concepts, values, query, stats, narrower_duplicates)
         for doc in sorted(concepts.find(query), key=lambda d: str(d["_id"])):
             axis = single_axis(doc.get("dimensions"), real_axes)
             if axis is None:
@@ -105,17 +162,7 @@ def merge_duplicate_breakdowns(db: Any, cik: str, llm: Any = _UNSET) -> dict[str
                 )
             )
         for keep, drop in duplicate_pairs(rows, _meaning_check(concepts, docs, llm)):
-            # decided before the values move: afterwards the dropped row holds none
-            drop_is_newer = row_is_newer(values, keep, drop)
-            have = {_period(v) for v in values.find({"concept_id": keep})}
-            for v in list(values.find({"concept_id": drop})):
-                if _period(v) not in have:
-                    values.update_one({"_id": v["_id"]}, {"$set": {"concept_id": keep}})
-                    stats["values_moved"] += 1
-            values.delete_many({"concept_id": drop})
-            apply_names(concepts, keep, docs[keep], docs[drop], drop_is_newer)
-            concepts.delete_one({"_id": drop})
-            stats["rows_merged"] += 1
+            _merge_rows(concepts, values, keep, drop, docs, stats)
     if stats["rows_merged"]:
         logger.info(
             "merged %d duplicate breakdown row(s) for %s", stats["rows_merged"], cik

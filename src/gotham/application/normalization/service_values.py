@@ -18,6 +18,8 @@ from gotham.application.normalization.service_base import (
 from gotham.domain.earnings.deaccumulate import quarter_from_ytd
 from gotham.domain.periods.fiscal import cumulative_cashflow_quarter
 from gotham.domain.statements.derivation import NOT_REPORTED, derivation, evidence_of
+from gotham.domain.statements.sign_convention import as_printed, mark_for_value
+from gotham.domain.concepts.labels import clean_label
 from gotham.domain.concepts.row_identity import (
     is_polluted_path,
 )
@@ -41,6 +43,7 @@ class ValueWriteMixin(ServiceMixinBase):
         *,
         is_comparative: bool = False,
         only_if_revised: bool = False,
+        fill_missing: bool = False,
         target_form_override: Optional[str] = None,
     ) -> Optional[ObjectId]:
         """
@@ -104,6 +107,12 @@ class ValueWriteMixin(ServiceMixinBase):
 
         if existing_value:
             existing_value = self._hydrate_existing_filing_dates(existing_value)
+            existing_value = self._mark_stored_balance(value_repo, existing_value, item)
+            was_aligned = False
+            if not is_comparative:  # D-218: compare printed with printed
+                printed_value = as_printed(existing_value)
+                was_aligned = printed_value != existing_value
+                existing_value = printed_value
             existing_val = existing_value.get("value")
 
             # Upgrade 2: If an incoming verified value differs from a legacy unverified
@@ -243,12 +252,20 @@ class ValueWriteMixin(ServiceMixinBase):
                 update_fields["filing_date"] = eff_fd
             if statement.statement_type:
                 update_fields["statement_type"] = statement.statement_type
+            if was_aligned:
+                for mark in ("sec_html_sign", "sec_verification"):
+                    if existing_value.get(mark):
+                        update_fields[mark] = existing_value[mark]
             if win_is_incoming:
                 if item.get("sec_html_sign"):
-                    update_fields["sec_html_sign"] = item["sec_html_sign"]
+                    update_fields["sec_html_sign"] = mark_for_value(
+                        item["sec_html_sign"], value, canonical_val
+                    )
                     update_fields["sec_verification"] = None
                 elif item.get("sec_verification"):
-                    update_fields["sec_verification"] = item["sec_verification"]
+                    update_fields["sec_verification"] = mark_for_value(
+                        item["sec_verification"], value, canonical_val
+                    )
                 if item.get("source"):
                     update_fields["source"] = item.get("source")
                 if item.get("fact_id"):
@@ -274,6 +291,8 @@ class ValueWriteMixin(ServiceMixinBase):
                 {"_id": existing_value["_id"]},
                 update_op,
             )
+            if is_comparative and val_differs:
+                self._note_changed_year(clean_reporting_period)
             if merged["is_revised"] and merged["value_changed"]:
                 if not hasattr(self, "last_revisions") or self.last_revisions is None:
                     self.last_revisions = []
@@ -320,6 +339,15 @@ class ValueWriteMixin(ServiceMixinBase):
             if item.get("decimals") is not None
             else metadata_from_dimensional_facts.get("decimals")
         )
+        if fill_missing and self._stored_under_another_row(
+            value_repo,
+            self._get_concept_repo_by_form_type(effective_repo_form),
+            concept_id,
+            statement,
+            clean_reporting_period,
+            value,
+        ):
+            return None
         merged_new = merge_value_observation(
             None,
             value=value,
@@ -331,6 +359,7 @@ class ValueWriteMixin(ServiceMixinBase):
             source=item.get("source"),
             is_comparative=is_comparative,
             only_if_revised=only_if_revised,
+            fill_missing=fill_missing,
         )
         if merged_new["action"] == "skip":
             return None
@@ -413,6 +442,83 @@ class ValueWriteMixin(ServiceMixinBase):
 
         return insert_result.inserted_id
 
+    @staticmethod
+    def _mark_stored_balance(value_repo: Any, stored: dict, item: dict) -> dict:
+        """Say on a stored value that it is a balance on a date when the filing does.
+
+        A value loaded before D-219 may lack the mark and carry the record of a
+        subtraction that never applied to it. An equal figure is not written again, so
+        without this the quarterly step would subtract from it on every load.
+        """
+        incoming = item.get("sec_html_sign") or item.get("sec_verification") or {}
+        if not incoming.get("instant"):
+            return stored
+        name = "sec_html_sign" if stored.get("sec_html_sign") else "sec_verification"
+        mark = stored.get(name)
+        subtracted = (stored.get("derived") or {}).get("method") == "quarter_from_ytd"
+        if not mark or (mark.get("instant") and not subtracted):
+            return stored
+        mark = {**mark, "instant": True}
+        update: Dict[str, Any] = {"$set": {name: mark}}
+        if subtracted:
+            update["$unset"] = {"derived": ""}
+        value_repo.collection.update_one({"_id": stored["_id"]}, update)
+        fresh = {**stored, name: mark}
+        if subtracted:
+            fresh.pop("derived", None)
+        return fresh
+
+    def _note_changed_year(self, reporting_period: Dict[str, Any]) -> None:
+        """A prior year whose Q4 has to be calculated again (D-219)."""
+        year = reporting_period.get("fiscal_year")
+        if isinstance(year, int):
+            years = getattr(self, "last_changed_years", None)
+            self.last_changed_years = (years or set()) | {year}
+
+    @staticmethod
+    def _stored_under_another_row(
+        value_repo: Any,
+        concept_repo: Any,
+        concept_id: ObjectId,
+        statement: Any,
+        reporting_period: Dict[str, Any],
+        value: float,
+    ) -> bool:
+        """True when the period already holds this figure on a row with the same label
+        and parent: the filer re-tagged the line, and filling the new tag's row would
+        show the figure twice (D-216)."""
+        query: Dict[str, Any] = {
+            "cik": statement.company_cik,
+            "statement_type": statement.statement_type,
+            "reporting_period.fiscal_year": reporting_period.get("fiscal_year"),
+            "value": value,
+        }
+        if reporting_period.get("quarter") is not None:
+            query["reporting_period.quarter"] = reporting_period["quarter"]
+        try:
+            others = [
+                doc.get("concept_id")
+                for doc in value_repo.collection.find(query, {"concept_id": 1})
+                if doc.get("concept_id") != concept_id
+            ]
+            own = concept_repo.collection.find_one({"_id": concept_id}) or {}
+            rows = (
+                list(concept_repo.collection.find({"_id": {"$in": others}}))
+                if others
+                else []
+            )
+        except (AttributeError, TypeError):  # a store that cannot list rows
+            return False
+
+        def line(doc: Dict[str, Any]) -> tuple:
+            return (
+                bool(doc.get("dimension_concept")),
+                (clean_label(doc.get("label")) or "").lower(),
+                str(doc.get("concept_id") or doc.get("parent_concept") or ""),
+            )
+
+        return bool(own.get("label")) and any(line(r) == line(own) for r in rows)
+
     def _create_dimensional_value_record(
         self,
         dimensional_concept_id: ObjectId,
@@ -423,6 +529,7 @@ class ValueWriteMixin(ServiceMixinBase):
         *,
         is_comparative: bool = False,
         only_if_revised: bool = False,
+        fill_missing: bool = False,
         target_form_override: Optional[str] = None,
     ) -> None:
         """
@@ -656,6 +763,8 @@ class ValueWriteMixin(ServiceMixinBase):
             }
 
             value_repo.collection.update_one({"_id": existing_value["_id"]}, update_op)
+            if is_comparative and val_differs:
+                self._note_changed_year(clean_reporting_period)
             if merged["is_revised"] and merged["value_changed"]:
                 if not hasattr(self, "last_revisions") or self.last_revisions is None:
                     self.last_revisions = []
@@ -693,6 +802,15 @@ class ValueWriteMixin(ServiceMixinBase):
                 )
             return
 
+        if fill_missing and self._stored_under_another_row(
+            value_repo,
+            concept_repo,
+            dimensional_concept_id,
+            statement,
+            clean_reporting_period,
+            float(new_val),
+        ):
+            return
         merged_new = merge_value_observation(
             None,
             value=float(new_val),
@@ -704,6 +822,7 @@ class ValueWriteMixin(ServiceMixinBase):
             source=dimension_data.get("source"),
             is_comparative=is_comparative,
             only_if_revised=only_if_revised,
+            fill_missing=fill_missing,
         )
         if merged_new["action"] == "skip":
             return

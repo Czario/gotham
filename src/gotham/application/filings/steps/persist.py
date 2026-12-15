@@ -103,6 +103,7 @@ def _persist_unlocked(
     skipped_statements: list[Any] = []
     write_errors: list[dict] = []
     revisions_recorded: list[dict] = []
+    changed_years: set[int] = set()
 
     keep_unverified = bool(getattr(settings(), "SAVE_UNVERIFIED_VALUES", False))
     try:
@@ -391,6 +392,9 @@ def _persist_unlocked(
                 write_errors.append({"statement_type": statement_type, **defect})
             for r_item in getattr(norm_service, "last_revisions", None) or []:
                 revisions_recorded.append(r_item)
+            changed = getattr(norm_service, "last_changed_years", None)
+            if isinstance(changed, (set, frozenset)):
+                changed_years |= changed
         except Exception as exc:  # noqa: BLE001 — a write defect must not block the filing
             logger.error(
                 "persist: %s write raised; continuing with the other statements: %s",
@@ -498,6 +502,7 @@ def _persist_unlocked(
         report_call(
             f"  [revision]  ↻ {len(revisions_recorded)} revised value(s) recorded"
         )
+    if revisions_recorded or changed_years:
         try:
             target_db = getattr(
                 getattr(norm_service, "db_connection", None), "target_db", None
@@ -513,6 +518,7 @@ def _persist_unlocked(
                         for r in revisions_recorded
                         if isinstance(r.get("fiscal_year"), int)
                     }
+                    | changed_years
                 )
                 for r_fy in revised_fys:
                     auto_calculate_q4_for_fiscal_year(

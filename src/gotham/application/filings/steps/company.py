@@ -176,3 +176,28 @@ def make_merge_breakdowns_node(target_db: Any) -> Callable[[dict], dict]:
         }
 
     return merge_duplicate_breakdowns_node
+
+
+def make_align_signs_node(target_db: Any) -> Callable[[dict], dict]:
+    """Build the ``align_sign_conventions`` node (D-218)."""
+
+    def align_sign_conventions_node(state: dict) -> dict:
+        cik = state.get("cik")
+        if target_db is None or not cik:
+            return {**state, "status": _next_status(state, "signs_aligned")}
+        try:
+            from gotham.application.normalization.sign_alignment import (
+                align_sign_conventions,
+            )
+
+            stats = align_sign_conventions(target_db, str(cik))
+        except Exception as exc:  # noqa: BLE001 - cleanup, never fatal
+            logger.warning("align_sign_conventions failed for %s: %s", cik, exc)
+            stats = {"error": str(exc)}
+        return {
+            **state,
+            "sign_alignment": stats,
+            "status": _next_status(state, "signs_aligned"),
+        }
+
+    return align_sign_conventions_node

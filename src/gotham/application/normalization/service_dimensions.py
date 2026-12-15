@@ -32,6 +32,7 @@ from gotham.domain.concepts.labels import clean_label
 from gotham.domain.concepts.primary_name import period_end
 from gotham.domain.concepts.row_identity import (
     dimension_signature as _dim_sig,
+    slice_key,
 )
 from gotham.domain.concepts.row_identity import (
     is_polluted_path,
@@ -256,7 +257,7 @@ class DimensionalMixin(ServiceMixinBase):
                 doc = None
             cache[row_id] = (doc or {}).get("dimension_signature")
         have = cache[row_id]
-        return not have or not want or have == want
+        return not have or not want or slice_key(have) == slice_key(want)
 
     @staticmethod
     def _find_same_meaning_member(

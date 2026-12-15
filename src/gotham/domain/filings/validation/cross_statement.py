@@ -10,6 +10,11 @@ from typing import Any
 
 from .findings import HIGH, Finding
 
+# The bottom line both statements show. Matched by its whole local name: "net income
+# available to common stockholders" (NetIncomeLossAvailableToCommonStockholdersBasic)
+# is another line and differs from it by the earnings of participating securities.
+_NET_INCOME = "NetIncomeLoss"
+
 
 def check_cross_statement_consistency(bundles: list[Any]) -> list[Finding]:
     """Check consistency of shared concepts across different statements."""
@@ -30,7 +35,8 @@ def check_cross_statement_consistency(bundles: list[Any]) -> list[Finding]:
             val = item.get("value")
             period = item.get("period") or ""
 
-            if "NetIncomeLoss" in concept and isinstance(val, (int, float)):
+            local_name = str(concept).rsplit(":", 1)[-1]
+            if local_name == _NET_INCOME and isinstance(val, (int, float)):
                 if is_income:
                     income_net_income[period] = float(val)
                 elif is_cf:

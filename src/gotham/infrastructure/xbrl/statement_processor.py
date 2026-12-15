@@ -724,6 +724,15 @@ class EnhancedFinancialStatementProcessor:
                         ("NetCashProvidedByUsedIn", "CashFlowsFromUsedIn")
                     ):
                         d["parent_concept"] = calc_p
+                elif "income" in st_lower and any(
+                    isinstance(sp, dict)
+                    and sp.get("source") == "note_components"
+                    and sp.get("concept") == calc_p
+                    for sp in sum_parents
+                ):
+                    # a note line that is part of this line, whatever its sign (D-215)
+                    d["parent_concept"] = calc_p
+                    d["note_parent"] = calc_p
                 elif "income" in st_lower:
                     # On Income Statements, only pure additive section rollups (all children weight == +1.0
                     # under the same non-root section) are parent-child; waterfall subtractions (weight == -1.0) are roots.

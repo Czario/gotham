@@ -76,6 +76,24 @@ def test_cross_statement_consistency_matching():
     assert findings == []
 
 
+def test_income_available_to_common_is_not_net_income():
+    """Earnings per share use another figure; it must not stand in for net income."""
+    period = "2024-01-01 to 2024-12-31"
+
+    def item(concept, value):
+        return {"concept": concept, "value": value, "period": period}
+
+    income = _make_bundle(
+        "income",
+        [
+            item("us-gaap:NetIncomeLoss", 50000),
+            item("us-gaap:NetIncomeLossAvailableToCommonStockholdersBasic", 49000),
+        ],
+    )
+    cash = _make_bundle("cash_flow", [item("us-gaap:NetIncomeLoss", 50000)])
+    assert check_cross_statement_consistency([income, cash]) == []
+
+
 def test_cross_statement_consistency_mismatch():
     inc_bundle = _make_bundle(
         "income",

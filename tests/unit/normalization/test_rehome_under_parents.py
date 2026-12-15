@@ -52,3 +52,26 @@ def test_rows_already_under_their_parent_are_left_alone():
     before = _paths(repo)
     PersistMixin._rehome_under_parents(repo, CIK, "balancesheet", items, ids)
     assert _paths(repo) == before
+
+
+def test_a_part_stored_at_the_top_level_moves_under_its_line():
+    """D-220: the agent had left a proven part of a line among the roots."""
+    col = mongomock.MongoClient().db.concepts
+    base = {"cik": CIK, "statement_type": "income", "dimension_concept": False}
+    col.insert_one({**base, "concept": NET, "path": "006"})
+    part = col.insert_one({**base, "concept": GROSS, "path": "101"}).inserted_id
+    items = [{"concept": GROSS, "parent_concept": NET, "path": "101"}]
+    PersistMixin._rehome_under_parents(
+        SimpleNamespace(collection=col), CIK, "income", items, [part]
+    )
+    assert col.find_one({"_id": part})["path"] == "006.001"
+
+
+def test_only_a_part_without_a_parent_takes_the_proven_one():
+    items = [
+        {"concept": GROSS, "note_parent": NET, "parent_concept": None},
+        {"concept": ACCUM, "note_parent": NET, "parent_concept": HEADER},
+        {"concept": HEADER},
+    ]
+    PersistMixin._apply_note_parents(items)
+    assert [i.get("parent_concept") for i in items] == [NET, HEADER, None]

@@ -18,6 +18,7 @@ from gotham.domain.concepts.row_identity import (
     POLLUTED_PATH_RX,
     POLLUTED_PATH_SEGMENTS,
     is_polluted_path,
+    slice_key,
 )
 from gotham.domain.statements.models import (
     ConceptDocument,
@@ -430,6 +431,44 @@ class ConceptRepository:
                 same_slice = []
             if len(same_slice) == 1 and not is_polluted_path(same_slice[0].get("path")):
                 return same_slice[0]
+
+        # D-217: the same slice written when the filer used another prefix of its own
+        # (``old:StoresMember``, after a change of name ``new:StoresMember``), on any
+        # number of axes. Scoped like the exact lookup, then like D-214.
+        if dimension_signature and parent_concept_id:
+            own_key = slice_key(dimension_signature)
+            prefix_query: Dict[str, Any] = {
+                "cik": company_cik,
+                "statement_type": statement_type,
+                "dimension_concept": True,
+                "concept_id": parent_concept_id,
+                "path": {"$not": _POLLUTED_PATH_RX},
+            }
+            try:
+                renamed = [
+                    doc
+                    for doc in self.collection.find(prefix_query)
+                    if doc.get("dimension_signature") != dimension_signature
+                    and slice_key(doc.get("dimension_signature")) == own_key
+                    and str(doc.get("dimension_signature"))
+                    not in set(reserved_signatures or ())
+                    and not is_polluted_path(doc.get("path"))
+                ]
+            except (AttributeError, TypeError):  # a store that cannot list rows
+                renamed = []
+            under_header = [
+                doc
+                for doc in renamed
+                if (doc.get("parent_header") or None) == (parent_header or None)
+            ]
+            headerless = [
+                doc
+                for doc in renamed
+                if bool(doc.get("parent_header")) != bool(parent_header)
+            ]
+            for found in (under_header, headerless):
+                if len(found) == 1:
+                    return found[0]
 
         # D-212: the same member under the same parent, tagged on another axis
         # (a filer moves "Government" from the segment axis to a customer-type

@@ -404,6 +404,11 @@ def test_company_graph_runs_every_step_whatever_the_status(monkeypatch):
         lambda *a, **k: rec.node("merge_duplicate_breakdowns"),
     )
     monkeypatch.setattr(
+        cp,
+        "make_align_signs_node",
+        lambda *a, **k: rec.node("align_sign_conventions"),
+    )
+    monkeypatch.setattr(
         cp, "make_stock_audit_node", lambda *a, **k: rec.node("stock_audit")
     )
     out = cp.build_company_graph(quarterly_service=object()).invoke({"cik": "1"})
@@ -411,6 +416,7 @@ def test_company_graph_runs_every_step_whatever_the_status(monkeypatch):
         "quarterly_deaccumulation",
         "companyfacts_reconciliation",
         "merge_duplicate_breakdowns",
+        "align_sign_conventions",
         "stock_audit",
     ]
     assert out == {"status": "x"}

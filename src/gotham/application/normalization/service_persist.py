@@ -21,6 +21,7 @@ from gotham.application.xbrl_ingest.cash_flow_lines import add_cash_flow_lines
 from gotham.application.sec_sources import sec_sources
 from gotham.domain.concepts.labels import clean_label, shared_labels
 from gotham.domain.concepts.row_identity import is_polluted_path
+from gotham.domain.earnings.deaccumulate import quarter_from_ytd, ytd_in_stored_sign
 from gotham.domain.statements.models import (
     StatementBundle,
 )
@@ -107,6 +108,7 @@ class PersistMixin(ServiceMixinBase):
         # caller can surface them without the statement being lost.
         self.last_write_failures: list[dict] = []
         self.last_revisions: list[dict] = []
+        self.last_changed_years: set[int] = set()
 
         # D-171: only rows with a value are written; a grouping header is
         # the one row that may be written without one.
@@ -239,6 +241,7 @@ class PersistMixin(ServiceMixinBase):
         # may be created after its child).  Without this a moved/duplicated
         # parent silently orphans its subtree, because the tree would then be
         # reconstructable only by string-prefix on ``path``.
+        self._apply_note_parents(promoted_concepts)
         path_by_concept = {
             item["concept"]: item.get("path")
             for item in promoted_concepts
@@ -486,6 +489,14 @@ class PersistMixin(ServiceMixinBase):
         return True
 
     @staticmethod
+    def _apply_note_parents(items: list) -> None:
+        """A proven part of a line that the hierarchy left at the top level belongs to
+        that line; a parent the hierarchy named stands (D-220)."""
+        for item in items:
+            if item.get("note_parent") and not item.get("parent_concept"):
+                item["parent_concept"] = item["note_parent"]
+
+    @staticmethod
     def _rehome_under_parents(
         concept_repo: Any,
         cik: str,
@@ -659,9 +670,24 @@ class PersistMixin(ServiceMixinBase):
                     }
                     if not all(pq in by_q for pq in prior_qs):
                         continue
-                    standalone_val = round(
-                        float(c_item["value"]) - sum(by_q[pq] for pq in prior_qs), 6
+                    marks = c_item.get("sec_verification") or {}
+                    if marks.get("instant"):
+                        continue  # a balance is not a sum of quarters
+                    ytd = float(c_item["value"])
+                    priors = [by_q[pq] for pq in prior_qs]
+                    target = value_repo.collection.find_one(
+                        {
+                            "cik": statement.company_cik,
+                            "concept_id": cid,
+                            "reporting_period.fiscal_year": comp_fy,
+                            "reporting_period.quarter": comp_q,
+                            "dimension_value": {"$ne": True},
+                        }
                     )
+                    own = (target or {}).get("as_reported") or target or {}
+                    if isinstance(own.get("value"), (int, float)):
+                        ytd = ytd_in_stored_sign(ytd, priors, float(own["value"]))
+                    standalone_val = quarter_from_ytd(ytd, priors, ndigits=6)
                     self._create_value_record(
                         concept_id=cid,
                         statement=comp_stmt,
@@ -688,9 +714,21 @@ class PersistMixin(ServiceMixinBase):
                     filing=filing,
                     item=c_item,
                     value=float(c_item["value"]),
-                    is_calculated=bool(c_item.get("calculated", False)),
+                    # a three-month cash flow column is a quarter already: it must
+                    # not be read as year to date and subtracted from (D-219)
+                    is_calculated=bool(c_item.get("calculated", False))
+                    or (
+                        p_kind == "quarterly"
+                        and statement.statement_type == "cashflow"
+                        and not (
+                            c_item.get("sec_html_sign")
+                            or c_item.get("sec_verification")
+                            or {}
+                        ).get("instant")
+                    ),
                     is_comparative=True,
                     only_if_revised=True,
+                    fill_missing=not only_if_revised,
                     target_form_override=target_ft,
                 )
 
@@ -725,6 +763,7 @@ class PersistMixin(ServiceMixinBase):
                     dimension_data=dim_data,
                     is_comparative=True,
                     only_if_revised=True,
+                    fill_missing=not only_if_revised,
                     target_form_override=target_ft,
                 )
 

@@ -152,7 +152,8 @@ class CompanyAgentState(TypedDict):
 
     Runs once per company after its filings are processed, mirroring the
     scraper's former inline post-processing: quarterly deaccumulation, SEC
-    companyfacts gap reconciliation, breakdown merge and the stock audit.
+    companyfacts gap reconciliation, breakdown merge, sign alignment and the
+    stock audit.
     Every node is best-effort — a failure is recorded, never raised.
     """
 
@@ -166,6 +167,7 @@ class CompanyAgentState(TypedDict):
     enable_reconciliation: NotRequired[Optional[bool]]
     deaccumulation: NotRequired[Optional[dict]]
     reconciliation: NotRequired[Optional[dict]]
+    sign_alignment: NotRequired[Optional[dict]]
     stock_audit: NotRequired[Optional[dict]]
     error: NotRequired[Optional[str]]
 
