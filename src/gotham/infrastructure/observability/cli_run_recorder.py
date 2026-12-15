@@ -239,3 +239,39 @@ class CliRunRecorder:
         runs.create_index("expires_at", expireAfterSeconds=0)
         out.create_index([("run_id", 1), ("seq", 1)])
         out.create_index("expires_at", expireAfterSeconds=0)
+
+
+def start_worker_recording(
+    *,
+    serial_number: str,
+    log_file: str,
+    started_at_utc: datetime,
+    ticker: str,
+    command: str,
+    forms_requested: str,
+    mode: str,
+) -> Optional[CliRunRecorder]:
+    """Start recording one queue worker job for the admin's Gotham console.
+
+    Returns the recorder (call ``finish``), or None when MongoDB is not
+    available. Never raises.
+    """
+    try:
+        from gotham.infrastructure.storage.mongo.client import get_database
+
+        recorder = CliRunRecorder(
+            get_database(),
+            serial_number=serial_number,
+            tickers=[ticker.upper()],
+            command=command,
+            forms_requested=forms_requested,
+            mode=mode,
+            log_file=log_file,
+            started_at_utc=started_at_utc,
+        )
+        recorder.start()
+        recorder.add_text("$ " + command)
+        return recorder
+    except Exception:  # noqa: BLE001 - recording must never stop a job
+        logger.warning("Worker run recording could not start", exc_info=True)
+        return None

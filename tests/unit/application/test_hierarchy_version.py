@@ -142,7 +142,7 @@ def lock():
     cl.configure_company_lock(saved)
 
 
-def _run_persist(monkeypatch, lock, stored, recorded):
+def _run_persist(monkeypatch, lock, stored, recorded, snapshots=None):
     from gotham.application.filings.steps import persist
 
     calls: list[bool] = []
@@ -154,6 +154,8 @@ def _run_persist(monkeypatch, lock, stored, recorded):
     state = {"cik": "0000320193", "bundles": [_bundle([])]}
     if recorded is not None:
         state["hierarchy_fingerprints"] = recorded
+    if snapshots is not None:
+        state["hierarchy_snapshots"] = snapshots
     return persist.make_persist_node(_Service(stored))(state), calls
 
 
@@ -190,4 +192,80 @@ def test_persist_without_a_recorded_fingerprint_is_unchecked(monkeypatch, lock):
 def test_statement_seeded_from_nothing_conflicts_when_rows_appear(monkeypatch, lock):
     recorded = {statement_key("10-Q", "income"): fingerprint_rows([])}
     out, calls = _run_persist(monkeypatch, lock, _rows(), recorded)
+    assert calls == [] and "stored hierarchy changed" in out["error"]
+
+
+def test_describe_changes_names_added_removed_and_moved_rows() -> None:
+    from gotham.domain.concepts.hierarchy_version import (
+        describe_changes,
+        placement_snapshot,
+    )
+
+    rows = _rows()
+    before = placement_snapshot(rows)
+    now = copy.deepcopy(rows)
+    now[0]["path"] = "009"  # moved
+    removed = now.pop(1)  # removed
+    now.append(
+        {
+            "_id": ObjectId("65f000000000000000000099"),
+            "concept": "tsla:New",
+            "path": "010",
+            "dimension_concept": False,
+        }
+    )
+    lines = describe_changes(before, now)
+    assert any(ln.startswith("added tsla:New") for ln in lines)
+    assert any(ln.startswith(f"removed {removed['concept']}") for ln in lines)
+    assert any(
+        ln.startswith("changed us-gaap:Revenues") and '"001" -> "009"' in ln
+        for ln in lines
+    )
+    assert describe_changes(before, rows) == []
+
+
+def test_describe_changes_stops_at_the_limit() -> None:
+    from gotham.domain.concepts.hierarchy_version import (
+        describe_changes,
+        placement_snapshot,
+    )
+
+    now = [
+        {"_id": ObjectId(), "concept": f"tsla:C{i}", "path": str(i)} for i in range(20)
+    ]
+    lines = describe_changes(placement_snapshot([]), now, limit=5)
+    assert len(lines) == 6 and lines[-1] == "... and 15 more"
+
+
+def test_persist_says_which_rows_changed(monkeypatch, lock, caplog) -> None:
+    from gotham.domain.concepts.hierarchy_version import placement_snapshot
+
+    rows = _rows()
+    key = statement_key("10-Q", "income")
+    moved = copy.deepcopy(rows)
+    moved[1]["path"] = "001.001"
+    with caplog.at_level("WARNING"):
+        out, calls = _run_persist(
+            monkeypatch,
+            lock,
+            moved,
+            {key: fingerprint_rows(rows)},
+            {key: placement_snapshot(rows)},
+        )
+    assert calls == [] and out["status"] == "failed"
+    assert any(
+        "10-Q|income stored rows changed us-gaap:CostOfRevenue" in m
+        for m in caplog.messages
+    )
+
+
+def test_persist_diagnostic_never_fails_the_check(monkeypatch, lock) -> None:
+    rows = _rows()
+    key = statement_key("10-Q", "income")
+    moved = copy.deepcopy(rows)
+    moved[1]["path"] = "001.001"
+    # a broken snapshot: the check still fails the job the usual way
+    out, calls = _run_persist(
+        monkeypatch, lock, moved, {key: fingerprint_rows(rows)}, {key: {"x": 1}}
+    )
     assert calls == [] and "stored hierarchy changed" in out["error"]

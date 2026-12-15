@@ -39,6 +39,7 @@
       "hierarchy_fingerprints",
       "hierarchy_plan",
       "hierarchy_seeded",
+      "hierarchy_snapshots",
       "html_dir",
       "html_text",
       "mda_text",

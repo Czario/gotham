@@ -96,6 +96,8 @@ class FilingAgentState(TypedDict):
     pending_concept_deletions: NotRequired[Optional[list]]
     # CONC-1b (D-103): statement key -> fingerprint of the stored rows planned against
     hierarchy_fingerprints: NotRequired[Optional[dict]]
+    # statement key -> placement snapshot of those rows, to name what changed
+    hierarchy_snapshots: NotRequired[Optional[dict]]
 
     # ── guidance (P6) ──────────────────────────────────────────────────────
     mda_text: NotRequired[Optional[str]]

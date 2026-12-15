@@ -191,3 +191,31 @@ def test_dry_run_is_not_recorded(flag):
 
     args = argparse.Namespace(dry_run=flag)
     assert start_run_recording(args, [], object(), ProgressManager()) is None
+
+
+def test_worker_progress_manager_prints_like_the_cli_and_records() -> None:
+    from gotham.interface.workers.xbrl_worker import WorkerProgressManager
+
+    class Pub:
+        def __init__(self) -> None:
+            self.sent: list[tuple[str, str]] = []
+
+        def publish(self, node: str, message: str, **kw: Any) -> None:
+            self.sent.append((node, message))
+
+    db = FakeDb()
+    recorder = CliRunRecorder(
+        db, serial_number="0001", tickers=["AAPL"], command="worker AAPL 10-K"
+    )
+    recorder.start()
+    pm = WorkerProgressManager(Pub(), "AAPL")  # type: ignore[arg-type]
+    assert isinstance(pm.console, _RecordingConsole)
+    pm.console.sink = recorder.add_text
+    pm.status("  [source]  revenue from XBRL")
+    pm.error("boom")
+    recorder.finish("completed", 0)
+    lines = [ln for d in db[OUTPUT_COLLECTION].docs for ln in d["lines"]]
+    assert lines == ["[source]  revenue from XBRL", "boom"] or lines == [
+        "  [source]  revenue from XBRL",
+        "boom",
+    ]

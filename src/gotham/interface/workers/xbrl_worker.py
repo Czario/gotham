@@ -76,6 +76,51 @@ def _payload_flag(payload: dict[str, Any], key: str) -> bool:
     return bool(raw)
 
 
+def _start_console_recording(
+    progress: Any,
+    run_log: Any,
+    *,
+    ticker: str,
+    form_type: str,
+    mode: str,
+    payload: dict[str, Any],
+) -> Any:
+    """Record this job's console output for the admin's Gotham console.
+
+    The same output ``main`` records: what the job's progress manager prints
+    (step lines, ``[source]`` lines), the current progress bar, and the RUN
+    SUMMARY block. Returns the recorder (call ``finish``), or None.
+    """
+    from gotham.infrastructure.observability.cli_run_recorder import (
+        start_worker_recording,
+    )
+    from gotham.interface.cli.cli_setup import show_source_lines
+    from gotham.interface.cli.progress_ui import _RecordingConsole
+
+    parts = ["worker", ticker, form_type]
+    for key in ("fiscal_year", "quarter", "statement"):
+        if payload.get(key):
+            parts.append(f"{key}={payload[key]}")
+    for key in ("profile_only", "fill_revised", "cal_q4", "latest", "no_new_concept"):
+        if _payload_flag(payload, key):
+            parts.append(key)
+    recorder = start_worker_recording(
+        serial_number=run_log.serial_number,
+        log_file=str(run_log.path),
+        started_at_utc=run_log.started_at_utc,
+        ticker=ticker,
+        command=" ".join(str(p) for p in parts),
+        forms_requested=form_type,
+        mode=mode,
+    )
+    if recorder is not None:
+        if isinstance(progress.console, _RecordingConsole):
+            progress.console.sink = recorder.add_text
+        progress.progress_sink = recorder.set_progress
+        show_source_lines(progress)
+    return recorder
+
+
 def _run_single_mode(
     app: Any,
     payload: dict[str, Any],
@@ -102,8 +147,31 @@ def _run_single_mode(
     )
     original_pm = app.progress
     t0 = perf_counter()
+    from pathlib import Path
+    from gotham.infrastructure.observability.run_logger import RunLogSession
+
+    run_log = RunLogSession(
+        ticker or cik,
+        log_dir=Path(
+            os.getenv("RUN_LOGS_DIR")
+            or (Path(__file__).resolve().parent.parent / "logs")
+        ),
+    )
+    run_log.attach()
+    app.progress = WorkerProgressManager(pub, ticker or cik)
+    recorder = _start_console_recording(
+        app.progress,
+        run_log,
+        ticker=ticker or cik,
+        form_type="profile-only"
+        if profile_only
+        else "cal-q4"
+        if _payload_flag(payload, "cal_q4")
+        else "fill-revised",
+        mode=profile_mode,
+        payload=payload,
+    )
     try:
-        app.progress = WorkerProgressManager(pub, ticker or cik)
         with WorkerHeartbeat(pub, ticker or cik, interval_s=60):
             if _payload_flag(payload, "cal_q4"):
                 text = _run_cal_q4(
@@ -162,12 +230,23 @@ def _run_single_mode(
         )
         app.progress = original_pm
         pub.close()
+        if recorder is not None:
+            recorder.finish(
+                "interrupted"
+                if isinstance(exc, (KeyboardInterrupt, SystemExit))
+                else "failed",
+                1,
+            )
+        run_log.close()
         raise
     app.progress = original_pm
     pub.publish(
         "summary", f"{text} ({elapsed_text(perf_counter() - t0)})", kind="summary"
     )
     pub.close()
+    if recorder is not None:
+        recorder.finish("completed", 0)
+    run_log.close()
     return True
 
 
@@ -278,6 +357,7 @@ class WorkerProgressManager(ProgressManager):
         clean = msg.strip()
         if not clean:
             return
+        super().set_status(clean)  # the company bar, like the CLI
         # Per-call chatter is a transient status for the job header, not a
         # log line; a repeated milestone is published once (D-158).
         if is_chatter(clean):
@@ -290,11 +370,13 @@ class WorkerProgressManager(ProgressManager):
         self._pub.publish("step", text, kind="step_start")
 
     def status(self, msg: str) -> None:  # type: ignore[override]
+        super().status(msg)  # printed (and recorded) like the CLI
         text = note_text(msg)
         if text:
             self._pub.publish("info", text, kind="step_end")
 
     def error(self, msg: str) -> None:  # type: ignore[override]
+        super().error(msg)
         text = note_text(msg)
         if text:
             self._pub.publish("error", text, kind="call")
@@ -626,6 +708,14 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     )
     run_log = RunLogSession(ticker or cik, log_dir=logs_dir)
     run_log.attach()
+    recorder = _start_console_recording(
+        app.progress,
+        run_log,
+        ticker=ticker or cik,
+        form_type=form_type,
+        mode=mode,
+        payload=payload,
+    )
 
     try:
         report_db = get_database()
@@ -716,6 +806,13 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
         app.no_new_concept = original_no_new_concept
         app.target_statement = original_target_statement
         pub.close()
+        if recorder is not None:
+            recorder.finish(
+                "interrupted"
+                if isinstance(exc, (KeyboardInterrupt, SystemExit))
+                else "failed",
+                1,
+            )
         run_log.close()
         raise
 
@@ -768,7 +865,10 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
         )
         save_run_report(report_db, rep)
         # D-173: the summary table only; the full report is saved in the DB
-        run_log.write_raw(format_run_report_text(rep, details=False))
+        summary_text = format_run_report_text(rep, details=False)
+        run_log.write_raw(summary_text)
+        if recorder is not None:
+            recorder.add_text(summary_text)
     except Exception as exc:  # noqa: BLE001
         logger.warning("Failed to record gotham_run_reports for %s: %s", label, exc)
 
@@ -835,6 +935,8 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
             f"↻ Not complete after {elapsed_str}: {detail[:200]}. {next_step}",
             kind="summary",
         )
+        if recorder is not None:
+            recorder.add_text(f"↻ Not complete after {elapsed_str}: {detail[:300]}")
         logger.warning("↻ Incomplete load for %s: %s", label, detail)
     else:
         detail = _failure_detail(getattr(app, "_last_agent_outcome", None))
@@ -843,6 +945,8 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
             f"✗ Failed after {elapsed_str}: {detail[:160]}",
             kind="summary",
         )
+        if recorder is not None:
+            recorder.add_text(f"✗ Failed after {elapsed_str}: {detail[:300]}")
         logger.warning("❌ Failed filing %s for %s: %s", acc_desc, label, detail)
 
     app.progress = original_pm
@@ -855,6 +959,8 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     app.no_new_concept = original_no_new_concept
     app.target_statement = original_target_statement
     pub.close()
+    if recorder is not None:
+        recorder.finish("completed" if success else "failed", 0 if success else 1)
     run_log.close()
     return success
 
