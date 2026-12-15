@@ -25,7 +25,11 @@ from gotham.application.filings.tools.hierarchy import build_unified_hierarchy_t
 from gotham.domain.concepts.segmentation import (
     build_parent_specific_segmentation_header,
 )
-from gotham.domain.concepts.hierarchy_version import fingerprint_rows, statement_key
+from gotham.domain.concepts.hierarchy_version import (
+    fingerprint_rows,
+    placement_snapshot,
+    statement_key,
+)
 from gotham.domain.errors import ConfigError
 from gotham.harness.loop.filings_loop import run_agent_loop
 from gotham.harness.orchestration.background import BackgroundCancelledError
@@ -1153,6 +1157,7 @@ def make_hierarchy_agent_node(
         pending_deletions: list[dict] = []
         # CONC-1b (D-103): what each statement's stored rows were when planned.
         fingerprints: dict[str, str] = {}
+        snapshots: dict[str, dict] = {}
 
         def _process_one_bundle(bundle):
             stmt_t0 = time.perf_counter()
@@ -1164,12 +1169,12 @@ def make_hierarchy_agent_node(
                 identity_paths,
                 identity_order_keys,
             ) = _stored_rows_for(norm_service, bundle)
-            fingerprints[
-                statement_key(
-                    getattr(bundle, "form_type", None),
-                    getattr(bundle, "statement_type", None),
-                )
-            ] = fingerprint_rows(stored)
+            _key = statement_key(
+                getattr(bundle, "form_type", None),
+                getattr(bundle, "statement_type", None),
+            )
+            fingerprints[_key] = fingerprint_rows(stored)
+            snapshots[_key] = placement_snapshot(stored)
             pending = _pending_deletions_for(bundle, stored) if stored else None
             if pending:
                 pending_deletions.append(pending)
@@ -2133,6 +2138,7 @@ def make_hierarchy_agent_node(
             "concept_promotions": all_promotions,
             "pending_concept_deletions": pending_deletions,
             "hierarchy_fingerprints": fingerprints,
+            "hierarchy_snapshots": snapshots,
             "status": "hierarchy_agent_done",
         }
 

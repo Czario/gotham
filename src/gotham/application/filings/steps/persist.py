@@ -22,7 +22,11 @@ from typing import Any, Callable
 
 from gotham.application.company_lock import run_locked
 from gotham.domain.periods.fiscal import cumulative_cashflow_quarter
-from gotham.domain.concepts.hierarchy_version import fingerprint_rows, statement_key
+from gotham.domain.concepts.hierarchy_version import (
+    describe_changes,
+    fingerprint_rows,
+    statement_key,
+)
 from gotham.domain.errors import StoredHierarchyChangedError
 from gotham.harness.tracing.hooks import report_call, report_source
 from gotham.domain.filings.validation.findings import blocking_findings
@@ -590,6 +594,19 @@ def _persist_unlocked(
     return out_state
 
 
+def _log_what_changed(state: dict, key: str, stored: list[dict]) -> None:
+    """Say which rows differ, so the writer that changed them can be found."""
+    before = (state.get("hierarchy_snapshots") or {}).get(key)
+    if not isinstance(before, dict):
+        return
+    try:
+        for line in describe_changes(before, stored):
+            report_call(f"  [persist]  {key}: {line}")
+            logger.warning("persist: %s stored rows %s", key, line)
+    except Exception:  # noqa: BLE001 - a diagnostic must never fail a write
+        logger.debug("persist: could not describe the changed rows", exc_info=True)
+
+
 def _changed_statements(norm_service: Any, state: dict) -> list[str]:
     """Statements whose stored rows differ from what the hierarchy step read.
 
@@ -614,6 +631,7 @@ def _changed_statements(norm_service: Any, state: dict) -> list[str]:
         stored = _stored_rows_for(norm_service, bundle)[0]
         if fingerprint_rows(stored) != recorded[key]:
             changed.append(key)
+            _log_what_changed(state, key, stored)
     return changed
 
 

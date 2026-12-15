@@ -45,3 +45,48 @@ def fingerprint_rows(rows: Iterable[Mapping[str, Any]]) -> str:
     canonical = sorted(_placement(r) for r in rows)
     payload = json.dumps(canonical, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def placement_snapshot(rows: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, str]]:
+    """Each row's placement fields by ``_id``, kept to say later what changed."""
+    snap: dict[str, dict[str, str]] = {}
+    for row in rows:
+        key = str(row.get("_id"))
+        snap[key] = dict(zip(PLACEMENT_FIELDS, _placement(row), strict=True))
+    return snap
+
+
+def describe_changes(
+    before: Mapping[str, Mapping[str, str]],
+    rows: Iterable[Mapping[str, Any]],
+    *,
+    limit: int = 12,
+) -> list[str]:
+    """Plain lines naming the rows that were added, removed or moved.
+
+    ``before`` is a :func:`placement_snapshot`; ``rows`` the stored rows now.
+    At most ``limit`` lines, then a "... and N more" line.
+    """
+    now = placement_snapshot(rows)
+    by_id = {str(r.get("_id")): r for r in rows}
+    lines: list[str] = []
+    for key in sorted(now.keys() - before.keys()):
+        lines.append(
+            f"added {by_id[key].get('concept')} (path {by_id[key].get('path')})"
+        )
+    for key in sorted(before.keys() - now.keys()):
+        old = before[key]
+        lines.append(
+            f"removed {json.loads(old['concept'])} (path {json.loads(old['path'])})"
+        )
+    for key in sorted(now.keys() & before.keys()):
+        if now[key] == before[key]:
+            continue
+        fields = [
+            f for f in PLACEMENT_FIELDS if f != "_id" and now[key][f] != before[key][f]
+        ]
+        detail = ", ".join(f"{f} {before[key][f]} -> {now[key][f]}" for f in fields)
+        lines.append(f"changed {by_id[key].get('concept')}: {detail}")
+    if len(lines) > limit:
+        lines = lines[:limit] + [f"... and {len(lines) - limit} more"]
+    return lines
