@@ -55,6 +55,7 @@ from gotham.interface.cli.cli_setup import (
     open_run_log,
     resolve_html_download_path,
     start_progress,
+    start_run_recording,
 )
 from gotham.interface.cli.progress_ui import ProgressManager  # noqa: F401
 from gotham.interface.cli.scraper_app import SECDataScraperApp  # noqa: F401
@@ -89,6 +90,9 @@ def main(argv: Optional[Sequence[str]] = None):
     progress = start_progress(args, is_verbose)
     fiscal_quarter, target_statement = check_period_options(args)
     html_download_path = resolve_html_download_path(args, progress, is_verbose)
+    recorder = start_run_recording(args, raw_argv, run_log, progress)
+    run_status = "completed"
+    exit_code = 0
 
     try:
         _run_filings(
@@ -108,14 +112,26 @@ def main(argv: Optional[Sequence[str]] = None):
         except Exception:
             pass
         print("\nProcess interrupted by user")
+        run_status, exit_code = "interrupted", 1
+        if recorder is not None:
+            recorder.add_text("Process interrupted by user")
         sys.exit(1)
     except Exception as e:
         print(f"Error: {e}")
         import traceback
 
         traceback.print_exc()
+        run_status, exit_code = "failed", 1
+        if recorder is not None:
+            recorder.add_text(f"Error: {e}")
         sys.exit(1)
+    except SystemExit as exc:
+        if exc.code not in (None, 0):
+            run_status, exit_code = "failed", 1
+        raise
     finally:
+        if recorder is not None:
+            recorder.finish(run_status, exit_code)
         try:
             run_log.close()
         except Exception:
