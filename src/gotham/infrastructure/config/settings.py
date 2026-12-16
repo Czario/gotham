@@ -205,8 +205,6 @@ class Settings(BaseModel):
 
     # ── Pipeline flags ─────────────────────────────────────────────────────
     strict_accuracy: bool = False
-    # D-170: a value the SEC gate cannot verify is still saved, marked unverified
-    save_unverified_values: bool = True
     agent_decision_enabled: bool = False
     guidance_enabled: bool = True
     guidance_llm_enabled: bool = True
@@ -347,7 +345,6 @@ class Settings(BaseModel):
             llm_cache_enabled=env_bool("LLM_CACHE", default=False),
             llm_cache_dir=os.getenv("LLM_CACHE_DIR", ".llm_cache"),
             strict_accuracy=env_bool("STRICT_ACCURACY", default=is_earnings),
-            save_unverified_values=env_bool("SAVE_UNVERIFIED_VALUES", default=True),
             agent_decision_enabled=env_bool("AGENT_DECISION_ENABLED", default=False),
             guidance_enabled=env_bool("GUIDANCE_ENABLED", default=True),
             guidance_llm_enabled=env_bool("GUIDANCE_LLM_ENABLED", default=True),

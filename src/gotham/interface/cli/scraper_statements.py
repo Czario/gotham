@@ -227,9 +227,8 @@ class StatementMixin(ScraperMixinBase):
                 report_source(
                     f"{accession_number}: no XBRL on EDGAR for this filing - "
                     "reading the statements from the filing HTML with the "
-                    "extraction agent (values are not SEC-tagged; each is "
-                    "checked against the HTML tables and saved unverified "
-                    "if it does not match)",
+                    "extraction agent (values are not SEC-tagged; signs come "
+                    "from the HTML tables)",
                     level=logging.WARNING,
                 )
                 from_html = self._extract_statements_from_html(

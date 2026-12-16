@@ -56,17 +56,12 @@ class RevisionContextMixin(ServiceMixinBase):
         incoming_accession: Optional[str],
         item: Dict[str, Any],
     ) -> Optional[Dict[str, Any]]:
-        """When an incoming verified value differs from a legacy unverified DB row
-        (missing ``sec_html_sign``), re-check the original filing's HTML.
+        """When an incoming value differs from the stored one, re-check the original filing's HTML.
 
         Returns metadata dict if the original filing actually reported ``incoming_value``
         (proving the stored DB value was a stale pre-fix extraction bug, not a revision).
         """
         if not isinstance(existing_value, dict):
-            return None
-        if existing_value.get("sec_html_sign"):
-            return None
-        if not item.get("sec_html_sign"):
             return None
         existing_val = existing_value.get("value")
         if existing_val is None:

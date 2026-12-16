@@ -10,10 +10,9 @@ from __future__ import annotations
 import logging
 import re
 from typing import Any, Callable
-from gotham.application.filings.runtime import settings
 from gotham.domain.periods.fiscal import cumulative_cashflow_quarter
 from gotham.application.sec_sources import sec_sources
-from gotham.harness.tracing.hooks import report_call, report_source
+from gotham.harness.tracing.hooks import report_source
 
 logger = logging.getLogger(__name__)
 
@@ -215,46 +214,21 @@ def make_normalize_node(norm_service: Any) -> Callable[[dict], dict]:
                     level=logging.WARNING,
                 )
 
-        # D-170: when unverified values are saved, a filing without inline
-        # XBRL is processed too (its values are saved unverified)
+        # a filing without inline XBRL is processed too (D-224): say where its
+        # signs come from
         no_inline = False
         if _bundles_require_inline_xbrl(bundles):
             html_text = _load_html_for_precheck(state)
             no_inline = bool(html_text) and not _IX_NONFRACTION_RE.search(
                 html_text or ""
             )
-        if no_inline and getattr(settings(), "SAVE_UNVERIFIED_VALUES", False):
+        if no_inline:
             report_source(
                 f"{state.get('accession_number')}: the filing page has no inline "
-                "XBRL - values come from XBRL but cannot be matched to tagged "
-                "cells; each is checked against the HTML tables and saved "
-                "unverified if it does not match",
+                "XBRL - values come from XBRL and keep its sign where no table "
+                "cell matches",
                 level=logging.WARNING,
             )
-        elif no_inline:
-            logger.info(
-                "normalize_bundle: skipping %s — %s",
-                state.get("accession_number") or state.get("cik"),
-                _NO_INLINE_XBRL_REASON,
-            )
-            report_call(f"  [skip]  {_NO_INLINE_XBRL_REASON}")
-            report_source(
-                f"{state.get('accession_number')}: skipped - "
-                f"{_NO_INLINE_XBRL_REASON} (SAVE_UNVERIFIED_VALUES=0)",
-                level=logging.WARNING,
-            )
-            return {
-                **state,
-                "bundles": bundles,
-                "sec_presentation": sec_pres,
-                "status": "skipped",
-                "error": _NO_INLINE_XBRL_REASON,
-                "decision": {
-                    "action": "skip",
-                    "decided_by": "policy",
-                    "reason": _NO_INLINE_XBRL_REASON,
-                },
-            }
 
         return {
             **state,

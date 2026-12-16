@@ -374,7 +374,7 @@ def test_unique_matching_uses_period_and_dimension_and_rejects_ambiguity():
         SecHtmlSignVerifier(duplicate).verify_unique(**kwargs)
 
 
-def test_bundle_withholds_unmatched_values_and_keeps_each_cell_sign():
+def test_bundle_keeps_unmatched_values_and_keeps_each_cell_sign():
     bundle = SimpleNamespace(
         statement_type="income",
         form_type="10-K",
@@ -416,17 +416,15 @@ def test_bundle_withholds_unmatched_values_and_keeps_each_cell_sign():
     )
     result = verify_statement_bundle(bundle, SecHtmlSignVerifier(HTML))
     assert result["verified"] == 3
-    assert len(result["withheld"]) == 1
+    assert len(result["unmatched"]) == 1
     assert bundle.concepts[0]["value"] == -1_234_000
-    assert len(bundle.concepts[0]["dimensional_facts"]) == 1
+    assert len(bundle.concepts[0]["dimensional_facts"]) == 2
     assert bundle.concepts[0]["dimensional_facts"][0]["value"] == -1_234_000
     assert bundle.comparative_periods[0]["concepts"][0]["value"] == 1_234_000
     assert bundle.values[0]["value"] == -1_234_000
 
 
-def test_persist_verifies_before_writing_and_withholds_unmatched_values(
-    strict_gate,
-):
+def test_persist_verifies_before_writing_and_keeps_unmatched_values():
     class Service:
         def persist_statement_bundle(self, bundle, *, source_html=None, **kwargs):
             self.written = bundle
@@ -459,79 +457,8 @@ def test_persist_verifies_before_writing_and_withholds_unmatched_values(
     assert out["status"] == "saved"
     assert service.html == HTML
     assert service.written.concepts[0]["value"] == -1_234_000
-    assert service.written.concepts[1]["value"] is None
-    assert len(out["sec_sign_verification"]["withheld"]) == 1
-    # SH-3 (D-79): the share withheld is reported (1 withheld of 2 checked)
-    assert out["sec_sign_verification"]["withheld_ratio"] == 0.5
-
-
-def test_sh3_persist_logs_error_when_most_values_are_withheld(caplog, strict_gate):
-    class Service:
-        def persist_statement_bundle(self, bundle, **kwargs):
-            return True
-
-    bundle = SimpleNamespace(
-        statement_type="income",
-        values=[],
-        comparative_periods=[],
-        form_type="10-K",
-        reporting_period={"end_date": "2024-12-31"},
-        concepts=[
-            {
-                "concept": "us-gaap:CashFlow",
-                "fact_id": "f1",
-                "context_id": "current",
-                "value": 1_234_000,
-            },
-            {"concept": "us-gaap:MissingA", "value": 1},
-            {"concept": "us-gaap:MissingB", "value": 2},
-        ],
-    )
-    state = {
-        "bundles": [bundle],
-        "html_text": HTML,
-        "write_plan": {"action": "write", "statements": ["income"]},
-    }
-    with caplog.at_level("WARNING"):
-        out = make_persist_node(Service())(state)
-    assert out["status"] == "saved"
-    sv = out["sec_sign_verification"]
-    assert sv["verified"] == 1 and len(sv["withheld"]) == 2
-    assert sv["withheld_ratio"] == round(2 / 3, 4)
-    errors = [r for r in caplog.records if r.levelname == "ERROR"]
-    assert any("withholding 2 of 3 values" in r.getMessage() for r in errors)
-
-
-def test_persist_never_runs_replacement_hook_if_values_are_unverified(
-    strict_gate,
-):
-    called = []
-    bundle = SimpleNamespace(
-        statement_type="income",
-        values=[],
-        comparative_periods=[],
-        form_type="10-K",
-        reporting_period={"end_date": "2024-12-31"},
-        concepts=[
-            {
-                "concept": "us-gaap:CashFlow",
-                "fact_id": "f1",
-                "context_id": "current",
-                "value": 1_234_000,
-            },
-            {"concept": "us-gaap:Missing", "value": 42},
-        ],
-    )
-    out = make_persist_node(SimpleNamespace())(
-        {
-            "bundles": [bundle],
-            "html_text": HTML,
-            "write_plan": {"action": "write", "statements": ["income"]},
-            "pre_write_hook": lambda: called.append(True),
-        }
-    )
-    assert out["status"] == "failed"
-    assert not called
+    assert service.written.concepts[1]["value"] == 42
+    assert out["sec_sign_verification"] == {"verified": 1}
 
 
 def test_persist_does_not_run_replacement_hook_when_verified_values_are_dropped():
@@ -619,7 +546,7 @@ def test_cdn_strip_remains_fail_closed_for_edgar_or_mid_body_or_non_empty_script
     session.get.assert_called_once()
 
 
-def test_html_recovered_breakdown_verified_against_rendered_table_and_fails_closed():
+def test_html_recovered_breakdown_verified_against_rendered_table_and_keeps_the_rest():
     untagged_html = """
     <html><body>
       <xbrli:context id="c26"><xbrli:period><xbrli:startDate>2026-03-29</xbrli:startDate><xbrli:endDate>2026-06-27</xbrli:endDate></xbrli:period></xbrli:context>
@@ -652,19 +579,19 @@ def test_html_recovered_breakdown_verified_against_rendered_table_and_fails_clos
                         "value": 60_000_000.0,
                         "source": "html_breakdown_agent",
                     },
-                    # 2. Prior-year 2025 column value (52M) claimed for 2026 -> WITHHELD
+                    # 2. Prior-year 2025 column value (52M) claimed for 2026 -> no cell, kept
                     {
                         "label": "iPhone",
                         "value": 52_000_000.0,
                         "source": "html_breakdown_agent",
                     },
-                    # 3. CSS display:none row -> WITHHELD
+                    # 3. CSS display:none row -> no cell, kept
                     {
                         "label": "Hidden Ghost Segment",
                         "value": 25_000_000.0,
                         "source": "html_breakdown_agent",
                     },
-                    # 4. Hallucinated value -> WITHHELD
+                    # 4. Hallucinated value -> no cell, kept
                     {
                         "label": "Services",
                         "value": 99_000_000.0,
@@ -680,9 +607,9 @@ def test_html_recovered_breakdown_verified_against_rendered_table_and_fails_clos
     res = verify_statement_bundle(bundle, verifier)
 
     assert res["verified"] == 2  # rev1 + iPhone (60M)
-    assert len(res["withheld"]) == 3  # 52M wrong-year, 25M hidden, 99M hallucinated
+    assert len(res["unmatched"]) == 3  # 52M wrong-year, 25M hidden, 99M hallucinated
     kept_dims = bundle.concepts[0]["dimensional_facts"]
-    assert len(kept_dims) == 1
+    assert len(kept_dims) == 4
     assert kept_dims[0]["label"] == "iPhone"
     assert kept_dims[0]["value"] == 60_000_000.0
     assert kept_dims[0]["sec_html_sign"]["fact_id"].startswith("html-cell:")

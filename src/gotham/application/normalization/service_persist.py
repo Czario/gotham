@@ -78,7 +78,6 @@ class PersistMixin(ServiceMixinBase):
             return False
 
         sources = sec_sources()
-        keep_unverified = sources.save_unverified_values()
         active_verifier = verifier
         if active_verifier is None:
             try:
@@ -87,22 +86,10 @@ class PersistMixin(ServiceMixinBase):
                     cik=bundle.company_cik,
                     accession_number=bundle.accession_number,
                 )
-            except Exception as exc:  # SignVerificationError: no usable HTML
-                if not keep_unverified:
-                    raise
-                # D-170: nothing can be checked; values are saved unverified
+            except Exception as exc:  # no usable HTML: keep the XBRL signs
                 active_verifier = sources.unavailable_verifier(str(exc))
         self._active_verifier = active_verifier
-        result = sources.verify_statement_bundle(
-            bundle, active_verifier, keep_unverified=keep_unverified
-        )
-        if result["withheld"]:
-            logger.warning(
-                "persist: withholding unverified SEC values: %s",
-                result["withheld"][:10],
-            )
-        if not result["verified"] and not result.get("unverified"):
-            raise ValueError("No value has a verified SEC HTML cell")
+        sources.verify_statement_bundle(bundle, active_verifier)
 
         # Recorded (never raised) per-item write defects for THIS call so the
         # caller can surface them without the statement being lost.
@@ -670,7 +657,7 @@ class PersistMixin(ServiceMixinBase):
                     }
                     if not all(pq in by_q for pq in prior_qs):
                         continue
-                    marks = c_item.get("sec_verification") or {}
+                    marks = c_item.get("sign_info") or {}
                     if marks.get("instant"):
                         continue  # a balance is not a sum of quarters
                     ytd = float(c_item["value"])
@@ -721,9 +708,7 @@ class PersistMixin(ServiceMixinBase):
                         p_kind == "quarterly"
                         and statement.statement_type == "cashflow"
                         and not (
-                            c_item.get("sec_html_sign")
-                            or c_item.get("sec_verification")
-                            or {}
+                            c_item.get("sec_html_sign") or c_item.get("sign_info") or {}
                         ).get("instant")
                     ),
                     is_comparative=True,

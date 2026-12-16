@@ -82,7 +82,6 @@ LLM_CACHE_DIR: str = _S.llm_cache_dir
 
 # ── Save gate & validation behaviour ───────────────────────────────────────
 STRICT_ACCURACY: bool = _S.strict_accuracy
-SAVE_UNVERIFIED_VALUES: bool = _S.save_unverified_values
 AGENT_DECISION_ENABLED: bool = _S.agent_decision_enabled
 
 # ── Forward-looking MD&A guidance ──────────────────────────────────────────
@@ -134,6 +133,5 @@ __all__ = [
     "LLM_MAX_OUTPUT_TOKENS",
     "PROMPT_HISTORY_PERIODS",
     "STRICT_ACCURACY",
-    "SAVE_UNVERIFIED_VALUES",
     "get_model_name",
 ]

@@ -208,11 +208,6 @@ def run_cal_q4(
                 "    no Q4 (annual or Q1-Q3 missing): "
                 + ", ".join(f"FY{y}" for y in res["no_inputs"])
             )
-        if res["unverified"]:
-            print(
-                "    not written (inputs not verified against the filing): "
-                + ", ".join(f"FY{y}" for y in res["unverified"])
-            )
 
 
 def run_fill_revised(

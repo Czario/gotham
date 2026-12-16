@@ -38,7 +38,6 @@ logger = logging.getLogger(__name__)
 
 #: Above this share of values withheld by the SEC HTML gate, persist logs at
 #: ERROR instead of WARNING (SH-3, D-79).
-WITHHELD_RATIO_ERROR = 0.5
 
 
 def _drop_concepts(bundle: Any, drops: set[str]) -> None:
@@ -109,7 +108,6 @@ def _persist_unlocked(
     revisions_recorded: list[dict] = []
     changed_years: set[int] = set()
 
-    keep_unverified = bool(getattr(settings(), "SAVE_UNVERIFIED_VALUES", False))
     try:
         verifier = sec_sources().sign_verifier(
             state.get("html_text"),
@@ -130,13 +128,10 @@ def _persist_unlocked(
                 level=logging.ERROR,
             )
             return {**state, "status": "failed", "error": msg}
-        if not keep_unverified:
-            logger.error("persist: refusing to write without SEC HTML: %s", exc)
-            return {**state, "status": "failed", "error": str(exc)}
-        # D-170: nothing can be checked; every value is saved as unverified
+        # nothing to read signs from: values keep their XBRL sign
         report_source(
-            f"{state.get('accession_number')}: no usable filing HTML to check "
-            f"values against ({exc}) - every value is saved unverified",
+            f"{state.get('accession_number')}: no usable filing HTML ({exc}) - "
+            "values keep their XBRL sign",
             level=logging.WARNING,
         )
         verifier = sec_sources().unavailable_verifier(str(exc))
@@ -154,60 +149,18 @@ def _persist_unlocked(
                 sorted(drops),
             )
     sign_results = [
-        sec_sources().verify_statement_bundle(
-            bundle, verifier, keep_unverified=keep_unverified
-        )
+        sec_sources().verify_statement_bundle(bundle, verifier)
         for bundle in bundles
         if _allows(plan, getattr(bundle, "statement_type", None))
     ]
-    unverified = [
-        entry for result in sign_results for entry in result.get("unverified") or []
-    ]
-    withheld = [entry for result in sign_results for entry in result["withheld"]]
-    primary_withheld = [
-        entry
-        for result in sign_results
-        for entry in result.get("primary_withheld", result["withheld"])
-    ]
-    verified = sum(result["verified"] for result in sign_results)
-    checked = verified + len(withheld) + len(unverified)
-    if unverified:
-        logger.warning(
-            "persist: saving %d of %d values unverified (no matching SEC cell): %s",
-            len(unverified),
-            checked,
-            unverified[:10],
-        )
-    # SH-3 (D-79): report the share withheld; most of a filing withheld
-    # usually means the gate itself is broken (browser, cached HTML).
-    withheld_ratio = round(len(withheld) / checked, 4) if checked else 0.0
-    if withheld:
-        logger.log(
-            logging.ERROR if withheld_ratio > WITHHELD_RATIO_ERROR else logging.WARNING,
-            "persist: withholding %d of %d values (%.0f%%) without verified "
-            "SEC cells: %s",
-            len(withheld),
-            checked,
-            withheld_ratio * 100,
-            withheld[:10],
-        )
+    matched = sum(result["verified"] for result in sign_results)
+    unmatched = sum(len(result.get("unmatched") or []) for result in sign_results)
     report_source(
-        f"{state.get('accession_number')}: values checked against the filing - "
-        f"{verified} verified, {len(unverified)} saved unverified, "
-        f"{len(withheld)} withheld",
-        level=logging.WARNING if (unverified or withheld) else logging.INFO,
+        f"{state.get('accession_number')}: signs read from the filing - "
+        f"{matched} from its cells, {unmatched} from XBRL",
     )
-    if not verified and not unverified:
-        return {
-            **state,
-            "status": "failed",
-            "error": "No value has a verified SEC HTML cell",
-            "sec_sign_verification": {
-                "verified": 0,
-                "withheld": withheld,
-                "withheld_ratio": withheld_ratio,
-            },
-        }
+    if not matched and not unmatched:
+        return {**state, "status": "failed", "error": "No values to write"}
     # a destructive replace cannot rely on year-to-date totals: the quarter may
     # not be derivable once the stored values are gone. The caller says when
     # the delete keeps every earlier quarter the derivation needs.
@@ -221,29 +174,18 @@ def _persist_unlocked(
         if _allows(plan, getattr(b, "statement_type", None))
     )
     if (
-        (primary_withheld or year_to_date)
+        year_to_date
         and callable(state.get("pre_write_hook"))
         and state.get("pre_write_is_destructive", True)
     ):
         return {
             **state,
             "status": "failed",
-            "error": "Cannot run a pre-write replacement while SEC cell verification is incomplete",
-            "sec_sign_verification": {
-                "verified": verified,
-                "withheld": withheld,
-                "withheld_ratio": withheld_ratio,
-            },
+            "error": "Cannot run a pre-write replacement: a year-to-date quarter "
+            "could not be rebuilt after the delete",
         }
-    state = {
-        **state,
-        "sec_sign_verification": {
-            "verified": verified,
-            "withheld": withheld,
-            "withheld_ratio": withheld_ratio,
-            "unverified": unverified,
-        },
-    }
+
+    state = {**state, "sec_sign_verification": {"verified": matched}}
 
     # A write is now certain: run the deferred pre-write step (the scraper
     # uses this for the --reload delete, so a skip can never delete data).

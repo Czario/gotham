@@ -98,8 +98,8 @@ class _Q4Context:
 def _q4_of(
     ctx: _Q4Context, local: str, *, weighted_shares: bool = False
 ) -> Optional[tuple[float, dict[str, Any]]]:
-    """Q4 of one line (``local`` tag name) with its verified derivation, or ``None``
-    when the annual or a quarter is missing or an input is unverified."""
+    """Q4 of one line (``local`` tag name) with its derivation, or ``None`` when
+    the annual or a quarter is missing."""
     a_row = ctx.annual_by_local.get(local)
     cid = ctx.q_cid_by_local.get(local)
     if a_row is None or cid is None:
@@ -271,7 +271,6 @@ def auto_calculate_q4_for_fiscal_year(
 
     now = datetime.now(timezone.utc)
     written: Dict[str, int] = {}
-    saw_unverified = False
 
     target_stmts = (
         tuple(statement_types)
@@ -651,9 +650,7 @@ def auto_calculate_q4_for_fiscal_year(
                 "evidence": evidence_of(av),
             }
             if stmt_type == "balancesheet":
-                if not av_sign:
-                    saw_unverified = True
-                    continue
+                pass  # copied as it is: nothing is computed
             elif is_balance(evidence_of(av)):
                 derived = derivation("annual_balance", [a_input])
             elif kind is ConceptKind.SHARES_ON_DATE:
@@ -673,9 +670,6 @@ def auto_calculate_q4_for_fiscal_year(
                         q_evid_by_cid.get(q_cid) or {},
                     ),
                 )
-            if stmt_type != "balancesheet" and derived is None:
-                saw_unverified = True
-                continue
             evidence_fields: dict[str, Any] = (
                 {"sec_html_sign": av_sign}
                 if derived is None
@@ -743,11 +737,6 @@ def auto_calculate_q4_for_fiscal_year(
             if stmt_type == "cashflow" and not dim:
                 add_cash_flow_lines(qv_col, qc_col, cik, fiscal_year, 4)
 
-    if not written and saw_unverified:
-        from gotham.domain.errors import reject_unverified_value
-
-        reject_unverified_value("Derived Q4 value")
-
     return written
 
 
@@ -769,7 +758,6 @@ def calculate_q4_for_company(
     deletes the Q4 values in scope first. Q4 values that came from an 8-K/6-K
     earnings release are never deleted here. Nothing is downloaded.
     """
-    from gotham.domain.errors import SignVerificationError
 
     if mode not in Q4_MODES:
         raise ValueError(f"unknown Q4 mode {mode!r}")
@@ -786,7 +774,6 @@ def calculate_q4_for_company(
     years = sorted(stored & set(fiscal_years) if fiscal_years else stored)
     tally: Dict[str, int] = {"inserted": 0, "updated": 0, "skipped": 0, "deleted": 0}
     no_inputs: list[int] = []
-    unverified: list[int] = []
     for fy in years:
         if mode == "replace":
             tally["deleted"] += (
@@ -820,9 +807,6 @@ def calculate_q4_for_company(
                 on_existing="skip" if mode == "default" else "overwrite",
                 counts=tally,
             )
-        except SignVerificationError:
-            unverified.append(fy)
-            continue
         finally:
             # rows written by helper steps (cash flow lines) count as inserted too
             added = (
@@ -831,9 +815,4 @@ def calculate_q4_for_company(
             tally["inserted"] = inserted_before + max(added, 0)
         if sum(tally.values()) == before:
             no_inputs.append(fy)
-    return {
-        **tally,
-        "fiscal_years": years,
-        "no_inputs": no_inputs,
-        "unverified": unverified,
-    }
+    return {**tally, "fiscal_years": years, "no_inputs": no_inputs}

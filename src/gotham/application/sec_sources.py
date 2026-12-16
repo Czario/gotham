@@ -23,16 +23,8 @@ class SecSources(Protocol):
         """A sign verifier over one filing's rendered SEC HTML."""
         ...
 
-    def verify_statement_bundle(
-        self, bundle: Any, verifier: Any, *, keep_unverified: bool | None = None
-    ) -> dict[str, Any]:
-        """Apply the source-cell sign to verified values; withhold the rest,
-        or with ``keep_unverified`` keep them marked unverified (D-170).
-        ``None``: the ``SAVE_UNVERIFIED_VALUES`` setting decides."""
-        ...
-
-    def save_unverified_values(self) -> bool:
-        """The ``SAVE_UNVERIFIED_VALUES`` setting (D-170)."""
+    def verify_statement_bundle(self, bundle: Any, verifier: Any) -> dict[str, Any]:
+        """Correct each value's sign from its filing cell (D-224)."""
         ...
 
     def unavailable_verifier(self, reason: str) -> Any:

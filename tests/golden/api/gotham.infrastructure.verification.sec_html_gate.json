@@ -65,6 +65,6 @@
   },
   "verify_statement_bundle": {
     "kind": "function",
-    "signature": "(bundle: 'Any', verifier: 'Any', *, keep_unverified: 'bool' = False) -> 'dict[str, Any]'"
+    "signature": "(bundle: 'Any', verifier: 'Any') -> 'dict[str, Any]'"
   }
 }

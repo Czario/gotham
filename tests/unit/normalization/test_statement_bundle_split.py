@@ -6,7 +6,6 @@ Verifies that normalization was split into a pure compute phase
 """
 
 from unittest.mock import Mock
-from datetime import datetime
 
 import pytest
 from bson import ObjectId
@@ -212,32 +211,6 @@ def test_persist_allowed_type_enforced_off_writes_everything(service):
 
 
 # ── legacy source-DB path ───────────────────────────────────────────────────
-
-
-def test_legacy_path_refuses_to_persist_without_sec_html(service, monkeypatch):
-    """With the strict gate (D-170 off) the legacy path does not write without SEC HTML."""
-    import gotham.infrastructure.config.filings as config
-
-    monkeypatch.setattr(config, "SAVE_UNVERIFIED_VALUES", False)
-    from gotham.infrastructure.verification.sec_html_gate import SignVerificationError
-    from gotham.domain.statements.models import FinancialStatement, Filing
-
-    filing_id = ObjectId()
-    statement = FinancialStatement(
-        id=ObjectId(),
-        company_cik="0000320193",
-        filing_id=filing_id,
-        statement_type="income",
-        reporting_period={"end_date": "2024-03-31", "fiscal_year": 2024},
-        created_at=datetime.utcnow(),
-        financial_data=_statement_doc()["data"],
-    )
-    filing = Filing(id=filing_id, form_type="10-K", accession_number="acc-1")
-    service, calls = _recording_service(service)
-
-    with pytest.raises(SignVerificationError):
-        service._process_financial_statement_with_filing(statement, filing)
-    assert calls == []
 
 
 # ── write defects are recorded, never fatal (hierarchy must not block writes) ─

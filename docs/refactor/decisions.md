@@ -3625,3 +3625,9 @@ environment drops them once by hand.
 - The admin's Gotham console read only runs of `main`, so a job queued from the SEC RSS page showed nothing. The 10-K/10-Q/20-F worker now starts the same recorder per job (`xbrl_worker._start_console_recording`). It records what the job's progress manager prints (step lines and `[source]` lines), the current progress bar, the RUN SUMMARY block and, for a failed or incomplete job, the reason. Its command line is a label (`worker TSLA 10-K/10-Q latest`), not a real command.
 - The 8-K / 6-K earnings worker is not recorded yet.
 - When persist finds the stored hierarchy changed (D-103), it now logs which rows were added, removed or moved (from a placement snapshot the hierarchy step keeps next to the fingerprint), to find the writer that changed them.
+
+## D-224 — Verification only corrects values (owner; replaces D-6, D-134, D-170)
+- The SEC gate still runs on every value and takes the sign from the matching filing cell. No value is marked verified or unverified, and nothing is withheld, skipped or refused because a value did not match: quarter and Q4 calculations use any stored value, a filing without inline XBRL is loaded, and `SAVE_UNVERIFIED_VALUES` is gone.
+- An unmatched value stores `sign_info` (`sign_from`, and `instant` / `ytd` for cash flow) instead of `sec_verification`: these say how to treat the number, not whether it is trusted. Rows stored before keep `sec_verification`, which is read only for those two facts.
+- `--replace` is still refused when a Q2/Q3 cash flow quarter could not be rebuilt (data safety, not verification).
+- Not changed: companyfacts gap fills are still not written (the write path was removed earlier).

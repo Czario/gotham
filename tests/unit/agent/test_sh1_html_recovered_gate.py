@@ -173,5 +173,5 @@ def test_source_label_does_not_choose_the_path(source):
     bundle = _bundle([good, bad])
     res = verify_statement_bundle(bundle, SecHtmlSignVerifier(TABLE))
     kept = bundle.concepts[0]["dimensional_facts"]
-    assert [f["label"] for f in kept] == ["iPhone"]
-    assert len(res["withheld"]) == 1
+    assert [f["label"] for f in kept if "sec_html_sign" in f] == ["iPhone"]
+    assert len(res["unmatched"]) == 1

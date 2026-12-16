@@ -6,7 +6,6 @@ import mongomock
 import pytest
 from bson import ObjectId
 
-from gotham.domain.errors import SignVerificationError
 from gotham.application.xbrl_ingest.q4 import (
     auto_calculate_q4_for_fiscal_year,
     calculate_q4_for_company,
@@ -102,14 +101,13 @@ def test_a_missing_quarter_gives_no_q4(missing):
     assert _q4(db) == []
 
 
-def test_an_input_without_evidence_gives_no_q4():
+def test_an_input_without_evidence_still_gives_q4():
     db, _ = _filled()
     db["concept_values_quarterly"].update_one(
         {"reporting_period.quarter": 2}, {"$unset": {"sec_html_sign": ""}}
     )
-    with pytest.raises(SignVerificationError):
-        _run(db)
-    assert _q4(db) == []
+    _run(db)
+    assert _q4(db) != []
 
 
 def test_a_changed_filer_prefix_is_still_the_same_slice():

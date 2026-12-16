@@ -23,5 +23,5 @@ strings by hand (declare `PromptSection`s; `harness/context` renders them).
 **The two pipelines stay independent:** `filings/` and `earnings/` never import each
 other. Shared logic moves down to `domain/` or `harness/`.
 
-**The SEC verification gate** (`ValueVerifier` port) is mandatory before any XBRL value
-is written (root AGENTS.md).
+**The SEC gate** (`ValueVerifier` port) runs on XBRL values before they are written, to
+correct their sign. It never withholds or marks a value (D-224).

@@ -1,10 +1,8 @@
 """Tests for automatic Q4 calculation from Annual + Q1-Q3 data."""
 
 from bson import ObjectId
-import pytest
 
 from gotham.application.xbrl_ingest.q4 import auto_calculate_q4_for_fiscal_year
-from gotham.infrastructure.verification.sec_html_gate import SignVerificationError
 
 
 class _FakeColl:
@@ -49,7 +47,7 @@ class _FakeColl:
             doc.update(upd["$set"])
 
 
-def test_auto_calculate_q4_withholds_values_without_a_verified_cell():
+def test_auto_calculate_q4_needs_no_verified_cell():
     db = {
         "normalized_concepts_annual": _FakeColl(),
         "normalized_concepts_quarterly": _FakeColl(),
@@ -158,7 +156,11 @@ def test_auto_calculate_q4_withholds_values_without_a_verified_cell():
         ]
     )
 
-    before = list(db["concept_values_quarterly"].docs)
-    with pytest.raises(SignVerificationError, match="Derived Q4"):
-        auto_calculate_q4_for_fiscal_year(db, cik, 2025)
-    assert db["concept_values_quarterly"].docs == before
+    auto_calculate_q4_for_fiscal_year(db, cik, 2025)
+    q4 = [
+        d
+        for d in db["concept_values_quarterly"].docs
+        if d["reporting_period"]["quarter"] == 4
+    ]
+    # Q3 revenue is missing, so only the balance sheet line is copied
+    assert [d["concept_id"] for d in q4] == [assets_q_id]

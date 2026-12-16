@@ -26,7 +26,7 @@ __all__ = [
     "values_to_flip",
 ]
 
-_MARKS = ("sec_html_sign", "sec_verification")
+_MARKS = ("sec_html_sign", "sign_info", "sec_verification")
 
 
 def is_reversed(doc: Mapping[str, Any]) -> Optional[bool]:
@@ -34,12 +34,13 @@ def is_reversed(doc: Mapping[str, Any]) -> Optional[bool]:
     if doc.get("calculated") or doc.get("derived"):
         return None
     sign = doc.get("sec_html_sign")
-    marker = doc.get("sec_verification")
+    # "sec_verification" is how rows stored before D-224 carry it
+    marker = doc.get("sign_info") or doc.get("sec_verification")
     if isinstance(sign, Mapping) and sign:
         if not isinstance(sign.get("reversed"), bool):
             return None
         return sign["reversed"] != bool(sign.get("aligned"))
-    if isinstance(marker, Mapping) and marker.get("status") == "unverified":
+    if isinstance(marker, Mapping):
         printed_reversed = marker.get("sign_from") == "xbrl_negated_label"
         return printed_reversed != bool(marker.get("aligned"))
     return None

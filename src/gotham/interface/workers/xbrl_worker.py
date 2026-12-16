@@ -295,8 +295,6 @@ def _run_cal_q4(
         else "no annual data"
     )
     text = f"✓ Q4 for {label} {span}: {', '.join(parts) or 'no changes'}"
-    if res.get("unverified"):
-        text += f"; sign not verified: FY {', '.join(map(str, res['unverified']))}"
     return text
 
 

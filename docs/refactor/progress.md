@@ -970,3 +970,4 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 - D-213: newest filing names a merged row, older concept names go to aliases; one module (row_naming) does it for every merge path
 - D-214: a member without a grouping header matches the single stored row of the same slice that has one (and the reverse)
 - D-223: queue worker jobs are recorded for the admin's Gotham console like `main` runs; the stored-hierarchy-changed check logs which rows differ. Next: record the 8-K / 6-K earnings worker too
+- D-224: the SEC gate only corrects signs; no verification marks or withholding. Next: decide whether companyfacts gap fills should be written again
