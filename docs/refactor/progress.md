@@ -4,6 +4,12 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-16: Freeze guard (D-225)
+
+Branch `feat/partial-stock-freeze`. Gotham no longer writes over
+data an admin has frozen; new periods still load. Goes with the admin backend's
+period snapshot for stock freezes. Not run against a real filing.
+
 ## 2026-12-15: Income breakdowns and comparatives (D-215 to D-222)
 
 Branch `fix/income-breakdowns-and-comparatives`, not committed. General rules,
