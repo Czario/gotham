@@ -33,7 +33,6 @@ from gotham.infrastructure.config.settings import require_chromium_sandbox
 from gotham.infrastructure.config.settings import sec_user_agent_or
 from gotham.domain.errors import (  # noqa: F401  (re-export, D-140)
     SignVerificationError,
-    reject_unverified_value,
 )
 
 logger = logging.getLogger(__name__)
@@ -1639,8 +1638,8 @@ def _verify_derived_item_from_operands(
 class UnavailableHtmlVerifier:
     """Stands in when the filing HTML cannot be checked at all (D-170).
 
-    Every check fails with *reason*, so with ``keep_unverified`` each value is
-    saved and marked unverified instead of the whole filing being refused.
+    Every check fails with *reason*, so every value is
+    saved with its XBRL sign.
     """
 
     def __init__(self, reason: str):
@@ -1661,42 +1660,41 @@ class UnavailableHtmlVerifier:
         return False
 
 
-def _mark_unverified(
-    item: dict[str, Any], reason: str, verifier: Any, statement_type: Any
-) -> None:
-    """Keep a value the gate could not verify, and say so on the value (D-170).
+def _note_unmatched(item: dict[str, Any], verifier: Any, statement_type: Any) -> None:
+    """A value with no matching filing cell: set its sign and period facts (D-224).
 
-    A verified value takes its sign from the filing cell. An unverified XBRL
-    value uses the sign the XBRL presentation gives it: a negated label
+    It takes the sign the XBRL presentation gives it: a negated label
     (``negatedLabel`` and the like) is shown with the opposite sign.
     """
-    previous = item.get("sec_verification")
-    marker: dict[str, Any] = {"status": "unverified", "reason": reason}
+    previous = item.get("sign_info")
+    info: dict[str, Any] = {}
     role = str(item.get("preferred_label_role") or "")
     value = item.get("value")
     if isinstance(previous, dict) and previous.get("sign_from"):
         # checked again at write time: the sign was already set
-        marker["sign_from"] = previous["sign_from"]
+        info["sign_from"] = previous["sign_from"]
     elif (
         "negated" in role.lower()
         and isinstance(value, (int, float))
         and not isinstance(value, bool)
     ):
         item["value"] = -value
-        marker["sign_from"] = "xbrl_negated_label"
+        info["sign_from"] = "xbrl_negated_label"
+    else:
+        info["sign_from"] = "xbrl"
     context_id = item.get("context_id")
     if context_id and statement_type == "cashflow":
         try:
             if verifier.is_instant(str(context_id)):
-                marker["instant"] = True
+                info["instant"] = True
             if verifier.is_year_to_date(str(context_id)):
-                marker["ytd"] = True
+                info["ytd"] = True
         except Exception:  # noqa: BLE001 - period flags are best effort
             pass
     if statement_type == "cashflow" and _is_balance_item(item):
         # a page without inline tags does not say it; the XBRL fact does (D-219)
-        marker["instant"] = True
-    item["sec_verification"] = marker
+        info["instant"] = True
+    item["sign_info"] = info
 
 
 def _is_balance_item(item: dict[str, Any]) -> bool:
@@ -1728,30 +1726,23 @@ def _target_dimensions(item: dict[str, Any]) -> dict[str, Any]:
     return dict(dimensions) if isinstance(dimensions, dict) else {}
 
 
-def verify_statement_bundle(
-    bundle: Any, verifier: Any, *, keep_unverified: bool = False
-) -> dict[str, Any]:
-    """Apply the source-cell sign to verified facts; withhold the rest.
+def verify_statement_bundle(bundle: Any, verifier: Any) -> dict[str, Any]:
+    """Correct each value's sign from its filing cell (D-224).
 
-    With ``keep_unverified`` (D-170) a value that fails verification is kept,
-    marked ``sec_verification: {"status": "unverified", "reason": ...}``, and
-    listed under ``unverified`` instead of ``withheld``.
+    Every value is kept. One that matches no cell takes the XBRL sign.
     """
-    withheld: list[dict[str, str]] = []
-    unverified: list[dict[str, str]] = []
-    unverified_values: dict[str, float] = {}
+    unmatched: list[dict[str, str]] = []
+    unmatched_values: dict[str, float] = {}
     statement_type = getattr(bundle, "statement_type", None)
 
-    def not_verified(item: dict[str, Any], concept: str, reason: str) -> bool:
-        """Record a failed value; True when it is kept (unverified)."""
-        entry = {"concept": concept, "reason": reason}
-        if not keep_unverified or item.get("value") is None:
-            withheld.append(entry)
+    def not_matched(item: dict[str, Any], concept: str, reason: str) -> bool:
+        """Keep a value with no matching cell; False only when it has no value."""
+        if item.get("value") is None:
             return False
-        _mark_unverified(item, reason, verifier, statement_type)
-        unverified.append(entry)
+        _note_unmatched(item, verifier, statement_type)
+        unmatched.append({"concept": concept, "reason": reason})
         if item.get("fact_id"):
-            unverified_values[str(item["fact_id"])] = item["value"]
+            unmatched_values[str(item["fact_id"])] = item["value"]
         return True
 
     verified_values: dict[str, float] = {}
@@ -1833,7 +1824,7 @@ def verify_statement_bundle(
                     dimensions=dimensions,
                 )
         except SignVerificationError as exc:
-            return not_verified(item, concept, str(exc))
+            return not_matched(item, concept, str(exc))
         # D-218: does the filing print the figure with the opposite of its XBRL sign
         # (a provision in brackets)? Checked again at write time the item already
         # carries the printed sign, so the first answer stands.
@@ -1842,7 +1833,7 @@ def verify_statement_bundle(
             is_reversed: bool | None = seen["reversed"]
         else:
             is_reversed = value * match.value < 0 if value else None
-        item.pop("sec_verification", None)
+        item.pop("sign_info", None)
         item["value"] = match.value
         sign: dict[str, Any] = {
             "fact_id": match.fact_id,
@@ -1886,7 +1877,7 @@ def verify_statement_bundle(
             if item.get("calculated") and not isinstance(item.get("value"), bool):
                 deferred_calculated.append((item, concept))
             elif verify_item(item, concept, primary_period, primary_form):
-                if "sec_verification" not in item:
+                if "sign_info" not in item:
                     verified_primary_by_local.setdefault(
                         concept.split(":")[-1], (concept, float(item["value"]))
                     )
@@ -1912,12 +1903,11 @@ def verify_statement_bundle(
     for item, concept in deferred_calculated:
         if _verify_derived_item_from_operands(item, concept, verified_primary_by_local):
             verified_values[f"derived:{concept}"] = float(item["value"])
-        elif not not_verified(
+        elif not not_matched(
             item, concept, "calculated or non-numeric value has no source cell"
         ):
             item["value"] = None
 
-    primary_withheld = list(withheld)
     for period in getattr(bundle, "comparative_periods", None) or []:
         if not isinstance(period, dict):
             continue
@@ -1933,7 +1923,7 @@ def verify_statement_bundle(
                     continue
                 concept = str(entry.get("concept") or entry.get("parent_concept") or "")
                 if period.get("period_kind") in ("ytd_6m", "ytd_9m"):
-                    if not_verified(
+                    if not_matched(
                         fact, concept, "derived quarterly value has no source cell"
                     ):
                         accepted.append(entry)
@@ -1949,7 +1939,7 @@ def verify_statement_bundle(
                     period.get("reporting_period") or {},
                     period.get("target_form_type"),
                 ):
-                    if key == "concepts" and "sec_verification" not in fact:
+                    if key == "concepts" and "sign_info" not in fact:
                         comp_verified_by_local.setdefault(
                             concept.split(":")[-1], (concept, float(fact["value"]))
                         )
@@ -1963,7 +1953,7 @@ def verify_statement_bundle(
                         entry, concept, comp_verified_by_local
                     ):
                         accepted.append(entry)
-                    elif not_verified(
+                    elif not_matched(
                         entry,
                         concept,
                         "calculated or non-numeric value has no source cell",
@@ -1981,14 +1971,9 @@ def verify_statement_bundle(
             if fact_id in verified_values:
                 item["value"] = verified_values[fact_id]
                 filtered.append(item)
-            elif keep_unverified:
-                if fact_id in unverified_values:
-                    item["value"] = unverified_values[fact_id]
+            else:
+                if fact_id in unmatched_values:
+                    item["value"] = unmatched_values[fact_id]
                 filtered.append(item)
         bundle.values = filtered
-    return {
-        "verified": len(verified_values),
-        "withheld": withheld,
-        "primary_withheld": primary_withheld,
-        "unverified": unverified,
-    }
+    return {"verified": len(verified_values), "unmatched": unmatched}

@@ -30,7 +30,7 @@ from gotham.domain.statements.derivation import (
     derivation,
     evidence_of,
     is_balance,
-    is_verified_derivation,
+    is_derivation,
 )
 from gotham.domain.periods.fiscal import ANNUAL_REPORT_FORMS, is_annual_form
 from gotham.harness.tracing.status import get_status_logger
@@ -1486,11 +1486,8 @@ class PeriodBasedFinancialCalculationService:
     ) -> None:
         """Save period data to the normalized database with retries.
 
-        D6 (D-134): a value is written only with a verified derivation: every
-        input it is computed from passed the SEC gate. It is stored with a
-        ``derived`` record of those inputs; any other value is withheld.
+        Each value is stored with a ``derived`` record of its inputs.
         """
-        withheld = 0
         try:
             # Prefer values embedded by _build_period_data_from_memory (merged pipeline),
             # otherwise fall back to source-DB reads (legacy standalone runs).
@@ -1515,14 +1512,11 @@ class PeriodBasedFinancialCalculationService:
             saved_count = 0
             skipped_no_concept = 0
             skipped_exists = 0
-            # Read after the loop; stays None when every value is withheld.
+            # Read after the loop; stays None when nothing was written.
             filing_doc = None
 
             for value_key, value in period_data.values.items():
                 derived = self._derivation_for(period_data, value_key, value)
-                if derived is None:
-                    withheld += 1
-                    continue
                 # Extract concept from value key - concept is everything before the last underscore
                 # which represents the date part
                 concept = self._extract_concept_from_value_key(value_key)
@@ -1768,11 +1762,6 @@ class PeriodBasedFinancialCalculationService:
                         if attempt == 2:
                             raise
 
-            if withheld:
-                logger.warning(
-                    f"Withheld {withheld} derived value(s) for period "
-                    f"{period_data.period_date}: an input did not pass the SEC gate (D6)"
-                )
             logger.info(
                 f"Saved {saved_count} values for period {period_data.period_date} (skipped {skipped_no_concept} no concept, {skipped_exists} existing)"
             )
@@ -1857,19 +1846,12 @@ class PeriodBasedFinancialCalculationService:
     @staticmethod
     def _derivation_for(
         period_data: PeriodData, value_key: str, value: Any
-    ) -> Optional[Dict[str, Any]]:
-        """The verified ``derived`` record for one value, or None (D6, D-134).
-
-        A value that is itself a verified derivation keeps that record; a value
-        read straight from a gate-verified cell gets an ``as_reported`` record
-        naming that cell; anything else has none and is withheld.
-        """
-        evidence = _ev(period_data, value_key)
-        if not evidence:
-            return None
-        if evidence.get("derived") is not None:
-            record = evidence["derived"]
-            return dict(record) if is_verified_derivation(record) else None
+    ) -> Dict[str, Any]:
+        """The ``derived`` record to store with one value (D-224)."""
+        evidence = _ev(period_data, value_key) or {"reported": True}
+        record = evidence.get("derived")
+        if isinstance(record, dict) and is_derivation(record):
+            return dict(record)
         return derivation(
             "as_reported", [_input("reported", period_data, value, evidence)]
         )

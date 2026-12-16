@@ -641,12 +641,10 @@ def test_q4_calculator_propagates_revised_and_preserves_as_reported():
         "concept_values_quarterly": qv_col,
     }
 
-    import pytest
-    from gotham.infrastructure.verification.sec_html_gate import SignVerificationError
-
-    with pytest.raises(SignVerificationError, match="Derived Q4 value"):
-        auto_calculate_q4_for_fiscal_year(db, "0000320193", 2025)
-    assert len(inserted_docs) == 0
+    auto_calculate_q4_for_fiscal_year(db, "0000320193", 2025)
+    (doc,) = inserted_docs
+    assert doc["value"] == 350.0
+    assert doc["as_reported"]["value"] == 400.0
 
 
 def test_legacy_doc_hydrates_original_filing_date_never_borrows_comparative_date():

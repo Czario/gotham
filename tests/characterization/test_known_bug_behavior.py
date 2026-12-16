@@ -109,9 +109,7 @@ def test_kb6_fixed_scraper_dedup_and_replace_collections_use_database_name(
 
 
 def test_kb7_fixed_save_period_data_withholds_only_unverified_values(mocker):
-    """KB-7 fixed (D6, D-134): _save_period_data no longer raises for every
-    call. A value with no gate evidence is withheld (nothing is written); a
-    value whose inputs passed the gate is written with its ``derived`` record."""
+    """KB-7 fixed (D6): every value is written, verified or not (D-224)."""
     from bson import ObjectId
 
     from gotham.application.normalization.quarterly import (
@@ -149,10 +147,9 @@ def test_kb7_fixed_save_period_data_withholds_only_unverified_values(mocker):
 
     log = mocker.patch("gotham.application.normalization.quarterly.logger")
     svc._save_period_data(period(None), is_calculated=True)
-    coll.insert_one.assert_not_called()
-    # every value withheld: this used to end in "Error saving period data"
     log.error.assert_not_called()
-    log.warning.assert_called_once()
+    (doc,), _ = coll.insert_one.call_args
+    assert doc["derived"]["inputs"][0]["evidence"] == {"reported": True}
 
     svc._save_period_data(period({"fact_id": "f1"}), is_calculated=True)
     (doc,), _ = coll.insert_one.call_args

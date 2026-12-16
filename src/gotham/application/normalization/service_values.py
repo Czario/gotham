@@ -53,9 +53,9 @@ class ValueWriteMixin(ServiceMixinBase):
         """
         if (
             not is_comparative
-            and not (
-                item.get("sec_html_sign") or item.get("sec_verification") or {}
-            ).get("instant")
+            and not (item.get("sec_html_sign") or item.get("sign_info") or {}).get(
+                "instant"
+            )
             and cumulative_cashflow_quarter(
                 statement.statement_type, filing.form_type, statement.reporting_period
             )
@@ -253,7 +253,7 @@ class ValueWriteMixin(ServiceMixinBase):
             if statement.statement_type:
                 update_fields["statement_type"] = statement.statement_type
             if was_aligned:
-                for mark in ("sec_html_sign", "sec_verification"):
+                for mark in ("sec_html_sign", "sign_info", "sec_verification"):
                     if existing_value.get(mark):
                         update_fields[mark] = existing_value[mark]
             if win_is_incoming:
@@ -261,11 +261,13 @@ class ValueWriteMixin(ServiceMixinBase):
                     update_fields["sec_html_sign"] = mark_for_value(
                         item["sec_html_sign"], value, canonical_val
                     )
+                    update_fields["sign_info"] = None
                     update_fields["sec_verification"] = None
-                elif item.get("sec_verification"):
-                    update_fields["sec_verification"] = mark_for_value(
-                        item["sec_verification"], value, canonical_val
+                elif item.get("sign_info"):
+                    update_fields["sign_info"] = mark_for_value(
+                        item["sign_info"], value, canonical_val
                     )
+                    update_fields["sec_verification"] = None
                 if item.get("source"):
                     update_fields["source"] = item.get("source")
                 if item.get("fact_id"):
@@ -383,8 +385,8 @@ class ValueWriteMixin(ServiceMixinBase):
         value_doc_dict = value_doc.to_dict()
         if item.get("sec_html_sign"):
             value_doc_dict["sec_html_sign"] = item["sec_html_sign"]
-        elif item.get("sec_verification"):
-            value_doc_dict["sec_verification"] = item["sec_verification"]
+        elif item.get("sign_info"):
+            value_doc_dict["sign_info"] = item["sign_info"]
         value_doc_dict["calculated"] = is_calculated
         value_doc_dict["is_revised"] = merged_new["is_revised"]
         value_doc_dict["revisions"] = merged_new["revisions"]
@@ -450,10 +452,17 @@ class ValueWriteMixin(ServiceMixinBase):
         subtraction that never applied to it. An equal figure is not written again, so
         without this the quarterly step would subtract from it on every load.
         """
-        incoming = item.get("sec_html_sign") or item.get("sec_verification") or {}
+        incoming = item.get("sec_html_sign") or item.get("sign_info") or {}
         if not incoming.get("instant"):
             return stored
-        name = "sec_html_sign" if stored.get("sec_html_sign") else "sec_verification"
+        name = next(
+            (
+                n
+                for n in ("sec_html_sign", "sign_info", "sec_verification")
+                if stored.get(n)
+            ),
+            "sign_info",
+        )
         mark = stored.get(name)
         subtracted = (stored.get("derived") or {}).get("method") == "quarter_from_ytd"
         if not mark or (mark.get("instant") and not subtracted):
@@ -546,7 +555,7 @@ class ValueWriteMixin(ServiceMixinBase):
             and ytd_quarter
             and (
                 dimension_data.get("sec_html_sign")
-                or dimension_data.get("sec_verification")
+                or dimension_data.get("sign_info")
                 or {}
             ).get("ytd")
         ):
@@ -741,8 +750,8 @@ class ValueWriteMixin(ServiceMixinBase):
             if win_is_incoming:
                 if dimension_data.get("sec_html_sign"):
                     replacement["sec_html_sign"] = dimension_data["sec_html_sign"]
-                elif dimension_data.get("sec_verification"):
-                    replacement["sec_verification"] = dimension_data["sec_verification"]
+                elif dimension_data.get("sign_info"):
+                    replacement["sign_info"] = dimension_data["sign_info"]
                 if dimension_data.get("fact_id") is not None:
                     replacement["fact_id"] = dimension_data.get("fact_id")
                 if dimension_data.get("decimals") is not None:
@@ -845,8 +854,8 @@ class ValueWriteMixin(ServiceMixinBase):
         value_doc_dict = dimensional_value_doc.to_dict()
         if dimension_data.get("sec_html_sign"):
             value_doc_dict["sec_html_sign"] = dimension_data["sec_html_sign"]
-        elif dimension_data.get("sec_verification"):
-            value_doc_dict["sec_verification"] = dimension_data["sec_verification"]
+        elif dimension_data.get("sign_info"):
+            value_doc_dict["sign_info"] = dimension_data["sign_info"]
         value_doc_dict["calculated"] = False
         value_doc_dict["is_revised"] = merged_new["is_revised"]
         value_doc_dict["revisions"] = merged_new["revisions"]

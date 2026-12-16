@@ -172,7 +172,7 @@ def test_a_value_an_earlier_load_got_wrong_is_put_right(store):
 
 def test_a_balance_is_never_made_into_a_quarter(store):
     service, db, _ = store
-    _later(service, 99e9, sec_verification={"status": "unverified", "instant": True})
+    _later(service, 99e9, sign_info={"status": "unverified", "instant": True})
     assert _quarter(db, 2)["value"] == -17e9
 
 
@@ -233,14 +233,14 @@ def test_a_stored_balance_without_its_mark_gets_it_though_the_figure_is_equal(
         {"reporting_period.quarter": 2},
         {
             "$set": {
-                "sec_verification": {"status": "unverified"},
+                "sign_info": {"status": "unverified"},
                 "derived": {"method": "quarter_from_ytd", "inputs": []},
             }
         },
     )
     mark = {"status": "unverified", **({"instant": True} if instant else {})}
-    _later(service, -17e9, kind="quarterly", sec_verification=mark)
+    _later(service, -17e9, kind="quarterly", sign_info=mark)
     doc = _quarter(db, 2)
     assert doc["value"] == -17e9
-    assert bool(doc["sec_verification"].get("instant")) is instant
+    assert bool(doc["sign_info"].get("instant")) is instant
     assert ("derived" in doc) is not instant

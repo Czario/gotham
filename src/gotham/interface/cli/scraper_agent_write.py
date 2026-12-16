@@ -355,7 +355,6 @@ class AgentWriteMixin(ScraperMixinBase):
             or not _delete_is_quarter_scoped(self, cik, filing_info, reporting_period)
         ):
             return False
-        from gotham.domain.statements.derivation import evidence_of
 
         try:
             for prior in range(1, quarter):
@@ -371,9 +370,8 @@ class AgentWriteMixin(ScraperMixinBase):
                         projection={"sec_html_sign": 1, "derived": 1},
                     )
                 )
-                # D6: the quarter is stored only when every input is verified;
-                # an unverified earlier quarter means the delete loses it
-                if not rows or any(evidence_of(row) is None for row in rows):
+                # an earlier quarter with no rows means the delete loses it
+                if not rows:
                     return False
         except Exception:  # noqa: BLE001 - cannot tell: keep the guard
             return False

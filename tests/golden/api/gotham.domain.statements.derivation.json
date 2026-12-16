@@ -1,11 +1,7 @@
 {
   "derivation": {
     "kind": "function",
-    "signature": "(method: 'str', inputs: 'Iterable[Mapping[str, Any]]') -> 'Optional[dict[str, Any]]'"
-  },
-  "derivation_is_unverified": {
-    "kind": "function",
-    "signature": "(derived: 'Any') -> 'bool'"
+    "signature": "(method: 'str', inputs: 'Iterable[Mapping[str, Any]]') -> 'dict[str, Any]'"
   },
   "evidence_of": {
     "kind": "function",
@@ -15,7 +11,7 @@
     "kind": "function",
     "signature": "(evidence: 'Any') -> 'bool'"
   },
-  "is_verified_derivation": {
+  "is_derivation": {
     "kind": "function",
     "signature": "(derived: 'Any') -> 'bool'"
   }

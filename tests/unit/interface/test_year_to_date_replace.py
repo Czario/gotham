@@ -55,9 +55,9 @@ def test_not_kept_when_an_earlier_quarter_is_missing(stored):
     assert not _kept(_app(stored, Q3_ONLY))
 
 
-def test_not_kept_when_earlier_quarters_are_unverified():
-    # PLTR FY2026: Q1/Q2 rows predate the SEC gate, so Q3 would be withheld
-    assert not _kept(_app({1, 2}, Q3_ONLY, row=UNVERIFIED))
+def test_kept_when_earlier_quarters_have_no_verification():
+    # rows with no verification record are used like any other
+    assert _kept(_app({1, 2}, Q3_ONLY, row=UNVERIFIED))
 
 
 def test_not_kept_when_delete_covers_the_whole_fiscal_year():

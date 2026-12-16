@@ -129,7 +129,7 @@ def test_bundle_verifies_items_without_fact_id_and_records_how():
         values=[],
     )
     result = verify_statement_bundle(bundle, SecHtmlSignVerifier(NOID))
-    assert result["verified"] == 1 and result["withheld"] == []
+    assert result["verified"] == 1 and result["unmatched"] == []
     item = bundle.concepts[0]
     assert item["value"] == -1_234_000
     assert item["sec_html_sign"]["matched_by"] == "concept_context"

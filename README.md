@@ -129,7 +129,7 @@ uv run earnings-8k-worker                     # local 8-K/6-K/IR PDF worker
 | `--fill-revised` | Backfill revised values **only** for already-inserted companies (updates existing rows that were revised in later comparative/amended filings; leaves unchanged rows & hierarchies untouched). A normal load runs this pass after each company, except with `--latest`, `--fiscal-year`, `--quarter`, `--dry-run` or `--guidance-only` |
 | `--no-revised` | Disable revision tracking, including the pass after each load (enabled by default) |
 | `--no-dimensions` | Skip dimensional (segment/product/geography) extraction |
-| `--no-reconciliation` | Skip SEC `companyfacts` reconciliation (unverified values are not inserted) |
+| `--no-reconciliation` | Skip SEC `companyfacts` reconciliation (companyfacts gap fills are not inserted yet) |
 | `--fix-hierarchy`, `--fix-hi` | Propose a fixed stored hierarchy and print the changes (dry run); nothing is written |
 | `--apply` | With `--fix-hierarchy`: validate, back up to `hierarchy_fix_backups`, then write (merges can move or delete values) |
 | `--accession ACC [...]` | Pin exact accession number(s) for `8-K`/`6-K` |
