@@ -3631,3 +3631,9 @@ environment drops them once by hand.
 - An unmatched value stores `sign_info` (`sign_from`, and `instant` / `ytd` for cash flow) instead of `sec_verification`: these say how to treat the number, not whether it is trusted. Rows stored before keep `sec_verification`, which is read only for those two facts.
 - `--replace` is still refused when a Q2/Q3 cash flow quarter could not be rebuilt (data safety, not verification).
 - Not changed: companyfacts gap fills are still not written (the write path was removed earlier).
+
+## D-225 — A stock freeze protects the periods that existed when it was made (owner)
+- The admin backend's `freeze_states` are enforced on every Gotham write to `concept_values_*`, `normalized_concepts_*` and `guidance_values`, in one place: the collections handed out by `create_mongo_client` (`infrastructure/storage/mongo/freeze_guard.py`).
+- A frozen write is skipped and logged, not raised: a new filing repeats old periods, and its new period must still load.
+- Periods and hierarchy rows added after the freeze stay editable. Adding a row or an alias is allowed; changing or deleting a frozen row is not.
+- Known limit: the check is not transactional with a freeze made while a job is writing.

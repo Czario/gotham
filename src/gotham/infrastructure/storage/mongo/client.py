@@ -16,8 +16,10 @@ from pymongo import MongoClient
 from pymongo.database import Database
 
 from gotham.infrastructure.config.settings import Settings
+from gotham.infrastructure.storage.mongo.freeze_guard import GuardedMongoClient
 
 _ORIGINAL_MONGO_CLIENT: Any = pymongo.MongoClient
+_PYMONGO_CLIENT: Any = pymongo.MongoClient
 _LOCK = threading.Lock()
 _CLIENTS: dict[tuple[str, int | None], MongoClient[Any]] = {}
 _ATEXIT_REGISTERED = False
@@ -48,7 +50,11 @@ def create_mongo_client(
     kwargs: dict[str, Any] = {}
     if server_selection_timeout_ms is not None:
         kwargs["serverSelectionTimeoutMS"] = server_selection_timeout_ms
-    return pymongo.MongoClient(resolved_uri, **kwargs)
+    # A replaced pymongo.MongoClient (mongomock in tests) is used as it is
+    client_class: Any = pymongo.MongoClient
+    if client_class is _PYMONGO_CLIENT:
+        client_class = GuardedMongoClient
+    return client_class(resolved_uri, **kwargs)
 
 
 def get_mongo_client(
