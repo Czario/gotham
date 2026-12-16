@@ -147,8 +147,12 @@ def test_kb7_fixed_save_period_data_withholds_only_unverified_values(mocker):
             evidence={"us-gaap:X_2024-06-30": evidence},
         )
 
+    log = mocker.patch("gotham.application.normalization.quarterly.logger")
     svc._save_period_data(period(None), is_calculated=True)
     coll.insert_one.assert_not_called()
+    # every value withheld: this used to end in "Error saving period data"
+    log.error.assert_not_called()
+    log.warning.assert_called_once()
 
     svc._save_period_data(period({"fact_id": "f1"}), is_calculated=True)
     (doc,), _ = coll.insert_one.call_args

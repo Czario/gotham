@@ -474,14 +474,6 @@
                     "endColumn": 38,
                     "lineCount": 1
                 }
-            },
-            {
-                "code": "reportPossiblyUnboundVariable",
-                "range": {
-                    "startColumn": 53,
-                    "endColumn": 63,
-                    "lineCount": 1
-                }
             }
         ],
         "./src/gotham/application/normalization/revisions/revision_tracker.py": [
