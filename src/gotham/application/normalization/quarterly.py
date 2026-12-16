@@ -1515,6 +1515,8 @@ class PeriodBasedFinancialCalculationService:
             saved_count = 0
             skipped_no_concept = 0
             skipped_exists = 0
+            # Read after the loop; stays None when every value is withheld.
+            filing_doc = None
 
             for value_key, value in period_data.values.items():
                 derived = self._derivation_for(period_data, value_key, value)
