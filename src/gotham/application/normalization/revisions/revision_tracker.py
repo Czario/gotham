@@ -243,7 +243,8 @@ def merge_value_observation(
     """Merge an incoming observation with ``existing_doc``.
 
     ``fill_missing`` lets a comparative column write a period that holds no value
-    (D-216). It is the first figure known for that period, so it is not a revision.
+    (D-216, D-229). No filing reported that period originally, so it has no
+    ``as_reported`` figure; the later filing's figure is stored as a revision.
 
     Returns a dict with:
       * ``action``: ``"insert"`` | ``"update"`` | ``"skip"``
@@ -290,7 +291,7 @@ def merge_value_observation(
         if only_if_revised and not fills:
             return {"action": "skip", "is_revised": False, "value_changed": False}
         as_reported = _snapshot_from_rev(obs) if role == "original_primary" else None
-        is_revised = role == "comparative_revision" and not fills
+        is_revised = role == "comparative_revision"
         revised_info = (
             {
                 "previous_value": None,
@@ -299,7 +300,9 @@ def merge_value_observation(
                 "revised_by_accession": accession_number,
                 "revised_by_form": form_type,
                 "revised_filing_date": obs.get("filing_date"),
-                "revision_source": "retrospective_reclassification",
+                "revision_source": "reported_later"
+                if fills
+                else "retrospective_reclassification",
             }
             if is_revised
             else None

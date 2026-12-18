@@ -1,4 +1,4 @@
-"""A later filing fills a prior period that holds no value (D-216)."""
+"""A later filing fills a prior period that holds no value (D-216, D-229)."""
 
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -25,10 +25,14 @@ def _merge(**flags):
     )
 
 
-def test_a_filled_gap_is_not_a_revision():
+def test_a_filled_gap_is_a_revision_with_no_as_reported_figure():
     got = _merge(is_comparative=True, only_if_revised=True, fill_missing=True)
     assert got["action"] == "insert"
-    assert got["is_revised"] is False and got["revised_info"] is None
+    assert got["is_revised"] is True and got["as_reported"] is None
+    assert got["value"] == 5.0 and got["revisions"][0]["accession_number"] == "b"
+    info = got["revised_info"]
+    assert info["previous_value"] is None and info["revised_by_accession"] == "b"
+    assert info["revision_source"] == "reported_later"
 
 
 def test_revised_only_runs_still_fill_nothing():
@@ -98,7 +102,8 @@ def test_the_empty_cell_is_filled(store, dimensional):
     assert db.v.count_documents({}) == 0
     _fill(service, cid, dimensional=dimensional)
     (doc,) = db.v.find({})
-    assert (doc["concept_id"], doc["value"], doc["is_revised"]) == (cid, 7.0, False)
+    assert (doc["concept_id"], doc["value"], doc["is_revised"]) == (cid, 7.0, True)
+    assert "as_reported" not in doc
 
 
 @pytest.mark.parametrize("dimensional", [False, True])

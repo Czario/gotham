@@ -3656,3 +3656,12 @@ environment drops them once by hand.
 - Same rule for every way a row is matched: exact name, alias, same tag under another prefix (D-191), label (D-208), agent decision. Breakdown rows already followed it (`service_dimensions`).
 - Unchanged: an equal period is not newer (one filing that reports a line under two names keeps the stored name), and a frozen load (`--no-new-concept`) changes no names.
 - Test: `tests/unit/normalization/test_latest_name_wins.py` runs the real lookup and naming on an in-memory database for each way of matching, with a newer, an older and the same period. The agent-decided test in `test_hierarchy_agent_unified.py` now expects the rename.
+
+## D-229 — A figure a later filing reports for a period nobody reported is a revision
+- Reverses the second point of D-216. A comparative column that fills an empty cell now stores `is_revised: true`, no `as_reported`, and one revision naming the later filing (`revision_source: reported_later`, `previous_value: null`).
+- "As reported" shows nothing for that cell and "as revised" shows the later figure. The API (as-reported basis) returns no value for it and the table shows an empty cell.
+- Unchanged: what is filled and when (D-216). Values already filled under D-216 keep the old shape until repaired.
+
+## D-230 — `--fill-revised` also fills an empty past cell
+- D-216 left fills out of `--fill-revised` because a fill was not a revision. Since D-229 it is one, so a `--fill-revised` run on a stored stock now also fills an empty cell of an existing line, in a period already loaded, as a revision with no as-reported figure.
+- Still no new row and no new period. Rows are found by exact concept, alias, other prefix or label, as in a normal load.
