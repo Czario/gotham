@@ -43,6 +43,10 @@ def _tags(status, models):
 def test_check_ollama(monkeypatch):
     monkeypatch.setattr(cli, "LLM_PROVIDER", "ollama")
     monkeypatch.setattr(cli, "OLLAMA_MODEL", "qwen3:8b")
+    monkeypatch.setattr(cli, "OLLAMA_BASE_URL", "")
+    ok, detail = cli._check_llm()
+    assert not ok and "set OLLAMA_BASE_URL in .env" in detail
+    monkeypatch.setattr(cli, "OLLAMA_BASE_URL", "http://127.0.0.1:9")
     monkeypatch.setattr(cli.requests, "get", _tags(200, ["qwen3:8b"]))
     assert cli._check_llm() == (True, "Ollama OK — model 'qwen3:8b' available")
     monkeypatch.setattr(cli.requests, "get", _tags(200, []))

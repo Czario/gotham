@@ -131,30 +131,20 @@ def _parse_index_json(raw: str) -> dict[str, Any] | None:
 def _build_indexer_llm() -> Any:
     """Build the LLM client for the indexer call.
 
-    Routes to ``INDEX_LLM_PROVIDER`` / ``INDEX_LLM_MODEL`` when configured (a
-    fast provider can index while the agent loops stay on a slower default),
-    falling back to the default provider when the routed provider's API key is
-    missing — the indexer must never fail a run on its own.
+    Uses ``INDEX_LLM_PROVIDER`` / ``INDEX_LLM_MODEL`` when set (a fast provider
+    can index while the agent loops stay on a slower one), else
+    ``LLM_PROVIDER``. A provider that is not usable raises: the index never
+    moves to a provider ``.env`` did not name for it (D-227). The callers then
+    go on without a section map.
     """
 
     provider = (settings().INDEX_LLM_PROVIDER or "").strip().lower() or None
     model = (settings().INDEX_LLM_MODEL or "").strip() or None
     if provider:
-        logger.info(
-            "section indexer routed to provider=%s model=%s",
-            provider,
-            model or "(provider default)",
-        )
-    try:
-        return runtime().build_llm(
-            format_json=True, max_retries=0, provider=provider, model=model
-        )
-    except ValueError as exc:
-        logger.warning(
-            "section indexer provider unavailable (%s) — using default provider",
-            exc,
-        )
-        return runtime().build_llm(format_json=True, max_retries=0)
+        logger.info("section indexer routed to provider=%s model=%s", provider, model)
+    return runtime().build_llm(
+        format_json=True, max_retries=0, provider=provider, model=model
+    )
 
 
 def build_section_index(

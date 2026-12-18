@@ -300,35 +300,19 @@ def test_one_shot_and_chat_builders_preserve_request_kwargs(
     assert build_chat_llm(profile="earnings", provider="deepseek") is not None
 
 
-@pytest.mark.parametrize("request_timeout", [None, 12.5])
-def test_unknown_earnings_chat_provider_falls_back_to_a_configured_ollama(
-    request_timeout: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Before C5 an unrecognised earnings provider (e.g. ``openai``) built a
-    Ollama chat model with OLLAMA_BASE_URL and OLLAMA_NUM_CTX; C5 passed None for both."""
-    captured: list[dict[str, Any]] = []
+@pytest.mark.parametrize("build", [build_chat_llm, build_llm])
+@pytest.mark.parametrize("provider", ["openai", "depseek"])
+def test_unknown_earnings_provider_is_rejected(build: Any, provider: str) -> None:
+    """D-227: an unrecognised earnings provider used to become Ollama."""
+    with pytest.raises(ValueError, match=f"Unsupported LLM_PROVIDER '{provider}'"):
+        build(profile="earnings", provider=provider)
 
-    class _FakeOllama:
-        def __init__(self, **kwargs: Any) -> None:
-            captured.append(kwargs)
 
-    from gotham.infrastructure.llm import factory
-
-    monkeypatch.setattr(factory, "OllamaChat", _FakeOllama)
-    monkeypatch.setattr(earnings_cfg, "LLM_CACHE_ENABLED", False)
-    build_chat_llm(
-        profile="earnings", provider="openai", request_timeout=request_timeout
-    )
-    assert captured == [
-        {
-            "base_url": earnings_cfg.OLLAMA_BASE_URL,
-            "model": earnings_cfg.OLLAMA_MODEL,
-            "temperature": 0.0,
-            "num_ctx": earnings_cfg.OLLAMA_NUM_CTX,
-            "num_predict": earnings_cfg.LLM_MAX_OUTPUT_TOKENS,
-        }
-    ]
-    assert captured[0]["base_url"] and captured[0]["num_ctx"]
+@pytest.mark.parametrize("build", [build_chat_llm, build_llm])
+def test_no_provider_is_reported(build: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(earnings_cfg, "LLM_PROVIDER", "")
+    with pytest.raises(ValueError, match="LLM_PROVIDER must be set"):
+        build(profile="earnings")
 
 
 def test_unknown_filings_chat_provider_is_rejected() -> None:

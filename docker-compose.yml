@@ -44,7 +44,9 @@ services:
       DATABASE_NAME:          normalize_data
       NORMALIZE_DB_NAME:      normalize_data
       SEC_HTML_DOWNLOAD_PATH: /app/sec_html_filings
-      LLM_PROVIDER:           ${LLM_PROVIDER:-deepseek}
+      # LLM settings come from .env (env_file above), with no default here. Only
+      # the Ollama address differs: in the container, localhost is the container.
+      OLLAMA_BASE_URL:        ${OLLAMA_BASE_URL_DOCKER:-}
       PYTHONPATH:             /app
       PYTHONUNBUFFERED:       "1"
       TZ:                     ${TZ:-UTC}

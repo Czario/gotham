@@ -75,6 +75,8 @@ from gotham.interface.cli.earnings_ui import (  # noqa: E402
 
 def _check_ollama() -> tuple[bool, str]:
     """Return (ok, detail) for Ollama reachability and model availability."""
+    if not OLLAMA_BASE_URL:
+        return False, "Ollama address missing (set OLLAMA_BASE_URL in .env)"
     try:
         resp = requests.get(f"{OLLAMA_BASE_URL}/api/tags", timeout=5)
         if resp.status_code != 200:

@@ -234,16 +234,14 @@ def test_indexer_parses_the_legacy_section_list():
     assert "(no sections identified)" in format_section_index({"sections": []})
 
 
-def test_indexer_falls_back_to_the_default_provider(install, monkeypatch):
+def test_indexer_never_switches_to_another_provider(install, monkeypatch):
     from gotham.application.earnings.agents import indexer
 
     calls = []
 
     def build_llm(**kw):
         calls.append(kw)
-        if kw.get("provider"):
-            raise ValueError("no key for groq")
-        return "default-llm"
+        raise ValueError("no key for groq")
 
     base = runtime()
     monkeypatch.setattr(rt_mod.RUNTIME, "_value", None)
@@ -251,11 +249,12 @@ def test_indexer_falls_back_to_the_default_provider(install, monkeypatch):
         dataclasses.replace(
             base,
             build_llm=build_llm,
-            settings=SimpleNamespace(INDEX_LLM_PROVIDER="groq", INDEX_LLM_MODEL=""),
+            settings=SimpleNamespace(INDEX_LLM_PROVIDER="groq", INDEX_LLM_MODEL="m"),
         )
     )
-    assert indexer._build_indexer_llm() == "default-llm"
-    assert calls[0]["provider"] == "groq" and "provider" not in calls[1]
+    with pytest.raises(ValueError, match="no key for groq"):
+        indexer._build_indexer_llm()
+    assert [(c["provider"], c["model"]) for c in calls] == [("groq", "m")]
 
 
 # ── save_guidance: every non-saving outcome is reported, never raised ──────

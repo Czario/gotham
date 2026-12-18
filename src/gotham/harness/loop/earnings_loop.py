@@ -476,6 +476,7 @@ def run_agent_loop(
             parse_final_result=parse_final_result,
             recovery_regex=recovery,
             granted_permissions=granted_permissions,
+            provider=llm_provider or config.LLM_PROVIDER,
         ),
         system_prompt=with_untrusted_rule(system_prompt, tools),  # SEC-1a
         initial_message=initial_message,
@@ -522,7 +523,9 @@ class EarningsLoopPolicy(LoopPolicy):
         parse_final_result: Callable[[str], dict[str, Any] | None],
         recovery_regex: re.Pattern | LastJsonObject,
         granted_permissions: Collection[ToolPermission] | None = None,
+        provider: str = "",
     ) -> None:
+        self.provider = provider or "llm"  # the provider this loop really calls
         self.granted_permissions = granted_permissions  # SEC-6a
         self.ticker = ticker
         self.finalize_name = finalize_name
@@ -544,9 +547,7 @@ class EarningsLoopPolicy(LoopPolicy):
         logger.debug("Agent step %d for %s", step, self.ticker)
         # Matches the "→ calling llm" convention consumed by the CLI printer
         # and worker progress publisher (LLM-call counting + highlighting).
-        report_call(
-            f"  [llm]  agent step {step}  → calling llm  ({_settings().LLM_PROVIDER or 'llm'})"
-        )
+        report_call(f"  [llm]  agent step {step}  → calling llm  ({self.provider})")
         return _sanitize_tool_messages(messages)
 
     def call_model(self, state: LoopState, bound_llm: Any, messages: list[Any]) -> Any:
@@ -579,8 +580,7 @@ class EarningsLoopPolicy(LoopPolicy):
                 retryable=is_retryable(exc),
             ) from exc
         report_call(
-            f"  [timing]  llm step {step} took {_step_elapsed:.1f}s  "
-            f"({_settings().LLM_PROVIDER or 'llm'})"
+            f"  [timing]  llm step {step} took {_step_elapsed:.1f}s  ({self.provider})"
         )
         return response
 

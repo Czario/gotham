@@ -91,3 +91,12 @@ def test_the_supervisor_starts_existing_workers(monkeypatch):
         _assert_command(cmd)
     assert started[0][-2:] == ["--queue-name", "q:10kq"]
     assert started[1][-2:] == ["--queue-name", "q:8k"]
+
+
+def test_compose_takes_the_llm_settings_from_env_only():
+    """D-226, D-227: no provider, model or address is built into compose. The
+    container needs its own Ollama address: localhost is the container itself."""
+    compose = (ROOT / "docker-compose.yml").read_text()
+    llm_lines = re.findall(r"^\s+(\w*(?:LLM|MODEL|OLLAMA)\w*):\s+(\S+)$", compose, re.M)
+    assert llm_lines == [("OLLAMA_BASE_URL", "${OLLAMA_BASE_URL_DOCKER:-}")]
+    assert '"host.docker.internal:host-gateway"' in compose

@@ -157,16 +157,15 @@ class TestFindSectionsTool(unittest.TestCase):
 
 
 class TestIndexerProviderRouting(unittest.TestCase):
-    def test_routed_provider_unavailable_falls_back(self):
+    def test_unusable_routed_provider_raises_instead_of_switching(self):
+        """D-227: the index never moves to a provider .env did not name for it."""
         from unittest import mock
 
         calls = []
 
         def _fake_build_llm(**kwargs):
             calls.append(kwargs)
-            if kwargs.get("provider"):
-                raise ValueError("LLM_PROVIDER=gemini but GEMINI_API_KEY is not set")
-            return _FakeLLM('{"coverage": "full"}')
+            raise ValueError("LLM_PROVIDER=gemini but GEMINI_API_KEY is not set")
 
         with (
             mock.patch(
@@ -180,14 +179,14 @@ class TestIndexerProviderRouting(unittest.TestCase):
                 "gotham.infrastructure.config.earnings.INDEX_LLM_MODEL",
                 "gemini-2.5-flash",
             ),
+            self.assertRaisesRegex(ValueError, "GEMINI_API_KEY"),
         ):
-            index, _ = build_section_index("a\nb")
+            build_section_index("a\nb")
 
-        # first tried the routed provider, then fell back to the default
-        self.assertEqual(calls[0]["provider"], "gemini")
-        self.assertEqual(calls[0]["model"], "gemini-2.5-flash")
-        self.assertIsNone(calls[1].get("provider"))  # default provider
-        self.assertEqual(index["sections"], [])
+        self.assertEqual(
+            [(c["provider"], c["model"]) for c in calls],
+            [("gemini", "gemini-2.5-flash")],
+        )
 
 
 if __name__ == "__main__":
