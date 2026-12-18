@@ -539,6 +539,199 @@ def test_fill_revised_mode_only_writes_genuinely_revised_existing_rows():
     assert service.last_revisions[0]["fiscal_year"] == 2025
 
 
+def test_fill_revised_mode_also_fills_an_empty_past_cell_as_a_revision():
+    rev_cid = ObjectId()
+    cost_cid = ObjectId()
+    stored_concepts = {
+        "us-gaap:Revenues": {
+            "_id": rev_cid,
+            "concept": "us-gaap:Revenues",
+            "path": "001",
+            "order_key": "a",
+        },
+        "us-gaap:CostOfRevenue": {
+            "_id": cost_cid,
+            "concept": "us-gaap:CostOfRevenue",
+            "path": "002",
+            "order_key": "b",
+        },
+    }
+    # Existing FY2025 stored values: Revenue=1000 (will be revised to 950), Cost=600 (unchanged!)
+    stored_fy25_values = {
+        rev_cid: {
+            "_id": ObjectId(),
+            "cik": "0000320193",
+            "concept_id": rev_cid,
+            "value": 1000.0,
+            "accession_number": "0000320193-25-000079",
+            "form_type": "10-K",
+            "filing_date": "2025-11-01",
+            "reporting_period": {"fiscal_year": 2025, "period_date": "2025-09-27"},
+        },
+        cost_cid: {
+            "_id": ObjectId(),
+            "cik": "0000320193",
+            "concept_id": cost_cid,
+            "value": 600.0,
+            "accession_number": "0000320193-25-000079",
+            "form_type": "10-K",
+            "filing_date": "2025-11-01",
+            "reporting_period": {"fiscal_year": 2025, "period_date": "2025-09-27"},
+        },
+    }
+    stored_fy26_values = {
+        rev_cid: {
+            "_id": ObjectId(),
+            "cik": "0000320193",
+            "concept_id": rev_cid,
+            "value": 1100.0,
+            "accession_number": "0000320193-26-000050",
+            "form_type": "10-K",
+            "filing_date": "2026-10-30",
+            "reporting_period": {"fiscal_year": 2026, "period_date": "2026-09-26"},
+        },
+        cost_cid: {
+            "_id": ObjectId(),
+            "cik": "0000320193",
+            "concept_id": cost_cid,
+            "value": 650.0,
+            "accession_number": "0000320193-26-000050",
+            "form_type": "10-K",
+            "filing_date": "2026-10-30",
+            "reporting_period": {"fiscal_year": 2026, "period_date": "2026-09-26"},
+        },
+    }
+
+    stored_fy25_values.pop(cost_cid)  # the filing now reports a figure nobody did
+
+    service = FinancialNormalizationService.__new__(FinancialNormalizationService)
+    service.concept_cache = {}
+    service.last_write_failures = []
+    service.last_revisions = []
+    service._ensure_company_in_target_from_dict = MagicMock()
+    service._resolve_concept_alias = MagicMock(return_value=None)
+    service._create_concept = MagicMock(
+        side_effect=AssertionError("must never create concepts")
+    )
+
+    concept_repo = MagicMock()
+    concept_repo.find_existing.side_effect = lambda cik, st, c, **kw: (
+        stored_concepts.get(c)
+    )
+    concept_repo.find_by_id.side_effect = lambda oid: next(
+        (v for v in stored_concepts.values() if v["_id"] == oid), None
+    )
+
+    value_repo = MagicMock()
+    value_repo.collection.find_one.return_value = {
+        "_id": ObjectId()
+    }  # FY2025 already loaded
+
+    def _find_val(cid, rp, **kw):
+        fy = rp.get("fiscal_year")
+        if fy == 2025:
+            return stored_fy25_values.get(cid)
+        if fy == 2026:
+            return stored_fy26_values.get(cid)
+        return None
+
+    value_repo.find_existing_value.side_effect = _find_val
+    service._get_concept_repo_by_form_type = MagicMock(return_value=concept_repo)
+    service._get_value_repo_by_form_type = MagicMock(return_value=value_repo)
+
+    bundle = StatementBundle(
+        company_cik="0000320193",
+        statement_type="income",
+        form_type="10-K",
+        accession_number="0000320193-26-000050",
+        filing_date="2026-10-30",
+        reporting_period={"fiscal_year": 2026, "period_date": "2026-09-26"},
+        created_at=datetime.now(timezone.utc),
+        statement_id=ObjectId(),
+        filing_id=ObjectId(),
+        concepts=[
+            {
+                "concept": "us-gaap:Revenues",
+                "label": "Revenues",
+                "value": 1100.0,
+                "period": "2026-09-26",
+                "fact_id": "f1",
+                "context_id": "c26",
+            },
+            {
+                "concept": "us-gaap:CostOfRevenue",
+                "label": "Cost",
+                "value": 650.0,
+                "period": "2026-09-26",
+                "fact_id": "f2",
+                "context_id": "c26",
+            },
+            {
+                "concept": "us-gaap:BrandNewLine",
+                "label": "Brand New",
+                "value": 50.0,
+                "period": "2026-09-26",
+                "fact_id": "f3",
+                "context_id": "c26",
+            },
+        ],
+        comparative_periods=[
+            {
+                "target_form_type": "10-K",
+                "period_kind": "annual",
+                "reporting_period": {"fiscal_year": 2025, "period_date": "2025-09-27"},
+                "concepts": [
+                    {
+                        "concept": "us-gaap:Revenues",
+                        "label": "Revenues",
+                        "value": 950.0,
+                        "period": "2025-09-27",
+                        "fact_id": "f4",
+                        "context_id": "c25",
+                    },
+                    {
+                        "concept": "us-gaap:CostOfRevenue",
+                        "label": "Cost",
+                        "value": 600.0,
+                        "period": "2025-09-27",
+                        "fact_id": "f5",
+                        "context_id": "c25",
+                    },
+                ],
+                "dimensional_facts": [],
+            }
+        ],
+    )
+
+    source_html = """
+    <xbrli:context id="c26"><xbrli:period><xbrli:startDate>2025-09-28</xbrli:startDate><xbrli:endDate>2026-09-26</xbrli:endDate></xbrli:period></xbrli:context>
+    <xbrli:context id="c25"><xbrli:period><xbrli:startDate>2024-09-29</xbrli:startDate><xbrli:endDate>2025-09-27</xbrli:endDate></xbrli:period></xbrli:context>
+    <table>
+      <tr><td><ix:nonFraction id="f1" name="us-gaap:Revenues" contextRef="c26">1,100</ix:nonFraction></td>
+          <td><ix:nonFraction id="f4" name="us-gaap:Revenues" contextRef="c25">950</ix:nonFraction></td></tr>
+      <tr><td><ix:nonFraction id="f2" name="us-gaap:CostOfRevenue" contextRef="c26">650</ix:nonFraction></td>
+          <td><ix:nonFraction id="f5" name="us-gaap:CostOfRevenue" contextRef="c25">600</ix:nonFraction></td></tr>
+      <tr><td><ix:nonFraction id="f3" name="us-gaap:BrandNewLine" contextRef="c26">50</ix:nonFraction></td><td></td></tr>
+    </table>
+    """
+
+    wrote = service.persist_statement_bundle(
+        bundle,
+        allow_new_concepts=False,
+        enable_revisions=True,
+        only_if_revised=True,
+        source_html=source_html,
+    )
+    assert wrote is True
+    # Revenue 1000 -> 950 is still a revision; the empty Cost cell is filled as one (D-230)
+    concept_repo.collection.update_one.assert_not_called()
+    assert value_repo.collection.update_one.call_count == 1
+    (filled,) = [c.args[0] for c in value_repo.collection.insert_one.call_args_list]
+    assert filled["concept_id"] == cost_cid and filled["value"] == 600.0
+    assert filled["is_revised"] is True and "as_reported" not in filled
+    assert filled["revised_info"]["previous_value"] is None
+
+
 def test_backfill_service_skips_uninserted_company_and_expands_amendments():
     assert expand_forms_with_amendments(["10-K", "10-Q"]) == [
         "10-K",

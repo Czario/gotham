@@ -713,7 +713,7 @@ class PersistMixin(ServiceMixinBase):
                     ),
                     is_comparative=True,
                     only_if_revised=True,
-                    fill_missing=not only_if_revised,
+                    fill_missing=True,  # also in --fill-revised runs (D-230)
                     target_form_override=target_ft,
                 )
 
@@ -748,7 +748,7 @@ class PersistMixin(ServiceMixinBase):
                     dimension_data=dim_data,
                     is_comparative=True,
                     only_if_revised=True,
-                    fill_missing=not only_if_revised,
+                    fill_missing=True,  # also in --fill-revised runs (D-230)
                     target_form_override=target_ft,
                 )
 
