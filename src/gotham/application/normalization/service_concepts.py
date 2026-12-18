@@ -94,17 +94,25 @@ class ConceptMixin(ServiceMixinBase):
             )
             if existing:
                 concept_id = existing["_id"]
-                incoming_alias = item.get("concept")
-                if (
-                    allow_create
-                    and incoming_alias
-                    and incoming_alias != existing.get("concept")
-                    and incoming_alias not in (existing.get("aliases") or [])
-                ):
-                    concept_repo.collection.update_one(
-                        {"_id": concept_id},
-                        {"$addToSet": {"aliases": incoming_alias}},
+                if allow_create:
+                    # D-213: the latest filing names the row, whatever matched it
+                    names = name_updates(
+                        existing,
+                        {"concept": item.get("concept"), "label": item.get("label")},
+                        incoming_is_newer(
+                            getattr(
+                                self._get_value_repo_by_form_type(form_type),
+                                "collection",
+                                None,
+                            ),
+                            concept_id,
+                            period_end(item.get("end_date") or item.get("period")),
+                        ),
                     )
+                    if names:
+                        concept_repo.collection.update_one(
+                            {"_id": concept_id}, {"$set": names}
+                        )
                 logger.debug(
                     f"Alias reuse: {item['concept']} -> {alias_target} "
                     f"(ID: {concept_id}), skipping separate creation"
