@@ -3649,3 +3649,10 @@ environment drops them once by hand.
 - `PERIOD_LLM_*` and `INDEX_LLM_*` are set as a pair, or both left empty to use `LLM_PROVIDER` / `MODEL_NAME`.
 - The workers check all of this at startup and stop with the name of the setting to fix. The `calling llm (...)` line names the provider that is really called.
 - Kept: limits and timeouts (`OLLAMA_NUM_CTX`, request timeouts) and the hosted providers' public API addresses still have defaults; they do not choose a model.
+
+## D-228 — The latest filing names the row also when the agent decided the match (owner)
+- D-213 said the latest filing's concept name and label become the row's own, whichever way two rows turn out to be one line. One path did not follow it: when the hierarchy agent had decided that an incoming tag is the same line as a stored one (`_concept_target`, top-level lines), the incoming tag was only added to `aliases` and the stored tag stayed the row's name, even for a newer filing.
+- That path now uses the same `name_updates` / `incoming_is_newer` as the others (`service_concepts._get_or_create_concept`). A newer period renames the row and the old tag goes to `aliases`; an older or equal period keeps the stored name and the incoming tag goes to `aliases`. Existing aliases stay, nothing repeats, the row's own name is never one of its aliases.
+- Same rule for every way a row is matched: exact name, alias, same tag under another prefix (D-191), label (D-208), agent decision. Breakdown rows already followed it (`service_dimensions`).
+- Unchanged: an equal period is not newer (one filing that reports a line under two names keeps the stored name), and a frozen load (`--no-new-concept`) changes no names.
+- Test: `tests/unit/normalization/test_latest_name_wins.py` runs the real lookup and naming on an in-memory database for each way of matching, with a newer, an older and the same period. The agent-decided test in `test_hierarchy_agent_unified.py` now expects the rename.

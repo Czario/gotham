@@ -2643,7 +2643,8 @@ def test_stored_parent_and_dim_aliases_trigger_zero_llm_fast_path():
 
 
 def test_get_or_create_concept_persists_merged_alias_on_surviving_concept():
-    """Attaching an incoming concept via _concept_target stores the incoming tag in aliases."""
+    """Attaching an incoming concept via _concept_target lets the incoming tag name the row (D-213);
+    the stored tag becomes an alias."""
     from gotham.application.normalization.service_concepts import ConceptMixin
 
     existing_id = ObjectId()
@@ -2674,6 +2675,9 @@ def test_get_or_create_concept_persists_merged_alias_on_surviving_concept():
         def _get_concept_repo_by_form_type(self, _ft):
             return _FakeConceptRepo()
 
+        def _get_value_repo_by_form_type(self, _ft):
+            return None  # no stored periods: the incoming fact counts as newest
+
     svc = _FakeService()
     cid = svc._get_or_create_concept(
         "0001321655",
@@ -2686,8 +2690,12 @@ def test_get_or_create_concept_persists_merged_alias_on_surviving_concept():
         form_type="10-Q",
     )
     assert cid == existing_id
+    # the incoming tag names the row; the stored tag was already listed as an alias
     assert updates == [
-        ({"_id": existing_id}, {"$addToSet": {"aliases": "us-gaap:NetIncomeLoss"}})
+        (
+            {"_id": existing_id},
+            {"$set": {"concept": "us-gaap:NetIncomeLoss", "label": "Net loss"}},
+        )
     ]
 
 

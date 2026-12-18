@@ -979,3 +979,4 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 - D-224: the SEC gate only corrects signs; no verification marks or withholding. Next: decide whether companyfacts gap fills should be written again
 - D-226: 8-K / 6-K worker jobs are recorded for the Gotham console; the worker container reaches Ollama on the host. Next: queue again the 8-K jobs that failed with "Connection refused" (in `sec:filings:dlq:8k`)
 - D-227: LLM provider, model and Ollama address come only from `.env`; workers refuse to start on a missing or half-set one
+- D-228: an agent-decided match (`_concept_target`) follows D-213 too: a newer filing renames the row, the old tag becomes an alias. Rows already renamed by the old behavior are not rewritten
