@@ -10,9 +10,15 @@ pipeline node/call events into CLI-identical progress lines.
 from __future__ import annotations
 
 import logging
-from typing import Callable
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Optional
 
 from gotham.infrastructure.config import earnings as config
+from gotham.infrastructure.observability.cli_run_recorder import (
+    CliRunRecorder,
+    start_worker_recording,
+)
 from gotham.infrastructure.observability.run_log_file import RunLogFile
 from gotham.infrastructure.storage.redis.progress import (
     WorkerHeartbeat,
@@ -29,6 +35,9 @@ from gotham.interface.workers.progress_text import (
 
 logger = logging.getLogger(__name__)
 
+#: Transient events the admin panel does not show as log lines.
+_NOT_CONSOLE_LINES = frozenset({"heartbeat", "status"})
+
 
 class EarningsProgressPublisher(WorkerProgressPublisher):
     """The shared publisher plus the earnings run-log mirror (when
@@ -44,6 +53,60 @@ class EarningsProgressPublisher(WorkerProgressPublisher):
             RunLogFile(ticker, load_request_id) if config.RUN_LOGS_ENABLED else None
         )
         super().__init__(redis_url, ticker, load_request_id, run_log=run_log)
+        self.log_path: str = (run_log.path or "") if run_log is not None else ""
+        #: Set while the job is recorded for the admin's Gotham console; None
+        #: again once ``close`` has written the job's last line.
+        self.recorder: Optional[CliRunRecorder] = None
+
+    def publish(
+        self,
+        node_name: str,
+        message: str,
+        elapsed_ms: float | None = None,
+        kind: str = "step_end",
+    ) -> None:
+        if self.recorder is not None and kind not in _NOT_CONSOLE_LINES:
+            self.recorder.add_text(message)
+        super().publish(node_name, message, elapsed_ms, kind)
+
+    def close(self, summary: str | None = None) -> None:
+        if self.recorder is not None and summary:
+            self.recorder.add_text(summary)
+        self.recorder = None
+        super().close(summary)
+
+
+def start_console_recording(
+    pub: Any, ticker: str, payload: dict[str, Any]
+) -> Optional[CliRunRecorder]:
+    """Record this job's published lines for the admin's Gotham console (D-226).
+
+    The caller must call ``finish`` on the returned recorder on every path: its
+    heartbeat shows the run as running until then. None when not recorded.
+    """
+    if not ticker or not isinstance(pub, EarningsProgressPublisher):
+        return None
+    form = str(payload.get("filing_type") or payload.get("form_type") or "").upper()
+    mode = str(payload.get("mode") or "default").strip().lower()
+    if payload.get("replace"):
+        mode = "replace"
+    elif payload.get("upsert") and mode != "replace":
+        mode = "upsert"
+    parts = ["worker", ticker, form]
+    for key in ("accession_number", "fiscal_year", "quarter", "statement"):
+        if payload.get(key):
+            parts.append(f"{key}={payload[key]}")
+    recorder = start_worker_recording(
+        serial_number=Path(pub.log_path).name.split("-")[0] or "0000",
+        log_file=pub.log_path,
+        started_at_utc=datetime.now(timezone.utc),
+        ticker=ticker,
+        command=" ".join(parts),
+        forms_requested=form,
+        mode=mode,
+    )
+    pub.recorder = recorder
+    return recorder
 
 
 def make_node_callback(
@@ -146,4 +209,5 @@ __all__ = [
     "WorkerHeartbeat",
     "make_call_callback",
     "make_node_callback",
+    "start_console_recording",
 ]

@@ -20,6 +20,7 @@ CIK = "0000000001"
 def worker_env(monkeypatch, fake_redis):
     from gotham.infrastructure.storage.redis import progress
     from gotham.interface.workers import earnings_worker as worker
+    from gotham.infrastructure.storage.mongo import client as mongo_client
     from gotham.infrastructure.storage.mongo import earnings_values as normalize
 
     client = mongomock.MongoClient()
@@ -34,6 +35,7 @@ def worker_env(monkeypatch, fake_redis):
     monkeypatch.setattr(normalize, "_client", client)
     monkeypatch.setattr(worker, "create_mongo_client", lambda *a, **k: client)
     monkeypatch.setattr(worker, "get_database", lambda: client["normalize_data"])
+    monkeypatch.setattr(mongo_client, "get_database", lambda: client["normalize_data"])
     monkeypatch.setattr(
         progress.Redis, "from_url", staticmethod(lambda *a, **k: fake_redis)
     )
@@ -153,3 +155,92 @@ def test_graph_exception_propagates(worker_env):
             },
         )
     assert "provider down" in "\n".join(events())
+
+
+def _console(client) -> tuple[dict, str]:
+    """The one recorded run and its lines, as the admin's Gotham console reads them."""
+    db = client["normalize_data"]
+    (run,) = db["gotham_cli_runs"].find({})
+    batches = db["gotham_cli_run_output"].find({"run_id": run["run_id"]}).sort("seq", 1)
+    return run, "\n".join(line for b in batches for line in b["lines"])
+
+
+def _console_payload(name: str) -> dict:
+    return {
+        "ticker": "acme",
+        "filing_type": "8-K",
+        "temporary_filing_id": _uploaded_pdf(name),
+        "mode": "upsert",
+    }
+
+
+def test_job_is_recorded_for_the_gotham_console(worker_env):
+    worker, client, _ = worker_env
+    payload = _console_payload("2b2b3b4b-0000-4000-8000-00000000000a.pdf")
+    assert worker._process_payload(RecorderGraph(SAVED), payload) is True
+    run, text = _console(client)
+    assert (run["status"], run["exit_code"]) == ("completed", 0)
+    assert (run["tickers"], run["mode"]) == (["ACME"], "upsert")
+    assert run["command"] == "worker ACME 8-K"
+    assert "Loading the 8-K filing for Acme Corp" in text
+    assert text.count("Saved ACME") == 1
+
+
+def test_failed_job_shows_its_reason_in_the_gotham_console(worker_env):
+    worker, client, _ = worker_env
+    graph = RecorderGraph({"status": "failed", "error": "Connection refused"})
+    payload = _console_payload("2b2b3b4b-0000-4000-8000-00000000000b.pdf")
+    assert worker._process_payload(graph, payload) is False
+    run, text = _console(client)
+    assert (run["status"], run["exit_code"]) == ("failed", 1)
+    assert "Connection refused" in text
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [(RuntimeError("boom"), "failed"), (SystemExit(0), "interrupted")],
+)
+def test_raising_job_does_not_stay_running_in_the_console(worker_env, error, status):
+    worker, client, _ = worker_env
+
+    class Raises:
+        def invoke(self, state):
+            raise error
+
+    payload = _console_payload("2b2b3b4b-0000-4000-8000-00000000000c.pdf")
+    with pytest.raises(type(error)):
+        worker._process_payload(Raises(), payload)
+    assert _console(client)[0]["status"] == status
+
+
+def test_error_before_the_graph_is_recorded(worker_env, monkeypatch):
+    worker, client, _ = worker_env
+
+    def no_state(*a, **k):
+        raise RuntimeError("EDGAR lookup broke")
+
+    monkeypatch.setattr("gotham.interface.cli.earnings._build_initial_state", no_state)
+    payload = _console_payload("2b2b3b4b-0000-4000-8000-00000000000d.pdf")
+    with pytest.raises(RuntimeError):
+        worker._process_payload(RecorderGraph(SAVED), payload)
+    run, text = _console(client)
+    assert run["status"] == "failed"
+    assert "EDGAR lookup broke" in text
+
+
+def test_transient_events_are_not_console_lines(worker_env):
+    from gotham.interface.workers.earnings_progress import (
+        EarningsProgressPublisher,
+        start_console_recording,
+    )
+
+    _, client, _ = worker_env
+    pub = EarningsProgressPublisher("redis://fake:6379/0", "ACME", None)
+    recorder = start_console_recording(pub, "ACME", {"filing_type": "8-K"})
+    assert recorder is not None
+    pub.publish("heartbeat", "alive", kind="heartbeat")
+    pub.publish("call", "chatter", kind="status")
+    pub.publish("fetch", "a real line")
+    pub.close()
+    recorder.finish("completed", 0)
+    assert _console(client)[1].splitlines() == ["$ worker ACME 8-K", "a real line"]

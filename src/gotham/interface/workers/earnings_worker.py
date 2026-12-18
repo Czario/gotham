@@ -66,6 +66,7 @@ from gotham.interface.workers.earnings_progress import (
     WorkerHeartbeat,
     make_call_callback,
     make_node_callback,
+    start_console_recording,
 )
 from gotham.application.earnings.pipeline import build_graph
 from gotham.infrastructure.observability.logging import configure_basic
@@ -169,7 +170,34 @@ def _process_payload(
     # Create publisher immediately so every exit path can report status.
     redis_url = os.getenv("REDIS_URL", REDIS_URL)
     pub = WorkerProgressPublisher(redis_url, ticker, payload.get("load_request_id"))
+    recorder = start_console_recording(pub, ticker, payload)
+    if recorder is None:
+        return _run_payload(graph, payload, default_statements, ticker, pub)
 
+    # Finish the recording on every path: until then it shows as running.
+    status = "failed"
+    try:
+        success = _run_payload(graph, payload, default_statements, ticker, pub)
+        status = "completed" if success else "failed"
+        return success
+    except BaseException as exc:
+        if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+            status = "interrupted"
+        if pub.recorder is not None:  # raised before the summary line
+            recorder.add_text(f"✗ Failed: {type(exc).__name__}: {exc}")
+        raise
+    finally:
+        recorder.finish(status, 0 if status == "completed" else 1)
+
+
+def _run_payload(
+    graph,
+    payload: dict[str, Any],
+    default_statements: list[str] | None,
+    ticker: str,
+    pub: WorkerProgressPublisher,
+) -> bool:
+    """The steps of ``_process_payload``, reporting to *pub*."""
     # ── 1. Validate message ───────────────────────────────────────────────
     if not ticker:
         pub.publish(
