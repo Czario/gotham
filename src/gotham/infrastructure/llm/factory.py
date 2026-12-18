@@ -158,6 +158,11 @@ def _resolve_base_url(provider: str, *, profile: ProfileName) -> str | None:
     if provider == "deepseek":
         return str(cfg.DEEPSEEK_BASE_URL)
     if provider == "ollama":
+        if not cfg.OLLAMA_BASE_URL:
+            raise ConfigError(
+                "OLLAMA_BASE_URL must be set in .env to use Ollama "
+                "(OLLAMA_BASE_URL_DOCKER for the worker container)"
+            )
         return str(cfg.OLLAMA_BASE_URL)
     return None
 
@@ -292,6 +297,19 @@ def _wrap_cache(
     return CachedLLM(llm, tag, cache_dir)
 
 
+#: Providers with a one-shot text client.
+ONE_SHOT_PROVIDERS = ("deepseek", "groq", "ollama", "gemini")
+
+
+def _refuse_unknown_provider(provider: str, allowed: tuple[str, ...]) -> None:
+    if not provider:
+        raise ValueError("LLM_PROVIDER must be set in .env")
+    if provider not in allowed:
+        raise ValueError(
+            f"Unsupported LLM_PROVIDER {provider!r}; use one of: {', '.join(allowed)}"
+        )
+
+
 def build_llm(
     *,
     profile: ProfileName = "filings",
@@ -304,6 +322,10 @@ def build_llm(
     settings: Settings | None = None,
 ) -> Any:
     """Build a one-shot ``invoke(str) -> str`` LLM client."""
+    _refuse_unknown_provider(
+        (provider or _profile_cfg(profile).LLM_PROVIDER or "").strip().lower(),
+        ONE_SHOT_PROVIDERS,
+    )
     retries = (
         min(3, max(0, int(max_retries))) if profile == "filings" else int(max_retries)
     )
@@ -380,8 +402,8 @@ def build_llm(
     return _wrap_cache(llm, tag=f"ollama:{spec.model_id}", profile=profile)
 
 
-#: Providers with a tool-calling chat client (HAR-16). Any other name falls
-#: through to Ollama in ``build_chat_llm`` except Gemini, which has none.
+#: Providers with a tool-calling chat client (HAR-16). Any other name is refused:
+#: an unknown provider never becomes another one (D-227).
 AGENT_LOOP_PROVIDERS = ("deepseek", "groq", "ollama")
 _GEMINI_AGENT_ERROR = (
     "LLM_PROVIDER=gemini cannot run the agent loops (gotham has no Gemini "
@@ -390,12 +412,61 @@ _GEMINI_AGENT_ERROR = (
 
 
 def require_agent_provider(profile: ProfileName = "filings") -> str:
-    """Raise ``ConfigError`` at startup when the profile's provider cannot run
-    the agent loops (HAR-16, D-93); returns the provider name."""
+    """Raise ``ConfigError`` at startup when ``.env`` does not fully say which
+    models to use, or names a provider that cannot run the agent loops
+    (HAR-16, D-93, D-227); returns the provider name."""
     provider = str(_profile_cfg(profile).LLM_PROVIDER or "").strip().lower()
     if provider == "gemini":
         raise ConfigError(_GEMINI_AGENT_ERROR)
+    _check_route("LLM_PROVIDER", provider, None, profile, AGENT_LOOP_PROVIDERS)
+    if profile == "earnings":
+        cfg = earnings_cfg
+        for step, step_provider, step_model, allowed in (
+            (
+                "PERIOD",
+                cfg.PERIOD_LLM_PROVIDER,
+                cfg.PERIOD_LLM_MODEL,
+                AGENT_LOOP_PROVIDERS,
+            ),
+            (
+                "INDEX",
+                cfg.INDEX_LLM_PROVIDER,
+                cfg.INDEX_LLM_MODEL,
+                ONE_SHOT_PROVIDERS,
+            ),
+        ):
+            if not step_provider and not step_model:
+                continue  # this step uses LLM_PROVIDER / MODEL_NAME
+            if not (step_provider and step_model):
+                raise ConfigError(
+                    f"set both {step}_LLM_PROVIDER and {step}_LLM_MODEL in .env, "
+                    "or leave both empty to use LLM_PROVIDER"
+                )
+            _check_route(
+                f"{step}_LLM_PROVIDER", step_provider, step_model, profile, allowed
+            )
     return provider
+
+
+def _check_route(
+    setting: str,
+    provider: str,
+    model: str | None,
+    profile: ProfileName,
+    allowed: tuple[str, ...],
+) -> None:
+    """``ConfigError`` unless *setting* names an allowed, configured provider."""
+    if not provider:
+        raise ConfigError(f"{setting} must be set in .env")
+    if provider not in allowed:
+        raise ConfigError(
+            f"{setting}={provider} is not supported here; use one of: "
+            + ", ".join(allowed)
+        )
+    try:
+        resolve_model_spec(profile=profile, provider=provider, model=model)
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
 
 
 def build_chat_llm(
@@ -413,6 +484,7 @@ def build_chat_llm(
     raw_provider = (provider or cfg.LLM_PROVIDER).strip().lower()
     if raw_provider == "gemini":
         raise ConfigError(_GEMINI_AGENT_ERROR)
+    _refuse_unknown_provider(raw_provider, AGENT_LOOP_PROVIDERS)
 
     spec = resolve_model_spec(
         profile=profile,
@@ -455,24 +527,11 @@ def build_chat_llm(
             chat, tag=f"{spec.provider}:{spec.model_id}", profile=profile
         )
 
-    # Any other provider name falls through to Ollama (as before C5): the
-    # server URL and context size are Ollama's even when the name was not.
-    ollama = (
-        spec
-        if spec.provider == "ollama"
-        else resolve_model_spec(
-            profile=profile,
-            provider="ollama",
-            role=role,
-            request_timeout=request_timeout,
-            max_retries=max_retries,
-        )
-    )
     chat = OllamaChat(
-        base_url=ollama.base_url,
+        base_url=spec.base_url,
         model=spec.model_id,
         temperature=spec.temperature,
-        num_ctx=ollama.num_ctx,
+        num_ctx=spec.num_ctx,
         num_predict=spec.max_output_tokens,
     )
     return _wrap_cache(chat, tag=f"ollama:{spec.model_id}", profile=profile)

@@ -3623,7 +3623,7 @@ environment drops them once by hand.
 
 ## D-223 — Queue worker jobs are recorded for the admin's Gotham console like `main` runs
 - The admin's Gotham console read only runs of `main`, so a job queued from the SEC RSS page showed nothing. The 10-K/10-Q/20-F worker now starts the same recorder per job (`xbrl_worker._start_console_recording`). It records what the job's progress manager prints (step lines and `[source]` lines), the current progress bar, the RUN SUMMARY block and, for a failed or incomplete job, the reason. Its command line is a label (`worker TSLA 10-K/10-Q latest`), not a real command.
-- The 8-K / 6-K earnings worker is not recorded yet.
+- The 8-K / 6-K earnings worker is recorded too since D-226.
 - When persist finds the stored hierarchy changed (D-103), it now logs which rows were added, removed or moved (from a placement snapshot the hierarchy step keeps next to the fingerprint), to find the writer that changed them.
 
 ## D-224 — Verification only corrects values (owner; replaces D-6, D-134, D-170)
@@ -3637,3 +3637,15 @@ environment drops them once by hand.
 - A frozen write is skipped and logged, not raised: a new filing repeats old periods, and its new period must still load.
 - Periods and hierarchy rows added after the freeze stay editable. Adding a row or an alias is allowed; changing or deleting a frozen row is not.
 - Known limit: the check is not transactional with a freeze made while a job is writing.
+
+## D-226 — 8-K / 6-K worker jobs are recorded for the Gotham console; the container reaches the host's Ollama
+- The earnings worker starts the recorder of D-223 per attempt (`earnings_progress.start_console_recording`). It records the lines the worker publishes to the admin panel, without heartbeats and transient status events, and the last line with the result or the failure reason. The recording is finished on every path, so a job that raises does not stay "running".
+- Inside the container `localhost` is the container, so every 8-K job with `PERIOD_LLM_PROVIDER=ollama` failed with "Connection refused". The container now gets the host's address (D-227).
+
+## D-227 — The LLM provider, model and Ollama address come only from `.env` (owner)
+- Removed: `deepseek` as compose's fallback for `LLM_PROVIDER`, `http://localhost:11434` as the built-in `OLLAMA_BASE_URL`, and the section indexer's switch to `LLM_PROVIDER` when its own provider was not usable (it now goes on without a section map).
+- An unknown provider name is refused in the earnings profile too; it used to become Ollama (replaces D-45).
+- `OLLAMA_BASE_URL` is the address for the CLI, `OLLAMA_BASE_URL_DOCKER` the one compose gives the worker container: no single address works in both places.
+- `PERIOD_LLM_*` and `INDEX_LLM_*` are set as a pair, or both left empty to use `LLM_PROVIDER` / `MODEL_NAME`.
+- The workers check all of this at startup and stop with the name of the setting to fix. The `calling llm (...)` line names the provider that is really called.
+- Kept: limits and timeouts (`OLLAMA_NUM_CTX`, request timeouts) and the hosted providers' public API addresses still have defaults; they do not choose a model.
