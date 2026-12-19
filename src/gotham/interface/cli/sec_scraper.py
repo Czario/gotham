@@ -44,6 +44,7 @@ from gotham.interface.cli.cli_mixed import _run_mixed_forms_cli
 from gotham.interface.cli.cli_modes import (
     run_download_only,
     run_cal_q4,
+    run_fill_aliases,
     run_fill_revised,
     run_fix_hierarchy,
     run_profile_only,
@@ -178,7 +179,12 @@ def _run_filings(
 
     # Mixed XBRL + earnings forms (--form 8k-10k-10q, --form 20f-6k)
     fill_revised = getattr(args, "fill_revised", False)
-    if form_spec["earnings_forms"] and form_spec["xbrl_forms"] and not fill_revised:
+    fill_aliases = getattr(args, "fill_aliases", False)
+    if (
+        form_spec["earnings_forms"]
+        and form_spec["xbrl_forms"]
+        and not (fill_revised or fill_aliases)
+    ):
         _run_mixed_forms_cli(
             args, raw_argv, form_spec, companies, run_log=run_log, **options
         )
@@ -193,6 +199,9 @@ def _run_filings(
 
     if fill_revised:
         run_fill_revised(app, companies, progress)
+
+    if fill_aliases:
+        run_fill_aliases(app, companies, progress)
 
     if args.fix_hierarchy:
         run_fix_hierarchy(

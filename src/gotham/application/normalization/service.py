@@ -23,6 +23,7 @@ from gotham.application.normalization.service_base import (  # noqa: F401
     _is_annual_form_type,
     logger,
 )
+from gotham.application.normalization.service_aliases import AliasMixin
 from gotham.application.normalization.service_bundle import BundleMixin
 from gotham.application.normalization.service_concepts import ConceptMixin
 from gotham.application.normalization.service_dimensions import DimensionalMixin
@@ -49,6 +50,7 @@ class FinancialNormalizationService(
     SegmentMixin,
     ValueWriteMixin,
     RevisionContextMixin,
+    AliasMixin,
 ):
     """Service for normalizing financial statement data."""
 

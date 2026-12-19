@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 from functools import partial
 from datetime import datetime
-from typing import Any, Dict, List, cast
+from typing import Any, Dict, List, Optional, cast
 
 from bson import ObjectId
 
@@ -89,12 +89,32 @@ def _report_filing(
         logger.debug("fill-revised: progress update failed", exc_info=True)
 
 
+def summarize_alias_results(results: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Counts of a ``--fill-aliases`` run: rows named, lines already known, lines
+    with no stored row (their names, each once)."""
+    named = {r["row"]: r for r in results if r.get("action") == "named"}
+    return {
+        "rows_named": len(named),
+        "known": sum(1 for r in results if r.get("action") == "known"),
+        "unmatched": sorted(
+            {r["concept"] for r in results if r.get("action") == "unmatched"}
+        ),
+        "named": list(named.values()),
+    }
+
+
 def backfill_revised_values_for_company(
     app: Any,
     cik: str,
     ticker: str = "",
+    *,
+    aliases_only: bool = False,
 ) -> Dict[str, Any]:
-    """Run deterministic revised-only backfill for one already-inserted company."""
+    """Run deterministic revised-only backfill for one already-inserted company.
+
+    ``aliases_only`` (``--fill-aliases``, D-231) walks the same filings but only
+    records the concept names each one used; no value is written.
+    """
     from gotham.domain.filings.validation.revisions import (
         filter_valid_comparative_slices,
     )
@@ -191,6 +211,7 @@ def backfill_revised_values_for_company(
     target_stmt = getattr(app, "target_statement", None)
 
     all_revisions: List[Dict[str, Any]] = []
+    alias_results: List[Dict[str, Any]] = []
     filings_scanned = 0
 
     html_base = sec_sources().resolve_html_dir(
@@ -216,87 +237,91 @@ def backfill_revised_values_for_company(
 
         phase("checking the stored filing")
 
-        # Locate or download the SEC HTML filing first so pre-iXBRL legacy
-        # filings (without <ix:nonFraction> cells) are skipped cleanly and
-        # SecHtmlSignVerifier is constructed only once per filing.
-        html_file = sec_sources().find_local_html(
-            accession_number, ticker=display, html_dir=html_base
-        )
-        if (
-            html_file is None
-            and getattr(app, "sec_client", None) is not None
-            and html_base
-        ):
-            phase("downloading the filing")
-            try:
-                app.sec_client.download_html_filing(
-                    cik,
-                    accession_number,
-                    filing_date or "2010-01-01",
-                    html_base,
-                    display,
-                    reload=False,
-                )
-                html_file = sec_sources().find_local_html(
-                    accession_number, ticker=display, html_dir=html_base
-                )
-            except Exception as dl_exc:
-                logger.warning(
-                    "fill-revised: HTML download failed for %s: %s",
-                    accession_number,
-                    dl_exc,
-                )
-
-        html_text = (
-            sec_sources().read_html_file(html_file, max_bytes=None)
-            if html_file
-            else None
-        )
-        # Every SEC filing has an .htm page. With inline XBRL its tagged cells
-        # verify each value; older filings are checked against the page's
-        # tables (the same verifier the normal load uses).
-        has_inline = bool(html_text) and "nonfraction" in (html_text or "").lower()
+        # --fill-aliases reads names only: no HTML, no sign check (D-231)
+        html_text: Optional[str] = None
         filing_verifier = None
-        if html_text:
-            phase(
-                "verifying values against the filing"
-                if has_inline
-                else "verifying values against the filing's HTML tables"
+        if not aliases_only:
+            # Locate or download the SEC HTML filing first so pre-iXBRL legacy
+            # filings (without <ix:nonFraction> cells) are skipped cleanly and
+            # SecHtmlSignVerifier is constructed only once per filing.
+            html_file = sec_sources().find_local_html(
+                accession_number, ticker=display, html_dir=html_base
             )
-            try:
-                filing_verifier = sec_sources().sign_verifier(
-                    html_text, cik=cik, accession_number=accession_number
-                )
-            except SignVerificationError as ver_exc:
-                if has_inline:
+            if (
+                html_file is None
+                and getattr(app, "sec_client", None) is not None
+                and html_base
+            ):
+                phase("downloading the filing")
+                try:
+                    app.sec_client.download_html_filing(
+                        cik,
+                        accession_number,
+                        filing_date or "2010-01-01",
+                        html_base,
+                        display,
+                        reload=False,
+                    )
+                    html_file = sec_sources().find_local_html(
+                        accession_number, ticker=display, html_dir=html_base
+                    )
+                except Exception as dl_exc:
                     logger.warning(
-                        "fill-revised: skipping %s (%s) — SEC HTML sign verifier rejected filing: %s",
+                        "fill-revised: HTML download failed for %s: %s",
+                        accession_number,
+                        dl_exc,
+                    )
+
+            html_text = (
+                sec_sources().read_html_file(html_file, max_bytes=None)
+                if html_file
+                else None
+            )
+            # Every SEC filing has an .htm page. With inline XBRL its tagged cells
+            # verify each value; older filings are checked against the page's
+            # tables (the same verifier the normal load uses).
+            has_inline = bool(html_text) and "nonfraction" in (html_text or "").lower()
+            filing_verifier = None
+            if html_text:
+                phase(
+                    "verifying values against the filing"
+                    if has_inline
+                    else "verifying values against the filing's HTML tables"
+                )
+                try:
+                    filing_verifier = sec_sources().sign_verifier(
+                        html_text, cik=cik, accession_number=accession_number
+                    )
+                except SignVerificationError as ver_exc:
+                    if has_inline:
+                        logger.warning(
+                            "fill-revised: skipping %s (%s) — SEC HTML sign verifier rejected filing: %s",
+                            accession_number,
+                            form_type,
+                            ver_exc,
+                        )
+                        phase("skipped: sign check rejected it")
+                        continue
+                    logger.info(
+                        "fill-revised: %s (%s %s) HTML tables cannot be checked (%s); "
+                        "values are compared unverified",
                         accession_number,
                         form_type,
+                        filing_date,
                         ver_exc,
                     )
-                    phase("skipped: sign check rejected it")
-                    continue
-                logger.info(
-                    "fill-revised: %s (%s %s) HTML tables cannot be checked (%s); "
-                    "values are compared unverified",
+            else:
+                # EDGAR always serves the filing page, so a missing file is a failed
+                # download, not a filing without HTML: skip it, a rerun retries.
+                logger.warning(
+                    "fill-revised: skipping %s (%s %s) — the filing HTML could not "
+                    "be downloaded; run again to retry",
                     accession_number,
                     form_type,
                     filing_date,
-                    ver_exc,
                 )
-        else:
-            # EDGAR always serves the filing page, so a missing file is a failed
-            # download, not a filing without HTML: skip it, a rerun retries.
-            logger.warning(
-                "fill-revised: skipping %s (%s %s) — the filing HTML could not "
-                "be downloaded; run again to retry",
-                accession_number,
-                form_type,
-                filing_date,
-            )
-            phase("skipped: filing HTML could not be downloaded, run again")
-            continue
+                phase("skipped: filing HTML could not be downloaded, run again")
+                continue
 
         enriched = dict(company_data)
         if fye_code and filing_info.get("reportDate"):
@@ -361,6 +386,9 @@ def backfill_revised_values_for_company(
             if bundle is None:
                 continue
             filter_valid_comparative_slices([bundle])
+            if aliases_only:
+                alias_results.extend(app._norm_service.record_bundle_aliases(bundle))
+                continue
             try:
                 app._norm_service.persist_statement_bundle(
                     bundle,
@@ -421,4 +449,5 @@ def backfill_revised_values_for_company(
         "revised_count": len(all_revisions),
         "revised_fiscal_years": revised_fys,
         "revisions": all_revisions,
+        "aliases": summarize_alias_results(alias_results),
     }

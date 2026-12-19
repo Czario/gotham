@@ -2,10 +2,11 @@ usage: main [-h] [--companies CIK_OR_TICKER [CIK_OR_TICKER ...]] [--file FILE] [
             [--pdf PATH] [--year YEAR] [--end-year YEAR] [--fiscal-year YEAR]
             [--fiscal-quarter FISCAL_QUARTER] [--statement STATEMENT] [--upsert] [--replace]
             [--latest] [--no-dimensions] [--no-reconciliation] [--fix-hierarchy] [--apply]
-            [--no-new-concept] [--cal-q4] [--fill-revised] [--no-revised] [--guidance-only]
-            [--profile-only] [--no-download-html-filings] [--only-download-files] [--form FORM]
-            [--earnings] [--accession ACCESSION [ACCESSION ...]] [--quarterly-only] [--dry-run]
-            [--verbose] [--debug]
+            [--no-new-concept] [--cal-q4] [--fill-revised] [--fill-aliases] [--no-revised]
+            [--guidance-only] [--profile-only] [--no-download-html-filings]
+            [--only-download-files] [--form FORM] [--earnings]
+            [--accession ACCESSION [ACCESSION ...]] [--quarterly-only] [--dry-run] [--verbose]
+            [--debug]
 
 SEC EDGAR Data Scraper — downloads and normalises annual/quarterly 10-K/10-Q/20-F XBRL filings from the SEC API into MongoDB.
 
@@ -77,6 +78,11 @@ Processing behaviour:
                         Backfill revised values only for already-inserted companies: scans SEC
                         filings chronologically and updates ONLY existing stored rows that have
                         genuine revised values (hierarchy and unchanged rows untouched).
+  --fill-aliases        Record the concept names every filing used, for already-inserted
+                        companies: scans SEC filings chronologically and adds each older name to
+                        the matching stored row's aliases, and the newest filing's name is the
+                        row's own (labels are not changed). No value is written and no row is
+                        created.
   --no-revised, --no-restated
                         Disable revision tracking, including the revised-value pass that runs
                         after each normal load (both enabled by default).

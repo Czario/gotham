@@ -2691,12 +2691,16 @@ def test_get_or_create_concept_persists_merged_alias_on_surviving_concept():
     )
     assert cid == existing_id
     # the incoming tag names the row; the stored tag was already listed as an alias
-    assert updates == [
-        (
-            {"_id": existing_id},
-            {"$set": {"concept": "us-gaap:NetIncomeLoss", "label": "Net loss"}},
-        )
-    ]
+    ((flt, op),) = updates
+    assert flt == {"_id": existing_id}
+    named = dict(op["$set"])
+    history = named.pop("name_history")
+    assert named == {"concept": "us-gaap:NetIncomeLoss", "label": "Net loss"}
+    # both tags are in the row's name history (D-232)
+    assert {h["concept"] for h in history} == {
+        "us-gaap:NetIncomeLoss",
+        "us-gaap:ProfitLoss",
+    }
 
 
 def test_custom_member_stays_a_breakdown_not_a_header():

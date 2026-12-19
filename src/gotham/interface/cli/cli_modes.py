@@ -244,6 +244,44 @@ def run_fill_revised(
     sys.exit(0)
 
 
+def run_fill_aliases(
+    app: SECDataScraperApp, companies: List[str], progress: ProgressManager
+) -> None:
+    from gotham.application.normalization.revisions.backfill import (
+        backfill_revised_values_for_company,
+    )
+
+    print(f"\n↻ Recording concept names (aliases) for {len(companies)} company(ies)...")
+    total = 0
+    for cik in companies:
+        ticker = (
+            progress.cik_labels.get(cik)
+            or app.sec_client.get_ticker_from_cik(cik)
+            or cik
+        )
+        res = backfill_revised_values_for_company(
+            app, cik, ticker=ticker, aliases_only=True
+        )
+        if res.get("skipped"):
+            print(f"  ⏭ {ticker} ({cik}): skipped ({res.get('reason')})")
+            continue
+        info = res.get("aliases") or {}
+        total += info.get("rows_named", 0)
+        print(
+            f"  ✓ {ticker} ({cik}): scanned {res.get('filings_scanned', 0)} filing(s) "
+            f"→ {info.get('rows_named', 0)} row(s) got names; "
+            f"{len(info.get('unmatched') or [])} name(s) match no stored row"
+        )
+        for row in info.get("named", []):
+            print(
+                f"      {row['row_concept']} <- {row.get('named_by')} "
+                f"({', '.join(row['changes'])})"
+            )
+    app.cleanup()
+    print(f"\nDone — {total} row(s) named across {len(companies)} company(ies).")
+    sys.exit(0)
+
+
 def run_fix_hierarchy(
     args: argparse.Namespace,
     app: SECDataScraperApp,

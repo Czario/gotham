@@ -982,3 +982,5 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 - D-228: an agent-decided match (`_concept_target`) follows D-213 too: a newer filing renames the row, the old tag becomes an alias. Rows already renamed by the old behavior are not rewritten
 - D-229: a figure a later filing reports for an empty past period is stored as a revision with no as-reported figure. Next: repair script for values filled under D-216
 - D-230: --fill-revised also fills empty past cells as revisions
+- D-231: --fill-aliases (CLI and worker) records the concept names stored filings used as aliases. Next: name_history and reported_as on values
+- D-232: name_history on concept rows (Gotham load, --fill-aliases, admin merge). Next: reported_as on values, stock_serve and UI

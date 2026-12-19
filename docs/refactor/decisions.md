@@ -3665,3 +3665,15 @@ environment drops them once by hand.
 ## D-230 — `--fill-revised` also fills an empty past cell
 - D-216 left fills out of `--fill-revised` because a fill was not a revision. Since D-229 it is one, so a `--fill-revised` run on a stored stock now also fills an empty cell of an existing line, in a period already loaded, as a revision with no as-reported figure.
 - Still no new row and no new period. Rows are found by exact concept, alias, other prefix or label, as in a normal load.
+
+## D-231 — `--fill-aliases` records the names a stored filing used
+- Alias repair for charts had to guess old names from chart positions. A filing is better evidence: `--fill-aliases` walks a stored company's filings oldest first (the `--fill-revised` walk, without the filing HTML or sign check) and matches every line, in its own period and in the comparative columns, to a stored row with the normal lookup (exact name, alias, other prefix, label).
+- The newest period names the row and every older concept name goes to `aliases` (D-213, `record_bundle_aliases`). A label never changes here. No value is written and no row or period is created. A line that matches no stored row is only counted.
+- Dimensional (member) rows are not read yet. Also available in the worker/admin as `fill_aliases`.
+- Row-level history (`name_history`) and the name a value was reported under (`reported_as`) are the next step.
+
+## D-232 — A row keeps which name it was reported under, for which periods, by which filing
+- `name_history` on a concept row: one entry per concept name, `{concept, label, first_period, last_period, first_accession, last_accession, source}` (`domain/concepts/name_history.py`). The first and last accession are the filings that reported the first and last period; a later filing repeating a period does not replace the original. `source` is `filing`, `merge` (admin) or `seed` (the stored name, dates unknown).
+- It is written in the one place a row's names change (`row_naming.name_updates`, new `seen` argument): a load (`_get_or_create_concept`, new rows too, and every match by alias, other prefix, label or agent) and `--fill-aliases`. Merging two rows (`apply_names`) carries the loser's history to the winner. `aliases` stays the flat list used for lookups.
+- Admin `mergeRows` does the same (`admin_backend/src/data_analysis/name-history.ts`): before the removed rows' values are repointed it builds each row's entry from its values (periods, accessions) and writes the union to the kept row. Both concept schemas declare `name_history` (an undeclared field is dropped by Mongoose).
+- Existing rows get a history from a `--fill-aliases` run; merges made before this have names without dates. `reported_as` on each value is not done yet.

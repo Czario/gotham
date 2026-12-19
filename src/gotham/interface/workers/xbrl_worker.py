@@ -101,7 +101,14 @@ def _start_console_recording(
     for key in ("fiscal_year", "quarter", "statement"):
         if payload.get(key):
             parts.append(f"{key}={payload[key]}")
-    for key in ("profile_only", "fill_revised", "cal_q4", "latest", "no_new_concept"):
+    for key in (
+        "profile_only",
+        "fill_revised",
+        "fill_aliases",
+        "cal_q4",
+        "latest",
+        "no_new_concept",
+    ):
         if _payload_flag(payload, key):
             parts.append(key)
     recorder = start_worker_recording(
@@ -130,7 +137,7 @@ def _run_single_mode(
     label: str,
     pub: Any,
 ) -> bool:
-    """The admin's ``--profile-only``, ``--fill-revised`` and ``--cal-q4``: no filing is loaded.
+    """The admin's ``--profile-only``, ``--fill-revised``, ``--fill-aliases`` and ``--cal-q4``: no filing is loaded.
 
     ``profile_only`` refreshes the company profile; ``fill_revised`` re-checks
     the stored filings (and amendments) for revised values.  Same as the CLI
@@ -167,6 +174,8 @@ def _run_single_mode(
         if profile_only
         else "cal-q4"
         if _payload_flag(payload, "cal_q4")
+        else "fill-aliases"
+        if _payload_flag(payload, "fill_aliases")
         else "fill-revised",
         mode=profile_mode,
         payload=payload,
@@ -197,6 +206,31 @@ def _run_single_mode(
                     f"✓ Profile updated for {label}: v{res.get('profile_version')}"
                     f" - {res.get('changes_count', 0)} change(s)"
                 )
+            elif _payload_flag(payload, "fill_aliases"):
+                from gotham.application.normalization.revisions.backfill import (
+                    backfill_revised_values_for_company,
+                )
+
+                pub.publish(
+                    "start",
+                    f"Recording concept names for {label}",
+                    kind="step_start",
+                )
+                res = backfill_revised_values_for_company(
+                    app, cik, ticker=ticker or cik, aliases_only=True
+                )
+                if res.get("skipped"):
+                    text = (
+                        f"⏭ Skipped for {label}: {res.get('reason') or 'nothing to do'}"
+                    )
+                else:
+                    info = res.get("aliases") or {}
+                    text = (
+                        f"✓ Concept names for {label}: scanned "
+                        f"{res.get('filings_scanned', 0)} filing(s), "
+                        f"{info.get('rows_named', 0)} row(s) got names, "
+                        f"{len(info.get('unmatched') or [])} name(s) match no stored row"
+                    )
             else:
                 from gotham.application.normalization.revisions.backfill import (
                     backfill_revised_values_for_company,
@@ -617,7 +651,7 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
 
     if any(
         _payload_flag(payload, key)
-        for key in ("profile_only", "fill_revised", "cal_q4")
+        for key in ("profile_only", "fill_revised", "fill_aliases", "cal_q4")
     ):
         return _run_single_mode(
             app, payload, cik=cik, ticker=ticker, label=label, pub=pub

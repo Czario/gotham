@@ -183,6 +183,15 @@ def build_main_parser() -> argparse.ArgumentParser:
         "that have genuine revised values (hierarchy and unchanged rows untouched).",
     )
     proc.add_argument(
+        "--fill-aliases",
+        action="store_true",
+        dest="fill_aliases",
+        help="Record the concept names every filing used, for already-inserted "
+        "companies: scans SEC filings chronologically and adds each older name to the "
+        "matching stored row's aliases, and the newest filing's name is the row's own "
+        "(labels are not changed). No value is written and no row is created.",
+    )
+    proc.add_argument(
         "--no-revised",
         "--no-restated",  # former name, still accepted
         action="store_true",
@@ -395,6 +404,7 @@ def require_form_spec(args: argparse.Namespace) -> Dict[str, Any]:
         and not args.fix_hierarchy
         and not args.profile_only
         and not getattr(args, "fill_revised", False)
+        and not getattr(args, "fill_aliases", False)
         and not getattr(args, "cal_q4", False)
     ):
         if args.earnings:

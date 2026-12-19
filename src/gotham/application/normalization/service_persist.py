@@ -204,6 +204,7 @@ class PersistMixin(ServiceMixinBase):
                     item,
                     filing.form_type,
                     allow_create=allow_new_concepts,
+                    accession=filing.accession_number,
                 )
             except Exception as exc:  # noqa: BLE001 — one bad row must not lose the statement
                 logger.error(

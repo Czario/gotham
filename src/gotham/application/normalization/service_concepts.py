@@ -23,6 +23,7 @@ from gotham.application.normalization.row_naming import (
 )
 from gotham.domain.concepts.canonical import canonical_concept
 from gotham.domain.concepts.labels import clean_label
+from gotham.domain.concepts.name_history import record_name
 from gotham.domain.concepts.primary_name import period_end
 from gotham.domain.concepts.row_identity import is_polluted_path
 from gotham.domain.statements.models import (
@@ -41,6 +42,7 @@ class ConceptMixin(ServiceMixinBase):
         item: dict,
         form_type: str = "10-K",
         allow_create: bool = True,
+        accession: Optional[str] = None,
     ) -> Optional[ObjectId]:
         """
         Get existing concept or create new one using the appropriate repository based on form type.
@@ -55,6 +57,12 @@ class ConceptMixin(ServiceMixinBase):
         """
         if item.get("concept", "").split(":")[-1].endswith("Abstract"):
             return None
+        # the filing and period this name was reported for (D-232 name_history)
+        seen = {
+            "period": period_end(item.get("end_date") or item.get("period")),
+            "accession": accession,
+            "source": "filing",
+        }
         # Preserve abstract=True for custom: grouping headers; force False for all others.
         if not item.get("concept", "").startswith("custom:"):
             item["abstract"] = False
@@ -108,6 +116,7 @@ class ConceptMixin(ServiceMixinBase):
                             concept_id,
                             period_end(item.get("end_date") or item.get("period")),
                         ),
+                        seen,
                     )
                     if names:
                         concept_repo.collection.update_one(
@@ -242,6 +251,7 @@ class ConceptMixin(ServiceMixinBase):
                             concept_id,
                             period_end(item.get("end_date") or item.get("period")),
                         ),
+                        seen,
                     )
                 )
 
@@ -288,6 +298,21 @@ class ConceptMixin(ServiceMixinBase):
             # Only create new concept if it doesn't exist
             logger.debug(f"Creating new concept: {item['concept']}")
             concept_id = self._create_concept(cik, statement_type, item, form_type)
+            if concept_id:
+                concept_repo.collection.update_one(
+                    {"_id": concept_id},
+                    {
+                        "$set": {
+                            "name_history": record_name(
+                                None,
+                                concept=item.get("concept"),
+                                label=clean_label(item.get("label")),
+                                period=seen["period"],
+                                accession=accession,
+                            )
+                        }
+                    },
+                )
 
         # Cache the result with form type
         self.concept_cache[cache_key] = concept_id

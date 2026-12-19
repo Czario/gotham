@@ -148,3 +148,25 @@ def test_the_name_already_in_use_changes_nothing(mocker):
     row = db.concepts.find_one({"_id": row_id})
     assert row["concept"] == STORED
     assert STORED not in row.get("aliases", [])
+
+
+def test_a_load_records_which_filing_reported_the_new_name(mocker):
+    service, db, row_id = _service(mocker, {"concept": STORED})
+    item = {
+        "concept": "system:OperatingExpenses",
+        "label": "Total operating expenses",
+        "end_date": NEWER_END,
+    }
+    service._get_or_create_concept(
+        cik=CIK,
+        statement_type="income",
+        item=item,
+        form_type="10-K",
+        accession="0001-25-000009",
+    )
+    history = {
+        h["concept"]: h for h in db.concepts.find_one({"_id": row_id})["name_history"]
+    }
+    assert history["system:OperatingExpenses"]["first_accession"] == "0001-25-000009"
+    assert history["system:OperatingExpenses"]["last_period"] == NEWER_END
+    assert history[STORED]["source"] == "seed"

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping, Optional
 
+from gotham.domain.concepts.name_history import merge_histories, record_name
 from gotham.domain.concepts.primary_name import merge_names
 
 __all__ = [
@@ -66,10 +67,17 @@ def row_is_newer(values: Any, row_id: Any, other_id: Any) -> bool:
 
 
 def name_updates(
-    stored: Mapping[str, Any], other: Mapping[str, Any], other_is_newer: bool
+    stored: Mapping[str, Any],
+    other: Mapping[str, Any],
+    other_is_newer: bool,
+    seen: Optional[Mapping[str, Any]] = None,
 ) -> dict[str, Any]:
-    """The ``concept`` / ``label`` / ``aliases`` fields of ``stored`` that change
-    when ``other`` is merged into it. Empty when nothing changes."""
+    """The ``concept`` / ``label`` / ``aliases`` / ``name_history`` fields of ``stored``
+    that change when ``other`` is merged into it. Empty when nothing changes.
+
+    ``seen`` (``{"period", "accession", "source"}``) says that ``other``'s name was
+    reported for that period by that filing (D-232). Without it the history only
+    gains what ``other`` already carries (a merged row's own history)."""
     named = merge_names(other, stored) if other_is_newer else merge_names(stored, other)
     updates: dict[str, Any] = {}
     if named.concept and named.concept != stored.get("concept"):
@@ -78,6 +86,25 @@ def name_updates(
         updates["label"] = named.label
     if named.aliases != list(stored.get("aliases") or []):
         updates["aliases"] = named.aliases
+    history = merge_histories(stored.get("name_history"), other.get("name_history"))
+    if seen is not None:
+        if not history:  # the name the row had until now, dates unknown
+            history = record_name(
+                history,
+                concept=stored.get("concept"),
+                label=stored.get("label"),
+                source="seed",
+            )
+        history = record_name(
+            history,
+            concept=other.get("concept"),
+            label=other.get("label"),
+            period=seen.get("period"),
+            accession=seen.get("accession"),
+            source=str(seen.get("source") or "filing"),
+        )
+    if history and history != list(stored.get("name_history") or []):
+        updates["name_history"] = history
     return updates
 
 
