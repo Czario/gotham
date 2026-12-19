@@ -201,3 +201,35 @@ def make_align_signs_node(target_db: Any) -> Callable[[dict], dict]:
         }
 
     return align_sign_conventions_node
+
+
+def make_company_lines_node(target_db: Any) -> Callable[[dict], dict]:
+    """Build the ``keep_company_lines`` node (D-236): rows the earlier steps added or
+    merged get their lasting line id, and every row a path of its own (D-240)."""
+
+    def keep_company_lines_node(state: dict) -> dict:
+        cik = state.get("cik")
+        if target_db is None or not cik:
+            return {**state, "status": _next_status(state, "lines_kept")}
+        try:
+            from gotham.application.normalization.filing_lines import (
+                give_unique_paths,
+                keep_lines_of_company,
+            )
+            from gotham.application.normalization.runtime import runtime
+
+            repo = runtime().company_lines(target_db)
+            stats = {
+                "new": keep_lines_of_company(repo, str(cik)),
+                "moved": give_unique_paths(repo, str(cik)),
+            }
+        except Exception as exc:  # noqa: BLE001 - the next load gives the ids
+            logger.error("keep_company_lines failed for %s: %s", cik, exc)
+            stats = {"error": str(exc)}
+        return {
+            **state,
+            "company_lines": stats,
+            "status": _next_status(state, "lines_kept"),
+        }
+
+    return keep_company_lines_node

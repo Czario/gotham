@@ -10,11 +10,10 @@ This script, for each ``concept_values_*`` row whose ``concept_id`` is absent
 from the matching ``normalized_concepts_*`` collection:
 
 1. resolves the concept name (from the other concepts collection);
-2. follows the recorded ``concept_aliases`` target for that form type when one
-   exists and the target concept is present in the matching collection;
-3. otherwise creates a mirror concept document (copy of the source, new
-   ``_id``, correct ``form_type``);
-4. repoints the value to the target concept id.  If the target already holds
+2. looks the name up in the matching collection, and when it is not there creates
+   a mirror concept document (copy of the source, new ``_id``, correct
+   ``form_type``);
+3. repoints the value to the target concept id.  If the target already holds
    the same period (the unique value index), the orphan is a redundant
    duplicate and is deleted instead.
 

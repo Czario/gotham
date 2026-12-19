@@ -129,6 +129,7 @@ def test_a_segment_stores_year_to_date_less_the_stored_quarters():
         }
     )
     service = ValueWriteMixin.__new__(ValueWriteMixin)
+    service._determine_segment_info = lambda _data: ("business", "co:AdsMember")
     service._get_value_repo_by_form_type = MagicMock(
         return_value=SimpleNamespace(collection=values)
     )

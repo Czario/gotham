@@ -14,7 +14,6 @@ Maintains a single MongoDB document per ``(cik, concept_id, reporting_period)``
 
 from __future__ import annotations
 
-import math
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -188,6 +187,8 @@ def _seed_revisions_from_existing(existing_doc: Dict[str, Any]) -> List[Dict[str
         "decimals": existing_doc.get("decimals"),
         "fact_id": existing_doc.get("fact_id"),
         "source": existing_doc.get("source"),
+        "reported_concept": existing_doc.get("reported_concept"),
+        "reported_label": existing_doc.get("reported_label"),
         "role": role,
     }
     return [{k: v for k, v in seed.items() if v is not None or k == "value"}]
@@ -202,6 +203,8 @@ def _snapshot_from_rev(rev: Dict[str, Any]) -> Dict[str, Any]:
         "decimals",
         "fact_id",
         "source",
+        "reported_concept",
+        "reported_label",
     )
     return {k: rev[k] for k in keys if rev.get(k) is not None}
 
@@ -239,12 +242,18 @@ def merge_value_observation(
     is_earning_release: bool = False,
     only_if_revised: bool = False,
     fill_missing: bool = False,
+    reported: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Merge an incoming observation with ``existing_doc``.
 
     ``fill_missing`` lets a comparative column write a period that holds no value
     (D-216, D-229). No filing reported that period originally, so it has no
     ``as_reported`` figure; the later filing's figure is stored as a revision.
+
+    ``value`` is in the sign convention of the stored value (``in_stored_sign``): a
+    figure that still has the other sign changed from a gain to a loss, or back.
+
+    ``reported`` is the tag and label this filing gave the figure under (D-237).
 
     Returns a dict with:
       * ``action``: ``"insert"`` | ``"update"`` | ``"skip"``
@@ -263,15 +272,6 @@ def merge_value_observation(
         "value": float(value),
         "role": role,
     }
-    # A comparative column with the other sign follows another sign
-    # convention: it keeps the stored sign and only its size can revise (D-152).
-    stored = existing_doc.get("value") if isinstance(existing_doc, dict) else None
-    if (
-        is_comparative
-        and isinstance(stored, (int, float))
-        and stored * obs["value"] < 0
-    ):
-        obs["value"] = math.copysign(abs(obs["value"]), float(stored))
     if accession_number:
         obs["accession_number"] = accession_number
     if form_type:
@@ -284,6 +284,7 @@ def merge_value_observation(
         obs["fact_id"] = fact_id
     if source:
         obs["source"] = source
+    obs.update(reported or {})
 
     # ── Case 1: Brand-new (cik, concept_id, period) slot ────────────────────
     if not existing_doc:
@@ -546,6 +547,19 @@ def merge_value_observation(
                 "revised_filing_date": winning.get("filing_date"),
                 "revision_source": "comparative_period",
             }
+        elif all(r.get("role") == "comparative_revision" for r in formal_revs):
+            # back to the first figure, but no filing ever reported it for its
+            # own period: still a figure that came later (D-229)
+            is_revised = True
+            revised_info = {
+                "previous_value": None,
+                "delta": None,
+                "delta_pct": None,
+                "revised_by_accession": formal_revs[0].get("accession_number"),
+                "revised_by_form": formal_revs[0].get("form_type"),
+                "revised_filing_date": formal_revs[0].get("filing_date"),
+                "revision_source": "reported_later",
+            }
     elif (
         existing_doc.get("is_revised")
         and as_reported is None
@@ -559,7 +573,9 @@ def merge_value_observation(
     val_changed = not is_within_rounding_tolerance(existing_val, canonical_value)
     if only_if_revised:
         prev_was_revised = bool(existing_doc.get("is_revised"))
-        if not is_revised:
+        # a later filing that goes back to the original figure clears the revision
+        went_back = prev_was_revised and val_changed
+        if not is_revised and not went_back:
             return {
                 "action": "skip",
                 "value": existing_val,

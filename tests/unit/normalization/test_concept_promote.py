@@ -100,7 +100,6 @@ def test_promotion_moves_values_and_deletes_only_the_concept_row(mocker):
 
     assert receipt["values_moved"] == 7
     assert receipt["dimensional_children_moved"] == 2
-    assert receipt["alias_rows_repointed"] == 0
     assert receipt["deleted"] is True
 
     # 1) values move onto the winner's id …

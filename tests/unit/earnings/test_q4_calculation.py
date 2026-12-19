@@ -13,11 +13,13 @@ import unittest
 from datetime import date, datetime, timezone
 from unittest.mock import MagicMock, patch
 
+import mongomock
 from bson import ObjectId
 
 from gotham.infrastructure.config import earnings as _config
 from gotham.application.earnings.agents.period import DetectedPeriod
 from gotham.application.earnings.q4 import (
+    _find_quarterly_concept,
     _is_point_in_time_concept,
     calculate_q4_for_period,
 )
@@ -196,6 +198,42 @@ class Q4EngineTestBase(unittest.TestCase):
         self.db["concept_values_quarterly"].docs = list(quarterly_values)
 
 
+class TestSameLine(unittest.TestCase):
+    """The annual and the quarterly row are paired by line before name or path (D-240)."""
+
+    def _find(self, quarterly_rows):
+        db = mongomock.MongoClient()["d"]
+        base = {"cik": "1", "statement_type": "income"}
+        db["normalized_concepts_quarterly"].insert_many(
+            [{**base, **row} for row in quarterly_rows]
+        )
+        annual = {"concept": "x:Sales", "path": "001", "line_id": "ln_a"}
+        return _find_quarterly_concept(db, annual, "1", "income")
+
+    def test_the_line_wins_over_a_row_with_the_same_name_and_path(self):
+        found = self._find(
+            [
+                {"concept": "x:Sales", "path": "001", "line_id": "ln_b"},
+                {"concept": "x:NetSales", "path": "009", "line_id": "ln_a"},
+            ]
+        )
+        self.assertEqual(found["concept"], "x:NetSales")
+
+    def test_a_row_the_line_was_merged_into_is_the_row(self):
+        found = self._find(
+            [
+                {"concept": "x:Sales", "path": "001", "line_id": "ln_b"},
+                {
+                    "concept": "x:NetSales",
+                    "path": "009",
+                    "line_id": "ln_c",
+                    "merged_line_ids": ["ln_a"],
+                },
+            ]
+        )
+        self.assertEqual(found["concept"], "x:NetSales")
+
+
 class TestQ4FlowMath(Q4EngineTestBase):
     def test_q4_equals_annual_minus_q1_q2_q3(self):
         a_oid = "aaaaaaaaaaaaaaaaaaaaaaaa"
@@ -226,6 +264,90 @@ class TestQ4FlowMath(Q4EngineTestBase):
         self.assertEqual(rp["end_date"], _dt(2026, 12, 31))  # annual end
         self.assertEqual(rp["start_date"], _dt(2026, 10, 1))  # Q3 end + 1 day
         self.assertEqual(rp["note"], "Q4 calculated from annual 10-K minus Q1-Q3")
+
+
+# concept -> (annual, Q1, Q2, Q3); net income and shares of one made-up year
+_PER_SHARE_YEAR = {
+    "NetIncomeLoss": (1000.0, 200.0, 250.0, 250.0),
+    "WeightedAverageNumberOfDilutedSharesOutstanding": (110.0, 100.0, 105.0, 110.0),
+    "EarningsPerShareDiluted": (9.09, 2.0, 2.38, 2.27),
+}
+
+
+class TestSharesAndEps(Q4EngineTestBase):
+    """Weighted shares and EPS follow the rules of the 10-K load (D-184)."""
+
+    def _run(self, lines, currency=None, **kwargs):
+        oids = {n: (str(ObjectId()), str(ObjectId())) for n in lines}
+        ends = {1: (2026, 3, 31), 2: (2026, 6, 30), 3: (2026, 9, 30)}
+        self._seed(
+            [_concept(a, f"us-gaap:{n}", n, "001") for n, (a, _) in oids.items()],
+            [_concept(q, f"us-gaap:{n}", n, "001") for n, (_, q) in oids.items()],
+            [
+                _value(oids[n][0], "000123", 2026, None, v[0], (2026, 12, 31))
+                for n, v in lines.items()
+            ],
+            [
+                _value(
+                    oids[n][1],
+                    "000123",
+                    2026,
+                    q,
+                    v[q],
+                    end,
+                    currency=(currency or {}).get(n, "USD"),
+                )
+                for n, v in lines.items()
+                for q, end in ends.items()
+                if v[q] is not None
+            ],
+        )
+        result = calculate_q4_for_period(
+            "000123", _period(), [a for a, _ in oids.values()], **kwargs
+        )
+        names = {ObjectId(q): n for n, (_, q) in oids.items()}
+        stored = self.db["concept_values_quarterly"].inserted
+        return result, {names[d["concept_id"]]: d for d in stored}
+
+    def test_weighted_shares_and_eps(self):
+        result, q4 = self._run(_PER_SHARE_YEAR)
+        self.assertEqual(result["calculated"], 3)
+        shares = q4["WeightedAverageNumberOfDilutedSharesOutstanding"]
+        self.assertEqual(shares["value"], 125.0)  # 4 x 110 - 315, not 110
+        eps = q4["EarningsPerShareDiluted"]
+        self.assertEqual(eps["value"], 2.4)  # 300 / 125, not 9.09 - 6.65 = 2.44
+        self.assertEqual(eps["derived"]["method"], "q4_eps")
+
+    def test_the_tag_spelled_share_is_a_weighted_count_too(self):
+        tag = "WeightedAverageNumberOfShareOutstandingBasicAndDiluted"
+        _, q4 = self._run(
+            {
+                "NetIncomeLoss": _PER_SHARE_YEAR["NetIncomeLoss"],
+                tag: (110.0, 100.0, 105.0, 110.0),
+                "EarningsPerShareBasicAndDiluted": (9.09, 2.0, 2.38, 2.27),
+            }
+        )
+        self.assertEqual(q4[tag]["value"], 125.0)
+        self.assertEqual(q4["EarningsPerShareBasicAndDiluted"]["value"], 2.4)
+
+    def test_shares_on_a_date_are_still_copied(self):
+        _, q4 = self._run({"CommonStockSharesOutstanding": (90.0, 80.0, 85.0, 88.0)})
+        self.assertEqual(q4["CommonStockSharesOutstanding"]["value"], 90.0)
+
+    def test_a_missing_input_is_never_guessed(self):
+        lines = {
+            **_PER_SHARE_YEAR,
+            "WeightedAverageNumberOfDilutedSharesOutstanding": (110, 100, None, 110),
+        }
+        result, q4 = self._run(lines, allow_incomplete=True)
+        self.assertEqual(list(q4), ["NetIncomeLoss"])
+        self.assertEqual(result["skipped"], 2)
+        self.assertIn("missing net income or shares for EPS", result["skipped_reasons"])
+
+    def test_eps_never_mixes_currencies(self):
+        result, q4 = self._run(_PER_SHARE_YEAR, currency={"NetIncomeLoss": "EUR"})
+        self.assertNotIn("EarningsPerShareDiluted", q4)
+        self.assertIn("missing net income or shares for EPS", result["skipped_reasons"])
 
 
 class TestPointInTime(Q4EngineTestBase):

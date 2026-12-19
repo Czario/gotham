@@ -140,8 +140,8 @@ class TestPhase4PointInTimeSemantics(unittest.TestCase):
                 "Revenues", "Total Revenues", statement_type="income"
             )
         )
-        # Weighted average shares is point-in-time
-        self.assertTrue(
+        # A weighted average is neither copied nor subtracted (D-184)
+        self.assertFalse(
             _is_point_in_time_concept(
                 "WeightedAverageNumberOfDilutedSharesOutstanding",
                 "Diluted shares",

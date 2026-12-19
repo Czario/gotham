@@ -2,7 +2,7 @@
 > `data-normalization-service` package, now folded into `src/gotham`:
 > `application/normalization/` (service, quarterly, restatements),
 > `domain/concepts/` and `domain/statements/`, `infrastructure/storage/mongo/`
-> (repositories, `processing_tracker.py`), `interface/scripts/normalization/`
+> (repositories), `interface/scripts/normalization/`
 > (repair scripts, run with `python -m gotham.interface.scripts.normalization.<name>`).
 > Paths and commands below are from before the move.
 
@@ -65,7 +65,6 @@ Set the following environment variables:
 
 ```bash
 MONGODB_URI=mongodb://localhost:27017
-SOURCE_DB_NAME=source_financial_data
 DATABASE_NAME=normalized_financial_data
 LOG_LEVEL=INFO
 ```
@@ -184,20 +183,16 @@ from data_normalization_service.services.normalization_service import (
     FinancialNormalizationService,
 )
 
-# Create configuration
-config = AppConfig.from_env()
-
-# Create and run service
-service = FinancialNormalizationService(config)
-service.normalize_data()
+# Filings are loaded through the CLI (`gotham --help`); it writes each statement
+# through this service.
+service = FinancialNormalizationService(AppConfig.from_env())
 ```
 
 ## Data Flow
 
 ### Process 1: Direct Statement Normalization
 
-1. **Company Migration**: Copy companies from source → target
-2. **Statement Processing**: For each financial statement:
+**Statement Processing**: For each financial statement of a loaded filing:
    - Extract financial data items
    - Build hierarchical paths (materialized paths like "001", "001.001")
    - Generate order keys for proper sequencing

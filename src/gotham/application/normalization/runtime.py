@@ -25,19 +25,35 @@ class NormalizationConfig(Protocol):
     database: Any
 
 
+class CompanyLinesRepo(Protocol):
+    """``company_lines`` and the rows that carry their ids."""
+
+    def rows(self, cik: str, statement_type: str, cadence: str) -> list[dict]: ...
+
+    def lines(self, cik: str, statement_type: str) -> list[dict]: ...
+
+    def stamp_row(self, cadence: str, row_id: Any, fields: dict) -> bool:
+        """Set fields on a row that has no line yet; False when nothing was written."""
+        ...
+
+    def save_lines(self, lines: list[dict]) -> None: ...
+
+    def move_row(self, cadence: str, row_id: Any, fields: dict) -> None:
+        """Set ``path`` and ``parent_path`` of a row."""
+        ...
+
+
 @dataclass(frozen=True)
 class NormalizationRuntime:
     #: opens the normalization database from ``config.database``
     connect: Callable[[Any], Any]
     #: repositories over a connection; concept/value repos take the
     #: collection name as their second argument
-    financial_repo: Callable[[Any], Any]
-    filing_repo: Callable[[Any], Any]
     concept_repo: Callable[..., Any]
     value_repo: Callable[..., Any]
     company_repo: Callable[[Any], Any]
-    #: the processing tracker over (source, target) database settings
-    tracker: Callable[[Any, Any], Any]
+    #: the lasting line identities over a database (D-236)
+    company_lines: Callable[[Any], CompanyLinesRepo]
     #: what an insert raises on a unique-index conflict
     duplicate_key_error: type[Exception]
     #: SEC ``User-Agent`` for revision evidence fetches (``None``: default)

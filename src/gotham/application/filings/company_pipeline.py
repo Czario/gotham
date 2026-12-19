@@ -6,6 +6,7 @@ Runs ONCE per company, after the per-filing loop has finished:
         → companyfacts_reconciliation
         → merge_duplicate_breakdowns
         → align_sign_conventions
+        → keep_company_lines
         → stock_audit
         → END
 """
@@ -19,6 +20,7 @@ from gotham.harness.orchestration.workflow import END, ReplaceState, Step, Workf
 from gotham.harness.tracing.hooks import with_hooks
 from gotham.application.filings.steps.company import (
     make_align_signs_node,
+    make_company_lines_node,
     make_companyfacts_node,
     make_merge_breakdowns_node,
     make_quarterly_node,
@@ -68,6 +70,11 @@ def build_company_graph(
             description="Give each income statement line one sign convention.",
         ),
         Step(
+            "keep_company_lines",
+            with_hooks(make_company_lines_node(target_db)),
+            description="Give every row its lasting line id.",
+        ),
+        Step(
             "stock_audit",
             with_hooks(
                 make_stock_audit_node(
@@ -84,7 +91,8 @@ def build_company_graph(
         "quarterly_deaccumulation": "companyfacts_reconciliation",
         "companyfacts_reconciliation": "merge_duplicate_breakdowns",
         "merge_duplicate_breakdowns": "align_sign_conventions",
-        "align_sign_conventions": "stock_audit",
+        "align_sign_conventions": "keep_company_lines",
+        "keep_company_lines": "stock_audit",
         "stock_audit": END,
     }
 

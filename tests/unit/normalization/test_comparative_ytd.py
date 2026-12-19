@@ -45,11 +45,9 @@ def test_a_balance_is_told_by_its_xbrl_period(item, balance):
 
 @pytest.fixture
 def store(mocker):
-    for name in (
-        "normalization_repos.DatabaseConnection",
-        "processing_tracker.DatabaseTracker",
-    ):
-        mocker.patch(f"gotham.infrastructure.storage.mongo.{name}")
+    mocker.patch(
+        "gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection"
+    )
     config = Mock(spec=AppConfig)
     config.database = Mock()
     service = FinancialNormalizationService(config)

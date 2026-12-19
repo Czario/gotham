@@ -85,7 +85,7 @@ def _q4_inputs(
 
 
 @dataclass
-class _Q4Context:
+class Q4Context:
     """What one statement's Q4 helpers read: annual rows, quarterly ids and values."""
 
     annual_by_local: dict[str, dict[str, Any]]
@@ -96,7 +96,7 @@ class _Q4Context:
 
 
 def _q4_of(
-    ctx: _Q4Context, local: str, *, weighted_shares: bool = False
+    ctx: Q4Context, local: str, *, weighted_shares: bool = False
 ) -> Optional[tuple[float, dict[str, Any]]]:
     """Q4 of one line (``local`` tag name) with its derivation, or ``None`` when
     the annual or a quarter is missing."""
@@ -133,7 +133,7 @@ def _derived_input(role: str, found: tuple[float, dict[str, Any]]) -> dict[str, 
     return {"role": role, "value": found[0], "evidence": {"derived": found[1]}}
 
 
-def _eps_q4(ctx: _Q4Context, concept: str) -> Optional[tuple[float, dict[str, Any]]]:
+def eps_q4(ctx: Q4Context, concept: str) -> Optional[tuple[float, dict[str, Any]]]:
     """Q4 EPS = Q4 net income / Q4 weighted shares (EPS does not subtract)."""
     spec = eps_inputs(concept)
     if spec is None:
@@ -373,7 +373,7 @@ def auto_calculate_q4_for_fiscal_year(
                 if key:
                     q_by_slice.setdefault(key, []).append(q_doc)
 
-        ctx = _Q4Context(
+        ctx = Q4Context(
             annual_by_local, q_cid_by_local, q_vals_by_cid, q_evid_by_cid, fiscal_year
         )
 
@@ -479,7 +479,7 @@ def auto_calculate_q4_for_fiscal_year(
                     q4_val = float(a_val)
                     q4_orig_val = a_orig_val
                 elif kind is ConceptKind.EPS:
-                    eps_found = _eps_q4(ctx, c_name)
+                    eps_found = eps_q4(ctx, c_name)
                     if eps_found is None:
                         continue
                     q4_val, eps_derived = eps_found
@@ -618,6 +618,12 @@ def auto_calculate_q4_for_fiscal_year(
                     q4_revisions.append(rev2)
 
             a_rp = av.get("reporting_period") or {}
+            # Q4 goes by the name and unit of the annual figure it comes from (D-237)
+            q4_named = {
+                name: av[name]
+                for name in ("reported_concept", "reported_label", "unit", "currency")
+                if av.get(name)
+            }
             q4_rp = {
                 "end_date": a_rp.get("end_date"),
                 "period_date": a_rp.get("period_date"),
@@ -697,6 +703,7 @@ def auto_calculate_q4_for_fiscal_year(
                     "as_reported": existing_as_rep or q4_as_reported,
                     "is_revised": q4_is_revised,
                     "revisions": q4_revisions,
+                    **q4_named,
                     **evidence_fields,
                 }
                 if av.get("filing_date"):
@@ -720,6 +727,7 @@ def auto_calculate_q4_for_fiscal_year(
                     "as_reported": q4_as_reported,
                     "is_revised": q4_is_revised,
                     "revisions": q4_revisions,
+                    **q4_named,
                     **evidence_fields,
                 }
                 if av.get("filing_date"):

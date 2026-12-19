@@ -51,6 +51,9 @@ def classify(concept: str) -> ConceptKind:
     low = _local(concept)
     if low in _EPS_NAMES:
         return ConceptKind.EPS
+    # us-gaap names one of them "...NumberOfShareOutstanding...", without the "s"
+    if "weightedaveragenumber" in low and "share" in low:
+        return ConceptKind.WEIGHTED_SHARES
     # other per-share lines (dividends, income from continuing operations per
     # share) keep the subtraction: dividends are additive, and the others have
     # a numerator that is not net income
@@ -76,10 +79,12 @@ _DILUTED_NUMERATORS = (
 )
 _BASIC_SHARES = (
     "WeightedAverageNumberOfSharesOutstandingBasic",
+    "WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
     "WeightedAverageNumberOfSharesOutstandingBasicAndDiluted",
 )
 _DILUTED_SHARES = (
     "WeightedAverageNumberOfDilutedSharesOutstanding",
+    "WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
     "WeightedAverageNumberOfSharesOutstandingBasicAndDiluted",
 )
 

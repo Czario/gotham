@@ -119,19 +119,17 @@ def _install_normalization(factory: Any) -> None:
         configure_normalization,
     )
     from gotham.infrastructure.config import normalization as config
+    from gotham.infrastructure.storage.mongo import company_lines
     from gotham.infrastructure.storage.mongo import normalization_repos as repos
-    from gotham.infrastructure.storage.mongo import processing_tracker
 
     # each factory looks its class up per call, so it can be replaced
     configure_normalization(
         NormalizationRuntime(
             connect=lambda db: repos.DatabaseConnection(db),
-            financial_repo=lambda conn: repos.FinancialStatementRepository(conn),
-            filing_repo=lambda conn: repos.FilingRepository(conn),
             concept_repo=lambda conn, *a: repos.ConceptRepository(conn, *a),
             value_repo=lambda conn, *a: repos.ValueRepository(conn, *a),
             company_repo=lambda conn: repos.CompanyRepository(conn),
-            tracker=lambda src, dst: processing_tracker.DatabaseTracker(src, dst),
+            company_lines=lambda db: company_lines.MongoCompanyLinesRepo(db),
             duplicate_key_error=DuplicateKeyError,
             sec_user_agent=lambda: config.sec_user_agent(),
             revision_llm_verify_enabled=lambda: config.revision_llm_verify_enabled(),

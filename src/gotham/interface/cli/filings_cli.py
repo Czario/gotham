@@ -290,9 +290,7 @@ def _build_quarterly_service(norm_service: Any):
         PeriodBasedFinancialCalculationService,
     )
 
-    return PeriodBasedFinancialCalculationService(
-        norm_service.config, norm_service.db_tracker
-    )
+    return PeriodBasedFinancialCalculationService(norm_service.config)
 
 
 def main(argv: Optional[list[str]] = None) -> int:

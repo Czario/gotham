@@ -18,7 +18,11 @@ from gotham.application.normalization.service_base import (
 from gotham.domain.earnings.deaccumulate import quarter_from_ytd
 from gotham.domain.periods.fiscal import cumulative_cashflow_quarter
 from gotham.domain.statements.derivation import NOT_REPORTED, derivation, evidence_of
-from gotham.domain.statements.sign_convention import as_printed, mark_for_value
+from gotham.domain.statements.sign_convention import (
+    as_printed,
+    in_stored_sign,
+    mark_for_value,
+)
 from gotham.domain.concepts.labels import clean_label
 from gotham.domain.concepts.row_identity import (
     is_polluted_path,
@@ -26,6 +30,7 @@ from gotham.domain.concepts.row_identity import (
 from gotham.domain.statements.models import (
     ValueDocument,
 )
+from gotham.domain.statements.reported import reported_fields, reported_name
 
 
 class ValueWriteMixin(ServiceMixinBase):
@@ -44,12 +49,16 @@ class ValueWriteMixin(ServiceMixinBase):
         is_comparative: bool = False,
         only_if_revised: bool = False,
         fill_missing: bool = False,
+        in_stored_convention: bool = False,
         target_form_override: Optional[str] = None,
     ) -> Optional[ObjectId]:
         """
         Create or revision-merge a value record for a specific time period.
         Preserves immutable ``as_reported`` provenance and chronological ``revisions[]``
         while keeping ``value`` at the latest authoritative (revised) figure.
+
+        ``in_stored_convention``: ``value`` was computed from stored quarters, so it
+        already has the stored sign convention.
         """
         if (
             not is_comparative
@@ -165,7 +174,9 @@ class ValueWriteMixin(ServiceMixinBase):
 
             merged = merge_value_observation(
                 existing_value,
-                value=value,
+                value=in_stored_sign(existing_value, item, value)
+                if is_comparative and not in_stored_convention
+                else value,
                 form_type=filing.form_type,
                 accession_number=filing.accession_number,
                 filing_date=getattr(filing, "filing_date", None),
@@ -174,8 +185,12 @@ class ValueWriteMixin(ServiceMixinBase):
                 source=item.get("source"),
                 is_comparative=is_comparative,
                 only_if_revised=only_if_revised,
+                reported=reported_name(item),
             )
             if merged["action"] == "skip":
+                self._note_concept_change(
+                    value_repo, existing_value, reported_name(item), filing
+                )
                 return existing_value.get("_id")
 
             canonical_val = merged["value"]
@@ -267,6 +282,7 @@ class ValueWriteMixin(ServiceMixinBase):
                     update_fields["sign_info"] = mark_for_value(
                         item["sign_info"], value, canonical_val
                     )
+                    update_fields["sec_html_sign"] = None
                     update_fields["sec_verification"] = None
                 if item.get("source"):
                     update_fields["source"] = item.get("source")
@@ -274,6 +290,7 @@ class ValueWriteMixin(ServiceMixinBase):
                     update_fields["fact_id"] = item.get("fact_id")
                 if item.get("decimals") is not None:
                     update_fields["decimals"] = item.get("decimals")
+                update_fields.update(reported_fields(item))
 
             if val_differs and existing_val is not None:
                 update_fields["corrected_from"] = existing_val
@@ -362,6 +379,7 @@ class ValueWriteMixin(ServiceMixinBase):
             is_comparative=is_comparative,
             only_if_revised=only_if_revised,
             fill_missing=fill_missing,
+            reported=reported_name(item),
         )
         if merged_new["action"] == "skip":
             return None
@@ -382,7 +400,7 @@ class ValueWriteMixin(ServiceMixinBase):
         )
 
         # Add calculated field to distinguish direct vs derived data
-        value_doc_dict = value_doc.to_dict()
+        value_doc_dict = {**value_doc.to_dict(), **reported_fields(item)}
         if item.get("sec_html_sign"):
             value_doc_dict["sec_html_sign"] = item["sec_html_sign"]
         elif item.get("sign_info"):
@@ -476,6 +494,52 @@ class ValueWriteMixin(ServiceMixinBase):
         if subtracted:
             fresh.pop("derived", None)
         return fresh
+
+    def _named_member(self, dimension_data: dict) -> dict:
+        """What the filing calls a breakdown: its member's tag and label, and the unit."""
+        _, member = self._determine_segment_info(dimension_data)
+        label = next(
+            (
+                detail.get("member_label")
+                for detail in (dimension_data.get("dimension_details") or {}).values()
+                if isinstance(detail, dict) and detail.get("member_qname") == member
+            ),
+            None,
+        )
+        return {
+            "concept": None if member == "unknown" else member,
+            "label": label,
+            "unit": dimension_data.get("unit") or dimension_data.get("unit_id"),
+        }
+
+    @staticmethod
+    def _note_concept_change(
+        value_repo: Any, stored: dict, reported: dict, filing: Any
+    ) -> None:
+        """Record that a later filing gives this figure under another tag (D-237).
+
+        Kept apart from ``revisions``: the figure did not change, and every reader
+        takes two revisions for a revised value.
+        """
+        changes = [c for c in stored.get("concept_changes") or [] if c]
+        latest = (changes[-1] if changes else stored).get("reported_concept")
+        tag = reported.get("reported_concept")
+        if not tag or not latest or tag == latest:
+            return
+        accession = getattr(filing, "accession_number", None)
+        known = {stored.get("accession_number")}
+        known.update(c.get("accession_number") for c in changes)
+        if accession in known:
+            return
+        change = {
+            **reported,
+            "accession_number": accession,
+            "form_type": getattr(filing, "form_type", None),
+            "filing_date": str(getattr(filing, "filing_date", None) or "")[:10] or None,
+        }
+        value_repo.collection.update_one(
+            {"_id": stored["_id"]}, {"$push": {"concept_changes": change}}
+        )
 
     def _note_changed_year(self, reporting_period: Dict[str, Any]) -> None:
         """A prior year whose Q4 has to be calculated again (D-219)."""
@@ -601,6 +665,7 @@ class ValueWriteMixin(ServiceMixinBase):
         new_val = dimension_data.get("value")
         if new_val is None:
             return
+        named = self._named_member(dimension_data)
 
         if existing_value:
             existing_value = self._hydrate_existing_filing_dates(existing_value)
@@ -658,7 +723,9 @@ class ValueWriteMixin(ServiceMixinBase):
 
             merged = merge_value_observation(
                 existing_value,
-                value=float(new_val),
+                value=in_stored_sign(existing_value, dimension_data, float(new_val))
+                if is_comparative
+                else float(new_val),
                 form_type=filing.form_type,
                 accession_number=filing.accession_number,
                 filing_date=getattr(filing, "filing_date", None),
@@ -667,8 +734,12 @@ class ValueWriteMixin(ServiceMixinBase):
                 source=dimension_data.get("source"),
                 is_comparative=is_comparative,
                 only_if_revised=only_if_revised,
+                reported=reported_name(named),
             )
             if merged["action"] == "skip":
+                self._note_concept_change(
+                    value_repo, existing_value, reported_name(named), filing
+                )
                 return
 
             canonical_val = merged["value"]
@@ -749,13 +820,20 @@ class ValueWriteMixin(ServiceMixinBase):
                 replacement["filing_date"] = eff_fd
             if win_is_incoming:
                 if dimension_data.get("sec_html_sign"):
-                    replacement["sec_html_sign"] = dimension_data["sec_html_sign"]
+                    replacement["sec_html_sign"] = mark_for_value(
+                        dimension_data["sec_html_sign"], float(new_val), canonical_val
+                    )
+                    replacement["sign_info"] = None
                 elif dimension_data.get("sign_info"):
-                    replacement["sign_info"] = dimension_data["sign_info"]
+                    replacement["sign_info"] = mark_for_value(
+                        dimension_data["sign_info"], float(new_val), canonical_val
+                    )
+                    replacement["sec_html_sign"] = None
                 if dimension_data.get("fact_id") is not None:
                     replacement["fact_id"] = dimension_data.get("fact_id")
                 if dimension_data.get("decimals") is not None:
                     replacement["decimals"] = dimension_data.get("decimals")
+                replacement.update(reported_fields(named))
 
             if val_differs and existing_val is not None:
                 replacement["corrected_from"] = existing_val
@@ -832,6 +910,7 @@ class ValueWriteMixin(ServiceMixinBase):
             is_comparative=is_comparative,
             only_if_revised=only_if_revised,
             fill_missing=fill_missing,
+            reported=reported_name(named),
         )
         if merged_new["action"] == "skip":
             return
@@ -851,7 +930,7 @@ class ValueWriteMixin(ServiceMixinBase):
             filing_date=getattr(filing, "filing_date", None),
         )
 
-        value_doc_dict = dimensional_value_doc.to_dict()
+        value_doc_dict = {**dimensional_value_doc.to_dict(), **reported_fields(named)}
         if dimension_data.get("sec_html_sign"):
             value_doc_dict["sec_html_sign"] = dimension_data["sec_html_sign"]
         elif dimension_data.get("sign_info"):
@@ -953,6 +1032,7 @@ class ValueWriteMixin(ServiceMixinBase):
                     "statement_type": statement.statement_type,
                     "form_type": filing.form_type,
                     "accession_number": filing.accession_number,
+                    **reported_fields(self._named_member(dimension_data)),
                     "dimension_value": True,
                     "reporting_period": {
                         k: period[k]

@@ -138,18 +138,25 @@ class ConceptMixin(ServiceMixinBase):
             logger.debug(f"Found concept in cache: {item['concept']}")
             return self.concept_cache[cache_key]
 
-        # Always check database first for existing concept
-        # Pass dimension_concept parameter to ensure correct matching
-        existing = concept_repo.find_existing(
-            cik,
-            statement_type,
-            item["concept"],
-            dimension_concept=item.get("dimension", False),
-            parent_concept=parent_scope,
-            label=None if item.get("_label_shared") else item.get("label"),
-            label_parent=item.get("parent_concept"),
-            reserved_concepts=getattr(self, "_bundle_concepts", None),
-        )
+        match = item.get("_line_match")
+        if match is not None:
+            # D-236: decided from the figures, together with the filing's other lines
+            existing = (
+                concept_repo.find_by_id(match.row_id)
+                if match.row_id is not None
+                else None
+            )
+        else:
+            existing = concept_repo.find_existing(
+                cik,
+                statement_type,
+                item["concept"],
+                dimension_concept=item.get("dimension", False),
+                parent_concept=parent_scope,
+                label=None if item.get("_label_shared") else item.get("label"),
+                label_parent=item.get("parent_concept"),
+                reserved_concepts=getattr(self, "_bundle_concepts", None),
+            )
         adopted_legacy_header = False
         if existing is None and parent_scope is not None:
             # Older custom grouping headers were persisted without
@@ -352,7 +359,6 @@ class ConceptMixin(ServiceMixinBase):
             "duplicate_values_dropped": 0,
             "dimensional_children_moved": 0,
             "unplaced_children": [],
-            "alias_rows_repointed": 0,
             "deleted": False,
             "skipped": None,
         }
@@ -377,9 +383,6 @@ class ConceptMixin(ServiceMixinBase):
             # Already promoted (or never existed): make sure the old tag still
             # resolves to the winner, then stop.  Idempotent retry path.
             receipt["skipped"] = "from_concept_absent"
-            receipt["alias_rows_repointed"] = self._repoint_concept_aliases(
-                cik, statement_type, form_type, from_concept, to_concept
-            )
             return receipt
 
         winner = concept_repo.find_existing(
@@ -417,9 +420,6 @@ class ConceptMixin(ServiceMixinBase):
             receipt["values_moved"] = 0
             receipt["deleted"] = False
             receipt["in_place_updated"] = True
-            receipt["alias_rows_repointed"] = self._repoint_concept_aliases(
-                cik, statement_type, form_type, from_concept, to_concept
-            )
             return receipt
         winner_id = winner["_id"]
 
@@ -553,11 +553,6 @@ class ConceptMixin(ServiceMixinBase):
         receipt["children_reparented"] = reparented
         receipt["stale_children_deleted"] = stale_deleted
 
-        # 3) Decision store: members of the loser now resolve to the winner.
-        receipt["alias_rows_repointed"] = self._repoint_concept_aliases(
-            cik, statement_type, form_type, from_concept, to_concept
-        )
-
         # 4) Hard-delete the losing concept row only if NO values remain pointing to it!
         count_fn = getattr(value_repo.collection, "count_documents", None)
         remaining = (
@@ -665,17 +660,6 @@ class ConceptMixin(ServiceMixinBase):
                 moved += 1
         return moved, dropped
 
-    def _repoint_concept_aliases(
-        self,
-        cik: str,
-        statement_type: str,
-        form_type: str,
-        from_concept: str,
-        to_concept: str,
-    ) -> int:
-        """No-op: concept_aliases collection is not used."""
-        return 0
-
     def _invalidate_concept_cache(
         self, cik: str, statement_type: str, concept: str, form_type: str
     ) -> None:
@@ -744,6 +728,9 @@ class ConceptMixin(ServiceMixinBase):
 
         # Use DuplicatePreventionManager with the specific repository for this form type
         duplicate_manager = DuplicatePreventionManager(self.config, concept_repo)
+        if item.get("_line_match") is not None:
+            # known to be no stored row, though one may have had this tag before
+            return concept_repo.insert_new(concept_doc)
         concept_id = duplicate_manager.safe_insert_concept(concept_doc)
 
         if concept_id is None:

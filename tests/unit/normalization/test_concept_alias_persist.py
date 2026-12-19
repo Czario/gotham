@@ -108,7 +108,7 @@ def test_quarterly_concept_fallback_missing_resolves_none(mocker):
 
     config = Mock(spec=AppConfig)
     config.database = Mock()
-    service = PeriodBasedFinancialCalculationService(config, None)
+    service = PeriodBasedFinancialCalculationService(config)
 
     q_repo = Mock()
     q_repo.collection.find_one.return_value = None

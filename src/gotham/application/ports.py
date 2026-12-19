@@ -37,15 +37,6 @@ class CompanyRepo(Protocol):
 
 
 @runtime_checkable
-class FilingRepo(Protocol):
-    """Persistence for SEC filing metadata records."""
-
-    def get_by_accession(self, accession_number: str) -> Optional[dict[str, Any]]: ...
-
-    def upsert_filing(self, doc: Mapping[str, Any]) -> Any: ...
-
-
-@runtime_checkable
 class ValueRepo(Protocol):
     """Persistence for normalized financial statement concept values."""
 

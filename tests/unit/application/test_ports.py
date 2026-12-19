@@ -10,7 +10,6 @@ from gotham.application import ports
 
 EXPECTED_PROTOCOLS = [
     ports.CompanyRepo,
-    ports.FilingRepo,
     ports.ValueRepo,
     ports.GuidanceRepo,
     ports.MemoryRepo,

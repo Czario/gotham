@@ -18,6 +18,11 @@ from gotham.application.normalization.service_base import (
     logger,
 )
 from gotham.application.xbrl_ingest.cash_flow_lines import add_cash_flow_lines
+from gotham.application.normalization.filing_lines import (
+    keep_company_lines,
+    match_filing_lines,
+)
+from gotham.application.normalization.runtime import runtime
 from gotham.application.sec_sources import sec_sources
 from gotham.domain.concepts.labels import clean_label, shared_labels
 from gotham.domain.concepts.row_identity import is_polluted_path
@@ -25,6 +30,7 @@ from gotham.domain.earnings.deaccumulate import quarter_from_ytd, ytd_in_stored_
 from gotham.domain.statements.models import (
     StatementBundle,
 )
+from gotham.domain.statements.sign_convention import mark_for_value
 from gotham.domain.statements.valued_rows import rows_to_write
 
 
@@ -187,6 +193,9 @@ class PersistMixin(ServiceMixinBase):
         ]
         promoted_ids: list = []
         ambiguous = shared_labels(promoted_concepts)
+        # Ids are cached for one filing only: a later one with the same tag must still
+        # give the row its newest label and name.
+        self.concept_cache.clear()
         # the lines of this filing: a label fallback never lands on one of them (D-208)
         self._bundle_concepts = {
             str(i.get("concept")) for i in promoted_concepts if i.get("concept")
@@ -194,6 +203,15 @@ class PersistMixin(ServiceMixinBase):
         for item in promoted_concepts:
             label = (clean_label(item.get("label")) or "").lower()
             item["_label_shared"] = label in ambiguous
+        # D-236: the rows of all lines are decided together, from the figures
+        self.last_line_matches = match_filing_lines(
+            bundle,
+            promoted_concepts,
+            concept_repo.collection,
+            self._get_value_repo_by_form_type(filing.form_type).collection,
+        )
+        for item in promoted_concepts:
+            item["_line_match"] = self.last_line_matches.get(str(item.get("concept")))
             # Preserve abstract=True for custom: grouping headers; force False for everything else.
             if not item.get("concept", "").startswith("custom:"):
                 item["abstract"] = False
@@ -223,6 +241,10 @@ class PersistMixin(ServiceMixinBase):
             promoted_ids.append(concept_id)
             if concept_id:
                 concept_mapping[item["concept"]] = concept_id
+
+        self.rows_of_statement[
+            (str(filing.accession_number or ""), statement.statement_type)
+        ] = dict(concept_mapping)
 
         # Parent linkage can only be resolved after every row exists (a parent
         # may be created after its child).  Without this a moved/duplicated
@@ -472,6 +494,27 @@ class PersistMixin(ServiceMixinBase):
                         exc,
                     )
 
+        if not only_if_revised:
+            try:
+                keep_company_lines(
+                    runtime().company_lines(self.db_connection.target_db),
+                    statement.company_cik,
+                    statement.statement_type,
+                    "annual" if _is_annual_form_type(filing.form_type) else "quarterly",
+                    str(pd)[:10] if pd else None,
+                )
+            except Exception as exc:  # noqa: BLE001 — the rows are written; the next load gives the ids
+                logger.error(
+                    "persist: no line ids for %s %s: %s",
+                    statement.company_cik,
+                    statement.statement_type,
+                    exc,
+                    exc_info=True,
+                )
+                self.last_write_failures.append(
+                    {"concept": None, "stage": "line_id", "error": str(exc)}
+                )
+
         self._active_verifier = None
         return True
 
@@ -673,7 +716,17 @@ class PersistMixin(ServiceMixinBase):
                     )
                     own = (target or {}).get("as_reported") or target or {}
                     if isinstance(own.get("value"), (int, float)):
+                        printed = ytd
                         ytd = ytd_in_stored_sign(ytd, priors, float(own["value"]))
+                        # the mark says when the figure was turned
+                        c_item = {
+                            **c_item,
+                            **{
+                                name: mark_for_value(c_item[name], printed, ytd)
+                                for name in ("sec_html_sign", "sign_info")
+                                if c_item.get(name)
+                            },
+                        }
                     standalone_val = quarter_from_ytd(ytd, priors, ndigits=6)
                     self._create_value_record(
                         concept_id=cid,
@@ -684,6 +737,7 @@ class PersistMixin(ServiceMixinBase):
                         is_calculated=True,
                         is_comparative=True,
                         only_if_revised=only_if_revised,
+                        in_stored_convention=True,
                         target_form_override=target_ft,
                     )
                 continue

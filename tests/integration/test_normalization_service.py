@@ -18,21 +18,16 @@ class TestNormalizationServiceIntegration:
         return AppConfig(
             database=DatabaseConfig(
                 mongodb_uri="mongodb://localhost:27017",
-                source_db_name="test_source",
                 database_name="test_target",
             ),
             log_level="DEBUG",
         )
 
     @patch("gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection")
-    @patch("gotham.infrastructure.storage.mongo.processing_tracker.DatabaseTracker")
-    def test_service_initialization(
-        self, mock_tracker, mock_db_connection, mock_config
-    ):
+    def test_service_initialization(self, mock_db_connection, mock_config):
         """Test service initialization with mocked dependencies."""
         # Mock the database connection and tracker
         mock_db_connection.return_value = Mock()
-        mock_tracker.return_value = Mock()
 
         service = FinancialNormalizationService(mock_config)
 
@@ -40,16 +35,11 @@ class TestNormalizationServiceIntegration:
         # the service and the sub-services it builds each open a connection
         # (as before D-140; the patch now reaches all of them)
         mock_db_connection.assert_any_call(mock_config.database)
-        mock_tracker.assert_called_once()
 
     @patch("gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection")
-    @patch("gotham.infrastructure.storage.mongo.processing_tracker.DatabaseTracker")
-    def test_get_repo_by_form_type_annual(
-        self, mock_tracker, mock_db_connection, mock_config
-    ):
+    def test_get_repo_by_form_type_annual(self, mock_db_connection, mock_config):
         """Test repository selection for annual forms."""
         mock_db_connection.return_value = Mock()
-        mock_tracker.return_value = Mock()
 
         service = FinancialNormalizationService(mock_config)
 
@@ -61,13 +51,9 @@ class TestNormalizationServiceIntegration:
         assert annual_value_repo == service.annual_value_repo
 
     @patch("gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection")
-    @patch("gotham.infrastructure.storage.mongo.processing_tracker.DatabaseTracker")
-    def test_get_repo_by_form_type_quarterly(
-        self, mock_tracker, mock_db_connection, mock_config
-    ):
+    def test_get_repo_by_form_type_quarterly(self, mock_db_connection, mock_config):
         """Test repository selection for quarterly forms."""
         mock_db_connection.return_value = Mock()
-        mock_tracker.return_value = Mock()
 
         service = FinancialNormalizationService(mock_config)
 

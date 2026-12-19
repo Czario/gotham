@@ -4,7 +4,6 @@
     "kind": "class",
     "methods": {
       "count_target": "(self) -> int",
-      "find_all_source": "(self) -> Iterator[gotham.domain.statements.models.Company]",
       "find_by_cik_target": "(self, cik: str) -> Optional[gotham.domain.statements.models.Company]",
       "insert_target": "(self, company: gotham.domain.statements.models.Company) -> bson.objectid.ObjectId"
     }
@@ -18,7 +17,8 @@
       "find_dimensional_candidates_by_parent_name": "(self, company_cik: str, statement_type: str, concept: str, parent_concept_name: str, dimension_signature: str, parent_header: Optional[str] = None, label: Optional[str] = None) -> list[typing.Dict[str, typing.Any]]",
       "find_dimensional_existing": "(self, company_cik: str, statement_type: str, segment_type: str, concept: str, parent_concept_id: Optional[bson.objectid.ObjectId] = None, context_id: Optional[str] = None, dimension_signature: Optional[str] = None, parent_header: Optional[str] = None, label: Optional[str] = None, reserved_signatures: Optional[Any] = None) -> Optional[Dict[str, Any]]",
       "find_existing": "(self, company_cik: str, statement_type: str, concept: str, dimension_concept: bool = False, parent_concept: Optional[str] = None, label: Optional[str] = None, label_parent: Optional[str] = None, reserved_concepts: Optional[Any] = None) -> Optional[Dict[str, Any]]",
-      "insert": "(self, concept_doc: gotham.domain.statements.models.ConceptDocument) -> bson.objectid.ObjectId"
+      "insert": "(self, concept_doc: gotham.domain.statements.models.ConceptDocument) -> bson.objectid.ObjectId",
+      "insert_new": "(self, concept_doc: gotham.domain.statements.models.ConceptDocument) -> bson.objectid.ObjectId"
     }
   },
   "DatabaseConnection": {
@@ -26,20 +26,6 @@
     "kind": "class",
     "methods": {
       "close": "(self)"
-    }
-  },
-  "FilingRepository": {
-    "init": "(db_connection: gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection)",
-    "kind": "class",
-    "methods": {
-      "find_by_id": "(self, filing_id: bson.objectid.ObjectId) -> Optional[gotham.domain.statements.models.Filing]"
-    }
-  },
-  "FinancialStatementRepository": {
-    "init": "(db_connection: gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection)",
-    "kind": "class",
-    "methods": {
-      "find_all": "(self) -> Iterator[gotham.domain.statements.models.FinancialStatement]"
     }
   },
   "ValueRepository": {

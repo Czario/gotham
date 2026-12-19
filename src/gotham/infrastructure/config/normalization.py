@@ -50,8 +50,6 @@ class DatabaseConfig:
 
     mongodb_uri: str
     database_name: str
-    # Kept for backward-compat; unused in merged pipeline
-    source_db_name: str = ""
 
 
 @dataclass
@@ -73,8 +71,6 @@ class AppConfig:
             raise RuntimeError(
                 "MONGODB_URI environment variable is required. Set it in your .env file."
             )
-        # SOURCE_DB_NAME retained only for legacy runs; merged pipeline ignores it
-        source_db_name = os.getenv("SOURCE_DB_NAME", "")
         database_name = os.getenv("DATABASE_NAME")
         if not database_name:
             raise RuntimeError(
@@ -85,7 +81,6 @@ class AppConfig:
             database=DatabaseConfig(
                 mongodb_uri=mongodb_uri,
                 database_name=database_name,
-                source_db_name=source_db_name,
             )
         )
 

@@ -1,0 +1,196 @@
+"""The lasting id of a statement line (D-236)."""
+
+from itertools import count
+
+import pytest
+
+from gotham.domain.concepts.company_line import plan_lines
+
+
+def _row(row_id, concept, **extra):
+    return {
+        "_id": row_id,
+        "cik": "1",
+        "statement_type": "income",
+        "concept": concept,
+        "dimension_concept": False,
+        **extra,
+    }
+
+
+class Store:
+    """The rows of both cadences and the lines, as a load leaves them."""
+
+    def __init__(self):
+        self.rows = {"annual": {}, "quarterly": {}}
+        self.lines = {}
+        self._ids = count(1)
+
+    def load(self, cadence, *rows, period_end=None):
+        for row in rows:
+            self.rows[cadence].setdefault(row["_id"], {}).update(row)
+        plan = plan_lines(
+            self.rows[cadence].values(),
+            self.lines.values(),
+            cadence,
+            period_end=period_end,
+            make_id=lambda: f"L{next(self._ids)}",
+        )
+        for row_id, fields in plan.rows.items():
+            self.rows[cadence][row_id].update(fields)
+        self.lines.update(plan.lines)
+        return plan
+
+    def line(self, cadence, row_id):
+        return self.rows[cadence][row_id]["line_id"]
+
+    def delete_stock(self):
+        self.rows = {"annual": {}, "quarterly": {}}
+
+
+def test_annual_and_quarterly_rows_of_a_line_share_its_id():
+    store = Store()
+    store.load("annual", _row("a", "us-gaap:Revenues", aliases=["co:Sales"]))
+    store.load("quarterly", _row("q", "co:Sales"), _row("q2", "us-gaap:Costs"))
+
+    assert store.line("annual", "a") == store.line("quarterly", "q") == "L1"
+    assert store.line("quarterly", "q2") == "L2"
+
+
+def test_a_second_run_changes_nothing():
+    store = Store()
+    store.load("annual", _row("a", "us-gaap:Revenues"), period_end="2012-12-31")
+
+    plan = store.load("annual", period_end="2013-12-31")
+
+    assert plan.rows == {} and plan.lines == {}
+
+
+def test_ids_survive_deleting_the_stock_and_loading_it_again():
+    store = Store()
+    store.load("annual", _row("a", "fb:Old"), period_end="2012-12-31")
+    store.load("annual", _row("a", "meta:New", aliases=["fb:Old"]))
+    store.delete_stock()
+
+    store.load("annual", _row("b", "fb:Old"), period_end="2012-12-31")
+
+    assert store.line("annual", "b") == "L1"
+
+
+def test_two_lines_that_used_one_tag_in_turn_keep_their_own_ids_on_reload():
+    store = Store()
+    store.load("annual", _row("ap", "co:Payable"), period_end="2012-12-31")
+    store.load(
+        "annual",
+        _row("ap", "co:Trade", aliases=["co:Payable"]),
+        _row("wide", "co:Payable"),
+        period_end="2020-12-31",
+    )
+    trade, wide = store.line("annual", "ap"), store.line("annual", "wide")
+    store.delete_stock()
+
+    store.load("annual", _row("x", "co:Payable"), period_end="2012-12-31")
+    store.load("annual", _row("y", "co:Payable"), period_end="2020-12-31")
+
+    assert (store.line("annual", "x"), store.line("annual", "y")) == (trade, wide)
+
+
+def test_one_member_under_two_lines_is_two_lines():
+    store = Store()
+    member = {"dimension_concept": True, "dimension_signature": "Axis=co:EuropeMember"}
+    store.load(
+        "annual",
+        _row("rev", "us-gaap:Revenues"),
+        _row("cost", "us-gaap:Costs"),
+        _row("r1", "co:EuropeMember", concept_id="rev", **member),
+        _row("c1", "co:EuropeMember", concept_id="cost", **member),
+    )
+
+    assert store.line("annual", "r1") != store.line("annual", "c1")
+    line = store.lines[store.line("annual", "r1")]
+    assert line["breakdown_of"] == store.line("annual", "rev")
+    assert line["dimension"] is True
+
+
+def test_a_grouping_header_belongs_to_its_parent():
+    store = Store()
+    store.load(
+        "annual",
+        _row("h1", "custom:ByProduct", parent_concept="us-gaap:Revenues"),
+        _row("h2", "custom:ByProduct", parent_concept="us-gaap:Costs"),
+        _row("rev", "us-gaap:Revenues"),
+        _row("cost", "us-gaap:Costs"),
+    )
+
+    ids = {store.line("annual", r) for r in ("h1", "h2", "rev", "cost")}
+    assert len(ids) == 4
+
+
+def test_a_row_an_admin_hid_comes_back_hidden_only_in_that_cadence():
+    store = Store()
+    store.load("annual", _row("a", "co:Note"))
+    store.load("quarterly", _row("q", "co:Note"))
+    store.lines["L1"]["hidden"] = {"annual": True, "quarterly": False}
+    store.delete_stock()
+
+    store.load("annual", _row("a2", "co:Note"))
+    store.load("quarterly", _row("q2", "co:Note"))
+
+    assert store.rows["annual"]["a2"]["hide"] is True
+    assert "hide" not in store.rows["quarterly"]["q2"]
+
+
+def test_an_admin_merge_survives_a_reload():
+    store = Store()
+    store.load("annual", _row("a", "co:Sales"), _row("b", "co:NetSales"))
+    sales, net_sales = store.line("annual", "a"), store.line("annual", "b")
+    store.lines[net_sales]["merged_into"] = {
+        "annual": {"line_id": sales, "by": "admin"},
+        "quarterly": None,
+    }
+    store.delete_stock()
+
+    store.load("annual", _row("n", "co:NetSales"))
+
+    row = store.rows["annual"]["n"]
+    assert row["line_id"] == sales
+    assert row["merged_line_ids"] == [net_sales]
+    assert row["aliases"] == ["co:Sales"]
+    # the quarterly rows were not merged
+    store.load("quarterly", _row("q", "co:NetSales"))
+    assert store.line("quarterly", "q") == net_sales
+
+
+def test_a_merged_line_is_never_given_to_a_second_row():
+    store = Store()
+    store.load("annual", _row("a", "co:Sales"), _row("b", "co:NetSales"))
+    sales, gone = store.line("annual", "a"), store.line("annual", "b")
+    store.lines[gone]["merged_into"] = {
+        "annual": {"line_id": sales, "by": "admin"},
+        "quarterly": None,
+    }
+    del store.rows["annual"]["b"]
+    store.rows["annual"]["a"]["merged_line_ids"] = [gone]
+
+    store.load("annual", _row("n", "co:NetSales"))
+
+    assert store.line("annual", "n") not in (sales, gone)
+
+
+def test_rows_merged_by_a_load_are_recorded_on_the_line():
+    store = Store()
+    store.load("annual", _row("a", "co:Sales"), _row("b", "co:NetSales"))
+    sales, gone = store.line("annual", "a"), store.line("annual", "b")
+    del store.rows["annual"]["b"]
+
+    store.load("annual", _row("a", "co:Sales", merged_line_ids=[gone]))
+
+    assert store.lines[gone]["merged_into"]["annual"] == {
+        "line_id": sales,
+        "by": "load",
+    }
+
+
+def test_an_unknown_cadence_is_an_error():
+    with pytest.raises(ValueError, match="cadence"):
+        plan_lines([], [], "monthly")

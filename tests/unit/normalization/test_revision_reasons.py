@@ -165,26 +165,89 @@ def test_the_original_date_comes_from_sec_accession_dates(monkeypatch):
 # ── sign convention in comparative columns ──────────────────────────────────
 
 
-def test_a_comparative_with_the_other_sign_keeps_the_stored_sign():
-    stored = {
-        "value": 100e6,
-        "accession_number": "A1",
-        "form_type": "10-K",
-        "filing_date": "2023-02-01",
-        "decimals": "-6",
-    }
-    merged = merge_value_observation(
-        stored,
-        value=-130e6,
+def _replay(*filed):
+    """The stored value after each filing's figure: the first original, then later ones."""
+    doc, seen = None, []
+    for i, value in enumerate(filed):
+        merged = merge_value_observation(
+            doc,
+            value=value,
+            form_type="10-K",
+            accession_number=f"A{i}",
+            filing_date=f"{2021 + i}-02-01",
+            decimals="-6",
+            is_comparative=i > 0,
+            only_if_revised=i > 0,
+            fill_missing=i > 0,
+        )
+        if merged["action"] != "skip":
+            doc = {
+                **(doc or {}),
+                **{
+                    k: merged[k]
+                    for k in (
+                        "value",
+                        "is_revised",
+                        "as_reported",
+                        "revised_info",
+                        "revisions",
+                    )
+                },
+                "accession_number": merged["winning_revision"]["accession_number"],
+            }
+        seen.append(doc["value"])
+    return doc, seen
+
+
+def test_a_profit_restated_as_a_loss_keeps_the_sign_it_was_filed_with():
+    doc, _ = _replay(100e6, -130e6)
+    assert doc["is_revised"] is True
+    assert doc["value"] == -130e6
+    assert doc["revised_info"]["delta"] == -230e6
+
+
+def test_the_same_size_with_the_other_sign_is_still_a_convention():
+    doc, _ = _replay(-5_477e6, 5_477e6)
+    assert doc["value"] == -5_477e6 and doc["is_revised"] is False
+
+
+@pytest.mark.parametrize("filed", [(-127e6, 105e6, -127e6), (-44e6, 7e6, -44e6)])
+def test_a_later_filing_that_goes_back_to_the_original_clears_the_revision(filed):
+    doc, seen = _replay(*filed)
+    assert seen == list(filed)
+    assert doc["is_revised"] is False and doc["revised_info"] is None
+    assert doc["as_reported"]["value"] == filed[0]
+    assert [r["value"] for r in doc["revisions"]] == list(filed)
+
+
+def test_going_back_to_a_figure_first_reported_later_is_still_a_revision():
+    first = merge_value_observation(
+        None,
+        value=7e6,
         form_type="10-K",
-        accession_number="A2",
-        filing_date="2024-02-01",
+        accession_number="A1",
+        filing_date="2022-02-01",
         is_comparative=True,
-        decimals="-6",
+        only_if_revised=True,
+        fill_missing=True,
     )
-    assert merged["is_revised"] is True
-    assert merged["value"] == 130e6
-    assert merged["revised_info"]["delta"] == 30e6
+    doc = {k: first[k] for k in ("value", "is_revised", "revised_info", "revisions")}
+    for year, value in ((2023, 9e6), (2024, 7e6)):
+        merged = merge_value_observation(
+            doc,
+            value=value,
+            form_type="10-K",
+            accession_number=f"A{year}",
+            filing_date=f"{year}-02-01",
+            is_comparative=True,
+            only_if_revised=True,
+        )
+        doc = {
+            k: merged[k] for k in ("value", "is_revised", "revised_info", "revisions")
+        }
+        assert doc["value"] == value and doc["is_revised"] is True
+    assert doc["revised_info"]["revision_source"] == "reported_later"
+    assert doc["revised_info"]["previous_value"] is None
 
 
 # ── split-adjusted per-share values ─────────────────────────────────────────

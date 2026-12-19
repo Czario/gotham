@@ -270,7 +270,6 @@ def normalization_test_config():
     return AppConfig(
         database=DatabaseConfig(
             mongodb_uri="mongodb://localhost:27017",
-            source_db_name="test_source_db",
             database_name="test_target_db",
         ),
         log_level="DEBUG",

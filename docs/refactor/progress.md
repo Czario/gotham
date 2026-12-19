@@ -4,6 +4,14 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-19: Lasting line ids (D-236, D-237)
+
+Branch `fix/revision-and-q4`, not committed. `company_lines`, the new matching
+order and the reported names on values are written by a load. Not run against a
+real filing, and stored rows have no ids yet: the migration and the reload come
+after the code is complete in every repo. Goes with the admin merge / undo and
+charts that point at `line_id`.
+
 ## 2026-12-16: Freeze guard (D-225)
 
 Branch `feat/partial-stock-freeze`. Gotham no longer writes over
@@ -982,3 +990,11 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 - D-228: an agent-decided match (`_concept_target`) follows D-213 too: a newer filing renames the row, the old tag becomes an alias. Rows already renamed by the old behavior are not rewritten
 - D-229: a figure a later filing reports for an empty past period is stored as a revision with no as-reported figure. Next: repair script for values filled under D-216
 - D-230: --fill-revised also fills empty past cells as revisions
+- D-233: a comparative keeps its filed sign unless it is printed in the other convention; going back to the original figure clears the revision. Next: reload the companies whose values the old rule turned
+- D-234: 8-K / 6-K Q4 of weighted shares and EPS follows D-184; the "ShareOutstanding" tag counts as weighted shares
+- D-235: the concept id cache lasts one filing, so every filing of a load can name its rows
+- D-238 / D-239: one mapping per metric; the source-database batch, `DatabaseTracker` and the `concept_aliases` no-op are removed
+- D-240: every load ends with one path per row
+- D-241: `migrate_line_ids.py` moves the stored rows, admin merges and charts to line ids. Dry run on the local database: 334,701 rows get an id, 2,037 charts convert, 43 of them have rows to pick by hand. Next: apply it (after `sankey-repair`), run `merge-mapping-labels` and the ratio engine, then delete both one-time tools
+- D-242: chart themes point at metric keys; `migrate_theme_metrics.py` converted the local themes (80 of 102, 28 of them again once Selling and Marketing had a metric). Next: in production run it after `merge-mapping-labels` and `seed-mappings`
+- D-243: `migrate_line_ids.py --verify`, a `--report` folder check, and `production-migration.md` (rehearsed on a restore of the original data). Next: run it on production in that order
