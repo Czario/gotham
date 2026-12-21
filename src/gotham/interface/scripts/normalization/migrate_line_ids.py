@@ -350,6 +350,67 @@ def normalize_merges(company: CompanyInMemory, stats: Counter) -> None:
                 company.set_line_field(lid, "merged_into", None)
             stats["merged_into_normalized"] += 1
 
+    # 2b. Break any merged_into cycles (e.g. A merged into B in annual and B into A in quarterly)
+    annual_lids = {
+        str(r.get("line_id"))
+        for r in company.rows_by_id.get("annual", {}).values()
+        if r.get("line_id")
+    }
+    quarterly_lids = {
+        str(r.get("line_id"))
+        for r in company.rows_by_id.get("quarterly", {}).values()
+        if r.get("line_id")
+    }
+    processed_in_cycle: set[str] = set()
+    for start in sorted(company.line_docs):
+        if start in processed_in_cycle:
+            continue
+        path: list[str] = []
+        index_in_path: dict[str, int] = {}
+        cur: str | None = start
+        while cur and cur in company.line_docs:
+            if cur in index_in_path:
+                cycle = path[index_in_path[cur] :]
+                # Prefer the line that owns an annual row, then quarterly, then deterministic id
+                winner = min(
+                    cycle,
+                    key=lambda lid: (
+                        0 if lid in annual_lids else 1,
+                        0 if lid in quarterly_lids else 1,
+                        lid,
+                    ),
+                )
+                company.set_line_field(winner, "merged_into", None)
+                for member in cycle:
+                    processed_in_cycle.add(member)
+                    if member == winner:
+                        continue
+                    old_mi = company.line_docs[member].get("merged_into")
+                    by = (
+                        str(old_mi.get("by") or "admin")
+                        if isinstance(old_mi, Mapping)
+                        else "admin"
+                    )
+                    at = old_mi.get("at") or now if isinstance(old_mi, Mapping) else now
+                    company.set_line_field(
+                        member,
+                        "merged_into",
+                        {"line_id": winner, "by": by, "at": at},
+                    )
+                stats["merge_cycles_broken"] += 1
+                break
+            if cur in processed_in_cycle:
+                break
+            index_in_path[cur] = len(path)
+            path.append(cur)
+            mi = company.line_docs[cur].get("merged_into")
+            nxt = (
+                str(mi.get("line_id"))
+                if isinstance(mi, Mapping) and mi.get("line_id")
+                else None
+            )
+            cur = nxt
+
     # 3. Propagate all absorbed concepts to their final survivor and ensure rows point to survivor
     smap = build_survivor_map(company.line_docs.values())
     for absorbed, surv_lid in smap.items():

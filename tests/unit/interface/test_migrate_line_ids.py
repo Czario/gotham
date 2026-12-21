@@ -423,6 +423,66 @@ def test_verify_catches_merged_line_ids_legacy_shape_missing_target_and_cycles(d
     assert any("cycle in merged_into" in p for p in problems)
 
 
+def test_opposite_cadence_merge_cycle_is_broken_in_favor_of_annual_owner():
+    db = mongomock.MongoClient()["d"]
+    annual_id = ObjectId()
+    quarterly_id = ObjectId()
+    db["normalized_concepts_annual"].insert_one(
+        _row(annual_id, "us-gaap:NetIncomeLoss", "001", "a", line_id="ln_a")
+    )
+    db["normalized_concepts_quarterly"].insert_one(
+        _row(quarterly_id, "us-gaap:ProfitLoss", "001", "a", line_id="ln_b")
+    )
+    db["company_lines"].insert_many(
+        [
+            {
+                "line_id": "ln_a",
+                "cik": CIK,
+                "statement_type": "income",
+                "dimension": False,
+                "concepts": ["us-gaap:NetIncomeLoss"],
+                "hidden": {"annual": False, "quarterly": False},
+                "merged_into": {
+                    "annual": None,
+                    "quarterly": {"line_id": "ln_b", "by": "admin"},
+                },
+                "first_period": {"annual": None, "quarterly": None},
+            },
+            {
+                "line_id": "ln_b",
+                "cik": CIK,
+                "statement_type": "income",
+                "dimension": False,
+                "concepts": ["us-gaap:ProfitLoss"],
+                "hidden": {"annual": False, "quarterly": False},
+                "merged_into": {
+                    "annual": {"line_id": "ln_a", "by": "admin"},
+                    "quarterly": None,
+                },
+                "first_period": {"annual": None, "quarterly": None},
+            },
+        ]
+    )
+
+    stats, _ = migrate(db, apply=True)
+
+    assert stats["merge_cycles_broken"] == 1
+    assert db["company_lines"].find_one({"line_id": "ln_a"})["merged_into"] is None
+    assert (
+        db["company_lines"].find_one({"line_id": "ln_b"})["merged_into"]["line_id"]
+        == "ln_a"
+    )
+    assert set(db["company_lines"].find_one({"line_id": "ln_a"})["concepts"]) == {
+        "us-gaap:NetIncomeLoss",
+        "us-gaap:ProfitLoss",
+    }
+    assert (
+        db["normalized_concepts_quarterly"].find_one({"_id": quarterly_id})["line_id"]
+        == "ln_a"
+    )
+    assert verify(db)[0] == []
+
+
 def test_a_report_in_a_missing_folder_is_refused_before_the_run(tmp_path):
     require_writable(str(tmp_path / "report.json"))
     require_writable(None)
