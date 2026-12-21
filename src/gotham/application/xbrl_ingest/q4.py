@@ -303,6 +303,18 @@ def auto_calculate_q4_for_fiscal_year(
         a_concept_map = {
             d["_id"]: d for d in ac_col.find({"_id": {"$in": list(a_concept_ids)}})
         }
+        a_parent_map: dict[Any, dict[str, Any]] = {}
+        if dim:
+            a_parent_ids = {
+                d.get("concept_id")
+                for d in a_concept_map.values()
+                if d.get("concept_id")
+            }
+            if a_parent_ids:
+                a_parent_map = {
+                    d["_id"]: d
+                    for d in ac_col.find({"_id": {"$in": list(a_parent_ids)}})
+                }
 
         q_concepts = list(
             qc_col.find(
@@ -414,11 +426,13 @@ def auto_calculate_q4_for_fiscal_year(
                 continue
 
             # a breakdown row's kind of value (flow, share count) is its line item's
-            c_name = (
-                str(a_doc.get("parent_concept") or "")
-                if dim
-                else str(a_doc.get("concept") or "")
-            )
+            if dim:
+                parent_doc = a_parent_map.get(a_doc.get("concept_id"))
+                c_name = str(
+                    (parent_doc or {}).get("concept") or a_doc.get("concept_name") or ""
+                )
+            else:
+                c_name = str(a_doc.get("concept") or "")
             q_cid = _resolve_q_cid(
                 a_doc,
                 dim=dim,

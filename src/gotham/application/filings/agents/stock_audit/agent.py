@@ -25,6 +25,7 @@ import logging
 from collections import defaultdict
 from typing import Any, Callable, Optional
 
+from gotham.domain.concepts.row_identity import parent_path_of
 from gotham.harness.loop.filings_loop import (
     require_configured_model,
     run_agent_loop,
@@ -53,7 +54,8 @@ def _audit_cadence_hierarchy(
             by_stmt[str(c["statement_type"])].append(c)
 
     for stmt_type, rows in sorted(by_stmt.items()):
-        known_concepts = {str(r.get("concept") or "") for r in rows if r.get("concept")}
+        by_id = {r["_id"]: r for r in rows if "_id" in r}
+        by_path = {str(r["path"]): r for r in rows if r.get("path")}
         path_order_seen: dict[tuple[bool, str, str], list[str]] = defaultdict(list)
         dims_by_parent: dict[tuple[str, Optional[str]], list[str]] = defaultdict(list)
 
@@ -64,8 +66,17 @@ def _audit_cadence_hierarchy(
             path = str(r.get("path") or "")
             order_key = str(r.get("order_key") or "")
             is_dim = bool(r.get("dimension_concept"))
-            parent = r.get("parent_concept") or r.get("parent")
             parent_header = r.get("parent_header")
+            p_path = parent_path_of(path)
+            if is_dim:
+                parent_row = by_id.get(r.get("concept_id"))
+                parent = (
+                    (parent_row or {}).get("concept")
+                    or r.get("concept_name")
+                    or (by_path.get(p_path) or {}).get("concept")
+                )
+            else:
+                parent = (by_path.get(p_path) or {}).get("concept") if p_path else None
 
             # 1. Polluted / 404 path check
             if not path or path == "404" or ".404" in path or path.startswith("404."):
@@ -80,11 +91,13 @@ def _audit_cadence_hierarchy(
                     }
                 )
 
-            # 2. Orphan parent_concept check
+            # 2. Orphan parent check (derived from path / concept_id)
             if (
-                parent
-                and str(parent) not in known_concepts
-                and not str(parent).startswith("custom:")
+                p_path
+                and path != "555"
+                and not path.startswith("555.")
+                and not path.startswith("404.")
+                and p_path not in by_path
             ):
                 issues.append(
                     {
@@ -92,8 +105,19 @@ def _audit_cadence_hierarchy(
                         "cadence": cadence,
                         "statement_type": stmt_type,
                         "concept": c_name,
+                        "parent_path": p_path,
+                        "message": f"[{cadence}/{stmt_type}] Concept '{c_name}' at path '{path}' has no parent row at '{p_path}'",
+                    }
+                )
+            elif is_dim and r.get("concept_id") and r.get("concept_id") not in by_id:
+                issues.append(
+                    {
+                        "type": "orphan_parent_concept",
+                        "cadence": cadence,
+                        "statement_type": stmt_type,
+                        "concept": c_name,
                         "parent_concept": parent,
-                        "message": f"[{cadence}/{stmt_type}] Concept '{c_name}' references missing parent '{parent}'",
+                        "message": f"[{cadence}/{stmt_type}] Dimensional concept '{c_name}' references missing parent concept_id '{r.get('concept_id')}'",
                     }
                 )
 

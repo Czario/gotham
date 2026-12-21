@@ -22,7 +22,7 @@ from gotham.domain.concepts.line_match import (
     StoredLine,
     match_lines,
 )
-from gotham.domain.concepts.row_identity import is_polluted_path
+from gotham.domain.concepts.row_identity import is_polluted_path, parent_path_of
 from gotham.domain.concepts.unique_paths import plan_unique_paths
 from gotham.domain.periods.fiscal import is_annual_form
 from gotham.domain.statements.models import StatementBundle
@@ -120,9 +120,15 @@ def match_filing_lines(
     """
     annual = is_annual_form(bundle.form_type)
     scope = {"cik": bundle.company_cik, "statement_type": bundle.statement_type}
+    all_non_dim = list(concepts.find({**scope, "dimension_concept": {"$ne": True}}))
+    concept_by_path = {
+        str(r["path"]): str(r["concept"])
+        for r in all_non_dim
+        if r.get("path") and r.get("concept") and not is_polluted_path(r.get("path"))
+    }
     rows = [
         row
-        for row in concepts.find({**scope, "dimension_concept": {"$ne": True}})
+        for row in all_non_dim
         if not row.get("abstract") and not is_polluted_path(row.get("path"))
     ]
     if not rows:
@@ -160,7 +166,7 @@ def match_filing_lines(
                 figures=stored.get(row["_id"], {}),
                 aliases=tuple(row_extra_concepts(row, line_concepts)),
                 label=row.get("label"),
-                parent=row.get("parent_concept"),
+                parent=concept_by_path.get(parent_path_of(row.get("path")) or ""),
             )
             for row in rows
         ),

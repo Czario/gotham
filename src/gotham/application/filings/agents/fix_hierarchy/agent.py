@@ -36,6 +36,7 @@ from gotham.application.normalization.row_naming import (
 )
 from gotham.domain.concepts.line_survivors import load_survivor_map, survivor
 from gotham.domain.concepts.placement import place
+from gotham.domain.concepts.row_identity import parent_path_of
 
 logger = logging.getLogger(__name__)
 
@@ -60,8 +61,6 @@ BACKUP_COLLECTION = "hierarchy_fix_backups"
 _PLACEMENT_FIELDS = (
     "path",
     "order_key",
-    "parent_concept",
-    "parent_concept_id",
     "level",
     "hierarchy_level",
 )
@@ -258,12 +257,36 @@ def fix_company_statement_hierarchy(
         ),
     ] + list(html_tools)
 
+    main_by_path = {str(d["path"]): d for d in main_docs if d.get("path")}
+    main_name_by_id = {d["_id"]: d.get("concept") for d in main_docs if "_id" in d}
+
+    def _stored_parent_of(doc: dict[str, Any]) -> Optional[str]:
+        if doc.get("dimension_concept"):
+            if doc.get("concept_id") in main_name_by_id:
+                return main_name_by_id[doc["concept_id"]]
+            if doc.get("concept_name"):
+                return str(doc["concept_name"])
+            cur = parent_path_of(doc.get("path"))
+            while cur:
+                anc = main_by_path.get(cur)
+                if (
+                    anc
+                    and anc.get("concept")
+                    and not str(anc["concept"]).startswith("custom:")
+                ):
+                    return str(anc["concept"])
+                cur = parent_path_of(cur)
+            return None
+        p_path = parent_path_of(doc.get("path"))
+        parent_row = main_by_path.get(p_path) if p_path else None
+        return parent_row.get("concept") if parent_row else None
+
     main_lines = [
-        f"  - {d.get('concept')} | label={d.get('label')!r} | current_parent={d.get('parent_concept')} | abstract={bool(d.get('abstract'))} | order_key={d.get('order_key')}"
+        f"  - {d.get('concept')} | label={d.get('label')!r} | current_parent={_stored_parent_of(d)} | abstract={bool(d.get('abstract'))} | order_key={d.get('order_key')}"
         for d in main_docs
     ]
     dim_lines = [
-        f"  - {d.get('concept')} | label={d.get('label')!r} | parent_concept={d.get('parent_concept')} | parent_header={d.get('parent_header')} | segment_type={d.get('segment_type')}"
+        f"  - {d.get('concept')} | label={d.get('label')!r} | parent_concept={_stored_parent_of(d)} | parent_header={d.get('parent_header')} | segment_type={d.get('segment_type')}"
         for d in dim_docs
     ]
 
@@ -385,42 +408,35 @@ def fix_company_statement_hierarchy(
         cid = id_by_concept.get(c_name)
         if not cid:
             continue
-        p_name = mr.get("parent")
         updates.append(
             (
                 cid,
                 {
                     "path": mr.get("path"),
                     "order_key": mr.get("order_key"),
-                    "parent_concept": p_name,
-                    "parent_concept_id": id_by_concept.get(p_name) if p_name else None,
                     "level": mr.get("level", 0),
                     "hierarchy_level": mr.get("level", 0),
                 },
             )
         )
 
-    dim_by_key = {(d.get("parent_concept"), d.get("concept")): d for d in dim_docs}
+    dim_by_key = {(_stored_parent_of(d), d.get("concept")): d for d in dim_docs}
     for md in mat_dims:
         c_name = md.get("concept")
         p_name = md.get("parent_concept") or md.get("parent")
         d_doc = dim_by_key.get((p_name, c_name))
         if not d_doc:
             continue
-        updates.append(
-            (
-                d_doc["_id"],
-                {
-                    "path": md.get("path"),
-                    "order_key": md.get("order_key"),
-                    "parent_concept": p_name,
-                    "parent_concept_id": id_by_concept.get(p_name),
-                    "parent_header": md.get("parent_header"),
-                    "level": md.get("level", 1),
-                    "hierarchy_level": md.get("level", 1),
-                },
-            )
-        )
+        dim_update: dict[str, Any] = {
+            "path": md.get("path"),
+            "order_key": md.get("order_key"),
+            "parent_header": md.get("parent_header"),
+            "level": md.get("level", 1),
+            "hierarchy_level": md.get("level", 1),
+        }
+        if id_by_concept.get(p_name) is not None:
+            dim_update["concept_id"] = id_by_concept[p_name]
+        updates.append((d_doc["_id"], dim_update))
 
     changes: list[dict[str, Any]] = [
         {
@@ -520,16 +536,14 @@ def fix_company_statement_hierarchy(
     placed = {cid: new for cid, new in updates}
     for header in new_headers:  # inserted complete: never without a placement
         ccol.insert_one({**header, **placed.pop(header["_id"])})
-    path_by_id = {cid: new["path"] for cid, new in updates}
     for cid, new in placed.items():
-        parent_path = path_by_id.get(new.get("parent_concept_id"))
         if cid in left_over:  # still a default: only its slot moved
             ccol.update_one({"_id": cid}, {"$set": new})
             continue
         ccol.update_one(
             {"_id": cid},
             {
-                "$set": {**new, "parent_path": parent_path},
+                "$set": new,
                 "$unset": {"default_placement": ""},
             },
         )

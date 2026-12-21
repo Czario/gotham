@@ -632,11 +632,19 @@ def calculate_q4_for_period(
         )
 
         # a breakdown row holds the kind of value its line item does
-        line = (
-            str(annual_concept.get("parent_concept") or concept_name)
-            if annual_concept.get("dimension_concept")
-            else concept_name
-        )
+        if annual_concept.get("dimension_concept"):
+            parent_doc = (
+                a_col.find_one({"_id": annual_concept["concept_id"]}, {"concept": 1})
+                if annual_concept.get("concept_id")
+                else None
+            )
+            line = str(
+                (parent_doc or {}).get("concept")
+                or annual_concept.get("concept_name")
+                or concept_name
+            )
+        else:
+            line = concept_name
         kind = ConceptKind.FLOW if stmt == "balancesheet" else classify(line)
 
         note = None

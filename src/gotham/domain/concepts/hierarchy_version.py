@@ -18,7 +18,6 @@ PLACEMENT_FIELDS: tuple[str, ...] = (
     "concept",
     "path",
     "order_key",
-    "parent_concept",
     "dimension_concept",
     "parent_header",
     "aliases",

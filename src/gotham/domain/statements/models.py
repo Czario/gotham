@@ -89,16 +89,9 @@ class ConceptDocument:
             "dimension_concept": self.dimension_concept,
         }
 
-        # Parent linkage applies to EVERY row (main line items, custom: grouping
-        # headers and dimensional members).  Without it a moved parent silently
-        # orphans its children, because the tree is otherwise reconstructable
-        # only by string-prefix on ``path``.
-        if self.parent_concept is not None:
-            result["parent_concept"] = self.parent_concept
-        if self.parent_path is not None:
-            result["parent_path"] = self.parent_path
-        if self.parent_concept_id is not None:
-            result["parent_concept_id"] = self.parent_concept_id
+        # Hierarchy is defined solely by ``path`` and ``order_key`` on stored
+        # documents (never persist ``parent_concept``, ``parent_path``, or
+        # ``parent_concept_id``). Grouping headers keep ``parent_header``.
         if self.parent_header is not None:
             result["parent_header"] = self.parent_header
 
@@ -119,8 +112,6 @@ class ConceptDocument:
                 "dimensions": self.dimensions,
                 "dimension_details": self.dimension_details,
                 "dimension_signature": self.dimension_signature,
-                "parent_concept": self.parent_concept,
-                "parent_path": self.parent_path,
                 "row_key": self.row_key,
             }
 

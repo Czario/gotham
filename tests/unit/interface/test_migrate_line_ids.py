@@ -60,7 +60,16 @@ def db():
     member = {"dimension_concept": True, "dimension_signature": "geo=x:EuMember"}
     db["normalized_concepts_quarterly"].insert_many(
         [
-            _row(SALES, "us-gaap:Revenues", "001", "a", aliases=["x:OldSales"]),
+            _row(
+                SALES,
+                "us-gaap:Revenues",
+                "001",
+                "a",
+                aliases=["x:OldSales"],
+                parent_path="",
+                parent_concept=None,
+                parent_concept_id=None,
+            ),
             _row(COSTS, "us-gaap:CostOfRevenue", "001", "b", hide=True),
             _row(EU, "x:EuMember", "001.001", "a", concept_id=SALES, **member),
             _row(US, "x:EuMember", "001.001", "b", concept_id=COSTS, **member),
@@ -123,6 +132,8 @@ def test_rows_get_lines_that_remember_what_an_admin_did(db):
     assert costs["hidden"]["quarterly"] is True
     assert sales["first_period"]["quarterly"] == "2021-03-31"
     assert "merged_line_ids" not in rows[SALES]
+    for retired in ("parent_path", "parent_concept", "parent_concept_id"):
+        assert retired not in rows[SALES]
     merged_lines = [
         line
         for line in lines.values()
@@ -379,6 +390,19 @@ def test_verify_catches_merged_line_ids_legacy_shape_missing_target_and_cycles(d
     db["normalized_concepts_quarterly"].update_one(
         {"_id": SALES}, {"$unset": {"merged_line_ids": ""}}
     )
+
+    # 1b. Leftover parent_path / parent_concept / parent_concept_id on a row
+    for retired_field in ("parent_path", "parent_concept", "parent_concept_id"):
+        db["normalized_concepts_quarterly"].update_one(
+            {"_id": SALES}, {"$set": {retired_field: "legacy"}}
+        )
+        problems, _ = verify(db)
+        assert any(
+            "parent_path/parent_concept/parent_concept_id" in p for p in problems
+        )
+        db["normalized_concepts_quarterly"].update_one(
+            {"_id": SALES}, {"$unset": {retired_field: ""}}
+        )
 
     # 2. Legacy per-cadence merged_into on company_lines
     db["company_lines"].insert_one(

@@ -770,6 +770,7 @@ def _stored_rows_for(
     repo: Any = resolver(getattr(bundle, "form_type", None))
     from gotham.domain.concepts.row_identity import (
         is_polluted_path,
+        parent_path_of,
         POLLUTED_PATH_RX as _POLLUTED_PATH_RX,
     )
 
@@ -823,16 +824,35 @@ def _stored_rows_for(
     main_name_by_id = {
         row.get("_id"): row.get("concept") for row in main if row.get("_id")
     }
+    main_by_path = {str(row["path"]): row for row in main if row.get("path")}
+
+    def _ancestor_main_concept(path: Any) -> Optional[str]:
+        cur = parent_path_of(path)
+        while cur:
+            anc = main_by_path.get(cur)
+            if (
+                anc
+                and anc.get("concept")
+                and not str(anc["concept"]).startswith("custom:")
+            ):
+                return str(anc["concept"])
+            cur = parent_path_of(cur)
+        return None
+
+    for row in main:
+        p_path = parent_path_of(row.get("path"))
+        parent_row = main_by_path.get(p_path) if p_path else None
+        if parent_row and parent_row.get("concept"):
+            row["parent_concept"] = parent_row["concept"]
+
     for dim in dims:
-        if not dim.get("parent_concept"):
-            # Legacy dimensional rows sometimes lack parent_concept and retain
-            # a parent ObjectId that was later promoted/deleted. The fact's
-            # concept_name is the semantic parent tag; restore it for hierarchy
-            # matching so an unchanged member (e.g. country:US) is not treated
-            # as a new child merely because its old parent ID drifted.
-            dim["parent_concept"] = dim.get("concept_name") or main_name_by_id.get(
-                dim.get("concept_id")
-            )
+        # Derive in-memory parent_concept from concept_id -> main row,
+        # concept_name, or ancestor path (stored docs do not persist parent_concept).
+        dim["parent_concept"] = (
+            main_name_by_id.get(dim.get("concept_id"))
+            or dim.get("concept_name")
+            or _ancestor_main_concept(dim.get("path"))
+        )
     stored = main + dims
     target_db = getattr(getattr(norm_service, "db_connection", None), "target_db", None)
     if target_db is not None and stored:

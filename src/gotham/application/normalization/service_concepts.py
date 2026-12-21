@@ -5,6 +5,7 @@ this mixin with the others.
 """
 
 from datetime import datetime
+import re
 from typing import Any, Dict, Optional
 
 from bson import ObjectId
@@ -167,40 +168,31 @@ class ConceptMixin(ServiceMixinBase):
             )
         adopted_legacy_header = False
         if existing is None and parent_scope is not None:
-            # Older custom grouping headers were persisted without
-            # ``parent_concept``. A new filing now supplies the parent, so the
-            # correctly parent-scoped lookup above misses that legacy row and
-            # would insert the same header a second time. Adopt only an
-            # unparented legacy row, preferring an unambiguous path match when
-            # multiple legacy rows already exist.
-            legacy_query = {
+            # An unplaced custom grouping header (or one already standing at the
+            # incoming path) is adopted in place rather than duplicated.
+            legacy_query: Dict[str, Any] = {
                 "cik": cik,
                 "statement_type": statement_type,
                 "concept": item["concept"],
                 "dimension_concept": item.get("dimension", False),
-                "$or": [
-                    {"parent_concept": {"$exists": False}},
-                    {"parent_concept": None},
-                    {"parent_concept": ""},
-                ],
             }
             legacy_rows = list(concept_repo.collection.find(legacy_query))
-            if len(legacy_rows) == 1:
-                existing = legacy_rows[0]
-            elif len(legacy_rows) > 1:
-                same_path = [
-                    row
-                    for row in legacy_rows
-                    if item.get("path") and row.get("path") == item.get("path")
-                ]
-                if len(same_path) == 1:
-                    existing = same_path[0]
-                else:
-                    raise ValueError(
-                        f"Ambiguous legacy custom concept {item['concept']!r}: "
-                        f"{len(legacy_rows)} unparented rows exist for {cik} "
-                        f"{statement_type}; refusing to insert another duplicate"
-                    )
+            same_path = [
+                row
+                for row in legacy_rows
+                if item.get("path") and row.get("path") == item.get("path")
+            ]
+            unplaced = [row for row in legacy_rows if not row.get("path")]
+            if len(same_path) == 1:
+                existing = same_path[0]
+            elif len(unplaced) == 1:
+                existing = unplaced[0]
+            elif len(unplaced) > 1:
+                raise ValueError(
+                    f"Ambiguous legacy custom concept {item['concept']!r}: "
+                    f"{len(unplaced)} unplaced rows exist for {cik} "
+                    f"{statement_type}; refusing to insert another duplicate"
+                )
             adopted_legacy_header = existing is not None
 
         if existing:
@@ -211,22 +203,18 @@ class ConceptMixin(ServiceMixinBase):
                 self.concept_cache[cache_key] = concept_id
                 return concept_id
             if adopted_legacy_header:
-                # The hierarchy agent approved the new placement. Repair the
-                # legacy row in place; the later parent-link phase fills in the
-                # parent's ID/path once all concepts have been resolved.
+                # Repair the legacy custom header's placement in place.
                 placement = {
-                    "parent_concept": parent_scope,
-                    **{
-                        key: item[key]
-                        for key in ("path", "order_key", "hierarchy_level", "level")
-                        if item.get(key) is not None
-                    },
+                    key: item[key]
+                    for key in ("path", "order_key", "hierarchy_level", "level")
+                    if item.get(key) is not None
                 }
-                concept_repo.collection.update_one(
-                    {"_id": concept_id}, {"$set": placement}
-                )
+                if placement:
+                    concept_repo.collection.update_one(
+                        {"_id": concept_id}, {"$set": placement}
+                    )
                 logger.info(
-                    "Adopted legacy unparented custom concept %s under %s "
+                    "Adopted legacy custom concept %s under %s "
                     "for %s %s (ID %s); skipped duplicate creation",
                     item["concept"],
                     parent_scope,
@@ -282,10 +270,6 @@ class ConceptMixin(ServiceMixinBase):
                     update_fields["level"] = update_fields["hierarchy_level"]
                     if item.get("order_key") and not existing.get("order_key"):
                         update_fields["order_key"] = item["order_key"]
-                    if item.get("parent_concept") and not existing.get(
-                        "parent_concept"
-                    ):
-                        update_fields["parent_concept"] = item["parent_concept"]
 
                 update_op: Dict[str, Any] = {"$set": update_fields}
 
@@ -430,14 +414,6 @@ class ConceptMixin(ServiceMixinBase):
                 loser.get("concept"),
                 to_concept,
             )
-            concept_repo.collection.update_many(
-                {
-                    "cik": cik,
-                    "statement_type": statement_type,
-                    "parent_concept": from_concept,
-                },
-                {"$set": {"parent_concept": to_concept}},
-            )
             receipt["values_moved"] = 0
             receipt["deleted"] = False
             receipt["in_place_updated"] = True
@@ -500,10 +476,9 @@ class ConceptMixin(ServiceMixinBase):
             }
         ):
             plan = plan_by_child.get(str(child.get("concept")))
-            fields = {
+            fields: Dict[str, Any] = {
                 "concept_id": winner_id,
-                "parent_concept": to_concept,
-                "parent_path": winner_path or None,
+                "concept_name": to_concept,
             }
             if plan and plan.get("path"):
                 new_path = str(plan["path"])
@@ -540,48 +515,66 @@ class ConceptMixin(ServiceMixinBase):
                 unplaced_children,
             )
 
-        # 2b) Non-dimensional rows hanging directly under the loser — most
-        #     importantly custom grouping headers, whose identity is keyed by
-        #     their parent — must follow the rename too.  Otherwise the parent
-        #     rename creates a fresh copy under the winner while a stale copy
-        #     keeps pointing at the retired name (duplicate path + broken
-        #     parent).  Purely mechanical: paths are never invented.
+        # 2b) Non-dimensional rows hanging directly under the loser (matched by
+        #     the loser's ``path`` prefix) — most importantly custom grouping
+        #     headers — follow the promotion: drop stale duplicates already
+        #     present under ``winner_path``, and repath any remaining child when
+        #     ``winner_path`` differs from ``loser_path``.
         stale_deleted = 0
         reparented = 0
-        for row in list(
-            concept_repo.collection.find(
-                {
-                    "cik": cik,
-                    "statement_type": statement_type,
-                    "parent_concept": from_concept,
-                    "dimension_concept": {"$ne": True},
-                }
-            )
-        ):
-            fresh = concept_repo.collection.find_one(
-                {
+        loser_path = str(loser.get("path") or "").strip()
+        if loser_path and not is_polluted_path(loser_path):
+            direct_child_rx = f"^{re.escape(loser_path)}\\.[^.]+$"
+            for row in list(
+                concept_repo.collection.find(
+                    {
+                        "cik": cik,
+                        "statement_type": statement_type,
+                        "path": {"$regex": direct_child_rx},
+                        "dimension_concept": {"$ne": True},
+                    }
+                )
+            ):
+                fresh_query: Dict[str, Any] = {
                     "cik": cik,
                     "statement_type": statement_type,
                     "concept": row.get("concept"),
-                    "parent_concept": to_concept,
                     "dimension_concept": {"$ne": True},
+                    "_id": {"$ne": row["_id"]},
                 }
-            )
-            if fresh:
-                apply_names(concept_repo.collection, fresh["_id"], fresh, row, False)
-                concept_repo.collection.delete_one({"_id": row["_id"]})
-                stale_deleted += 1
-            else:
-                concept_repo.collection.update_one(
-                    {"_id": row["_id"]},
-                    {
-                        "$set": {
-                            "parent_concept": to_concept,
-                            "parent_path": winner_path or None,
-                        }
-                    },
-                )
-                reparented += 1
+                if winner_path and not is_polluted_path(winner_path):
+                    fresh_query["path"] = {
+                        "$regex": f"^{re.escape(winner_path)}\\.[^.]+$"
+                    }
+                fresh = concept_repo.collection.find_one(fresh_query)
+                if fresh:
+                    apply_names(
+                        concept_repo.collection, fresh["_id"], fresh, row, False
+                    )
+                    concept_repo.collection.delete_one({"_id": row["_id"]})
+                    stale_deleted += 1
+                else:
+                    row_path = str(row.get("path") or "")
+                    if (
+                        winner_path
+                        and not is_polluted_path(winner_path)
+                        and winner_path != loser_path
+                        and row_path.startswith(f"{loser_path}.")
+                    ):
+                        suffix = row_path[len(loser_path) + 1 :]
+                        new_child_path = f"{winner_path}.{suffix}"
+                        depth = len(new_child_path.split(".")) - 1
+                        concept_repo.collection.update_one(
+                            {"_id": row["_id"]},
+                            {
+                                "$set": {
+                                    "path": new_child_path,
+                                    "hierarchy_level": depth,
+                                    "level": depth,
+                                }
+                            },
+                        )
+                    reparented += 1
         receipt["children_reparented"] = reparented
         receipt["stale_children_deleted"] = stale_deleted
 
@@ -633,8 +626,6 @@ class ConceptMixin(ServiceMixinBase):
                         "order_key": loser.get("order_key"),
                         "hierarchy_level": len(loser_path.split(".")) - 1,
                         "level": len(loser_path.split(".")) - 1,
-                        "parent_concept": loser.get("parent_concept"),
-                        "parent_path": loser.get("parent_path"),
                     }
                 },
             )

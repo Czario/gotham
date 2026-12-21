@@ -312,8 +312,9 @@ def test_promotion_reparents_children_with_agent_placed_paths(mocker):
     )
     fields = update[0][1]["$set"]
     assert fields["path"] == "005.006.001"  # from the AGENT's plan
-    assert fields["parent_path"] == "005.006"
     assert fields["concept_id"] == winner["_id"]
+    assert "parent_path" not in fields
+    assert "parent_concept" not in fields
 
 
 def test_promotion_without_agent_path_keeps_child_path_and_reports_it(mocker):
@@ -363,25 +364,24 @@ def test_promotion_without_agent_path_keeps_child_path_and_reports_it(mocker):
 
 
 def test_promotion_reparents_direct_children_and_drops_stale_duplicates(mocker):
-    """A non-dimensional row under the loser (e.g. a custom grouping header,
-    which is keyed by its parent) must follow the rename.  If a fresh copy
-    already sits under the winner, the stale copy is removed — otherwise the
-    rename leaves a duplicate path pointing at a retired name."""
+    """A non-dimensional row under the loser (matched by ``path`` prefix) must
+    follow the promotion. If a fresh copy already sits under the winner, the
+    stale copy is removed; otherwise the remaining child is repathed under the
+    winner when the winner has a different path — without writing retired parent
+    fields."""
     service = _service(mocker)
     loser = {"_id": ObjectId(), "concept": OLD_TAG, "path": "001", "order_key": "a"}
-    winner = {"_id": ObjectId(), "concept": NEW_TAG, "path": "001"}
+    winner = {"_id": ObjectId(), "concept": NEW_TAG, "path": "002"}
     stale = {
         "_id": ObjectId(),
         "concept": "custom:ProductSegmentation",
         "path": "001.001",
-        "parent_concept": OLD_TAG,
         "dimension_concept": False,
     }
     movable = {
         "_id": ObjectId(),
         "concept": "custom:GeographicSegmentation",
         "path": "001.002",
-        "parent_concept": OLD_TAG,
         "dimension_concept": False,
     }
 
@@ -416,12 +416,14 @@ def test_promotion_reparents_direct_children_and_drops_stale_duplicates(mocker):
     assert {"_id": stale["_id"]} in [
         c.args[0] for c in concept_repo.collection.delete_one.call_args_list
     ]
-    # … the other is re-parented onto the winner (path untouched)
+    # … the other is repathed under the winner's path without writing parent_concept/parent_path
     reparent = [
         c
         for c in concept_repo.collection.update_one.call_args_list
         if c.args[0] == {"_id": movable["_id"]}
     ]
     assert len(reparent) == 1
-    assert reparent[0].args[1]["$set"]["parent_concept"] == NEW_TAG
-    assert "path" not in reparent[0].args[1]["$set"]
+    reparent_set = reparent[0].args[1]["$set"]
+    assert reparent_set["path"] == "002.002"
+    assert "parent_concept" not in reparent_set
+    assert "parent_path" not in reparent_set

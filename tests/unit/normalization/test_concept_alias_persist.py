@@ -322,5 +322,8 @@ def test_dimensional_row_under_another_parent_branch_is_not_reused(mocker):
     for call in mock_repo.collection.update_one.call_args_list:
         assert call[0][0] != {"_id": existing_id}
     (doc,), _ = mock_repo.insert.call_args
-    assert (doc.path, doc.order_key, doc.parent_path) == ("002.001", "a", "002")
+    assert (doc.path, doc.order_key) == ("002.001", "a")
     assert doc.concept_id == parent_id and doc.dimension_concept
+    serialized = doc.to_dict()
+    for retired in ("parent_path", "parent_concept", "parent_concept_id"):
+        assert retired not in serialized

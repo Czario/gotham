@@ -34,7 +34,7 @@ def _row(
             "statement_type": "income",
             "concept": member,
             "label": label,
-            "parent_concept": parent,
+            "concept_name": parent,
             "dimension_concept": True,
             "dimension_signature": f"{axis}={member.lower()}",
             "line_id": line_id,

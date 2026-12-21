@@ -95,7 +95,7 @@ class _Planner:
         self.changed: set[str] = set()
 
     def _ancestor_line(self, row: Mapping[str, Any]) -> Optional[str]:
-        """Walk up ``path`` (then ``parent_concept``) to the owning statement line."""
+        """Walk up ``path`` to the owning statement line."""
         path = str(row.get("path") or "")
         while "." in path:
             path = path.rsplit(".", 1)[0]
@@ -108,26 +108,16 @@ class _Planner:
                 lid = self.line_of.get(ancestor["_id"])
                 if lid:
                     return lid
-        parent_name = row.get("parent_concept")
-        if parent_name:
-            pid = self.by_name.get(str(parent_name))
-            if pid and pid != row.get("_id"):
-                return self.line_of.get(pid)
         return None
 
     def owner(self, row: Mapping[str, Any]) -> Optional[str]:
         """The line this row breaks down, or the line a grouping header stands under."""
         if row.get("dimension_concept"):
-            parent = row.get("concept_id") or row.get("parent_concept_id")
+            parent = row.get("concept_id")
             if parent and parent in self.line_of:
                 return self.line_of[parent]
             return self._ancestor_line(row)
         if _is_header(row):
-            parent = row.get("parent_concept_id") or self.by_name.get(
-                str(row.get("parent_concept"))
-            )
-            if parent and parent in self.line_of:
-                return self.line_of[parent]
             return self._ancestor_line(row)
         return None
 

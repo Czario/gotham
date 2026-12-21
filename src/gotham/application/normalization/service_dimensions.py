@@ -742,16 +742,6 @@ class DimensionalMixin(ServiceMixinBase):
                 and existing.get("concept_name") != current_parent_name
             ):
                 updates["concept_name"] = current_parent_name
-            if (
-                current_parent_name
-                and existing.get("parent_concept") != current_parent_name
-            ):
-                updates["parent_concept"] = current_parent_name
-            if (
-                parent_fields.get("path")
-                and existing.get("parent_path") != parent_fields["path"]
-            ):
-                updates["parent_path"] = parent_fields["path"]
             if existing.get("dimension_signature") != _signature:
                 updates["dimension_signature"] = _signature
             # Refresh the canonical row key when the parent id has changed.
@@ -994,10 +984,6 @@ class DimensionalMixin(ServiceMixinBase):
         # Get the appropriate concept repository based on form type
         concept_repo = self._get_concept_repo_by_form_type(form_type)
 
-        # Get parent concept to fetch its path
-        parent_concept = concept_repo.collection.find_one({"_id": concept_id})
-        parent_concept_path = parent_concept.get("path", "") if parent_concept else ""
-
         # The hierarchy agent owns placement.  Use ONLY the agent-provided
         # path/order_key — never invent one deterministically.  An unresolved
         # member is left unplaced (None); the agent's check_hierarchy() critic
@@ -1082,15 +1068,6 @@ class DimensionalMixin(ServiceMixinBase):
             if field_value is not None:
                 setattr(dimensional_concept_doc, field_name, field_value)
 
-        # Parent linkage + canonical identity.  The member name alone cannot
-        # identify this row (the same member is a child of Revenues and of
-        # CostOfRevenue), so stamp the parent and the full identity here — the
-        # hierarchy layer reads both back and must never have to guess a parent
-        # from the concept name.
-        dimensional_concept_doc.parent_concept = (
-            parent_concept.get("concept") if parent_concept else None
-        ) or dimension_data.get("concept_name")
-        dimensional_concept_doc.parent_path = parent_concept_path or None
         # Stamp parent_header so dim members under custom grouping headers
         # are identifiable as distinct from bare members under the same parent.
         if parent_header:

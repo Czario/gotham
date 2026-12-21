@@ -187,6 +187,8 @@ def bootstrap_quarterly_concepts_from_annual(cik: str) -> int:
             raise ValueError(
                 f"Annual concept row for CIK {cik} has no _id; cannot clone safely"
             )
+        for retired_field in ("parent_path", "parent_concept", "parent_concept_id"):
+            quarterly_doc.pop(retired_field, None)
         quarterly_doc["form_type"] = "10-Q"
         source_ids.append(source_id)
         docs_to_insert.append(quarterly_doc)
@@ -194,21 +196,19 @@ def bootstrap_quarterly_concepts_from_annual(cik: str) -> int:
     insert_result = quarterly.insert_many(docs_to_insert, ordered=False)
     new_ids = list(insert_result.inserted_ids)
 
-    # Re-link intra-hierarchy references to the NEW quarterly identities so a
-    # copied child/parent/dimensional link never points back at annual rows.
+    # Re-link dimensional ``concept_id`` references to the NEW quarterly identities
+    # so a copied dimensional row never points back at annual rows.
     annual_to_quarterly_id = dict(zip(source_ids, new_ids))
     ref_updates: list[UpdateOne] = []
     for new_id, quarterly_doc in zip(new_ids, docs_to_insert):
-        set_fields: dict[str, Any] = {}
-        for ref_field in ("parent_concept_id", "concept_id"):
-            referenced = quarterly_doc.get(ref_field)
-            if referenced is None:
-                continue
-            remapped = annual_to_quarterly_id.get(referenced)
-            if remapped is not None:
-                set_fields[ref_field] = remapped
-        if set_fields:
-            ref_updates.append(UpdateOne({"_id": new_id}, {"$set": set_fields}))
+        referenced = quarterly_doc.get("concept_id")
+        if referenced is None:
+            continue
+        remapped = annual_to_quarterly_id.get(referenced)
+        if remapped is not None:
+            ref_updates.append(
+                UpdateOne({"_id": new_id}, {"$set": {"concept_id": remapped}})
+            )
     if ref_updates:
         quarterly.bulk_write(ref_updates, ordered=False)
 

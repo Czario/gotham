@@ -157,6 +157,8 @@ def _store(
             "_id",
             "aliases",
             "canonical_concept",
+            "parent_concept",
+            "parent_path",
             "parent_concept_id",
             "line_id",
         }

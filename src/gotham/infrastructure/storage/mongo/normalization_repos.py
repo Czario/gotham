@@ -23,6 +23,7 @@ from gotham.domain.concepts.row_identity import (
     POLLUTED_PATH_RX,
     POLLUTED_PATH_SEGMENTS,
     is_polluted_path,
+    parent_path_of,
     slice_key,
 )
 from gotham.domain.statements.models import (
@@ -87,6 +88,62 @@ class ConceptRepository:
             self._collection = self.db_connection.target_db[self.collection_name]
         return self._collection
 
+    def _parent_paths_for_concept(
+        self, company_cik: str, statement_type: str, parent_concept: str
+    ) -> set[str]:
+        """Resolve stored non-dimensional row path(s) matching ``parent_concept``."""
+        or_clauses: list[Dict[str, Any]] = [{"concept": parent_concept}]
+        db_ref = getattr(self.collection, "database", None)
+        if db_ref is not None:
+            try:
+                raw_lids = [
+                    str(lid)
+                    for lid in db_ref["company_lines"].distinct(
+                        "line_id",
+                        {
+                            "cik": company_cik,
+                            "statement_type": statement_type,
+                            "concepts": parent_concept,
+                        },
+                    )
+                    if lid
+                ]
+                if raw_lids:
+                    smap = load_survivor_map(db_ref, company_cik)
+                    resolved = list(
+                        dict.fromkeys(survivor(smap, lid) for lid in raw_lids)
+                    )
+                    if resolved:
+                        or_clauses.append({"line_id": {"$in": resolved}})
+            except Exception:
+                pass
+        query: Dict[str, Any] = {
+            "cik": company_cik,
+            "statement_type": statement_type,
+            "dimension_concept": {"$ne": True},
+            "path": {"$not": _POLLUTED_PATH_RX},
+            "$or": or_clauses,
+        }
+        paths: set[str] = set()
+        for row in self.collection.find(query, {"path": 1}):
+            path = str(row.get("path") or "").strip()
+            if path and not is_polluted_path(path):
+                paths.add(path)
+        return paths
+
+    def _find_one_under_parent(
+        self, query: Dict[str, Any], parent_paths: Optional[set[str]]
+    ) -> Optional[Dict[str, Any]]:
+        """Find one row matching ``query``, scoped to direct children of ``parent_paths`` when given."""
+        if parent_paths is None:
+            return self.collection.find_one(query)
+        if not parent_paths:
+            return None
+        for doc in self.collection.find(query):
+            if parent_path_of(doc.get("path")) in parent_paths:
+                return doc
+        return None
+
     def find_existing(
         self,
         company_cik: str,
@@ -105,15 +162,20 @@ class ConceptRepository:
         under another parent line than the incoming row (``label_parent``): an
         accrued "Inventory" liability is not the "Inventory" asset (D-208).
 
-        ``parent_concept`` scopes the lookup for ``custom:`` grouping headers:
-        the SAME header name legitimately exists under several parents (e.g.
-        ``custom:ProductSegmentation`` under Revenue AND Cost of Revenue), so
-        matching on name alone collapses them into one row and orphans every
-        parent but the last writer.
+        ``parent_concept`` scopes the lookup for ``custom:`` grouping headers by
+        matching children whose ``path`` sits directly under the stored parent
+        row's ``path``: the SAME header name legitimately exists under several
+        parents (e.g. ``custom:ProductSegmentation`` under Revenue AND Cost of
+        Revenue), so matching on name alone collapses them into one row.
         Excludes 404/555 polluted paths.
         """
         logger.debug(
             f"Querying concept: company_cik={company_cik}, statement_type={statement_type}, concept={concept}, dimension_concept={dimension_concept}, parent_concept={parent_concept}"
+        )
+        parent_paths: Optional[set[str]] = (
+            self._parent_paths_for_concept(company_cik, statement_type, parent_concept)
+            if parent_concept is not None
+            else None
         )
         # 1. Exact match on concept name
         query: Dict[str, Any] = {
@@ -123,9 +185,7 @@ class ConceptRepository:
             "dimension_concept": dimension_concept,
             "path": {"$not": _POLLUTED_PATH_RX},
         }
-        if parent_concept is not None:
-            query["parent_concept"] = parent_concept
-        result = self.collection.find_one(query)
+        result = self._find_one_under_parent(query, parent_paths)
         if result:
             logger.debug(f"Found existing concept: {concept}")
             return result
@@ -168,11 +228,9 @@ class ConceptRepository:
                 "dimension_concept": dimension_concept,
                 "path": {"$not": _POLLUTED_PATH_RX},
             }
-            if parent_concept is not None:
-                alias_query["parent_concept"] = parent_concept
             if other_net_income:
                 alias_query["concept"] = {"$nin": other_net_income}
-            result = self.collection.find_one(alias_query)
+            result = self._find_one_under_parent(alias_query, parent_paths)
         reserved_here = {str(c) for c in (reserved_concepts or ()) if c} - {
             str(concept)
         }
@@ -223,9 +281,7 @@ class ConceptRepository:
                         "$options": "i",
                     },
                 }
-                if parent_concept is not None:
-                    ns_query["parent_concept"] = parent_concept
-                result = self.collection.find_one(ns_query)
+                result = self._find_one_under_parent(ns_query, parent_paths)
                 if result:
                     logger.debug(
                         f"Found existing concept via local name: {concept} -> {result.get('concept')}"
@@ -304,8 +360,6 @@ class ConceptRepository:
                     "dimension_concept": False,
                     "path": {"$not": _POLLUTED_PATH_RX},
                 }
-                if parent_concept is not None:
-                    lbl_query["parent_concept"] = parent_concept
                 reserved = {str(c) for c in (reserved_concepts or ()) if c} - {
                     str(concept)
                 }
@@ -338,7 +392,18 @@ class ConceptRepository:
                                     )
                     except Exception:
                         line_concepts = {}
-                for doc in self.collection.find(lbl_query):
+                lbl_docs = list(self.collection.find(lbl_query))
+                concept_by_path = {
+                    str(d["path"]): str(d.get("concept") or "")
+                    for d in lbl_docs
+                    if d.get("path")
+                }
+                for doc in lbl_docs:
+                    if (
+                        parent_paths is not None
+                        and parent_path_of(doc.get("path")) not in parent_paths
+                    ):
+                        continue
                     if _clean_label(
                         doc.get("label")
                     ) == target_lbl and not is_polluted_path(doc.get("path")):
@@ -349,9 +414,12 @@ class ConceptRepository:
                             doc_tags.update(line_concepts.get(str(doc["line_id"]), ()))
                         if reserved & doc_tags:
                             continue
-                        has_parent = str(doc.get("parent_concept") or "").rpartition(
-                            ":"
-                        )[2]
+                        p_path = parent_path_of(doc.get("path"))
+                        has_parent = (
+                            concept_by_path.get(p_path, "").rpartition(":")[2]
+                            if p_path
+                            else ""
+                        )
                         if want_parent and has_parent and want_parent != has_parent:
                             continue
                         return doc
@@ -762,6 +830,8 @@ class ConceptRepository:
         Every row is inserted with a usable (path, order_key) of its own; one the
         agent did not give, or gave twice, gets a default slot."""
         doc = concept_doc.to_dict()
+        for _retired in ("parent_path", "parent_concept", "parent_concept_id"):
+            doc.pop(_retired, None)
         taken = None
         if has_placement(concept_doc.path, concept_doc.order_key):
             duplicate_query = {
@@ -783,6 +853,9 @@ class ConceptRepository:
                         "statement_type": concept_doc.statement_type,
                     }
                 ),
+                parent_concept=concept_doc.parent_concept,
+                parent_path=concept_doc.parent_path,
+                parent_concept_id=concept_doc.parent_concept_id,
             )
             concept_doc.path, concept_doc.order_key = doc["path"], doc["order_key"]
             logger.warning(

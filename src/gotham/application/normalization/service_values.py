@@ -26,6 +26,7 @@ from gotham.domain.statements.sign_convention import (
 from gotham.domain.concepts.labels import clean_label
 from gotham.domain.concepts.row_identity import (
     is_polluted_path,
+    parent_path_of,
 )
 from gotham.domain.statements.models import (
     ValueDocument,
@@ -587,7 +588,7 @@ class ValueWriteMixin(ServiceMixinBase):
             return (
                 bool(doc.get("dimension_concept")),
                 (clean_label(doc.get("label")) or "").lower(),
-                str(doc.get("concept_id") or doc.get("parent_concept") or ""),
+                str(doc.get("concept_id") or parent_path_of(doc.get("path")) or ""),
             )
 
         return bool(own.get("label")) and any(line(r) == line(own) for r in rows)

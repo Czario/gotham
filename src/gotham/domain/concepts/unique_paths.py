@@ -67,19 +67,12 @@ def _owner(row: Mapping[str, Any], parents: list[_Node]) -> _Node:
     """Which of the rows on one path ``row`` belongs to."""
     if len(parents) == 1:
         return parents[0]
-    # a breakdown may name the row above its grouping header, so look further up too
-    for link in (row.get("parent_concept_id"), row.get("concept_id")):
+    # a dimensional breakdown links to the row above its grouping header via concept_id
+    link = row.get("concept_id")
+    if link is not None:
         linked = [p for p in parents if link in [r.get("_id") for r in p.line_up()]]
-        if link is not None and len(linked) == 1:
+        if len(linked) == 1:
             return linked[0]
-    name = row.get("parent_concept")
-    named = [
-        p
-        for p in parents
-        if name and any(name == r.get("concept") for r in p.line_up())
-    ]
-    if len(named) == 1:
-        return named[0]
     # nothing says whose child it is: the screen shows it under the first one
     return min(parents, key=_Node.on_screen)
 
@@ -126,12 +119,12 @@ def _number(node: _Node, path: str, updates: dict[Any, dict[str, str]]) -> None:
             text = child.text if number == child.number else f"{number:03d}"
         own = f"{path}.{text}" if path else text
         if child.row is not None and own != child.row["path"]:
-            updates[child.row["_id"]] = {"path": own, "parent_path": path}
+            updates[child.row["_id"]] = {"path": own}
         _number(child, own, updates)
 
 
 def plan_unique_paths(rows: Iterable[Mapping[str, Any]]) -> dict[Any, dict[str, str]]:
-    """``{row_id: {path, parent_path}}`` for the rows of one statement that must move."""
+    """``{row_id: {path}}`` for the rows of one statement that must move."""
     updates: dict[Any, dict[str, str]] = {}
     _number(_tree(rows), "", updates)
     return updates

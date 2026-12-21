@@ -144,14 +144,20 @@ def test_a_grouping_header_belongs_to_its_parent():
     store = Store()
     store.load(
         "annual",
-        _row("h1", "custom:ByProduct", parent_concept="us-gaap:Revenues"),
-        _row("h2", "custom:ByProduct", parent_concept="us-gaap:Costs"),
-        _row("rev", "us-gaap:Revenues"),
-        _row("cost", "us-gaap:Costs"),
+        _row("h1", "custom:ByProduct", path="001.001"),
+        _row("h2", "custom:ByProduct", path="002.001"),
+        _row("rev", "us-gaap:Revenues", path="001"),
+        _row("cost", "us-gaap:Costs", path="002"),
     )
 
     ids = {store.line("annual", r) for r in ("h1", "h2", "rev", "cost")}
     assert len(ids) == 4
+    assert store.lines[store.line("annual", "h1")]["breakdown_of"] == store.line(
+        "annual", "rev"
+    )
+    assert store.lines[store.line("annual", "h2")]["breakdown_of"] == store.line(
+        "annual", "cost"
+    )
 
 
 def test_a_row_an_admin_hid_comes_back_hidden_only_in_that_cadence():

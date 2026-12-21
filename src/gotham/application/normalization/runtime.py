@@ -39,7 +39,7 @@ class CompanyLinesRepo(Protocol):
     def save_lines(self, lines: list[dict]) -> None: ...
 
     def move_row(self, cadence: str, row_id: Any, fields: dict) -> None:
-        """Set ``path`` and ``parent_path`` of a row."""
+        """Set ``path`` of a row."""
         ...
 
 

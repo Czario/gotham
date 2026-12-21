@@ -29,15 +29,20 @@ def _repo(rows):
     return db, ConceptRepository(_Conn(db), "c")
 
 
+ASSETS_CURRENT = {
+    "concept": "us-gaap:AssetsCurrent",
+    "label": "Current assets",
+    "path": "001",
+}
 INVENTORY = {
     "concept": "us-gaap:InventoryNet",
     "label": "Inventory",
-    "parent_concept": "us-gaap:AssetsCurrent",
+    "path": "001.001",
 }
 
 
 def test_accrued_inventory_is_not_the_inventory_asset():
-    _, repo = _repo([INVENTORY])
+    _, repo = _repo([ASSETS_CURRENT, INVENTORY])
     found = repo.find_existing(
         CIK,
         "balancesheet",
@@ -50,7 +55,7 @@ def test_accrued_inventory_is_not_the_inventory_asset():
 
 
 def test_label_under_another_parent_is_not_matched_even_alone():
-    _, repo = _repo([INVENTORY])
+    _, repo = _repo([ASSETS_CURRENT, INVENTORY])
     assert (
         repo.find_existing(
             CIK,
@@ -64,7 +69,7 @@ def test_label_under_another_parent_is_not_matched_even_alone():
 
 
 def test_a_renamed_tag_under_the_same_parent_is_still_matched_by_label():
-    _, repo = _repo([INVENTORY])
+    _, repo = _repo([ASSETS_CURRENT, INVENTORY])
     found = repo.find_existing(
         CIK,
         "balancesheet",
@@ -80,12 +85,17 @@ def test_a_wrong_alias_between_two_lines_of_the_filing_is_dropped():
     db, repo = _repo(
         [
             {
+                "concept": "us-gaap:AccruedLiabilitiesCurrent",
+                "label": "Accrued liabilities",
+                "path": "002",
+            },
+            {
                 "concept": "rivn:AccruedInventoryCurrent",
                 "canonical_concept": "us-gaap:InventoryNet",
                 "line_id": "ln_inv",
                 "label": "Inventory",
-                "parent_concept": "us-gaap:AccruedLiabilitiesCurrent",
-            }
+                "path": "002.001",
+            },
         ]
     )
     db.company_lines.insert_one(

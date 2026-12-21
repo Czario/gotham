@@ -269,8 +269,10 @@ def test_fa1_dry_run_by_default_writes_nothing():
     assert res["dry_run"] is True and res["applied"] is False
     assert res["updated"] == 4 and res["merged"] == 0
     changed = {c["concept"]: c for c in res["changes"]}
-    assert changed[OPEX]["before"]["parent_concept"] is None
-    assert changed[OPEX]["after"]["parent_concept"] == GP
+    assert changed[OPEX]["before"]["path"] == "003"
+    assert changed[OPEX]["after"]["path"].startswith(changed[GP]["after"]["path"] + ".")
+    assert "parent_concept" not in changed[OPEX]["after"]
+    assert "parent_concept_id" not in changed[OPEX]["after"]
     assert "hierarchy_fix_backups" not in db.list_collection_names()
 
 
@@ -291,10 +293,11 @@ def test_fa1_apply_backs_up_then_writes():
     assert {d["concept"] for d in backup["concepts"]} == {REV, COGS, GP, OPEX}
     assert [v["value"] for v in backup["values"]] == [60.0]  # values a merge touches
     assert db["normalized_concepts_annual"].find_one({"concept": COGS}) is None
-    assert (
-        db["normalized_concepts_annual"].find_one({"concept": OPEX})["parent_concept"]
-        == GP
-    )
+    gp_doc = db["normalized_concepts_annual"].find_one({"concept": GP})
+    opex_doc = db["normalized_concepts_annual"].find_one({"concept": OPEX})
+    assert opex_doc["path"].startswith(gp_doc["path"] + ".")
+    for retired in ("parent_concept", "parent_path", "parent_concept_id"):
+        assert retired not in opex_doc
     moved = db["concept_values_annual"].find_one({"value": 60.0})
     assert moved is None or moved["concept_id"] == ids[REV]
 
@@ -466,8 +469,11 @@ def test_apply_adds_group_headings_and_restore_removes_them():
 
     assert res["applied"] is True and res["added"] == 1
     added = concepts.find_one({"concept": heading})
+    rev_doc = concepts.find_one({"concept": REV})
     assert added["abstract"] is True and added["path"] and added["order_key"]
-    assert added["parent_concept"] == REV
+    assert added["path"].startswith(rev_doc["path"] + ".")
+    for retired in ("parent_concept", "parent_path", "parent_concept_id"):
+        assert retired not in added
     assert "default_placement" not in concepts.find_one({"concept": OPEX})
 
     restore_hierarchy_backup(db, res["backup_id"])

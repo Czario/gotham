@@ -179,11 +179,18 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
             expected = {**source_doc, "form_type": "10-Q"}
             expected.pop("_id")
             clone_without_id = {k: v for k, v in clone.items() if k != "_id"}
-            # References are remapped in place, so drop them from the verbatim check.
-            for ref_field in ("parent_concept_id", "concept_id"):
-                clone_without_id.pop(ref_field, None)
-                expected.pop(ref_field, None)
+            # References are remapped in place and retired parent fields are stripped.
+            for field in (
+                "parent_path",
+                "parent_concept",
+                "parent_concept_id",
+                "concept_id",
+            ):
+                clone_without_id.pop(field, None)
+                expected.pop(field, None)
             self.assertEqual(clone_without_id, expected)
+            for retired in ("parent_path", "parent_concept", "parent_concept_id"):
+                self.assertNotIn(retired, clone)
 
     def test_internal_references_point_at_the_quarterly_copies(self):
         cik = "000123"
@@ -203,8 +210,8 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
         quarterly_parent_id = by_concept["us-gaap:Revenues"]["_id"]
 
         child = by_concept["us-gaap:CostOfRevenue"]
-        self.assertEqual(child["parent_concept_id"], quarterly_parent_id)
-        self.assertNotEqual(child["parent_concept_id"], annual_parent_id)
+        for retired in ("parent_path", "parent_concept", "parent_concept_id"):
+            self.assertNotIn(retired, child)
 
         dimensional = by_concept["asml:NXEMember"]
         self.assertEqual(dimensional["concept_id"], quarterly_parent_id)

@@ -288,3 +288,11 @@ def is_polluted_path(path: Any) -> bool:
     if not path:
         return False
     return any(seg in POLLUTED_PATH_SEGMENTS for seg in str(path).split("."))
+
+
+def parent_path_of(path: Any) -> Optional[str]:
+    """Immediate parent path derived from ``path``, or ``None`` for root/empty paths."""
+    text = str(path or "").strip()
+    if "." not in text:
+        return None
+    return text.rsplit(".", 1)[0]

@@ -43,14 +43,14 @@ def test_a_child_goes_with_the_parent_that_owns_it():
         _row("assets", "001", "a"),
         _row("debt", "001", "b"),
         _row("by_id", "001.001", concept_id="debt", dimension_concept=True),
-        _row("by_name", "001.001", parent_concept="us-gaap:assets"),
+        _row("unlinked", "001.001"),
         _row("below", "001.001.001", concept_id="by_id"),
     ]
     assert _paths(rows) == {
         "assets": "001",
         "debt": "002",
         "by_id": "002.001",
-        "by_name": "001.001",
+        "unlinked": "001.001",
         "below": "002.001.001",
     }
 
@@ -59,8 +59,8 @@ def test_a_breakdown_that_names_the_row_above_its_header_goes_there():
     rows = [
         _row("sales", "001", "a"),
         _row("costs", "001", "b"),
-        _row("sales_header", "001.001", parent_concept_id="sales"),
-        _row("costs_header", "001.001", parent_concept_id="costs"),
+        _row("sales_header", "001.001", concept_id="sales"),
+        _row("costs_header", "001.001", concept_id="costs"),
         _row("member", "001.001.001", concept_id="costs", dimension_concept=True),
     ]
     assert _paths(rows)["member"] == "002.001.001"
@@ -98,4 +98,4 @@ def test_unplaced_rows_and_performance_metrics_are_left_alone():
         _row("x", "099", "a"),
         _row("y", "099", "b"),
     ]
-    assert plan_unique_paths(rows) == {"y": {"path": "101", "parent_path": ""}}
+    assert plan_unique_paths(rows) == {"y": {"path": "101"}}

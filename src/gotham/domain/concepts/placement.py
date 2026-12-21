@@ -13,6 +13,7 @@ from typing import Any, Iterable, Mapping, Optional
 from gotham.domain.concepts.row_identity import (
     POLLUTED_PATH_SEGMENTS,
     is_polluted_path,
+    parent_path_of,
 )
 
 _PATH = re.compile(r"\d+(\.\d+)*")
@@ -66,22 +67,39 @@ def default_placement(
     return f"{prefix}{number:03d}", _key(last_rank + 1)
 
 
-def place(doc: dict, rows: Iterable[Mapping[str, Any]]) -> dict:
+def place(
+    doc: dict,
+    rows: Iterable[Mapping[str, Any]],
+    *,
+    parent_concept: Optional[str] = None,
+    parent_path: Optional[str] = None,
+    parent_concept_id: Any = None,
+) -> dict:
     """Give ``doc`` a default placement, under its parent when that is placed."""
     rows = list(rows)
-    parent_ids = {doc.get("concept_id"), doc.get("parent_concept_id")} - {None}
+    p_concept = (
+        parent_concept if parent_concept is not None else doc.get("parent_concept")
+    )
+    p_path = parent_path if parent_path is not None else doc.get("parent_path")
+    parent_ids = {
+        doc.get("concept_id"),
+        parent_concept_id
+        if parent_concept_id is not None
+        else doc.get("parent_concept_id"),
+    } - {None}
     parent = next((r for r in rows if r.get("_id") in parent_ids), None) or next(
         (
             r
             for r in rows
-            if doc.get("parent_concept")
-            and r.get("concept") == doc["parent_concept"]
+            if p_concept
+            and r.get("concept") == p_concept
             and not r.get("dimension_concept")
         ),
         None,
     )
-    doc["path"], doc["order_key"] = default_placement(
-        rows, parent.get("path") if parent else doc.get("parent_path")
+    resolved_parent_path = (
+        parent.get("path") if parent else (p_path or parent_path_of(doc.get("path")))
     )
+    doc["path"], doc["order_key"] = default_placement(rows, resolved_parent_path)
     doc["default_placement"] = True
     return doc

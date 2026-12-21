@@ -449,8 +449,8 @@ class ChartRows:
             self.by_path[str(row.get("path") or "")].append(row)
 
     def _lines_above(self, row: Mapping[str, Any]) -> set[str]:
-        """The names of the rows above ``row``: by its parent link, and by its path only
-        where it has none, because two rows may stand on the path above it."""
+        """The names of the rows above ``row``: by ``concept_id`` (for dimensional
+        rows), and by walking up ``path``."""
         names: set[str] = set()
         seen: set[Any] = set()
         pending: list[Mapping[str, Any]] = [row]
@@ -459,9 +459,8 @@ class ChartRows:
             if current.get("_id") in seen:
                 continue
             seen.add(current.get("_id"))
-            names.add(str(current.get("parent_concept") or ""))
-            links = (current.get("parent_concept_id"), current.get("concept_id"))
-            above = [self.by_id[i] for i in links if i in self.by_id]
+            cid = current.get("concept_id")
+            above = [self.by_id[cid]] if cid in self.by_id else []
             path = str(current.get("path") or "")
             while not above and "." in path:
                 path = path.rpartition(".")[0]
@@ -654,6 +653,9 @@ def _write(db: Any, company: CompanyInMemory, charts: list[tuple[dict, dict]]) -
                     {"aliases": {"$exists": True}},
                     {"name_history": {"$exists": True}},
                     {"merged_line_ids": {"$exists": True}},
+                    {"parent_path": {"$exists": True}},
+                    {"parent_concept": {"$exists": True}},
+                    {"parent_concept_id": {"$exists": True}},
                 ],
             },
             {
@@ -661,6 +663,9 @@ def _write(db: Any, company: CompanyInMemory, charts: list[tuple[dict, dict]]) -
                     "aliases": "",
                     "name_history": "",
                     "merged_line_ids": "",
+                    "parent_path": "",
+                    "parent_concept": "",
+                    "parent_concept_id": "",
                 }
             },
         )
@@ -710,7 +715,14 @@ def verify(db: Any) -> tuple[list[str], list[str]]:
     lines = set(db[COLLECTION].distinct("line_id"))
     problems: list[str] = []
     for cadence in CADENCES:
-        missing, unknown, leftover_aliases, leftover_merged = (
+        (
+            missing,
+            unknown,
+            leftover_aliases,
+            leftover_merged,
+            leftover_parent,
+        ) = (
+            Counter(),
             Counter(),
             Counter(),
             Counter(),
@@ -718,7 +730,15 @@ def verify(db: Any) -> tuple[list[str], list[str]]:
         )
         for row in db[f"normalized_concepts_{cadence}"].find(
             {"statement_type": {"$in": list(STATEMENT_TYPES)}},
-            {"cik": 1, "line_id": 1, "merged_line_ids": 1, "aliases": 1},
+            {
+                "cik": 1,
+                "line_id": 1,
+                "merged_line_ids": 1,
+                "aliases": 1,
+                "parent_path": 1,
+                "parent_concept": 1,
+                "parent_concept_id": 1,
+            },
         ):
             if row.get("cik") in frozen:
                 continue
@@ -726,6 +746,10 @@ def verify(db: Any) -> tuple[list[str], list[str]]:
                 leftover_aliases[row.get("cik")] += 1
             if "merged_line_ids" in row:
                 leftover_merged[row.get("cik")] += 1
+            if any(
+                k in row for k in ("parent_path", "parent_concept", "parent_concept_id")
+            ):
+                leftover_parent[row.get("cik")] += 1
             if not row.get("line_id"):
                 missing[row.get("cik")] += 1
             elif row["line_id"] not in lines:
@@ -737,6 +761,10 @@ def verify(db: Any) -> tuple[list[str], list[str]]:
         if leftover_merged:
             problems.append(
                 f"{cadence}: {leftover_merged.total()} rows still carry merged_line_ids ({len(leftover_merged)} companies)"
+            )
+        if leftover_parent:
+            problems.append(
+                f"{cadence}: {leftover_parent.total()} rows still carry parent_path/parent_concept/parent_concept_id ({len(leftover_parent)} companies)"
             )
         if missing:
             problems.append(

@@ -154,9 +154,8 @@ def test_complete_stock_audit_detects_hierarchy_continuity_and_scale_issues():
             "cik": "0000320193",
             "statement_type": "income",
             "concept": "us-gaap:OrphanChild",
-            "path": "001.001",
+            "path": "009.001",
             "order_key": "a",
-            "parent_concept": "us-gaap:NonExistentParent",
         },
     ]
 

@@ -247,49 +247,7 @@ class PersistMixin(ServiceMixinBase):
             (str(filing.accession_number or ""), statement.statement_type)
         ] = dict(concept_mapping)
 
-        # Parent linkage can only be resolved after every row exists (a parent
-        # may be created after its child).  Without this a moved/duplicated
-        # parent silently orphans its subtree, because the tree would then be
-        # reconstructable only by string-prefix on ``path``.
         self._apply_note_parents(promoted_concepts)
-        path_by_concept = {
-            item["concept"]: item.get("path")
-            for item in promoted_concepts
-            if item.get("concept") and item.get("path")
-        }
-        if allow_new_concepts:
-            for item, concept_id in zip(promoted_concepts, promoted_ids):
-                parent = item.get("parent_concept")
-                if not concept_id or not parent:
-                    continue
-                parent_id = concept_mapping.get(parent)
-                if parent_id is None:
-                    continue
-                try:
-                    concept_repo.collection.update_one(
-                        {"_id": concept_id},
-                        {
-                            "$set": {
-                                "parent_concept": parent,
-                                "parent_concept_id": parent_id,
-                                "parent_path": path_by_concept.get(parent),
-                            }
-                        },
-                    )
-                except Exception as exc:  # noqa: BLE001 — dangling link is reported, not fatal
-                    logger.warning(
-                        "persist: could not link parent for %r -> %r: %s",
-                        item.get("concept"),
-                        parent,
-                        exc,
-                    )
-                    self.last_write_failures.append(
-                        {
-                            "concept": item.get("concept"),
-                            "stage": "parent_link",
-                            "error": str(exc),
-                        }
-                    )
 
         logger.info(
             f"Promotion: promoted {len(promoted_concepts)} concept(s) (abstract wrappers skipped)"
@@ -604,7 +562,6 @@ class PersistMixin(ServiceMixinBase):
                     {"_id": doc["_id"]},
                     {"$set": {"path": moved, "hierarchy_level": depth, "level": depth}},
                 )
-            col.update_one({"_id": cid}, {"$set": {"parent_path": base}})
             for other, ocid in zip(items, ids, strict=True):
                 if (
                     ocid
@@ -961,7 +918,6 @@ class PersistMixin(ServiceMixinBase):
                     "abstract",
                     "hierarchy_level",
                     "level",
-                    "parent_concept",
                 )
                 if update.get(key) is not None
             }

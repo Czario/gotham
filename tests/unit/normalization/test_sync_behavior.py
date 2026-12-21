@@ -111,7 +111,6 @@ class TestSyncBehavior:
             {"_id": legacy_id},
             {
                 "$set": {
-                    "parent_concept": item["parent_concept"],
                     "path": "001.001",
                     "order_key": "a",
                 }
@@ -130,8 +129,8 @@ class TestSyncBehavior:
         repo = Mock()
         repo.find_existing.return_value = None
         repo.collection.find.return_value = [
-            {"_id": ObjectId(), "path": "001.001"},
-            {"_id": ObjectId(), "path": "002.001"},
+            {"_id": ObjectId(), "path": None},
+            {"_id": ObjectId(), "path": ""},
         ]
         mocker.patch.object(
             service, "_get_concept_repo_by_form_type", return_value=repo
@@ -220,8 +219,9 @@ class TestSyncBehavior:
         create.assert_not_called()
         updates = repo.collection.update_one.call_args.args[1]["$set"]
         assert updates["concept_id"] == parent_id
-        assert updates["parent_concept"] == parent_name
-        assert updates["parent_path"] == "001"
+        assert "parent_concept" not in updates
+        assert "parent_path" not in updates
+        assert "parent_concept_id" not in updates
         assert updates["dimension_signature"] == "statementgeographical=country:us"
 
     def test_dimensional_duplicates_are_coalesced_with_value_history(self, mocker):

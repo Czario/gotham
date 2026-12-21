@@ -31,7 +31,6 @@ def _rows():
             "concept": "us-gaap:Revenues",
             "path": "001",
             "order_key": "a",
-            "parent_concept": None,
             "dimension_concept": False,
         },
         {
@@ -39,7 +38,6 @@ def _rows():
             "concept": "us-gaap:CostOfRevenue",
             "path": "002",
             "order_key": "b",
-            "parent_concept": None,
             "dimension_concept": False,
             "aliases": ["us-gaap:CostOfGoodsSold", "custom:Cost"],
         },
@@ -60,7 +58,7 @@ def test_fingerprint_ignores_row_order_and_non_placement_fields():
     "change",
     [
         lambda rows: rows[0].update(path="003"),
-        lambda rows: rows[1].update(parent_concept="us-gaap:Revenues"),
+        lambda rows: rows[1].update(parent_header="custom:Group"),
         lambda rows: rows[1].update(order_key="c"),
         lambda rows: rows[1].update(aliases=["us-gaap:CostOfGoodsSold"]),
         lambda rows: rows.pop(),
