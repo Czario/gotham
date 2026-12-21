@@ -191,10 +191,10 @@ Rules for incremental adjustment:
   3. If new dim member: propose_hierarchy(dims_json=[...]) passing ONLY the new member(s)
 ------------------------------------------------------------
   * [NEW LINE ITEM] us-gaap:SalesRevenueNet ("Net sales") | value=100.0; incoming latest_period=2024-Q1
-      Filing Parent: None (reported as root in filing linkbase) | High-Probability Alias Candidates to merge with: ["us-gaap:Revenues (shared keywords: ['revenue'], previously reported but absent in this filing)"]
+      Filing Parent: None (reported as root in filing linkbase) | Potentially related stored rows (default: keep separate unless strictly identical): ["us-gaap:Revenues (shared keywords: ['revenue'], previously reported but absent in this filing)"]
 
   * [NEW LINE ITEM] us-gaap:CostOfRevenue ("Cost of sales") | value=40.0; incoming latest_period=2024-Q1
-      Filing Parent: None (reported as root in filing linkbase) | High-Probability Alias Candidates to merge with: ["us-gaap:Revenues (shared keywords: ['revenue'], previously reported but absent in this filing)"]
+      Filing Parent: None (reported as root in filing linkbase) | Potentially related stored rows (default: keep separate unless strictly identical): ["us-gaap:Revenues (shared keywords: ['revenue'], previously reported but absent in this filing)"]
 
 ============================================================
 

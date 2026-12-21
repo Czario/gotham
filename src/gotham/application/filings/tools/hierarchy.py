@@ -155,6 +155,7 @@ def build_unified_hierarchy_tools(
     materialize: Any = None,
     sec_presentation: dict | None = None,
     no_new_concept: bool = False,
+    verifier_llm: Any = None,
 ) -> list[Any]:
     """Build the hierarchy agent's clean action toolset and pre-computed context.
 
@@ -175,6 +176,29 @@ def build_unified_hierarchy_tools(
         for r in filing_rows
         if r.get("concept")
     }
+    stored_figures_by_concept: dict[str, dict[str, float]] = {
+        str(r.get("concept")): dict(r.get("_figures") or {})
+        for r in stored_rows
+        if r.get("concept") and r.get("_figures")
+    }
+    filing_figures_by_concept: dict[str, dict[str, float]] = {}
+    all_filing_periods: set[str] = set()
+    for r in filing_rows:
+        c_name = r.get("concept")
+        if not c_name:
+            continue
+        figs: dict[str, float] = {}
+        if isinstance(r.get("_figures"), dict):
+            for pk, pv in r["_figures"].items():
+                if isinstance(pv, (int, float)) and not isinstance(pv, bool):
+                    figs[str(pk)] = float(pv)
+        lp = r.get("latest_period")
+        val = r.get("value")
+        if lp and isinstance(val, (int, float)) and not isinstance(val, bool):
+            figs.setdefault(str(lp), float(val))
+        if figs:
+            filing_figures_by_concept[str(c_name)] = figs
+            all_filing_periods.update(figs.keys())
     known_names = stored_names | filing_names
 
     cadence = "Annual (10-K/20-F)" if is_annual_form(form_type) else "Quarterly (10-Q)"
@@ -323,9 +347,16 @@ def build_unified_hierarchy_tools(
                     sr_label = sr.get("label") or ""
                     from gotham.domain.concepts.line_match import (
                         are_incompatible_concepts,
+                        figures_contradict,
                     )
 
                     if are_incompatible_concepts(c, sr_concept, lbl, sr_label):
+                        continue
+                    if figures_contradict(
+                        filing_figures_by_concept.get(c, {}),
+                        stored_figures_by_concept.get(sr_concept, {}),
+                        all_filing_periods,
+                    ):
                         continue
                     sr_tokens = _concept_tokens(sr_concept, sr_label)
                     overlap = c_tokens & sr_tokens
@@ -357,7 +388,7 @@ def build_unified_hierarchy_tools(
                 candidate_matches.sort(key=lambda x: x[0], reverse=True)
                 top_cands = [item[1] for item in candidate_matches[:3]]
                 cand_str = (
-                    f" | High-Probability Alias Candidates to merge with: {top_cands}"
+                    f" | Potentially related stored rows (default: keep separate unless strictly identical): {top_cands}"
                     if top_cands
                     else ""
                 )
@@ -559,7 +590,12 @@ def build_unified_hierarchy_tools(
                     f"(consolidated vs attributable to the company or to minority "
                     f"holders). Keep them separate or pass same_as=null."
                 )
-            from gotham.domain.concepts.line_match import are_incompatible_concepts
+            from gotham.domain.concepts.line_match import (
+                are_incompatible_concepts,
+                compare_figures,
+                figures_contradict,
+                is_distinct_official_tags,
+            )
 
             inc_lbl = next(
                 (r.get("label") for r in filing_rows if r.get("concept") == concept),
@@ -576,6 +612,40 @@ def build_unified_hierarchy_tools(
                     f"concepts ({conflict}) and must NOT be merged. Keep them separate "
                     f"or pass same_as=null."
                 )
+            inc_figs = filing_figures_by_concept.get(concept, {})
+            sto_figs = stored_figures_by_concept.get(same_as, {})
+            contradiction = figures_contradict(inc_figs, sto_figs, all_filing_periods)
+            if contradiction:
+                return (
+                    f"Error: comparative figures contradict merging '{concept}' into "
+                    f"'{same_as}' ({contradiction}). Keep them separate or pass same_as=null."
+                )
+            if (
+                is_distinct_official_tags(concept, same_as)
+                and compare_figures(inc_figs, sto_figs) is not True
+                and verifier_llm is not None
+            ):
+                from gotham.application.normalization.concept_equivalence import (
+                    verify_concept_equivalence,
+                )
+
+                approved, verdict = verify_concept_equivalence(
+                    verifier_llm,
+                    statement_type=statement_type,
+                    incoming_concept=concept,
+                    incoming_label=inc_lbl,
+                    stored_concept=same_as,
+                    stored_label=sto_lbl,
+                    incoming_figures=inc_figs,
+                    stored_figures=sto_figs,
+                )
+                if not approved:
+                    return (
+                        f"Error: '{concept}' and '{same_as}' are distinct official "
+                        f"taxonomy concepts without matching comparative figures and "
+                        f"were rejected by the equivalence verifier ({verdict}). "
+                        f"Keep them separate or pass same_as=null."
+                    )
         if keep_tag not in ("stored", "incoming"):
             return "Error: keep_tag must be 'stored' or 'incoming'."
         if same_as is None:

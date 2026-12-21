@@ -872,9 +872,10 @@ def _stored_rows_for(
                         "concept_id": {"$in": concept_ids},
                         "dimension_value": {"$ne": True},
                     },
-                    {"concept_id": 1, "reporting_period": 1},
+                    {"concept_id": 1, "reporting_period": 1, "value": 1},
                 )
                 latest_by_id: dict[Any, tuple[tuple[int, int, int], str]] = {}
+                figures_by_id: dict[Any, dict[str, float]] = {}
                 for value_doc in values:
                     rank, label = _period_info(value_doc.get("reporting_period") or {})
                     concept_id = value_doc.get("concept_id")
@@ -887,10 +888,21 @@ def _stored_rows_for(
                         )
                     ):
                         latest_by_id[concept_id] = (rank, label or "")
+                    val = value_doc.get("value")
+                    if (
+                        label
+                        and concept_id is not None
+                        and isinstance(val, (int, float))
+                        and not isinstance(val, bool)
+                    ):
+                        figures_by_id.setdefault(concept_id, {})[label] = float(val)
                 for row in main:
                     latest = latest_by_id.get(row.get("_id"))
                     if latest:
                         row["_latest_period_rank"], row["latest_period"] = latest
+                    figs = figures_by_id.get(row.get("_id"))
+                    if figs:
+                        row["_figures"] = figs
             except Exception as exc:  # noqa: BLE001 — period metadata is advisory
                 logger.debug("Could not load latest concept periods: %s", exc)
 
@@ -1161,6 +1173,16 @@ def _pending_deletions_for(bundle: Any, stored: list[dict]) -> Optional[dict]:
     }
 
 
+def _default_verifier_llm() -> Any:
+    """Dedicated one-shot JSON LLM for verifying ambiguous concept merges."""
+    try:
+        from gotham.application.normalization.runtime import runtime
+
+        return runtime().build_llm(format_json=True)
+    except Exception:  # noqa: BLE001 - optional when no LLM runtime is installed
+        return None
+
+
 def make_hierarchy_agent_node(
     norm_service: Any,
     *,
@@ -1373,6 +1395,9 @@ def make_hierarchy_agent_node(
                     materialize=_materialize,
                     sec_presentation=state.get("sec_presentation"),
                     no_new_concept=no_new_concept,
+                    verifier_llm=None
+                    if chat_llm is not None
+                    else _default_verifier_llm(),
                 )
                 from gotham.application.filings.tools.html_table import (
                     build_html_table_tools,

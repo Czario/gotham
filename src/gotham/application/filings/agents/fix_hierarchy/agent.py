@@ -160,6 +160,7 @@ def fix_company_statement_hierarchy(
     *,
     html_dir: Optional[str] = None,
     chat_llm: Any = None,
+    verifier_llm: Any = None,
     apply: bool = False,
 ) -> dict[str, Any]:
     """Re-run the ADK Hierarchy Agent for ``(cik, cadence, statement_type)``.
@@ -219,7 +220,10 @@ def fix_company_statement_hierarchy(
             )
         if tgt not in by_concept_main:
             return f"Error: '{tgt}' is not in stored main concepts."
-        from gotham.domain.concepts.line_match import are_incompatible_concepts
+        from gotham.domain.concepts.line_match import (
+            are_incompatible_concepts,
+            is_distinct_official_tags,
+        )
 
         src_lbl = (by_concept_main.get(src) or {}).get("label")
         tgt_lbl = (by_concept_main.get(tgt) or {}).get("label")
@@ -229,6 +233,32 @@ def fix_company_statement_hierarchy(
                 f"Error: '{src}' and '{tgt}' are incompatible financial concepts "
                 f"({conflict}) and must NOT be merged."
             )
+        eff_verifier = verifier_llm
+        if eff_verifier is None and chat_llm is None:
+            try:
+                from gotham.application.normalization.runtime import runtime
+
+                eff_verifier = runtime().build_llm(format_json=True)
+            except Exception:
+                eff_verifier = None
+        if is_distinct_official_tags(src, tgt) and eff_verifier is not None:
+            from gotham.application.normalization.concept_equivalence import (
+                verify_concept_equivalence,
+            )
+
+            approved, verdict = verify_concept_equivalence(
+                eff_verifier,
+                statement_type=statement_type,
+                incoming_concept=src,
+                incoming_label=src_lbl,
+                stored_concept=tgt,
+                stored_label=tgt_lbl,
+            )
+            if not approved:
+                return (
+                    f"Error: '{src}' and '{tgt}' are distinct official taxonomy "
+                    f"concepts rejected by equivalence verifier ({verdict})."
+                )
         proposal["merges"][src] = tgt
         return f"OK — will merge '{src}' into '{tgt}'."
 

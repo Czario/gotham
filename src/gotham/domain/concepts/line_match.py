@@ -36,11 +36,13 @@ __all__ = [
     "StoredLine",
     "are_incompatible_concepts",
     "compare_figures",
+    "figures_contradict",
+    "is_distinct_official_tags",
     "match_lines",
     "tag_key",
 ]
 
-Figures = Mapping[Hashable, float]
+Figures = Mapping[Any, float]
 
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 _IGNORED = frozenset({"and", "of", "the", "in", "to", "for", "on", "from", "by", "a"})
@@ -158,6 +160,59 @@ def compare_figures(a: Figures, b: Figures) -> Optional[bool]:
     if not shared:
         return None
     return any(all(_same(x, factor * y) for x, y in shared) for factor in (1, -1))
+
+
+_OFFICIAL_PREFIXES = frozenset({"us-gaap", "ifrs-full", "dei", "srt"})
+
+
+def is_distinct_official_tags(concept_a: str, concept_b: str) -> bool:
+    """True when both tags are official taxonomy tags (e.g. ``us-gaap:``) with
+    different local names that are NOT in FASB's known equivalence table."""
+    if not concept_a or not concept_b:
+        return False
+    pa, sep_a, _ = concept_a.partition(":")
+    pb, sep_b, _ = concept_b.partition(":")
+    if not (sep_a and sep_b):
+        return False
+    if pa.lower() not in _OFFICIAL_PREFIXES or pb.lower() not in _OFFICIAL_PREFIXES:
+        return False
+    if tag_key(concept_a) == tag_key(concept_b):
+        return False
+    family = {tag_key(c) for c in equivalence_class(concept_a)}
+    return tag_key(concept_b) not in family
+
+
+def figures_contradict(
+    filed_figures: Figures,
+    stored_figures: Figures,
+    filing_periods: Optional[Iterable[Hashable]] = None,
+) -> Optional[str]:
+    """Return a contradiction message if comparative figures rule out a rename, else None.
+
+    Two ways figures prove two lines are distinct:
+    1. Both lines report a shared period with different non-zero values.
+    2. The filing covers a comparative period ``p`` where the stored line had a
+       non-zero value, yet the incoming line reports zero or is absent in ``p``
+       (and does not agree with the stored line in any other shared period).
+    """
+    if not stored_figures:
+        return None
+    cmp_res = compare_figures(filed_figures, stored_figures)
+    if cmp_res is False:
+        return "conflicting non-zero figures in shared period(s)"
+    if cmp_res is True:
+        return None
+    if filing_periods:
+        covered = set(filing_periods)
+        for p, s_val in stored_figures.items():
+            if p in covered and s_val:
+                f_val = filed_figures.get(p)
+                if not f_val:
+                    return (
+                        f"stored line reported {s_val} in {p}, while incoming line "
+                        f"reported {f_val or 0} in a filing covering {p}"
+                    )
+    return None
 
 
 def _same(x: float, y: float) -> bool:
