@@ -643,6 +643,7 @@ def _write(db: Any, company: CompanyInMemory, charts: list[tuple[dict, dict]]) -
                     {"parent_concept": {"$exists": True}},
                     {"parent_concept_id": {"$exists": True}},
                     {"concept_id": {"$exists": True}},
+                    {"dimension": {"$exists": True}},
                 ],
             },
             {
@@ -654,6 +655,7 @@ def _write(db: Any, company: CompanyInMemory, charts: list[tuple[dict, dict]]) -
                     "parent_concept": "",
                     "parent_concept_id": "",
                     "concept_id": "",
+                    "dimension": "",
                 }
             },
         )
@@ -727,6 +729,7 @@ def verify(db: Any) -> tuple[list[str], list[str]]:
                 "parent_concept": 1,
                 "parent_concept_id": 1,
                 "concept_id": 1,
+                "dimension": 1,
             },
         ):
             if row.get("cik") in frozen:
@@ -742,6 +745,7 @@ def verify(db: Any) -> tuple[list[str], list[str]]:
                     "parent_concept",
                     "parent_concept_id",
                     "concept_id",
+                    "dimension",
                 )
             ):
                 leftover_parent[row.get("cik")] += 1

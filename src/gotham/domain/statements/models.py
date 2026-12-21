@@ -85,7 +85,6 @@ class ConceptDocument:
             "abstract": self.abstract,
             "hide": self.hide,
             "calculated": self.calculated,
-            "dimension": self.dimension,
             "dimension_concept": self.dimension_concept,
         }
 

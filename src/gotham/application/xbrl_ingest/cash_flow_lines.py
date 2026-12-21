@@ -158,6 +158,7 @@ def _store(
             "aliases",
             "canonical_concept",
             "concept_id",
+            "dimension",
             "parent_concept",
             "parent_path",
             "parent_concept_id",

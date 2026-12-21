@@ -91,7 +91,9 @@ class CompanyFactsReconciliationService:
         for c in concepts:
             cid = c["_id"]
             concept_index[(c["statement_type"], c["concept"])] = cid
-            real = not c.get("abstract", False) and not c.get("dimension", False)
+            real = not c.get("abstract", False) and not c.get(
+                "dimension_concept", False
+            )
             is_real[cid] = real
             if real:
                 canon = c.get("canonical_concept") or c["concept"]

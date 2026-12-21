@@ -388,7 +388,6 @@ def fix_company_statement_hierarchy(
                 "form_type": main_docs[0].get("form_type"),
                 "abstract": True,
                 "hide": False,
-                "dimension": False,
                 "dimension_concept": False,
             }
         )

@@ -34,7 +34,6 @@ def _is_line(row: dict) -> bool:
     return (
         bool(row.get("line_id"))
         and not row.get("dimension_concept")
-        and not row.get("dimension")
         and not row.get("abstract")
         and not row.get("hide")
         and (
