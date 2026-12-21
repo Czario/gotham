@@ -81,13 +81,16 @@ def place(
         parent_concept if parent_concept is not None else doc.get("parent_concept")
     )
     p_path = parent_path if parent_path is not None else doc.get("parent_path")
-    parent_ids = {
-        doc.get("concept_id"),
+    parent_id = (
         parent_concept_id
         if parent_concept_id is not None
-        else doc.get("parent_concept_id"),
-    } - {None}
-    parent = next((r for r in rows if r.get("_id") in parent_ids), None) or next(
+        else doc.get("parent_concept_id")
+    )
+    parent = (
+        next((r for r in rows if r.get("_id") == parent_id), None)
+        if parent_id is not None
+        else None
+    ) or next(
         (
             r
             for r in rows

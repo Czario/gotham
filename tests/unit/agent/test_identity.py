@@ -8,7 +8,9 @@ from __future__ import annotations
 
 
 from gotham.domain.concepts.row_identity import (
+    ancestor_paths,
     dimension_signature,
+    owner_row_of,
     parent_anchor,
     row_key,
     row_key_str,
@@ -241,3 +243,33 @@ def test_dimensional_row_without_metadata_falls_back_to_member_name():
     a = row_key_str(dict(base, concept="meta:FamilyOfAppsMember"))
     b = row_key_str(dict(base, concept="meta:RealityLabsMember"))
     assert a != b
+
+
+def test_ancestor_paths_returns_nearest_first():
+    assert ancestor_paths("001.002.003") == ["001.002", "001"]
+    assert ancestor_paths("001") == []
+    assert ancestor_paths(None) == []
+
+
+def test_owner_row_of_walks_arbitrary_depth_skipping_dims_and_custom_headers():
+    rev = {"_id": "rev", "path": "001", "concept": "us-gaap:Revenues"}
+    hdr = {"_id": "hdr", "path": "001.001", "concept": "custom:RevenueByGeo"}
+    americas = {
+        "_id": "am",
+        "path": "001.001.001",
+        "concept": "aapl:AmericasMember",
+        "dimension_concept": True,
+    }
+    us = {
+        "_id": "us",
+        "path": "001.001.001.001",
+        "concept": "country:US",
+        "dimension_concept": True,
+    }
+    by_path = {r["path"]: r for r in (rev, hdr, americas, us)}
+    assert owner_row_of(hdr, by_path) == rev
+    assert owner_row_of(americas, by_path) == rev
+    assert owner_row_of(us, by_path) == rev
+    # Fallback to nearest non-dimensional ancestor when no non-custom ancestor exists
+    only_hdr = {r["path"]: r for r in (hdr, americas, us)}
+    assert owner_row_of(us, only_hdr) == hdr

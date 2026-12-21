@@ -16,6 +16,7 @@ from typing import Any, Dict, Optional
 
 from gotham.application.xbrl_ingest.cash_flow_lines import add_cash_flow_lines
 from gotham.domain.concepts.line_survivors import load_survivor_map, survivor
+from gotham.domain.concepts.row_identity import ancestor_paths, owner_row_of
 from gotham.domain.earnings.deaccumulate import q4_from_annual
 from gotham.domain.statements.concept_kind import (
     ConceptKind,
@@ -303,17 +304,23 @@ def auto_calculate_q4_for_fiscal_year(
         a_concept_map = {
             d["_id"]: d for d in ac_col.find({"_id": {"$in": list(a_concept_ids)}})
         }
-        a_parent_map: dict[Any, dict[str, Any]] = {}
+        a_by_path: dict[str, dict[str, Any]] = {}
         if dim:
-            a_parent_ids = {
-                d.get("concept_id")
-                for d in a_concept_map.values()
-                if d.get("concept_id")
+            anc_paths = {
+                p for d in a_concept_map.values() for p in ancestor_paths(d.get("path"))
             }
-            if a_parent_ids:
-                a_parent_map = {
-                    d["_id"]: d
-                    for d in ac_col.find({"_id": {"$in": list(a_parent_ids)}})
+            if anc_paths:
+                a_by_path = {
+                    str(d["path"]): d
+                    for d in ac_col.find(
+                        {
+                            "cik": cik,
+                            "statement_type": stmt_type,
+                            "path": {"$in": list(anc_paths)},
+                        },
+                        {"concept": 1, "path": 1, "dimension_concept": 1},
+                    )
+                    if d.get("path")
                 }
 
         q_concepts = list(
@@ -427,7 +434,7 @@ def auto_calculate_q4_for_fiscal_year(
 
             # a breakdown row's kind of value (flow, share count) is its line item's
             if dim:
-                parent_doc = a_parent_map.get(a_doc.get("concept_id"))
+                parent_doc = owner_row_of(a_doc, a_by_path)
                 c_name = str(
                     (parent_doc or {}).get("concept") or a_doc.get("concept_name") or ""
                 )

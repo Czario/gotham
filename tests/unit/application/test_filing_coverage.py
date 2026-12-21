@@ -12,14 +12,22 @@ def _db(stored_member, value=5.0):
     db = mongomock.MongoClient()["d"]
     parent = ObjectId()
     db.normalized_concepts_annual.insert_one(
-        {"_id": parent, "concept": "us-gaap:Revenues"}
+        {
+            "_id": parent,
+            "cik": CIK,
+            "statement_type": "income",
+            "concept": "us-gaap:Revenues",
+            "path": "001",
+            "dimension_concept": False,
+        }
     )
     row = ObjectId()
     db.normalized_concepts_annual.insert_one(
         {
             "_id": row,
+            "cik": CIK,
             "concept": stored_member,
-            "concept_id": parent,
+            "path": "001.001",
             "statement_type": "income",
             "dimension_concept": True,
         }

@@ -16,6 +16,8 @@ from gotham.domain.concepts.dimension_axes import real_axes
 from gotham.domain.concepts.row_identity import (
     dimension_signature,
     normalize_member,
+    owner_row_of,
+    parent_path_of,
     slice_key,
 )
 from gotham.application.normalization.row_naming import apply_names, row_is_newer
@@ -49,14 +51,39 @@ def _member_llm() -> Any:
     return None
 
 
-def _meaning_check(concepts: Any, docs: dict, llm: Any) -> Any:
+def _by_stmt_path(concepts: Any, cik: str) -> dict[str, dict[str, dict]]:
+    """Index all rows of ``cik`` by ``(statement_type, path)`` for owner lookup."""
+    by_stmt: dict[str, dict[str, dict]] = {}
+    for doc in concepts.find({"cik": cik}):
+        path = str(doc.get("path") or "").strip()
+        if path:
+            by_stmt.setdefault(str(doc.get("statement_type") or ""), {}).setdefault(
+                path, doc
+            )
+    return by_stmt
+
+
+def _owner_key(doc: dict, by_stmt_path: dict[str, dict[str, dict]]) -> Any:
+    """Stable owner key for a dimensional row derived purely from ``path``."""
+    stmt = str(doc.get("statement_type") or "")
+    owner = owner_row_of(doc, by_stmt_path.get(stmt, {}))
+    if owner is not None:
+        return owner.get("_id")
+    return parent_path_of(doc.get("path"))
+
+
+def _meaning_check(
+    by_stmt_path: dict[str, dict[str, dict]], docs: dict, llm: Any
+) -> Any:
     """``same_meaning(a, b)`` for two rows of different member names (D-212)."""
     if llm is None:
         return None
 
     def same_meaning(a: BreakdownRow, b: BreakdownRow) -> bool:
         da, db_ = docs[a.id], docs[b.id]
-        parent = concepts.find_one({"_id": da.get("concept_id")}, {"label": 1})
+        parent = owner_row_of(
+            da, by_stmt_path.get(str(da.get("statement_type") or ""), {})
+        )
         return (
             pick_same_member(
                 llm,
@@ -91,14 +118,19 @@ def _merge_rows(
 
 
 def _merge_same_slices(
-    concepts: Any, values: Any, query: dict, stats: dict[str, int], pairs_of: Any
+    concepts: Any,
+    values: Any,
+    query: dict,
+    by_stmt_path: dict[str, dict[str, dict]],
+    stats: dict[str, int],
+    pairs_of: Any,
 ) -> None:
     """Join rows of one line item that ``pairs_of`` finds to be one (D-217, D-221)."""
     docs = {d["_id"]: d for d in concepts.find(query)}
     rows = [
         SliceRow(
             doc["_id"],
-            (doc.get("statement_type"), doc.get("concept_id")),
+            (doc.get("statement_type"), _owner_key(doc, by_stmt_path)),
             slice_key(
                 doc.get("dimension_signature")
                 or dimension_signature(
@@ -138,8 +170,13 @@ def merge_duplicate_breakdowns(db: Any, cik: str, llm: Any = _UNSET) -> dict[str
             "dimension_concept": True,
             "path": {"$nin": [None, "", "404", "555"]},
         }
-        _merge_same_slices(concepts, values, query, stats, same_slice_pairs)
-        _merge_same_slices(concepts, values, query, stats, narrower_duplicates)
+        by_stmt_path = _by_stmt_path(concepts, cik)
+        _merge_same_slices(
+            concepts, values, query, by_stmt_path, stats, same_slice_pairs
+        )
+        _merge_same_slices(
+            concepts, values, query, by_stmt_path, stats, narrower_duplicates
+        )
         for doc in sorted(concepts.find(query), key=lambda d: str(d["_id"])):
             axis = single_axis(doc.get("dimensions"), real_axes)
             if axis is None:
@@ -153,7 +190,7 @@ def merge_duplicate_breakdowns(db: Any, cik: str, llm: Any = _UNSET) -> dict[str
             rows.append(
                 BreakdownRow(
                     doc["_id"],
-                    (doc.get("statement_type"), doc.get("concept_id")),
+                    (doc.get("statement_type"), _owner_key(doc, by_stmt_path)),
                     axis[0],
                     # the qualified name: a bare local name hides the namespace
                     str(doc.get("concept") or axis[1]),
@@ -161,7 +198,9 @@ def merge_duplicate_breakdowns(db: Any, cik: str, llm: Any = _UNSET) -> dict[str
                     doc.get("label"),
                 )
             )
-        for keep, drop in duplicate_pairs(rows, _meaning_check(concepts, docs, llm)):
+        for keep, drop in duplicate_pairs(
+            rows, _meaning_check(by_stmt_path, docs, llm)
+        ):
             _merge_rows(concepts, values, keep, drop, docs, stats)
     if stats["rows_merged"]:
         logger.info(

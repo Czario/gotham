@@ -89,16 +89,15 @@ class ConceptDocument:
             "dimension_concept": self.dimension_concept,
         }
 
-        # Hierarchy is defined solely by ``path`` and ``order_key`` on stored
-        # documents (never persist ``parent_concept``, ``parent_path``, or
-        # ``parent_concept_id``). Grouping headers keep ``parent_header``.
+        # Hierarchy and dimensional ownership are defined solely by ``path``
+        # and ``order_key`` on stored documents (never persist ``parent_concept``,
+        # ``parent_path``, ``parent_concept_id``, or ``concept_id``). Grouping
+        # headers keep ``parent_header``.
         if self.parent_header is not None:
             result["parent_header"] = self.parent_header
 
         # Add dimensional-specific fields if this is a dimensional concept
         if self.dimension_concept:
-            if self.concept_id is not None:
-                result["concept_id"] = self.concept_id
             if self.segment_type is not None:
                 result["segment_type"] = self.segment_type
 

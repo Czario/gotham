@@ -96,7 +96,7 @@ class TestConceptDocument:
         result = doc.to_dict()
 
         assert result["dimension_concept"] is True
-        assert "concept_id" in result
+        assert "concept_id" not in result
         assert result["segment_type"] == "business_segment"
 
 

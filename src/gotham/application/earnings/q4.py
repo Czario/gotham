@@ -53,6 +53,7 @@ from gotham.domain.earnings.period import DetectedPeriod
 from gotham.application.earnings.runtime import database
 from gotham.application.xbrl_ingest.q4 import Q4Context, eps_q4
 from gotham.domain.concepts.labels import split_member_label as _clean_label
+from gotham.domain.concepts.row_identity import ancestor_paths, owner_row_of
 from gotham.domain.concepts.line_survivors import (
     absorbed_ids,
     load_survivor_map,
@@ -633,11 +634,24 @@ def calculate_q4_for_period(
 
         # a breakdown row holds the kind of value its line item does
         if annual_concept.get("dimension_concept"):
-            parent_doc = (
-                a_col.find_one({"_id": annual_concept["concept_id"]}, {"concept": 1})
-                if annual_concept.get("concept_id")
-                else None
+            anc_paths = ancestor_paths(annual_concept.get("path"))
+            anc_by_path = (
+                {
+                    str(d["path"]): d
+                    for d in a_col.find(
+                        {
+                            "cik": cik,
+                            "statement_type": stmt,
+                            "path": {"$in": anc_paths},
+                        },
+                        {"concept": 1, "path": 1, "dimension_concept": 1},
+                    )
+                    if d.get("path")
+                }
+                if anc_paths
+                else {}
             )
+            parent_doc = owner_row_of(annual_concept, anc_by_path)
             line = str(
                 (parent_doc or {}).get("concept")
                 or annual_concept.get("concept_name")

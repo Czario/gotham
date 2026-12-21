@@ -100,10 +100,10 @@ def test_one_member_under_two_lines_is_two_lines():
     member = {"dimension_concept": True, "dimension_signature": "Axis=co:EuropeMember"}
     store.load(
         "annual",
-        _row("rev", "us-gaap:Revenues"),
-        _row("cost", "us-gaap:Costs"),
-        _row("r1", "co:EuropeMember", concept_id="rev", **member),
-        _row("c1", "co:EuropeMember", concept_id="cost", **member),
+        _row("rev", "us-gaap:Revenues", path="001"),
+        _row("cost", "us-gaap:Costs", path="002"),
+        _row("r1", "co:EuropeMember", path="001.001", **member),
+        _row("c1", "co:EuropeMember", path="002.001", **member),
     )
 
     assert store.line("annual", "r1") != store.line("annual", "c1")

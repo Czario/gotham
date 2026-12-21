@@ -150,10 +150,10 @@ def bootstrap_quarterly_concepts_from_annual(cik: str) -> int:
     two hierarchies must never share document identities.  Only ``form_type``
     is changed (to the quarterly ``10-Q``).  No annual VALUES are copied.
 
-    Intra-hierarchy references (``parent_concept_id`` and the dimensional
-    ``concept_id``) are re-pointed at the NEW quarterly rows so a copied child
-    never links back into ``normalized_concepts_annual``.  A reference that did
-    not resolve to a copied annual row is left as-is.
+    Hierarchy and dimensional ownership are defined solely by ``path`` and
+    ``order_key``; retired parent/link fields (``parent_path``,
+    ``parent_concept``, ``parent_concept_id``, ``concept_id``) are stripped on
+    copy so cloned rows never retain stale cross-collection references.
 
     No bookkeeping collection is used: the quarterly concept collection itself
     is the state.  The company-level emptiness check makes a retry a no-op, so
@@ -187,7 +187,12 @@ def bootstrap_quarterly_concepts_from_annual(cik: str) -> int:
             raise ValueError(
                 f"Annual concept row for CIK {cik} has no _id; cannot clone safely"
             )
-        for retired_field in ("parent_path", "parent_concept", "parent_concept_id"):
+        for retired_field in (
+            "parent_path",
+            "parent_concept",
+            "parent_concept_id",
+            "concept_id",
+        ):
             quarterly_doc.pop(retired_field, None)
         quarterly_doc["form_type"] = "10-Q"
         source_ids.append(source_id)
@@ -195,22 +200,6 @@ def bootstrap_quarterly_concepts_from_annual(cik: str) -> int:
 
     insert_result = quarterly.insert_many(docs_to_insert, ordered=False)
     new_ids = list(insert_result.inserted_ids)
-
-    # Re-link dimensional ``concept_id`` references to the NEW quarterly identities
-    # so a copied dimensional row never points back at annual rows.
-    annual_to_quarterly_id = dict(zip(source_ids, new_ids))
-    ref_updates: list[UpdateOne] = []
-    for new_id, quarterly_doc in zip(new_ids, docs_to_insert):
-        referenced = quarterly_doc.get("concept_id")
-        if referenced is None:
-            continue
-        remapped = annual_to_quarterly_id.get(referenced)
-        if remapped is not None:
-            ref_updates.append(
-                UpdateOne({"_id": new_id}, {"$set": {"concept_id": remapped}})
-            )
-    if ref_updates:
-        quarterly.bulk_write(ref_updates, ordered=False)
 
     from gotham.harness.tracing.hooks import report_call
 

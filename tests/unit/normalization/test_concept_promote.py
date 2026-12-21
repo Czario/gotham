@@ -312,7 +312,8 @@ def test_promotion_reparents_children_with_agent_placed_paths(mocker):
     )
     fields = update[0][1]["$set"]
     assert fields["path"] == "005.006.001"  # from the AGENT's plan
-    assert fields["concept_id"] == winner["_id"]
+    assert fields["concept_name"] == NEW_TAG
+    assert "concept_id" not in fields
     assert "parent_path" not in fields
     assert "parent_concept" not in fields
 
@@ -360,7 +361,8 @@ def test_promotion_without_agent_path_keeps_child_path_and_reports_it(mocker):
         if "$set" in c.args[1]
     )
     assert "path" not in fields  # never invented
-    assert fields["concept_id"] == winner["_id"]
+    assert fields["concept_name"] == NEW_TAG
+    assert "concept_id" not in fields
 
 
 def test_promotion_reparents_direct_children_and_drops_stale_duplicates(mocker):

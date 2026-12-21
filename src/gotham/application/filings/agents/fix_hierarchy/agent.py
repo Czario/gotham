@@ -36,7 +36,7 @@ from gotham.application.normalization.row_naming import (
 )
 from gotham.domain.concepts.line_survivors import load_survivor_map, survivor
 from gotham.domain.concepts.placement import place
-from gotham.domain.concepts.row_identity import parent_path_of
+from gotham.domain.concepts.row_identity import owner_row_of, parent_path_of
 
 logger = logging.getLogger(__name__)
 
@@ -258,24 +258,15 @@ def fix_company_statement_hierarchy(
     ] + list(html_tools)
 
     main_by_path = {str(d["path"]): d for d in main_docs if d.get("path")}
-    main_name_by_id = {d["_id"]: d.get("concept") for d in main_docs if "_id" in d}
+    all_by_path = {str(d["path"]): d for d in (*main_docs, *dim_docs) if d.get("path")}
 
     def _stored_parent_of(doc: dict[str, Any]) -> Optional[str]:
         if doc.get("dimension_concept"):
-            if doc.get("concept_id") in main_name_by_id:
-                return main_name_by_id[doc["concept_id"]]
+            owner = owner_row_of(doc, all_by_path)
+            if owner and owner.get("concept"):
+                return str(owner["concept"])
             if doc.get("concept_name"):
                 return str(doc["concept_name"])
-            cur = parent_path_of(doc.get("path"))
-            while cur:
-                anc = main_by_path.get(cur)
-                if (
-                    anc
-                    and anc.get("concept")
-                    and not str(anc["concept"]).startswith("custom:")
-                ):
-                    return str(anc["concept"])
-                cur = parent_path_of(cur)
             return None
         p_path = parent_path_of(doc.get("path"))
         parent_row = main_by_path.get(p_path) if p_path else None
@@ -434,8 +425,6 @@ def fix_company_statement_hierarchy(
             "level": md.get("level", 1),
             "hierarchy_level": md.get("level", 1),
         }
-        if id_by_concept.get(p_name) is not None:
-            dim_update["concept_id"] = id_by_concept[p_name]
         updates.append((d_doc["_id"], dim_update))
 
     changes: list[dict[str, Any]] = [

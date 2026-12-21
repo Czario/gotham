@@ -588,7 +588,7 @@ class ValueWriteMixin(ServiceMixinBase):
             return (
                 bool(doc.get("dimension_concept")),
                 (clean_label(doc.get("label")) or "").lower(),
-                str(doc.get("concept_id") or parent_path_of(doc.get("path")) or ""),
+                str(parent_path_of(doc.get("path")) or ""),
             )
 
         return bool(own.get("label")) and any(line(r) == line(own) for r in rows)

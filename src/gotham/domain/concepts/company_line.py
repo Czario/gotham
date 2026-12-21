@@ -28,7 +28,7 @@ from uuid import uuid4
 
 from gotham.domain.concepts.line_match import tag_key
 from gotham.domain.concepts.line_survivors import build_survivor_map, survivor
-from gotham.domain.concepts.row_identity import slice_key
+from gotham.domain.concepts.row_identity import owner_row_of, slice_key
 
 __all__ = ["CADENCES", "LinePlan", "new_line_id", "plan_lines"]
 
@@ -96,28 +96,16 @@ class _Planner:
 
     def _ancestor_line(self, row: Mapping[str, Any]) -> Optional[str]:
         """Walk up ``path`` to the owning statement line."""
-        path = str(row.get("path") or "")
-        while "." in path:
-            path = path.rsplit(".", 1)[0]
-            ancestor = self.by_path.get(path)
-            if (
-                ancestor
-                and not ancestor.get("dimension_concept")
-                and not _is_header(ancestor)
-            ):
-                lid = self.line_of.get(ancestor["_id"])
-                if lid:
-                    return lid
+        ancestor = owner_row_of(row, self.by_path)
+        if ancestor is not None and not _is_header(ancestor):
+            lid = self.line_of.get(ancestor["_id"])
+            if lid:
+                return lid
         return None
 
     def owner(self, row: Mapping[str, Any]) -> Optional[str]:
         """The line this row breaks down, or the line a grouping header stands under."""
-        if row.get("dimension_concept"):
-            parent = row.get("concept_id")
-            if parent and parent in self.line_of:
-                return self.line_of[parent]
-            return self._ancestor_line(row)
-        if _is_header(row):
+        if row.get("dimension_concept") or _is_header(row):
             return self._ancestor_line(row)
         return None
 

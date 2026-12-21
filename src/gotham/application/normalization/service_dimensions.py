@@ -279,11 +279,17 @@ class DimensionalMixin(ServiceMixinBase):
             return None
         if member_stem(concept) in _AGGREGATE_STEMS:
             return None
+        parent_doc = concept_repo.collection.find_one(
+            {"_id": parent_concept_id}, {"path": 1}
+        )
+        parent_path = str((parent_doc or {}).get("path") or "").strip()
+        if not parent_path or is_polluted_path(parent_path):
+            return None
         query: Dict[str, Any] = {
             "cik": company_cik,
             "statement_type": statement_type,
             "dimension_concept": True,
-            "concept_id": parent_concept_id,
+            "path": {"$regex": f"^{re.escape(parent_path)}\\."},
             "segment_type": segment_type,
             "parent_header": parent_header if parent_header else {"$in": [None, ""]},
         }
@@ -328,11 +334,18 @@ class DimensionalMixin(ServiceMixinBase):
         )
         if key in cache:
             return cache[key]
+        parent = concept_repo.collection.find_one(
+            {"_id": parent_concept_id}, {"label": 1, "path": 1}
+        )
+        parent_path = str((parent or {}).get("path") or "").strip()
+        if not parent_path or is_polluted_path(parent_path):
+            cache[key] = None
+            return None
         query: Dict[str, Any] = {
             "cik": company_cik,
             "statement_type": statement_type,
             "dimension_concept": True,
-            "concept_id": parent_concept_id,
+            "path": {"$regex": f"^{re.escape(parent_path)}\\."},
             "parent_header": parent_header if parent_header else {"$in": [None, ""]},
         }
         try:
@@ -357,9 +370,6 @@ class DimensionalMixin(ServiceMixinBase):
         found = None
         llm = self._member_llm() if candidates else None
         if llm is not None:
-            parent = concept_repo.collection.find_one(
-                {"_id": parent_concept_id}, {"label": 1}
-            )
             found = pick_same_member(
                 llm,
                 parent_label=(parent or {}).get("label"),
@@ -489,6 +499,21 @@ class DimensionalMixin(ServiceMixinBase):
         )
         existing = None
         _reserved = set(getattr(self, "_bundle_slice_signatures", ())) - {_signature}
+        parent_doc = (
+            concept_repo.collection.find_one({"_id": concept_id}, {"path": 1})
+            if concept_id
+            else None
+        )
+        parent_path = str((parent_doc or {}).get("path") or "").strip()
+        valid_parent_prefix = (
+            f"{parent_path}."
+            if parent_path and not is_polluted_path(parent_path)
+            else None
+        )
+        parent_path_filter = (
+            {"$regex": f"^{re.escape(parent_path)}\\."} if valid_parent_prefix else None
+        )
+
         if alias_target:
             db_ref = getattr(concept_repo.collection, "database", None)
             alias_lids = matching_line_ids(
@@ -503,8 +528,8 @@ class DimensionalMixin(ServiceMixinBase):
                 "dimension_concept": True,
                 "$or": or_clauses,
             }
-            if concept_id:
-                alias_q["concept_id"] = concept_id
+            if parent_path_filter is not None:
+                alias_q["path"] = parent_path_filter
             if parent_header:
                 alias_q["parent_header"] = parent_header
             existing = concept_repo.collection.find_one(alias_q)
@@ -521,18 +546,6 @@ class DimensionalMixin(ServiceMixinBase):
                 and _own in getattr(self, "_bundle_slice_signatures", ())
             ):
                 existing = None
-
-        parent_doc = (
-            concept_repo.collection.find_one({"_id": concept_id}, {"path": 1})
-            if concept_id
-            else None
-        )
-        parent_path = str((parent_doc or {}).get("path") or "").strip()
-        valid_parent_prefix = (
-            f"{parent_path}."
-            if parent_path and not is_polluted_path(parent_path)
-            else None
-        )
 
         if not existing:
             existing = concept_repo.find_dimensional_existing(
@@ -735,8 +748,6 @@ class DimensionalMixin(ServiceMixinBase):
             )
             parent_fields = parent_doc if isinstance(parent_doc, dict) else {}
             current_parent_name = parent_fields.get("concept") or parent_concept_name
-            if existing.get("concept_id") != concept_id:
-                updates["concept_id"] = concept_id
             if (
                 current_parent_name
                 and existing.get("concept_name") != current_parent_name

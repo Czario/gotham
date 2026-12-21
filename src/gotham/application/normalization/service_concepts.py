@@ -467,17 +467,24 @@ class ConceptMixin(ServiceMixinBase):
                 plan_by_child.setdefault(str(ch["concept"]), ch)
         moved_children = 0
         unplaced_children: list[str] = []
-        for child in concept_repo.collection.find(
-            {
-                "cik": cik,
-                "statement_type": statement_type,
-                "concept_id": loser["_id"],
-                "dimension_concept": True,
-            }
-        ):
+        loser_path = str(loser.get("path") or "").strip()
+        dim_children = (
+            list(
+                concept_repo.collection.find(
+                    {
+                        "cik": cik,
+                        "statement_type": statement_type,
+                        "dimension_concept": True,
+                        "path": {"$regex": f"^{re.escape(loser_path)}\\."},
+                    }
+                )
+            )
+            if loser_path and not is_polluted_path(loser_path)
+            else []
+        )
+        for child in dim_children:
             plan = plan_by_child.get(str(child.get("concept")))
             fields: Dict[str, Any] = {
-                "concept_id": winner_id,
                 "concept_name": to_concept,
             }
             if plan and plan.get("path"):

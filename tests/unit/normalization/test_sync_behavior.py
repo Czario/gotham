@@ -218,7 +218,7 @@ class TestSyncBehavior:
         assert result == member_id
         create.assert_not_called()
         updates = repo.collection.update_one.call_args.args[1]["$set"]
-        assert updates["concept_id"] == parent_id
+        assert "concept_id" not in updates
         assert "parent_concept" not in updates
         assert "parent_path" not in updates
         assert "parent_concept_id" not in updates

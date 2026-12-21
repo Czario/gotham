@@ -46,7 +46,7 @@ from gotham.application.normalization.filing_lines import (
 )
 from gotham.domain.concepts.company_line import CADENCES, new_line_id
 from gotham.domain.concepts.line_survivors import build_survivor_map
-from gotham.domain.concepts.row_identity import is_polluted_path
+from gotham.domain.concepts.row_identity import ancestor_paths, is_polluted_path
 from gotham.infrastructure.storage.mongo.client import create_mongo_client
 from gotham.infrastructure.storage.mongo.company_lines import (
     COLLECTION,
@@ -449,25 +449,11 @@ class ChartRows:
             self.by_path[str(row.get("path") or "")].append(row)
 
     def _lines_above(self, row: Mapping[str, Any]) -> set[str]:
-        """The names of the rows above ``row``: by ``concept_id`` (for dimensional
-        rows), and by walking up ``path``."""
+        """The names of the rows above ``row``, derived purely from ``path``."""
         names: set[str] = set()
-        seen: set[Any] = set()
-        pending: list[Mapping[str, Any]] = [row]
-        while pending:
-            current = pending.pop()
-            if current.get("_id") in seen:
-                continue
-            seen.add(current.get("_id"))
-            cid = current.get("concept_id")
-            above = [self.by_id[cid]] if cid in self.by_id else []
-            path = str(current.get("path") or "")
-            while not above and "." in path:
-                path = path.rpartition(".")[0]
-                above = self.by_path.get(path, [])
-            for parent in above:
+        for anc_path in ancestor_paths(row.get("path")):
+            for parent in self.by_path.get(anc_path, []):
                 names.update(_names(parent))
-            pending.extend(above)
         return names
 
     def find(self, wanted: Mapping[str, Any]) -> Optional[dict]:
@@ -656,6 +642,7 @@ def _write(db: Any, company: CompanyInMemory, charts: list[tuple[dict, dict]]) -
                     {"parent_path": {"$exists": True}},
                     {"parent_concept": {"$exists": True}},
                     {"parent_concept_id": {"$exists": True}},
+                    {"concept_id": {"$exists": True}},
                 ],
             },
             {
@@ -666,6 +653,7 @@ def _write(db: Any, company: CompanyInMemory, charts: list[tuple[dict, dict]]) -
                     "parent_path": "",
                     "parent_concept": "",
                     "parent_concept_id": "",
+                    "concept_id": "",
                 }
             },
         )
@@ -738,6 +726,7 @@ def verify(db: Any) -> tuple[list[str], list[str]]:
                 "parent_path": 1,
                 "parent_concept": 1,
                 "parent_concept_id": 1,
+                "concept_id": 1,
             },
         ):
             if row.get("cik") in frozen:
@@ -747,7 +736,13 @@ def verify(db: Any) -> tuple[list[str], list[str]]:
             if "merged_line_ids" in row:
                 leftover_merged[row.get("cik")] += 1
             if any(
-                k in row for k in ("parent_path", "parent_concept", "parent_concept_id")
+                k in row
+                for k in (
+                    "parent_path",
+                    "parent_concept",
+                    "parent_concept_id",
+                    "concept_id",
+                )
             ):
                 leftover_parent[row.get("cik")] += 1
             if not row.get("line_id"):
@@ -764,7 +759,7 @@ def verify(db: Any) -> tuple[list[str], list[str]]:
             )
         if leftover_parent:
             problems.append(
-                f"{cadence}: {leftover_parent.total()} rows still carry parent_path/parent_concept/parent_concept_id ({len(leftover_parent)} companies)"
+                f"{cadence}: {leftover_parent.total()} rows still carry parent_path/parent_concept/parent_concept_id/concept_id ({len(leftover_parent)} companies)"
             )
         if missing:
             problems.append(

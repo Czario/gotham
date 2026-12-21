@@ -770,6 +770,7 @@ def _stored_rows_for(
     repo: Any = resolver(getattr(bundle, "form_type", None))
     from gotham.domain.concepts.row_identity import (
         is_polluted_path,
+        owner_row_of,
         parent_path_of,
         POLLUTED_PATH_RX as _POLLUTED_PATH_RX,
     )
@@ -821,23 +822,8 @@ def _stored_rows_for(
 
     main.sort(key=_tree_key)
     dims.sort(key=_tree_key)
-    main_name_by_id = {
-        row.get("_id"): row.get("concept") for row in main if row.get("_id")
-    }
     main_by_path = {str(row["path"]): row for row in main if row.get("path")}
-
-    def _ancestor_main_concept(path: Any) -> Optional[str]:
-        cur = parent_path_of(path)
-        while cur:
-            anc = main_by_path.get(cur)
-            if (
-                anc
-                and anc.get("concept")
-                and not str(anc["concept"]).startswith("custom:")
-            ):
-                return str(anc["concept"])
-            cur = parent_path_of(cur)
-        return None
+    all_by_path = {str(row["path"]): row for row in (*main, *dims) if row.get("path")}
 
     for row in main:
         p_path = parent_path_of(row.get("path"))
@@ -846,12 +832,11 @@ def _stored_rows_for(
             row["parent_concept"] = parent_row["concept"]
 
     for dim in dims:
-        # Derive in-memory parent_concept from concept_id -> main row,
-        # concept_name, or ancestor path (stored docs do not persist parent_concept).
+        # Derive in-memory parent_concept purely from ancestor path (fallback to
+        # concept_name when unplaced).
+        owner = owner_row_of(dim, all_by_path)
         dim["parent_concept"] = (
-            main_name_by_id.get(dim.get("concept_id"))
-            or dim.get("concept_name")
-            or _ancestor_main_concept(dim.get("path"))
+            (owner or {}).get("concept") or dim.get("concept_name") or None
         )
     stored = main + dims
     target_db = getattr(getattr(norm_service, "db_connection", None), "target_db", None)

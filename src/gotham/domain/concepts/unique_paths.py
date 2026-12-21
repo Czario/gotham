@@ -67,12 +67,6 @@ def _owner(row: Mapping[str, Any], parents: list[_Node]) -> _Node:
     """Which of the rows on one path ``row`` belongs to."""
     if len(parents) == 1:
         return parents[0]
-    # a dimensional breakdown links to the row above its grouping header via concept_id
-    link = row.get("concept_id")
-    if link is not None:
-        linked = [p for p in parents if link in [r.get("_id") for r in p.line_up()]]
-        if len(linked) == 1:
-            return linked[0]
     # nothing says whose child it is: the screen shows it under the first one
     return min(parents, key=_Node.on_screen)
 

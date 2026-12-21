@@ -189,7 +189,12 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
                 clone_without_id.pop(field, None)
                 expected.pop(field, None)
             self.assertEqual(clone_without_id, expected)
-            for retired in ("parent_path", "parent_concept", "parent_concept_id"):
+            for retired in (
+                "parent_path",
+                "parent_concept",
+                "parent_concept_id",
+                "concept_id",
+            ):
                 self.assertNotIn(retired, clone)
 
     def test_internal_references_point_at_the_quarterly_copies(self):
@@ -205,17 +210,25 @@ class TestQuarterlyConceptBootstrap(unittest.TestCase):
             cik,
         )
 
-        annual_parent_id = annual_docs[0]["_id"]
         by_concept = {doc["concept"]: doc for doc in quarterly.docs}
-        quarterly_parent_id = by_concept["us-gaap:Revenues"]["_id"]
 
         child = by_concept["us-gaap:CostOfRevenue"]
-        for retired in ("parent_path", "parent_concept", "parent_concept_id"):
+        for retired in (
+            "parent_path",
+            "parent_concept",
+            "parent_concept_id",
+            "concept_id",
+        ):
             self.assertNotIn(retired, child)
 
         dimensional = by_concept["asml:NXEMember"]
-        self.assertEqual(dimensional["concept_id"], quarterly_parent_id)
-        self.assertNotEqual(dimensional["concept_id"], annual_parent_id)
+        for retired in (
+            "parent_path",
+            "parent_concept",
+            "parent_concept_id",
+            "concept_id",
+        ):
+            self.assertNotIn(retired, dimensional)
 
     def test_any_existing_quarterly_concept_prevents_company_bootstrap(self):
         cik = "000123"

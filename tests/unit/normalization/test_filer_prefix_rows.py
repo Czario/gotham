@@ -88,13 +88,22 @@ def test_the_company_stage_joins_two_axis_rows_of_both_prefixes():
 
 def _find(rows, header=None, reserved=()):
     col = mongomock.MongoClient()["t"]["c"]
+    col.insert_one(
+        {
+            "_id": PARENT,
+            "cik": CIK,
+            "statement_type": "income",
+            "dimension_concept": False,
+            "path": "001",
+            "concept": "us-gaap:Revenues",
+        }
+    )
     for row in rows:
         col.insert_one(
             {
                 "cik": CIK,
                 "statement_type": "income",
                 "dimension_concept": True,
-                "concept_id": PARENT,
                 "path": "001.001",
                 "concept": "old:StoresMember",
                 "dimension_signature": _sig("old"),

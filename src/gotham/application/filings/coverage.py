@@ -8,6 +8,7 @@ from gotham.application.normalization.row_naming import (
     line_concepts_map,
     row_extra_concepts,
 )
+from gotham.domain.concepts.row_identity import owner_row_of
 from gotham.domain.statements.coverage import (
     Gap,
     Stored,
@@ -27,22 +28,32 @@ def stored_breakdowns(db: Any, cik: str, accession: str) -> list[Stored]:
         )
         if not ids:
             continue
-        parents: dict[Any, str] = {}
+        by_stmt_path: dict[str, dict[str, dict]] = {}
+        for doc in db[f"normalized_concepts_{kind}"].find(
+            {"cik": cik},
+            {"concept": 1, "path": 1, "statement_type": 1, "dimension_concept": 1},
+        ):
+            p = str(doc.get("path") or "").strip()
+            if p:
+                by_stmt_path.setdefault(
+                    str(doc.get("statement_type") or ""), {}
+                ).setdefault(p, doc)
         for row in db[f"normalized_concepts_{kind}"].find(
             {"_id": {"$in": ids}, "dimension_concept": True},
             {
                 "concept": 1,
                 "line_id": 1,
                 "statement_type": 1,
-                "concept_id": 1,
+                "path": 1,
+                "concept_name": 1,
+                "dimension_concept": 1,
             },
         ):
-            parent_id = row.get("concept_id")
-            if parent_id not in parents:
-                p = db[f"normalized_concepts_{kind}"].find_one(
-                    {"_id": parent_id}, {"concept": 1}
-                )
-                parents[parent_id] = str((p or {}).get("concept") or "")
+            stmt = str(row.get("statement_type") or "")
+            owner = owner_row_of(row, by_stmt_path.get(stmt, {}))
+            parent_concept = str(
+                (owner or {}).get("concept") or row.get("concept_name") or ""
+            )
             values = []
             for v in db[f"concept_values_{kind}"].find({"concept_id": row["_id"]}):
                 rp = v.get("reporting_period") or {}
@@ -57,8 +68,8 @@ def stored_breakdowns(db: Any, cik: str, accession: str) -> list[Stored]:
             )
             out.append(
                 Stored(
-                    str(row.get("statement_type") or ""),
-                    parents[parent_id].rsplit(":", 1)[-1],
+                    stmt,
+                    parent_concept.rsplit(":", 1)[-1],
                     names,
                     tuple(values),
                 )

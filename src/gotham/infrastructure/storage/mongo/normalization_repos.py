@@ -465,6 +465,18 @@ class ConceptRepository:
             return []
         return [{"line_id": {"$in": lids}}]
 
+    def _parent_path_regex(
+        self, parent_concept_id: Optional[ObjectId]
+    ) -> Optional[Dict[str, Any]]:
+        """Build a MongoDB ``path`` prefix filter for descendants of ``parent_concept_id``."""
+        if not parent_concept_id:
+            return None
+        parent_doc = self.find_by_id(parent_concept_id)
+        parent_path = str((parent_doc or {}).get("path") or "").strip()
+        if not parent_path or is_polluted_path(parent_path):
+            return None
+        return {"$regex": f"^{_re.escape(parent_path)}\\."}
+
     def find_dimensional_existing(
         self,
         company_cik: str,
@@ -483,7 +495,7 @@ class ConceptRepository:
         ``reserved_signatures`` are slices the same filing reports on their own: the
         alias and label fallbacks (renamed members) never return their rows (D-199).
 
-        Identity is ``(cik, statement_type, parent concept, member, dimensional
+        Identity is ``(cik, statement_type, parent path prefix, member, dimensional
         slice, parent_header)``.  ``context_id`` is deliberately NOT used: it is
         filing-specific, so including it created a new row for the same member
         on every filing (duplicate rows that then shared a path).
@@ -494,6 +506,7 @@ class ConceptRepository:
         refines its XBRL taxonomy tag for the same line item.
         """
 
+        parent_path_filter = self._parent_path_regex(parent_concept_id)
         dim_lids = self._dim_line_ids(company_cik, statement_type, concept)
         dim_or: list[Dict[str, Any]] = [
             {"concept": concept},
@@ -502,14 +515,14 @@ class ConceptRepository:
         if dim_lids:
             dim_or.append({"line_id": {"$in": dim_lids}})
 
-        query = {
+        query: Dict[str, Any] = {
             "cik": company_cik,
             "statement_type": statement_type,
             "$or": dim_or,
             "dimension_concept": True,
         }
-        if parent_concept_id:
-            query["concept_id"] = parent_concept_id
+        if parent_path_filter is not None:
+            query["path"] = parent_path_filter
         if dimension_signature is not None:
             query["dimension_signature"] = dimension_signature
         # Scope by parent_header: None means bare (no grouping header). Mongo's
@@ -527,15 +540,15 @@ class ConceptRepository:
         # incoming slice is a single-axis signature (never map a multi-axis sub-slice
         # onto a legacy 1-axis total row).
         if dimension_signature is not None and "|" not in dimension_signature:
-            lq = {
+            lq: Dict[str, Any] = {
                 "cik": company_cik,
                 "statement_type": statement_type,
                 "$or": dim_or,
                 "dimension_concept": True,
                 "dimension_signature": {"$exists": False},
             }
-            if parent_concept_id:
-                lq["concept_id"] = parent_concept_id
+            if parent_path_filter is not None:
+                lq["path"] = parent_path_filter
             if parent_header:
                 lq["parent_header"] = parent_header
             else:
@@ -562,10 +575,8 @@ class ConceptRepository:
                 "dimension_concept": True,
                 "dimension_signature": dimension_signature,
                 "parent_header": other_header,
-                "path": {"$not": _POLLUTED_PATH_RX},
+                "path": parent_path_filter or {"$not": _POLLUTED_PATH_RX},
             }
-            if parent_concept_id:
-                header_query["concept_id"] = parent_concept_id
             try:
                 same_slice = list(self.collection.find(header_query))
             except (AttributeError, TypeError):  # a store that cannot list rows
@@ -576,14 +587,13 @@ class ConceptRepository:
         # D-217: the same slice written when the filer used another prefix of its own
         # (``old:StoresMember``, after a change of name ``new:StoresMember``), on any
         # number of axes. Scoped like the exact lookup, then like D-214.
-        if dimension_signature and parent_concept_id:
+        if dimension_signature and parent_path_filter is not None:
             own_key = slice_key(dimension_signature)
             prefix_query: Dict[str, Any] = {
                 "cik": company_cik,
                 "statement_type": statement_type,
                 "dimension_concept": True,
-                "concept_id": parent_concept_id,
-                "path": {"$not": _POLLUTED_PATH_RX},
+                "path": parent_path_filter,
             }
             try:
                 renamed = [
@@ -625,10 +635,8 @@ class ConceptRepository:
                     *self._line_or(company_cik, statement_type, concept),
                 ],
                 "dimension_concept": True,
-                "path": {"$not": _POLLUTED_PATH_RX},
+                "path": parent_path_filter or {"$not": _POLLUTED_PATH_RX},
             }
-            if parent_concept_id:
-                member_query["concept_id"] = parent_concept_id
             if parent_header:
                 member_query["parent_header"] = parent_header
             else:
@@ -658,8 +666,8 @@ class ConceptRepository:
         }
         alias_or = self._line_or(company_cik, statement_type, concept)
         alias_query["$or"] = alias_or or [{"line_id": {"$in": []}}]
-        if parent_concept_id:
-            alias_query["concept_id"] = parent_concept_id
+        if parent_path_filter is not None:
+            alias_query["path"] = parent_path_filter
         if parent_header:
             alias_query["parent_header"] = parent_header
         else:
@@ -684,10 +692,8 @@ class ConceptRepository:
                     "cik": company_cik,
                     "statement_type": statement_type,
                     "dimension_concept": True,
-                    "path": {"$not": _POLLUTED_PATH_RX},
+                    "path": parent_path_filter or {"$not": _POLLUTED_PATH_RX},
                 }
-                if parent_concept_id:
-                    label_query["concept_id"] = parent_concept_id
                 if parent_header:
                     label_query["parent_header"] = parent_header
                 else:
@@ -763,12 +769,22 @@ class ConceptRepository:
         return self.collection.find_one({"_id": concept_id})
 
     def find_by_concept_id(self, concept_id: ObjectId) -> Iterator[Dict[str, Any]]:
-        """Find all dimensional concepts for a given concept_id."""
-        cursor = self.collection.find(
-            {"concept_id": concept_id, "dimension_concept": True}
-        )
-        for doc in cursor:
-            yield doc
+        """Find all dimensional concepts under a parent concept's path."""
+        parent_doc = self.find_by_id(concept_id)
+        parent_path = str((parent_doc or {}).get("path") or "").strip()
+        if not parent_path or is_polluted_path(parent_path):
+            return
+        query: Dict[str, Any] = {
+            "dimension_concept": True,
+            "path": {"$regex": f"^{_re.escape(parent_path)}\\."},
+        }
+        if parent_doc and parent_doc.get("cik"):
+            query["cik"] = parent_doc["cik"]
+        if parent_doc and parent_doc.get("statement_type"):
+            query["statement_type"] = parent_doc["statement_type"]
+        for doc in self.collection.find(query):
+            if not is_polluted_path(doc.get("path")):
+                yield doc
 
     def insert(self, concept_doc: ConceptDocument) -> ObjectId:
         """Insert new concept document with duplicate prevention."""
@@ -830,7 +846,12 @@ class ConceptRepository:
         Every row is inserted with a usable (path, order_key) of its own; one the
         agent did not give, or gave twice, gets a default slot."""
         doc = concept_doc.to_dict()
-        for _retired in ("parent_path", "parent_concept", "parent_concept_id"):
+        for _retired in (
+            "parent_path",
+            "parent_concept",
+            "parent_concept_id",
+            "concept_id",
+        ):
             doc.pop(_retired, None)
         taken = None
         if has_placement(concept_doc.path, concept_doc.order_key):
@@ -855,7 +876,8 @@ class ConceptRepository:
                 ),
                 parent_concept=concept_doc.parent_concept,
                 parent_path=concept_doc.parent_path,
-                parent_concept_id=concept_doc.parent_concept_id,
+                parent_concept_id=concept_doc.parent_concept_id
+                or (concept_doc.concept_id if concept_doc.dimension_concept else None),
             )
             concept_doc.path, concept_doc.order_key = doc["path"], doc["order_key"]
             logger.warning(

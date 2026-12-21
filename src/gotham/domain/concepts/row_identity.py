@@ -296,3 +296,38 @@ def parent_path_of(path: Any) -> Optional[str]:
     if "." not in text:
         return None
     return text.rsplit(".", 1)[0]
+
+
+def ancestor_paths(path: Any) -> list[str]:
+    """Ancestor materialized paths of ``path``, nearest first.
+
+    For ``"001.002.003"``, returns ``["001.002", "001"]``.
+    """
+    ancestors: list[str] = []
+    cur = parent_path_of(path)
+    while cur:
+        ancestors.append(cur)
+        cur = parent_path_of(cur)
+    return ancestors
+
+
+def owner_row_of(
+    row: Mapping[str, Any],
+    by_path: Mapping[str, Mapping[str, Any]],
+) -> Optional[Mapping[str, Any]]:
+    """Return the owning statement line row of ``row`` derived purely from ``path``.
+
+    Walks :func:`ancestor_paths` nearest-first and returns the nearest ancestor
+    that is neither a dimensional row nor a ``custom:`` grouping header, falling
+    back to the nearest non-dimensional ancestor if none matches.
+    """
+    fallback: Optional[Mapping[str, Any]] = None
+    for anc_path in ancestor_paths(row.get("path")):
+        anc = by_path.get(anc_path)
+        if anc is None or anc.get("dimension_concept"):
+            continue
+        if fallback is None:
+            fallback = anc
+        if not str(anc.get("concept") or "").startswith("custom:"):
+            return anc
+    return fallback

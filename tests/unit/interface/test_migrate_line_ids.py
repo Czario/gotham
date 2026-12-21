@@ -70,9 +70,9 @@ def db():
                 parent_concept=None,
                 parent_concept_id=None,
             ),
-            _row(COSTS, "us-gaap:CostOfRevenue", "001", "b", hide=True),
+            _row(COSTS, "us-gaap:CostOfRevenue", "002", "a", hide=True),
             _row(EU, "x:EuMember", "001.001", "a", concept_id=SALES, **member),
-            _row(US, "x:EuMember", "001.001", "b", concept_id=COSTS, **member),
+            _row(US, "x:EuMember", "002.001", "b", concept_id=COSTS, **member),
         ]
     )
     db["concept_values_quarterly"].insert_many(
@@ -132,8 +132,10 @@ def test_rows_get_lines_that_remember_what_an_admin_did(db):
     assert costs["hidden"]["quarterly"] is True
     assert sales["first_period"]["quarterly"] == "2021-03-31"
     assert "merged_line_ids" not in rows[SALES]
-    for retired in ("parent_path", "parent_concept", "parent_concept_id"):
+    for retired in ("parent_path", "parent_concept", "parent_concept_id", "concept_id"):
         assert retired not in rows[SALES]
+        assert retired not in rows[EU]
+        assert retired not in rows[US]
     merged_lines = [
         line
         for line in lines.values()
@@ -184,7 +186,7 @@ def test_a_chart_points_at_the_rows_it_showed(db):
     selected = [
         {"concept": "x:OldSales", "path": "001", "orderKey": "a"},
         {"concept": "YoY Growth-us-gaap:Revenues", "path": "001", "orderKey": "a"},
-        {"concept": "x:EuMember", "path": "001.001", "orderKey": "b"},
+        {"concept": "x:EuMember", "path": "002.001", "orderKey": "b"},
         {"concept": "x:Gone", "path": "009", "orderKey": "z"},
     ]
     chart = _chart(db, selectedConcepts=selected, selectedRowIds=["1"])

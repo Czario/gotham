@@ -41,15 +41,15 @@ def test_rows_sharing_a_path_follow_their_order_key_and_push_the_next_ones():
 def test_a_child_goes_with_the_parent_that_owns_it():
     rows = [
         _row("assets", "001", "a"),
-        _row("debt", "001", "b"),
-        _row("by_id", "001.001", concept_id="debt", dimension_concept=True),
+        _row("debt", "002", "a"),
+        _row("by_path", "002.001", dimension_concept=True),
         _row("unlinked", "001.001"),
-        _row("below", "001.001.001", concept_id="by_id"),
+        _row("below", "002.001.001"),
     ]
     assert _paths(rows) == {
         "assets": "001",
         "debt": "002",
-        "by_id": "002.001",
+        "by_path": "002.001",
         "unlinked": "001.001",
         "below": "002.001.001",
     }
@@ -58,10 +58,10 @@ def test_a_child_goes_with_the_parent_that_owns_it():
 def test_a_breakdown_that_names_the_row_above_its_header_goes_there():
     rows = [
         _row("sales", "001", "a"),
-        _row("costs", "001", "b"),
-        _row("sales_header", "001.001", concept_id="sales"),
-        _row("costs_header", "001.001", concept_id="costs"),
-        _row("member", "001.001.001", concept_id="costs", dimension_concept=True),
+        _row("costs", "002", "a"),
+        _row("sales_header", "001.001"),
+        _row("costs_header", "002.001"),
+        _row("member", "002.001.001", dimension_concept=True),
     ]
     assert _paths(rows)["member"] == "002.001.001"
 

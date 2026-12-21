@@ -141,6 +141,7 @@ def test_the_llm_sees_only_single_axis_rows_this_filing_does_not_report():
             "_id": PARENT,
             "concept": "us-gaap:Revenues",
             "label": "Revenue",
+            "path": "001",
             "dimension_concept": False,
         },
     )
