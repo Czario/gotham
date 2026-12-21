@@ -150,13 +150,22 @@ def record_row_concepts(
         ):
             cadence = "annual" if col_name.endswith("_annual") else "quarterly"
             try:
-                from gotham.application.normalization.filing_lines import (
-                    keep_company_lines,
-                )
                 from gotham.application.normalization.runtime import runtime
+                from gotham.domain.concepts.company_line import plan_lines
 
-                keep_company_lines(
-                    runtime().company_lines(db), str(cik), str(stmt), cadence
+                repo = runtime().company_lines(db)
+                plan = plan_lines(
+                    repo.rows(str(cik), str(stmt), cadence),
+                    repo.lines(str(cik), str(stmt)),
+                    cadence,
+                )
+                refused = {
+                    fields["line_id"]
+                    for row_id, fields in plan.rows.items()
+                    if not repo.stamp_row(cadence, row_id, fields)
+                }
+                repo.save_lines(
+                    [ln for i, ln in plan.lines.items() if i not in refused]
                 )
             except Exception:
                 pass
