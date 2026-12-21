@@ -789,7 +789,12 @@ def test_q4_calculator_propagates_revised_and_preserves_as_reported():
         "normalized_concepts_annual": MagicMock(
             find=MagicMock(
                 return_value=[
-                    {"_id": a_cid, "concept": "us-gaap:Revenues", "abstract": False}
+                    {
+                        "_id": a_cid,
+                        "concept": "us-gaap:Revenues",
+                        "abstract": False,
+                        "line_id": "ln_rev",
+                    }
                 ]
             )
         ),
@@ -829,6 +834,7 @@ def test_q4_calculator_propagates_revised_and_preserves_as_reported():
                         "_id": q_cid,
                         "concept": "us-gaap:Revenues",
                         "dimension_concept": False,
+                        "line_id": "ln_rev",
                     }
                 ]
             )
@@ -916,6 +922,7 @@ def test_q4_balancesheet_preserves_filing_dates_and_revisions():
                         "_id": a_cid,
                         "concept": "us-gaap:PrepaidExpenseAndOtherAssetsCurrent",
                         "abstract": False,
+                        "line_id": "ln_prepaid",
                     }
                 ]
             )
@@ -974,6 +981,7 @@ def test_q4_balancesheet_preserves_filing_dates_and_revisions():
                         "_id": q_cid,
                         "concept": "us-gaap:PrepaidExpenseAndOtherAssetsCurrent",
                         "dimension_concept": False,
+                        "line_id": "ln_prepaid",
                     }
                 ]
             )

@@ -67,18 +67,21 @@ def test_auto_calculate_q4_needs_no_verified_cell():
                 "cik": cik,
                 "statement_type": "income",
                 "concept": "us-gaap:Revenues",
+                "line_id": "ln_rev",
             },
             {
                 "_id": sh_a_id,
                 "cik": cik,
                 "statement_type": "income",
                 "concept": "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",
+                "line_id": "ln_sh",
             },
             {
                 "_id": assets_a_id,
                 "cik": cik,
                 "statement_type": "balancesheet",
                 "concept": "us-gaap:Assets",
+                "line_id": "ln_assets",
             },
         ]
     )
@@ -89,18 +92,21 @@ def test_auto_calculate_q4_needs_no_verified_cell():
                 "cik": cik,
                 "statement_type": "income",
                 "concept": "us-gaap:Revenues",
+                "line_id": "ln_rev",
             },
             {
                 "_id": sh_q_id,
                 "cik": cik,
                 "statement_type": "income",
                 "concept": "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",
+                "line_id": "ln_sh",
             },
             {
                 "_id": assets_q_id,
                 "cik": cik,
                 "statement_type": "balancesheet",
                 "concept": "us-gaap:Assets",
+                "line_id": "ln_assets",
             },
         ]
     )

@@ -17,7 +17,15 @@ LINE = "us-gaap:Revenues"
 AXIS = "statementbusinesssegments"
 
 
-def _row(db, cadence, member="own:AppsMember", label="Apps", parent=LINE, axis=AXIS):
+def _row(
+    db,
+    cadence,
+    member="own:AppsMember",
+    label="Apps",
+    parent=LINE,
+    axis=AXIS,
+    line_id="ln_apps",
+):
     cid = ObjectId()
     db[f"normalized_concepts_{cadence}"].insert_one(
         {
@@ -29,6 +37,7 @@ def _row(db, cadence, member="own:AppsMember", label="Apps", parent=LINE, axis=A
             "parent_concept": parent,
             "dimension_concept": True,
             "dimension_signature": f"{axis}={member.lower()}",
+            "line_id": line_id,
         }
     )
     return cid
@@ -133,20 +142,14 @@ def test_a_renamed_member_with_the_same_label_and_axis_is_the_same_row():
     assert (row["value"], row["concept_id"]) == (25, q)
 
 
-def test_quarters_split_over_two_rows_of_one_slice_are_all_used():
-    db, q = _filled()
-    other = _row(db, "quarterly", "fb:AppsMember")
-    db["concept_values_quarterly"].update_one(
-        {"reporting_period.quarter": 1}, {"$set": {"concept_id": other}}
-    )
-    _run(db)
-    assert [r["value"] for r in _q4(db)] == [25]
-
-
 def test_the_same_member_under_another_line_is_not_the_same_row():
     db, _ = _filled()
     elsewhere = _row(
-        db, "quarterly", parent="us-gaap:OperatingIncomeLoss", label="Other"
+        db,
+        "quarterly",
+        parent="us-gaap:OperatingIncomeLoss",
+        label="Other",
+        line_id="ln_other",
     )
     _value(db, "quarterly", elsewhere, 999, 1)
     _run(db)

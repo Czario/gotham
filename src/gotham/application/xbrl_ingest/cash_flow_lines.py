@@ -133,7 +133,13 @@ def _store(
     }
     doc = concepts.find_one(key)
     if doc is None:
-        skipped = {"_id", "aliases", "canonical_concept", "parent_concept_id"}
+        skipped = {
+            "_id",
+            "aliases",
+            "canonical_concept",
+            "parent_concept_id",
+            "line_id",
+        }
         new = {k: v for k, v in anchor.items() if k not in skipped}
         new.update(key, label=label, path=path, abstract=False)
         rows = list(concepts.find({"cik": source["cik"], "statement_type": "cashflow"}))

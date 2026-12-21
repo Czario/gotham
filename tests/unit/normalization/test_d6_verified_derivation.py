@@ -88,7 +88,12 @@ def _q4_db(q_signed=(True, True, True), annual_signed=True):
     }
     cik = "0000745732"
     a_id, q_id = ObjectId(), ObjectId()
-    base = {"cik": cik, "statement_type": "income", "concept": "us-gaap:Revenues"}
+    base = {
+        "cik": cik,
+        "statement_type": "income",
+        "concept": "us-gaap:Revenues",
+        "line_id": "ln_rev",
+    }
     db["normalized_concepts_annual"].insert_one({"_id": a_id, **base})
     db["normalized_concepts_quarterly"].insert_one({"_id": q_id, **base})
     annual = {

@@ -167,6 +167,7 @@ def test_q4_keeps_the_annual_balance_and_zero_fills_a_missing_quarter():
                     "statement_type": "cashflow",
                     "concept": name,
                     "path": "004",
+                    "line_id": f"ln_{name}",
                 }
             )
     annual = {

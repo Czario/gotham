@@ -32,6 +32,8 @@ from gotham.domain.statements.concept_kind import (
             ConceptKind.WEIGHTED_SHARES,
         ),
         ("us-gaap:CommonStockSharesOutstanding", ConceptKind.SHARES_ON_DATE),
+        ("system:OperatingMargin", ConceptKind.RATE),
+        ("us-gaap:EffectiveIncomeTaxRateContinuingOperations", ConceptKind.RATE),
     ],
 )
 def test_classify(concept, kind):

@@ -10,6 +10,8 @@ Other lines need another rule:
   annual figure gives a Q4 count that is wrong whenever the count changes in the year.
 * ``EPS``: earnings per share. It is not additive (the share count changes and
   each figure is rounded to a cent), so Q4 = Q4 net income / Q4 weighted shares.
+* ``RATE``: margins, ratios, percentages, and tax rates. Not additive and not
+  derivable by subtracting quarters from the annual rate.
 
 Pure rules, no I/O.
 """
@@ -33,6 +35,16 @@ class ConceptKind(str, Enum):
     SHARES_ON_DATE = "shares_on_date"
     WEIGHTED_SHARES = "weighted_shares"
     EPS = "eps"
+    RATE = "rate"
+
+
+_RATE_SUBSTRINGS = (
+    "margin",
+    "percent",
+    "effectiveincometaxrate",
+    "taxrate",
+    "dividendyield",
+)
 
 
 _EPS_NAMES = {
@@ -51,6 +63,8 @@ def classify(concept: str) -> ConceptKind:
     low = _local(concept)
     if low in _EPS_NAMES:
         return ConceptKind.EPS
+    if low.endswith("ratio") or any(token in low for token in _RATE_SUBSTRINGS):
+        return ConceptKind.RATE
     # us-gaap names one of them "...NumberOfShareOutstanding...", without the "s"
     if "weightedaveragenumber" in low and "share" in low:
         return ConceptKind.WEIGHTED_SHARES

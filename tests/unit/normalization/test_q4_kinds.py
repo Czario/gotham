@@ -48,7 +48,12 @@ def _db(lines=LINES):
     }
     for local, (annual, *quarters) in lines.items():
         a_id, q_id = ObjectId(), ObjectId()
-        base = {"cik": CIK, "statement_type": "income", "concept": f"us-gaap:{local}"}
+        base = {
+            "cik": CIK,
+            "statement_type": "income",
+            "concept": f"us-gaap:{local}",
+            "line_id": f"ln_{local}",
+        }
         db["normalized_concepts_annual"].insert_one({"_id": a_id, **base})
         db["normalized_concepts_quarterly"].insert_one({"_id": q_id, **base})
         db["concept_values_annual"].insert_one(

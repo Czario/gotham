@@ -15,8 +15,6 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from gotham.application.xbrl_ingest.cash_flow_lines import add_cash_flow_lines
-from gotham.domain.concepts.labels import line_label_key
-from gotham.domain.concepts.row_identity import SEPARATOR, slice_key
 from gotham.domain.earnings.deaccumulate import q4_from_annual
 from gotham.domain.statements.concept_kind import (
     ConceptKind,
@@ -51,6 +49,72 @@ def _reason_of_inputs(*infos: Optional[dict[str, Any]]) -> dict[str, Any]:
         if isinstance(info, dict) and info.get("revision_type"):
             return {k: info[k] for k in _REASON_KEYS if k in info}
     return {}
+
+
+_EARNINGS_FORMS = ("8-K", "6-K", "8-K/A", "6-K/A")
+
+_LEGACY_CALC_Q4_NOTES = (
+    "Q4 calculated from annual 10-K minus Q1-Q3",
+    "Q4 = annual value (point-in-time concept)",
+)
+
+_CASH_BALANCE_TAGS = frozenset(
+    {
+        "cashandcashequivalentsatcarryingvalue",
+        "cashcashequivalentsrestrictedcashandrestrictedcashequivalents",
+        "cashcashequivalentsrestrictedcashandrestrictedcashequivalentsincludingdisposalgroupanddiscontinuedoperations",
+        "cash",
+        "cashandduefrombanks",
+        "restrictedcash",
+        "restrictedcashandcashequivalents",
+        "cashcashequivalentsrestrictedcashandrestrictedcashequivalentsatbeginningofperiod",
+        "cashcashequivalentsrestrictedcashandrestrictedcashequivalentsatendofperiod",
+    }
+)
+
+
+def _is_cash_balance_tag(concept: str) -> bool:
+    """Fallback balance check for cash-flow ending/beginning cash lines lacking instant metadata."""
+    low = _local_name(concept).lower()
+    if (
+        "periodincreasedecrease" in low
+        or "changein" in low
+        or "effectofexchangerate" in low
+    ):
+        return False
+    return low in _CASH_BALANCE_TAGS
+
+
+def _is_sign_flip_mismatch(annual: float, q1: float, q2: float, q3: float) -> bool:
+    """True when Q1-Q3 all carry the opposite sign of Annual (subtracting would inflate |Q4|)."""
+    if annual > 0 and q1 <= 0 and q2 <= 0 and q3 <= 0 and (q1 + q2 + q3) < 0:
+        return True
+    if annual < 0 and q1 >= 0 and q2 >= 0 and q3 >= 0 and (q1 + q2 + q3) > 0:
+        return True
+    return False
+
+
+def _resolve_q_cid(
+    a_concept: dict[str, Any],
+    *,
+    dim: bool,
+    q_by_line_id: dict[str, Any],
+    q_by_exact_concept: dict[str, list[dict[str, Any]]],
+    a_line_ids: set[str],
+) -> Any:
+    """Match an annual concept to its quarterly concept_id by line_id (with exact-concept fallback for unlinked non-dim rows)."""
+    lid = a_concept.get("line_id")
+    if lid and str(lid) in q_by_line_id:
+        return q_by_line_id[str(lid)]
+    if not dim and a_concept.get("concept"):
+        cands = [
+            d
+            for d in q_by_exact_concept.get(str(a_concept["concept"]), [])
+            if not d.get("line_id") or str(d["line_id"]) not in a_line_ids
+        ]
+        if len(cands) == 1:
+            return cands[0]["_id"]
+    return None
 
 
 def _local_name(concept: Any) -> str:
@@ -175,71 +239,6 @@ def eps_q4(ctx: Q4Context, concept: str) -> Optional[tuple[float, dict[str, Any]
     return (eps, record) if record is not None else None
 
 
-def _same_parent(a_doc: dict[str, Any], q_doc: dict[str, Any]) -> bool:
-    """Two rows with one label are one line only under the same parent line."""
-    pa = _local_name(a_doc.get("parent_concept"))
-    pq = _local_name(q_doc.get("parent_concept"))
-    return not (pa and pq and pa != pq)
-
-
-def _label_matches(
-    a_doc: dict[str, Any], q_by_label: dict[str, list[dict[str, Any]]]
-) -> list[dict[str, Any]]:
-    """Quarterly rows of the annual row's line, found by label (D-207)."""
-    key = line_label_key(a_doc.get("label"))
-    return [d for d in q_by_label.get(key, []) if _same_parent(a_doc, d)] if key else []
-
-
-def _dim_key(doc: dict[str, Any]) -> Optional[str]:
-    """Line item and slice of a breakdown row; the filer's prefix does not matter (D-217)."""
-    line, signature = (
-        _local_name(doc.get("parent_concept")),
-        doc.get("dimension_signature"),
-    )
-    return f"{line}|{slice_key(signature)}" if line and signature else None
-
-
-def _axes_of(doc: dict[str, Any]) -> tuple[str, ...]:
-    """The axes a breakdown row is split by."""
-    pairs = str(doc.get("dimension_signature") or "").split(SEPARATOR)
-    return tuple(sorted(p.partition("=")[0] for p in pairs if p))
-
-
-def _row_key(concept_doc: dict[str, Any], dim: bool) -> str:
-    """What names a row in the year and in the quarters: a tag, or line item and slice."""
-    if dim:
-        return _dim_key(concept_doc) or str(concept_doc.get("_id"))
-    return _local_name(concept_doc.get("concept"))
-
-
-def _build_quarterly_concept_lookup(
-    q_concepts: list[dict[str, Any]], dim: bool = False
-) -> dict[str, Any]:
-    """Map concept / canonical_concept / aliases -> quarterly concept _id.
-
-    For breakdown rows (``dim``) the key is the line item and slice instead.
-    """
-    lookup: dict[str, Any] = {}
-    for doc in q_concepts:
-        if bool(doc.get("dimension_concept")) != dim:
-            continue
-        cid = doc.get("_id")
-        if not cid:
-            continue
-        if dim:
-            key = _dim_key(doc)
-            if key and key not in lookup:
-                lookup[key] = cid
-            continue
-        for key in (doc.get("concept"), doc.get("canonical_concept")):
-            if key and key not in lookup:
-                lookup[str(key)] = cid
-        for alias in doc.get("aliases") or []:
-            if alias and alias not in lookup:
-                lookup[str(alias)] = cid
-    return lookup
-
-
 def auto_calculate_q4_for_fiscal_year(
     db: Any,
     cik: str,
@@ -256,9 +255,8 @@ def auto_calculate_q4_for_fiscal_year(
     Returns a dict ``{statement_type: count_written}`` for statements where Q4
     values were computed. ``on_existing="skip"`` leaves a stored Q4 as it is
     (``--cal-q4`` without ``--upsert``); ``counts`` collects inserted / updated /
-    skipped. An annual row is matched to its quarterly row by concept, canonical
-    concept and aliases, then by label under the same parent (D-207); quarters
-    stored under another row of the same label fill the quarters it lacks.
+    skipped. Annual rows are matched to their quarterly rows strictly by
+    ``line_id``.
     """
     tally = counts if counts is not None else {}
     if db is None or not cik or not isinstance(fiscal_year, int):
@@ -310,14 +308,26 @@ def auto_calculate_q4_for_fiscal_year(
                 }
             )
         )
-        q_lookup = _build_quarterly_concept_lookup(q_concepts, dim=dim)
-        if not q_lookup:
+        q_by_line_id: dict[str, Any] = {
+            str(doc["line_id"]): doc["_id"]
+            for doc in q_concepts
+            if bool(doc.get("dimension_concept")) == dim
+            and doc.get("line_id")
+            and doc.get("_id")
+        }
+        # Unlinked non-dimension rows (same exact concept in annual & quarterly,
+        # different line_ids): allow exact concept fallback only when unique and
+        # not already claimed by another annual row's line_id.
+        q_by_exact_concept: dict[str, list[dict[str, Any]]] = {}
+        if not dim:
+            for doc in q_concepts:
+                if not doc.get("dimension_concept") and doc.get("concept"):
+                    q_by_exact_concept.setdefault(str(doc["concept"]), []).append(doc)
+        a_line_ids = {
+            str(d["line_id"]) for d in a_concept_map.values() if d.get("line_id")
+        }
+        if not q_by_line_id and not q_by_exact_concept:
             continue
-        q_by_label: dict[str, list[dict[str, Any]]] = {}
-        for q_doc in q_concepts:
-            key = line_label_key(q_doc.get("label"))
-            if key and not q_doc.get("abstract"):
-                q_by_label.setdefault(key, []).append(q_doc)
 
         # For income & cashflow, preload Q1, Q2, Q3 values keyed by (concept_id, quarter)
         q_vals_by_cid: dict[Any, dict[int, float]] = {}
@@ -359,19 +369,22 @@ def auto_calculate_q4_for_fiscal_year(
         loaded_quarters = {q for by_q in q_vals_by_cid.values() for q in by_q}
 
         annual_by_local: dict[str, dict[str, Any]] = {}
+        q_cid_by_local: dict[str, Any] = {}
         for a_row in annual_vals:
             a_concept = a_concept_map.get(a_row.get("concept_id"))
             if a_concept and isinstance(a_row.get("value"), (int, float)):
-                annual_by_local.setdefault(_row_key(a_concept, dim), a_row)
-        q_cid_by_local = (
-            dict(q_lookup) if dim else {_local_name(k): v for k, v in q_lookup.items()}
-        )
-        q_by_slice: dict[str, list[dict[str, Any]]] = {}
-        if dim:
-            for q_doc in q_concepts:
-                key = _dim_key(q_doc)
-                if key:
-                    q_by_slice.setdefault(key, []).append(q_doc)
+                local = _local_name(a_concept.get("concept"))
+                if local and local not in annual_by_local:
+                    annual_by_local[local] = a_row
+                    matched_q = _resolve_q_cid(
+                        a_concept,
+                        dim=dim,
+                        q_by_line_id=q_by_line_id,
+                        q_by_exact_concept=q_by_exact_concept,
+                        a_line_ids=a_line_ids,
+                    )
+                    if matched_q is not None:
+                        q_cid_by_local[local] = matched_q
 
         ctx = Q4Context(
             annual_by_local, q_cid_by_local, q_vals_by_cid, q_evid_by_cid, fiscal_year
@@ -391,55 +404,23 @@ def auto_calculate_q4_for_fiscal_year(
             if not a_doc or a_doc.get("abstract"):
                 continue
 
-            # a breakdown row is told apart by its line item and slice; the kind of
-            # value (flow, share count) is the line item's
+            # a breakdown row's kind of value (flow, share count) is its line item's
             c_name = (
                 str(a_doc.get("parent_concept") or "")
                 if dim
                 else str(a_doc.get("concept") or "")
             )
-            canon_name = str(a_doc.get("canonical_concept") or "")
-            if dim:
-                key = _dim_key(a_doc)
-                q_cid = q_lookup.get(key) if key else None
-            else:
-                q_cid = q_lookup.get(c_name) or q_lookup.get(canon_name)
-                if not q_cid:
-                    for alias in a_doc.get("aliases") or []:
-                        q_cid = q_lookup.get(str(alias))
-                        if q_cid:
-                            break
-            same_label = _label_matches(a_doc, q_by_label)
-            if dim:
-                # the same slice kept on another row (a changed prefix), or the same
-                # label on the same axes (a renamed member)
-                same_label = [
-                    d
-                    for d in same_label
-                    if _axes_of(d) == _axes_of(a_doc) and d.get("dimension_concept")
-                ]
-                for d in q_by_slice.get(_dim_key(a_doc) or "", []):
-                    if d not in same_label:
-                        same_label.append(d)
-            if not q_cid and len(same_label) == 1:
-                q_cid = same_label[0]["_id"]
+            q_cid = _resolve_q_cid(
+                a_doc,
+                dim=dim,
+                q_by_line_id=q_by_line_id,
+                q_by_exact_concept=q_by_exact_concept,
+                a_line_ids=a_line_ids,
+            )
             if not q_cid:
                 continue
             if dim and classify(c_name) is ConceptKind.EPS:
                 continue  # a per-share figure is found from net income and shares
-            if stmt_type != "balancesheet":
-                # the line reported under another tag in some quarters
-                for other in same_label:
-                    if other["_id"] == q_cid:
-                        continue
-                    for q, val in (q_vals_by_cid.get(other["_id"]) or {}).items():
-                        if q not in (q_vals_by_cid.get(q_cid) or {}):
-                            q_vals_by_cid.setdefault(q_cid, {})[q] = val
-                            q_evid_by_cid.setdefault(q_cid, {})[q] = (
-                                q_evid_by_cid.get(other["_id"]) or {}
-                            ).get(q)
-                            orig = (q_orig_by_cid.get(other["_id"]) or {}).get(q, val)
-                            q_orig_by_cid.setdefault(q_cid, {})[q] = orig
 
             av_as_rep = av.get("as_reported")
             a_orig_val = (
@@ -454,12 +435,15 @@ def auto_calculate_q4_for_fiscal_year(
 
             eps_derived: Optional[dict[str, Any]] = None
             kind = ConceptKind.FLOW
+            balance = False
             if stmt_type == "balancesheet":
                 q4_val = float(a_val)
                 q4_orig_val = a_orig_val
             else:
                 q_map = q_vals_by_cid.get(q_cid) or {}
-                balance = stmt_type == "cashflow" and is_balance(evidence_of(av))
+                balance = stmt_type == "cashflow" and (
+                    is_balance(evidence_of(av)) or _is_cash_balance_tag(c_name)
+                )
                 if stmt_type == "cashflow" and not balance and loaded_quarters:
                     q_map = q_vals_by_cid.setdefault(q_cid, {})
                     # a quarter that is stored but lacks this line had none
@@ -467,6 +451,8 @@ def auto_calculate_q4_for_fiscal_year(
                         q_map[q] = 0.0
                         q_evid_by_cid.setdefault(q_cid, {})[q] = dict(NOT_REPORTED)
                 kind = classify(c_name)
+                if kind is ConceptKind.RATE:
+                    continue  # percentages/margins are not additive across quarters
                 # an EPS is found from Q4 net income and shares, so it needs no EPS quarters
                 if (
                     not balance
@@ -501,6 +487,10 @@ def auto_calculate_q4_for_fiscal_year(
                         or q4_val
                     )
                 else:
+                    if _is_sign_flip_mismatch(
+                        float(a_val), q_map[1], q_map[2], q_map[3]
+                    ):
+                        continue
                     q4_val = q4_from_annual(
                         float(a_val), q_map[1], q_map[2], q_map[3], ndigits=6
                     )
@@ -657,7 +647,7 @@ def auto_calculate_q4_for_fiscal_year(
             }
             if stmt_type == "balancesheet":
                 pass  # copied as it is: nothing is computed
-            elif is_balance(evidence_of(av)):
+            elif balance:
                 derived = derivation("annual_balance", [a_input])
             elif kind is ConceptKind.SHARES_ON_DATE:
                 derived = derivation("annual_share_count", [a_input])
@@ -792,7 +782,21 @@ def calculate_q4_for_company(
                         "statement_type": {"$in": stmts},
                         "reporting_period.fiscal_year": fy,
                         "reporting_period.quarter": 4,
-                        "earning_data": {"$ne": True},
+                        "$or": [
+                            {"earning_data": {"$ne": True}},
+                            {
+                                "earning_data": True,
+                                "form_type": {"$nin": list(_EARNINGS_FORMS)},
+                                "$or": [
+                                    {"source": "auto_q4_from_annual"},
+                                    {
+                                        "reporting_period.note": {
+                                            "$in": list(_LEGACY_CALC_Q4_NOTES)
+                                        }
+                                    },
+                                ],
+                            },
+                        ],
                     }
                 )
                 .deleted_count

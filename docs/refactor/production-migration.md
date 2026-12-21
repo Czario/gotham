@@ -25,10 +25,11 @@ Set `MONGO` to the production URI and `DB=normalize_data`. Every tool is a dry r
 | 5 | `python -m gotham.interface.scripts.normalization.migrate_line_ids --verify` | Must print `OK`. Exit code 1 on any problem. |
 | 6 | `python -m gotham.interface.scripts.normalization.give_metric_keys --report keys.json` then `--apply` (gotham) | The metric keys of the lines (D-244). Writes `company_lines.metrics` and `metric_reviews` (D-245). Keep `METRIC_LLM_SUGGEST` off. This script stays. |
 | 7 | `python -m gotham.interface.scripts.normalization.migrate_theme_metrics` then `--apply` (gotham) | Themes from metric names to metric keys (reads `gotham.domain.metrics.catalog.METRICS`). |
-| 8 | `ratio-engine --mongo-uri "$MONGO" worker --once --force` (ratio-engine) | `standardized_financials`, ratios and valuations of every company from the metric keys. Compare, compare charts and ratios read these. Needs 6: it refuses a company without metric keys. Read the count of failed companies; it must be 0. |
-| 9 | `ratio-engine --mongo-uri "$MONGO" worker --once` | The check of 8: nothing is left to do, so it reports 0 companies. |
+| 8 | Export all CIKs to `ciks.txt`, then run `main --file ciks.txt --cal-q4 --replace` (gotham) | Rebuilds Q4 values across all companies using Gotham's real Q4 engine (`mode=replace`), removing legacy full-year Q4 values and preserving genuine 8-K/6-K earnings rows. |
+| 9 | `ratio-engine --mongo-uri "$MONGO" worker --once --force` (ratio-engine) | `standardized_financials`, ratios and valuations of every company from the metric keys. Compare, compare charts and ratios read these. Needs 6 and 8: it refuses a company without metric keys. Read the count of failed companies; it must be 0. |
+| 10 | `ratio-engine --mongo-uri "$MONGO" worker --once` | The check of 9: nothing is left to do, so it reports 0 companies. |
 
-Do not let an old ratio engine run after 8. It takes the numbers back to the old tags within minutes, because it does not know the new `source_fingerprint`.
+Do not let an old ratio engine run after 9. It takes the numbers back to the old tags within minutes, because it does not know the new `source_fingerprint`.
 
 Gotham tools read `MONGODB_URI` and `DATABASE_NAME`.
 
