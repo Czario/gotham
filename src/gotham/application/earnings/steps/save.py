@@ -197,10 +197,13 @@ def _save_unlocked(state: EarningsAgentState) -> EarningsAgentState:
                 from gotham.application.normalization.metric_keys import (
                     give_metric_keys,
                 )
+                from gotham.application.normalization.runtime import (
+                    runtime as norm_runtime,
+                )
 
                 db = getattr(runtime().values, "db", None)
                 if db is not None:
-                    lines_repo = runtime().company_lines(db)
+                    lines_repo = norm_runtime().company_lines(db)
                     keep_lines_of_company(lines_repo, str(cik))
                     give_metric_keys(lines_repo, str(cik), allow_llm=False)
             except Exception as exc:  # noqa: BLE001 - best-effort; next load retries

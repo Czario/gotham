@@ -72,7 +72,7 @@ def _audit_cadence_hierarchy(
                 parent = (
                     (parent_row or {}).get("concept")
                     or r.get("concept_name")
-                    or (by_path.get(p_path) or {}).get("concept")
+                    or ((by_path.get(p_path) or {}).get("concept") if p_path else None)
                 )
             else:
                 parent = (by_path.get(p_path) or {}).get("concept") if p_path else None
