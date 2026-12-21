@@ -245,11 +245,16 @@ def apply_names(
     db = getattr(concepts, "database", None)
     src_lid = other.get("line_id")
     tgt_lid = stored.get("line_id")
+    if src_lid and not tgt_lid:
+        # Winner was created before keep_company_lines assigned it a line_id:
+        # inherit the loser's line_id so it is never orphaned.
+        concepts.update_one({"_id": row_id}, {"$set": {"line_id": str(src_lid)}})
+        tgt_lid = src_lid
+        stored = {**stored, "line_id": str(src_lid)}
     if db is not None and src_lid and tgt_lid and str(src_lid) != str(tgt_lid):
         try:
-            smap = load_survivor_map(
-                db, str(stored.get("cik") or other.get("cik") or "")
-            )
+            cik = str(stored.get("cik") or other.get("cik") or "")
+            smap = load_survivor_map(db, cik)
             surv_tgt = survivor(smap, str(tgt_lid))
             if str(src_lid) != surv_tgt:
                 src_line = db["company_lines"].find_one(
@@ -269,6 +274,23 @@ def apply_names(
                         }
                     },
                 )
+                # Keep the other cadence aligned when it holds src_lid without surv_tgt
+                # so keep_lines_of_company does not immediately wipe merged_into.
+                col_name = getattr(concepts, "name", "")
+                other_col = (
+                    "normalized_concepts_quarterly"
+                    if col_name == "normalized_concepts_annual"
+                    else "normalized_concepts_annual"
+                    if col_name == "normalized_concepts_quarterly"
+                    else None
+                )
+                if other_col and cik:
+                    ocol = db[other_col]
+                    if ocol.count_documents({"cik": cik, "line_id": surv_tgt}) == 0:
+                        ocol.update_many(
+                            {"cik": cik, "line_id": str(src_lid)},
+                            {"$set": {"line_id": surv_tgt}},
+                        )
         except Exception:
             pass
     record_row_concepts(concepts, stored, *extra_tags)

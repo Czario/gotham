@@ -153,7 +153,12 @@ class _Planner:
                 or kept in self.joined
                 or line.get("statement_type") != row.get("statement_type")
                 or bool(line.get("dimension")) != breakdown
-                or line.get("breakdown_of") != owner
+                or (
+                    self.kept_line(line["breakdown_of"])
+                    if line.get("breakdown_of")
+                    else None
+                )
+                != owner
                 or (line.get("header") or None) != (row.get("parent_header") or None)
             ):
                 continue

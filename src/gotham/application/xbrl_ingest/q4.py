@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from gotham.application.xbrl_ingest.cash_flow_lines import add_cash_flow_lines
+from gotham.domain.concepts.line_survivors import load_survivor_map, survivor
 from gotham.domain.earnings.deaccumulate import q4_from_annual
 from gotham.domain.statements.concept_kind import (
     ConceptKind,
@@ -101,16 +102,20 @@ def _resolve_q_cid(
     q_by_line_id: dict[str, Any],
     q_by_exact_concept: dict[str, list[dict[str, Any]]],
     a_line_ids: set[str],
+    smap: Optional[dict[str, str]] = None,
 ) -> Any:
     """Match an annual concept to its quarterly concept_id by line_id (with exact-concept fallback for unlinked non-dim rows)."""
     lid = a_concept.get("line_id")
-    if lid and str(lid) in q_by_line_id:
-        return q_by_line_id[str(lid)]
+    if lid:
+        resolved = survivor(smap or {}, str(lid))
+        if resolved in q_by_line_id:
+            return q_by_line_id[resolved]
     if not dim and a_concept.get("concept"):
         cands = [
             d
             for d in q_by_exact_concept.get(str(a_concept["concept"]), [])
-            if not d.get("line_id") or str(d["line_id"]) not in a_line_ids
+            if not d.get("line_id")
+            or survivor(smap or {}, str(d["line_id"])) not in a_line_ids
         ]
         if len(cands) == 1:
             return cands[0]["_id"]
@@ -308,8 +313,9 @@ def auto_calculate_q4_for_fiscal_year(
                 }
             )
         )
+        smap = load_survivor_map(db, cik)
         q_by_line_id: dict[str, Any] = {
-            str(doc["line_id"]): doc["_id"]
+            survivor(smap, str(doc["line_id"])): doc["_id"]
             for doc in q_concepts
             if bool(doc.get("dimension_concept")) == dim
             and doc.get("line_id")
@@ -324,7 +330,9 @@ def auto_calculate_q4_for_fiscal_year(
                 if not doc.get("dimension_concept") and doc.get("concept"):
                     q_by_exact_concept.setdefault(str(doc["concept"]), []).append(doc)
         a_line_ids = {
-            str(d["line_id"]) for d in a_concept_map.values() if d.get("line_id")
+            survivor(smap, str(d["line_id"]))
+            for d in a_concept_map.values()
+            if d.get("line_id")
         }
         if not q_by_line_id and not q_by_exact_concept:
             continue
@@ -382,6 +390,7 @@ def auto_calculate_q4_for_fiscal_year(
                         q_by_line_id=q_by_line_id,
                         q_by_exact_concept=q_by_exact_concept,
                         a_line_ids=a_line_ids,
+                        smap=smap,
                     )
                     if matched_q is not None:
                         q_cid_by_local[local] = matched_q
@@ -416,6 +425,7 @@ def auto_calculate_q4_for_fiscal_year(
                 q_by_line_id=q_by_line_id,
                 q_by_exact_concept=q_by_exact_concept,
                 a_line_ids=a_line_ids,
+                smap=smap,
             )
             if not q_cid:
                 continue

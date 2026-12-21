@@ -190,6 +190,25 @@ def _save_unlocked(state: EarningsAgentState) -> EarningsAgentState:
             logger.info(
                 "normalize_data: upserted %d concept value(s) for %s", n, ticker
             )
+            try:
+                from gotham.application.normalization.filing_lines import (
+                    keep_lines_of_company,
+                )
+                from gotham.application.normalization.metric_keys import (
+                    give_metric_keys,
+                )
+
+                db = getattr(runtime().values, "db", None)
+                if db is not None:
+                    lines_repo = runtime().company_lines(db)
+                    keep_lines_of_company(lines_repo, str(cik))
+                    give_metric_keys(lines_repo, str(cik), allow_llm=False)
+            except Exception as exc:  # noqa: BLE001 - best-effort; next load retries
+                logger.warning(
+                    "earnings save: line_id / metric_keys update skipped for %s: %s",
+                    cik,
+                    exc,
+                )
         except Exception as exc:
             report_call(f"  [save]  ✗ upsert failed: {exc}")
             return {

@@ -98,7 +98,12 @@ class AgentWiringMixin(ScraperMixinBase):
         inside the graph, so a failure is recorded rather than raised.
         """
         statements = self._quarterly_accumulator.pop(cik, [])
-        if not statements and not self.enable_reconciliation:
+        norm_svc = getattr(self, "_norm_service", None)
+        has_db = (
+            getattr(getattr(norm_svc, "db_connection", None), "target_db", None)
+            is not None
+        )
+        if not statements and not self.enable_reconciliation and not has_db:
             return None
         self._ensure_audit()
         try:

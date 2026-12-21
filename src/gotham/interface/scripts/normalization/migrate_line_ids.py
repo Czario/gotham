@@ -206,45 +206,51 @@ def _merged_target_id(
 def remember_merges(company: CompanyInMemory, db: Any, stats: Counter) -> None:
     seen = set()
     now = datetime.now(UTC)
-    col_name = (
-        "merge_log"
-        if "merge_log" in db.list_collection_names()
-        else "concept_merge_aliases"
-    )
-    for merge in db[col_name].find(
-        {"cik": company.cik, "sourceConcept": {"$exists": True}}
-    ):
-        source, kept_id = merge["sourceConcept"], merge.get("targetConceptId")
-        for cadence, rows in company.rows_by_id.items():
-            row = next((r for i, r in rows.items() if str(i) == str(kept_id)), None)
-            if row is None or (kept_id, source) in seen:
-                continue
-            seen.add((kept_id, source))
-            if row.get("concept") == source:
-                continue
-            kept = company.line_docs[row["line_id"]]
-            own = _line_of_merged(company, kept, source, cadence)
-            if own is None:
-                stats["merges_undone_by_a_later_load"] += 1
-                continue
-            existing_mi = company.line_docs[own].get("merged_into")
-            already_merged = (
-                isinstance(existing_mi, Mapping)
-                and existing_mi.get("line_id") == kept["line_id"]
-                and "annual" not in existing_mi
-                and "quarterly" not in existing_mi
-            )
-            if not already_merged:
-                company.set_line_field(
-                    own,
-                    "merged_into",
-                    {"line_id": kept["line_id"], "by": "admin", "at": now},
+    existing_cols = set(db.list_collection_names())
+    # Read from BOTH collections if both exist (so an empty merge_log never shadows
+    # real Production merges in concept_merge_aliases), and skip undone merges.
+    merge_cols = [
+        name for name in ("merge_log", "concept_merge_aliases") if name in existing_cols
+    ]
+    active_filter = {
+        "cik": company.cik,
+        "sourceConcept": {"$exists": True},
+        "undone_at": None,
+        "undone": {"$ne": True},
+    }
+    for col_name in merge_cols:
+        for merge in db[col_name].find(active_filter):
+            source, kept_id = merge["sourceConcept"], merge.get("targetConceptId")
+            for cadence, rows in company.rows_by_id.items():
+                row = next((r for i, r in rows.items() if str(i) == str(kept_id)), None)
+                if row is None or (kept_id, source) in seen:
+                    continue
+                seen.add((kept_id, source))
+                if row.get("concept") == source:
+                    continue
+                kept = company.line_docs[row["line_id"]]
+                own = _line_of_merged(company, kept, source, cadence)
+                if own is None:
+                    stats["merges_undone_by_a_later_load"] += 1
+                    continue
+                existing_mi = company.line_docs[own].get("merged_into")
+                already_merged = (
+                    isinstance(existing_mi, Mapping)
+                    and existing_mi.get("line_id") == kept["line_id"]
+                    and "annual" not in existing_mi
+                    and "quarterly" not in existing_mi
                 )
-                stats["merges_remembered"] += 1
-            company.add_line_concepts(
-                kept["line_id"],
-                [source, *(company.line_docs[own].get("concepts") or [])],
-            )
+                if not already_merged:
+                    company.set_line_field(
+                        own,
+                        "merged_into",
+                        {"line_id": kept["line_id"], "by": "admin", "at": now},
+                    )
+                    stats["merges_remembered"] += 1
+                company.add_line_concepts(
+                    kept["line_id"],
+                    [source, *(company.line_docs[own].get("concepts") or [])],
+                )
 
 
 def _line_of_merged(

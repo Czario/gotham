@@ -517,6 +517,16 @@ class ConceptMixin(ServiceMixinBase):
             else:
                 unplaced_children.append(str(child.get("concept")))
             concept_repo.collection.update_one({"_id": child["_id"]}, {"$set": fields})
+            if winner.get("line_id") and child.get("line_id"):
+                db_ref = getattr(concept_repo.collection, "database", None)
+                if db_ref is not None:
+                    try:
+                        db_ref["company_lines"].update_one(
+                            {"line_id": str(child["line_id"])},
+                            {"$set": {"breakdown_of": str(winner["line_id"])}},
+                        )
+                    except Exception:
+                        pass
             moved_children += 1
         receipt["dimensional_children_moved"] = moved_children
         if unplaced_children:
@@ -558,6 +568,7 @@ class ConceptMixin(ServiceMixinBase):
                 }
             )
             if fresh:
+                apply_names(concept_repo.collection, fresh["_id"], fresh, row, False)
                 concept_repo.collection.delete_one({"_id": row["_id"]})
                 stale_deleted += 1
             else:

@@ -10,34 +10,40 @@ build that is deployed afterwards. Every one-time tool is deleted after the prod
 
 ## Before
 1. **Stop writers.** Pause the Gotham workers and the ratio engine, and keep admins from editing rows or mappings. Do not deploy yet: the old code cannot read the new data, and the new code cannot read the old.
-2. **Back up the whole database** (`mongodump`, gzip). Row paths are changed and no collection keeps the old ones, so the dump is the only way back for rows. Restore it once on a scratch database and count the rows. The tools keep their own copy of what they change in charts, themes and mappings: `bi_charts_pre_sankey_ids`, `bi_charts_before_line_ids`, `bi_theme_before_metric_keys`, `concepts_standard_mapping_before_metric_key`.
+2. **Back up the whole database** (`mongodump`, gzip). Row paths are changed and no collection keeps the old ones, so the dump is the only way back for rows. Restore it once on a scratch database and count the rows. The tools keep their own copy of what they change in charts and themes: `bi_charts_pre_sankey_ids`, `bi_charts_before_line_ids`, `bi_theme_before_metric_keys`.
 3. **Unfreeze the frozen companies** (`freeze_states`, admin screen). A frozen company is skipped and listed, never written. Write down which they are.
 
 ## Run, in this order
-Set `MONGO` to the production URI and `DB=normalize_data`. Every tool is a dry run until `--apply`; read the dry run first.
+Export the connection variables once before running:
+```bash
+export MONGO="<production-mongodb-uri>"
+export DB="normalize_data"
+export MONGODB_URI="$MONGO"
+export DATABASE_NAME="$DB"
+export DB_NAME="$DB"
+```
+Every tool is a dry run until `--apply` (or `DRY_RUN=false` for `create-indexes.js`); read the dry run first.
 
 | # | Command (from) | What it does |
 |---|---|---|
-| 1 | `node scripts/sankey-repair/repair-missing-aliases.mjs --uri "$MONGO"` then `--apply` (backend) | Old concept names into row aliases. Skip when the dry run lists nothing to apply. |
-| 2 | `node scripts/sankey-repair/convert-sankey-charts.mjs --uri "$MONGO"` then `--apply` (backend) | Old Sankey charts to node bindings. "0 convertible" means it is already done. Needs `mongodb` from the backend's `node_modules`. |
-| 3 | `node scripts/create-indexes.js` (admin_backend) | `company_lines` and `metric_reviews` indexes. |
-| 4 | `python -m gotham.interface.scripts.normalization.migrate_line_ids --report out.json` then `--apply --report out.json` (gotham) | Assigns `line_id`s, converts legacy per-cadence `company_lines.merged_into` and row `merged_line_ids` into single-value `company_lines.merged_into` (`{"line_id", "by", "at"} | null`), copies all absorbed lines' `concepts` onto their surviving `company_lines.concepts`, enforces unique paths, converts charts to lines, and `$unset`s `aliases`, `name_history`, and `merged_line_ids` from all `normalized_concepts_*` rows. Never deletes `company_lines` docs. About 1.5 minutes. |
-| 5 | `python -m gotham.interface.scripts.normalization.migrate_line_ids --verify` | Must print `OK` (verifies every row has a valid `line_id`, `0` rows still carry `aliases` or `merged_line_ids`, `0` `company_lines` docs have legacy per-cadence `merged_into`, and no `merged_into` chain has a cycle or missing target). Exit code 1 on any problem. |
-| 6 | `python -m gotham.interface.scripts.normalization.give_metric_keys --report keys.json` then `--apply` (gotham) | The metric keys of the lines (D-244). Writes `company_lines.metrics` and `metric_reviews` (D-245). Keep `METRIC_LLM_SUGGEST` off. This script stays. |
-| 7 | `python -m gotham.interface.scripts.normalization.migrate_theme_metrics` then `--apply` (gotham) | Themes from metric names to metric keys (reads `gotham.domain.metrics.catalog.METRICS`). |
-| 8 | Export all CIKs to `ciks.txt`, then run `main --file ciks.txt --cal-q4 --replace` (gotham) | Rebuilds Q4 values across all companies using Gotham's real Q4 engine (`mode=replace`), removing legacy full-year Q4 values and preserving genuine 8-K/6-K earnings rows. |
-| 9 | `ratio-engine --mongo-uri "$MONGO" worker --once --force` (ratio-engine) | `standardized_financials`, ratios and valuations of every company from the metric keys. Compare, compare charts and ratios read these. Needs 6 and 8: it refuses a company without metric keys. Read the count of failed companies; it must be 0. |
-| 10 | `ratio-engine --mongo-uri "$MONGO" worker --once` | The check of 9: nothing is left to do, so it reports 0 companies. |
+| 1 | `node scripts/sankey-repair/repair-missing-aliases.mjs --uri "$MONGO" --db "$DB"` then `--apply` (backend) | Old concept names into row aliases. Skip when the dry run lists nothing to apply. |
+| 2 | `node scripts/sankey-repair/convert-sankey-charts.mjs --uri "$MONGO" --db "$DB"` then `--apply` (backend) | Old Sankey charts to node bindings. "0 convertible" means it is already done. Needs `mongodb` from the backend's `node_modules`. |
+| 3 | `python -m gotham.interface.scripts.normalization.migrate_line_ids --report out.json` then `--apply --report out.json` (gotham) | Assigns `line_id`s, converts legacy per-cadence `company_lines.merged_into` and row `merged_line_ids` into single-value `company_lines.merged_into` (`{"line_id", "by", "at"} | null`), copies all absorbed lines' `concepts` onto their surviving `company_lines.concepts`, breaks any opposite-cadence cycles, enforces unique paths, converts charts to lines, and `$unset`s `aliases`, `name_history`, and `merged_line_ids` from all `normalized_concepts_*` rows. Never deletes `company_lines` docs. About 1.5 minutes. |
+| 4 | `python -m gotham.interface.scripts.normalization.migrate_line_ids --verify` | Must print `OK` (verifies every row has a valid `line_id`, `0` rows still carry `aliases` or `merged_line_ids`, `0` `company_lines` docs have legacy per-cadence `merged_into`, and no `merged_into` chain has a cycle or missing target). Exit code 1 on any problem. |
+| 5 | `python -m gotham.interface.scripts.normalization.give_metric_keys --report keys.json` then `--apply` (gotham) | The metric keys of the lines (D-244). Writes `company_lines.metrics` and `metric_reviews` (D-245). Keep `METRIC_LLM_SUGGEST` off. This script stays. |
+| 6 | `python -m gotham.interface.scripts.normalization.migrate_theme_metrics` then `--apply` (gotham) | Themes from metric names to metric keys (reads `gotham.domain.metrics.catalog.METRICS` plus any legacy `concepts_standard_mapping` labels). |
+| 7 | Export all CIKs to `ciks.txt`, then run `main --file ciks.txt --cal-q4 --replace` (gotham) | Rebuilds Q4 values across all companies using Gotham's real Q4 engine (`mode=replace`), removing legacy full-year Q4 values and preserving genuine 8-K/6-K earnings rows. |
+| 8 | Rename `concept_merge_aliases` to `merge_log` in MongoDB, then run `DRY_RUN=false node scripts/create-indexes.js` (admin_backend) | Creates indexes on `company_lines`, `metric_reviews`, `merge_log`, and all other collections once every collection exists. |
+| 9 | `ratio-engine --mongo-uri "$MONGO" --mongo-db "$DB" worker --once --force` (ratio-engine) | `standardized_financials`, ratios and valuations of every company from the metric keys. Compare, compare charts and ratios read these. Needs 5 and 7: it refuses a company without metric keys. Read the count of failed companies; it must be 0. |
+| 10 | `ratio-engine --mongo-uri "$MONGO" --mongo-db "$DB" worker --once` | The check of 9: nothing is left to do, so it reports `0 fundamental ratio snapshots saved, 0 failed`. |
 
 Do not let an old ratio engine run after 9. It takes the numbers back to the old tags within minutes, because it does not know the new `source_fingerprint`.
-
-Gotham tools read `MONGODB_URI` and `DATABASE_NAME`.
 
 ## After
 1. Deploy gotham, calculations, ratio-engine, backend, admin_backend and both frontends together.
 2. Start the workers.
-3. Re-freeze the companies from "Before 3". A company that was still frozen during the run has none of this yet: unfreeze it, run 6, 8 and 10 for it (`--cik <cik>`; for 10 `pipeline --cik <cik> --skip-fetch --force`), freeze it again.
-4. Delete `migrate_line_ids.py`, `migrate_theme_metrics.py`, `scripts/sankey-repair`, rename `concept_merge_aliases` to `merge_log`, `$unset` any remaining `aliases`, `name_history`, and `merged_line_ids` on `normalized_concepts_annual` and `normalized_concepts_quarterly` (`updateMany({ $or: [{ aliases: { $exists: true } }, { name_history: { $exists: true } }, { merged_line_ids: { $exists: true } }] }, { $unset: { aliases: "", name_history: "", merged_line_ids: "" } })`), and drop the obsolete `concepts_standard_mapping`, `concepts_standard_mapping_before_metric_key`, `concept_aliases`, and `filings` collections from MongoDB.
+3. Re-freeze the companies from "Before 3". A company that was still frozen during the run has none of this yet: unfreeze it, run steps **3, 5, 7, and 9** for that CIK (`migrate_line_ids --apply --cik <cik>`, `give_metric_keys --apply --cik <cik>`, `main --companies <cik> --cal-q4 --replace`, and `ratio-engine --mongo-uri "$MONGO" --mongo-db "$DB" pipeline --cik <cik> --skip-fetch --force`), then freeze it again.
+4. Delete `migrate_line_ids.py`, `migrate_theme_metrics.py`, and `scripts/sankey-repair`; `$unset` any remaining `aliases`, `name_history`, and `merged_line_ids` on `normalized_concepts_annual` and `normalized_concepts_quarterly`; and drop the obsolete `concepts_standard_mapping`, `concept_aliases`, and `filings` collections from MongoDB.
 
 ## What to expect (numbers from the rehearsal; production will differ a little)
 - About 335,000 rows get a line id and 130,000 rows get a new path.

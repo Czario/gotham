@@ -15,6 +15,7 @@ from gotham.application.normalization.filing_lines import STATEMENT_TYPES
 from gotham.application.normalization.metric_suggestions import suggest_lines
 from gotham.application.normalization.runtime import MetricLinesRepo, runtime
 from gotham.domain.concepts.company_line import CADENCES
+from gotham.domain.concepts.line_survivors import build_survivor_map, survivor
 from gotham.domain.metrics.assign import Figure, MetricLine, MetricPlan, plan_metrics
 from gotham.domain.metrics.catalog import METRICS, metric
 from gotham.domain.metrics.questions import questions
@@ -62,6 +63,14 @@ def _figures(values: list[dict], cadence: str) -> dict[Any, dict]:
 
 
 def _lines(repo: MetricLinesRepo, cik: str) -> list[MetricLine]:
+    all_line_docs = [
+        line
+        for statement in STATEMENT_TYPES
+        for line in repo.lines(cik, statement)
+        if line.get("line_id")
+    ]
+    smap = build_survivor_map(all_line_docs)
+
     rows: dict[str, dict[str, tuple[str, str, str]]] = {}
     figures: dict[str, dict] = {}
     statements: dict[str, str] = {}
@@ -69,7 +78,7 @@ def _lines(repo: MetricLinesRepo, cik: str) -> list[MetricLine]:
         values = _figures(repo.figures(cik, cadence), cadence)
         for statement in STATEMENT_TYPES:
             for row in filter(_is_line, repo.rows(cik, statement, cadence)):
-                line_id = row["line_id"]
+                line_id = survivor(smap, str(row["line_id"]))
                 statements[line_id] = statement
                 rows.setdefault(line_id, {})[cadence] = (
                     str(row.get("concept") or ""),
@@ -77,13 +86,41 @@ def _lines(repo: MetricLinesRepo, cik: str) -> list[MetricLine]:
                     str(row.get("path") or ""),
                 )
                 figures.setdefault(line_id, {}).update(values.get(row["_id"], {}))
-    known = {
-        line["line_id"]: (line.get("metrics") or {}, line.get("not_metrics") or {})
-        for statement in STATEMENT_TYPES
-        for line in repo.lines(cik, statement)
-    }
+
+    known_metrics: dict[str, dict[str, dict[str, Any]]] = {}
+    known_not: dict[str, dict[str, list[str]]] = {}
+    extra_concepts: dict[str, list[str]] = {}
+    # Load survivors first so a survivor's own metrics/not_metrics always win on conflict
+    ordered_docs = sorted(
+        all_line_docs, key=lambda d: 1 if str(d["line_id"]) in smap else 0
+    )
+    for line in ordered_docs:
+        raw_id = str(line["line_id"])
+        target_id = survivor(smap, raw_id)
+        m_bucket = known_metrics.setdefault(target_id, {})
+        for k, v in (line.get("metrics") or {}).items():
+            m_bucket.setdefault(k, v)
+        n_bucket = known_not.setdefault(target_id, {})
+        for k, periods in (line.get("not_metrics") or {}).items():
+            existing = n_bucket.setdefault(k, [])
+            for p in periods or ():
+                if p not in existing:
+                    existing.append(p)
+        c_bucket = extra_concepts.setdefault(target_id, [])
+        for tag in line.get("concepts") or ():
+            if tag and tag not in c_bucket:
+                c_bucket.append(str(tag))
+
     return [
-        MetricLine(i, statements[i], rows[i], figures[i], *known.get(i, ({}, {})))
+        MetricLine(
+            i,
+            statements[i],
+            rows[i],
+            figures[i],
+            known_metrics.get(i, {}),
+            known_not.get(i, {}),
+            tuple(extra_concepts.get(i, ())),
+        )
         for i in statements
     ]
 
@@ -93,16 +130,23 @@ def plan_company_metrics(repo: MetricLinesRepo, cik: str) -> MetricPlan:
     return plan_metrics(_lines(repo, cik))
 
 
-def give_metric_keys(repo: MetricLinesRepo, cik: str) -> MetricPlan:
+def give_metric_keys(
+    repo: MetricLinesRepo, cik: str, *, allow_llm: bool = True
+) -> MetricPlan:
     lines = _lines(repo, cik)
     plan = plan_metrics(lines)
     repo.save_metrics(cik, plan.metrics)
-    repo.save_reviews(cik, _reviews(repo, cik, lines, plan))
+    repo.save_reviews(cik, _reviews(repo, cik, lines, plan, allow_llm=allow_llm))
     return plan
 
 
 def _reviews(
-    repo: MetricLinesRepo, cik: str, lines: list[MetricLine], plan: MetricPlan
+    repo: MetricLinesRepo,
+    cik: str,
+    lines: list[MetricLine],
+    plan: MetricPlan,
+    *,
+    allow_llm: bool = True,
 ) -> list[dict]:
     """The open cases, each with the suggestion it got before or gets now.
 
@@ -120,7 +164,7 @@ def _reviews(
         if q.candidates or q.metric not in not_reported
     ]
     pending = [q for q in found if q.latest and q.key not in asked]
-    llm = _suggestion_llm() if pending else None
+    llm = _suggestion_llm() if (allow_llm and pending) else None
     if llm is not None:
         answers = suggest_lines(llm, pending, lines, plan)
         asked.update({q.key: answers[q.metric] for q in pending if q.metric in answers})

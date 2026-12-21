@@ -131,15 +131,20 @@ def test_a_dry_run_writes_nothing_and_a_second_run_changes_nothing(db):
     assert db[THEME_BACKUP].find_one()["original"] == original
 
 
-def test_it_refuses_to_run_before_there_are_mappings(db):
+def test_it_works_even_without_legacy_concepts_standard_mapping(db):
     db["concepts_standard_mapping"].delete_many({})
+    db["bi_theme"].insert_one(
+        {"_id": 1, "nodes": {"Revenue": {"color": "r"}, "Operating Income": {}}}
+    )
 
-    with pytest.raises(SystemExit):
-        migrate(db)
+    stats, unknown = migrate(db, apply=True)
+    assert stats == {"themes": 1, "themes_changed": 1}
+    assert unknown == {}
+    theme = db["bi_theme"].find_one({"_id": 1})
+    assert theme["nodes"] == {"revenue": {"color": "r"}, "operating_income": {}}
 
 
-def test_it_refuses_to_run_before_the_mappings_have_keys(db):
+def test_it_ignores_legacy_mapping_docs_without_metric_key(db):
     db["concepts_standard_mapping"].insert_one({"standard_label": "Old style"})
-
-    with pytest.raises(SystemExit, match="merge-mapping-labels"):
-        migrate(db)
+    stats, _ = migrate(db)
+    assert stats["themes"] == 0

@@ -56,6 +56,7 @@ class MongoCompanyLinesRepo:
             {
                 "cik": cik,
                 "metrics": {"$exists": True},
+                "merged_into": None,
                 "line_id": {"$nin": list(metrics)},
             },
             {"$unset": {"metrics": ""}},

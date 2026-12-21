@@ -496,9 +496,11 @@ class PersistMixin(ServiceMixinBase):
                     )
 
         if not only_if_revised:
+            lines_repo = None
             try:
+                lines_repo = runtime().company_lines(self.db_connection.target_db)
                 keep_company_lines(
-                    runtime().company_lines(self.db_connection.target_db),
+                    lines_repo,
                     statement.company_cik,
                     statement.statement_type,
                     "annual" if _is_annual_form_type(filing.form_type) else "quarterly",
@@ -515,6 +517,19 @@ class PersistMixin(ServiceMixinBase):
                 self.last_write_failures.append(
                     {"concept": None, "stage": "line_id", "error": str(exc)}
                 )
+            if lines_repo is not None:
+                try:
+                    from gotham.application.normalization.metric_keys import (
+                        give_metric_keys,
+                    )
+
+                    give_metric_keys(lines_repo, statement.company_cik, allow_llm=False)
+                except Exception as exc:  # noqa: BLE001 — best-effort per filing; company stage retries
+                    logger.warning(
+                        "persist: metric keys not updated for %s: %s",
+                        statement.company_cik,
+                        exc,
+                    )
 
         self._active_verifier = None
         return True

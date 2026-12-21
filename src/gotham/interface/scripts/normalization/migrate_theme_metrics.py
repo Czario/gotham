@@ -37,11 +37,25 @@ THEME_BACKUP = "bi_theme_before_metric_keys"
 
 #: read from the stored rows that carry the name: their tags belong to this one metric
 OLD_NAMES = {
+    "Revenue": "revenue",
+    "Revenues": "revenue",
+    "Total Revenue": "revenue",
+    "Total Revenues": "revenue",
+    "Net Sales": "revenue",
+    "Total net sales": "revenue",
     "Cost of Revenue": "cost_of_revenue",
+    "Cost of Goods Sold": "cost_of_revenue",
+    "Cost of Sales": "cost_of_revenue",
     "Total cost of sales": "cost_of_revenue",
+    "Gross Profit": "gross_profit",
+    "Operating Income": "operating_income",
+    "Operating Income (Loss)": "operating_income",
+    "Interest Income": "interest_income",
+    "Interest Expense": "interest_expense",
     "Earnings per share": "eps_diluted",
     "Income Tax": "income_tax",
     "Income Tax Expense": "income_tax",
+    "Net Income": "net_income",
     "Net Income (Loss) Attributable to Parent": "net_income",
     "Net Income Loss": "net_income",
     "Total Operating Expenses": "operating_expenses",
@@ -53,13 +67,18 @@ OLD_NAMES = {
     "Income before income taxes": "pretax_income",
     "Income before provision for income taxes": "pretax_income",
     "Research and development": "rd_expense",
-    "Total net sales": "revenue",
+    "Research and Development": "rd_expense",
     "Marketing and sales": "selling_and_marketing_expense",
     "Selling And Marketing Expense": "selling_and_marketing_expense",
     "General And Administrative Expense": "sga_expense",
     "General and Administrative": "sga_expense",
     "General and Administrative Expense": "sga_expense",
     "Selling, general and administrative": "sga_expense",
+    "Total Assets": "total_assets",
+    "Total Liabilities": "total_liabilities",
+    "Total Stockholders Equity": "total_equity",
+    "Operating Cash Flow": "operating_cash_flow",
+    "Free Cash Flow": "free_cash_flow",
 }
 _PAIRS = {"links": ("source", "target"), "ribbons": ("from", "to")}
 
@@ -166,16 +185,39 @@ def migrate(db: Any, *, apply: bool = False) -> tuple[Counter, Counter]:
     """``(counts, names without a metric and in how many live themes)``."""
     from gotham.domain.metrics.catalog import METRICS
 
-    mappings = [
-        {
+    # Merge built-in catalog definitions with any legacy concepts_standard_mapping docs
+    # still present on Production (which carry historical ``other_labels``).
+    by_key: dict[str, dict[str, Any]] = {
+        m.key: {
             "metric_key": m.key,
             "standard_label": m.label,
+            "other_labels": [],
             "statement_type": m.statements[0],
             "concepts": list(m.tags),
         }
         for m in METRICS
-    ]
-    metrics = Metrics(mappings)
+    }
+    if "concepts_standard_mapping" in db.list_collection_names():
+        for doc in db["concepts_standard_mapping"].find():
+            key = doc.get("metric_key")
+            label = doc.get("standard_label")
+            if not key:
+                continue
+            entry = by_key.get(key)
+            if entry is None:
+                by_key[key] = {
+                    "metric_key": key,
+                    "standard_label": label or key,
+                    "other_labels": list(doc.get("other_labels") or []),
+                }
+            else:
+                extras = list(entry["other_labels"])
+                for name in [label, *(doc.get("other_labels") or [])]:
+                    if name and name != entry["standard_label"] and name not in extras:
+                        extras.append(name)
+                entry["other_labels"] = extras
+
+    metrics = Metrics(by_key.values())
     stats: Counter = Counter()
     unknown: Counter = Counter()
     for theme in db["bi_theme"].find():

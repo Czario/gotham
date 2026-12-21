@@ -75,6 +75,8 @@ class MetricLine(NamedTuple):
     metrics: Mapping[str, Mapping[str, Any]] = {}
     #: metric -> the periods for which an admin said that this line is not the metric
     not_metrics: Mapping[str, Sequence[str]] = {}
+    #: historical XBRL tags recorded on ``company_lines.concepts`` (including absorbed lines)
+    extra_concepts: tuple[str, ...] = ()
 
 
 class MetricPlan(NamedTuple):
@@ -105,7 +107,11 @@ _OURS = "system:"
 class _Finder:
     """The lines of one period that may be a metric, best tag first."""
 
-    def __init__(self, entries: Sequence[Entry]):
+    def __init__(
+        self,
+        entries: Sequence[Entry],
+        extra_tags: Optional[Mapping[str, Sequence[str]]] = None,
+    ):
         self.entries = entries
         self.by_tag: dict[tuple[str, str], list[Entry]] = defaultdict(list)
         self.ours: dict[str, Entry] = {}
@@ -113,7 +119,17 @@ class _Finder:
             if entry.concept.startswith(_OURS):
                 self.ours[entry.concept] = entry
             else:
-                self.by_tag[(entry.statement, tag_key(entry.concept))].append(entry)
+                seen_keys: set[str] = set()
+                for raw_tag in (
+                    entry.concept,
+                    *((extra_tags or {}).get(entry.line_id, ())),
+                ):
+                    if not raw_tag or raw_tag.startswith(_OURS):
+                        continue
+                    tk = tag_key(raw_tag)
+                    if tk not in seen_keys:
+                        seen_keys.add(tk)
+                        self.by_tag[(entry.statement, tk)].append(entry)
 
     def tagged(self, metric: Metric) -> list[Entry]:
         tags = list(metric.tags)
@@ -122,11 +138,13 @@ class _Finder:
             if other.ours not in self.ours and not self.tagged(other):
                 tags += metric.only_without[1]
         for statement in metric.statements:
-            found = [
-                entry
-                for tag in dict.fromkeys(tag_key(t) for t in tags)
-                for entry in self.by_tag.get((statement, tag), [])
-            ]
+            seen_ids: set[str] = set()
+            found: list[Entry] = []
+            for tag in dict.fromkeys(tag_key(t) for t in tags):
+                for entry in self.by_tag.get((statement, tag), []):
+                    if entry.line_id not in seen_ids:
+                        seen_ids.add(entry.line_id)
+                        found.append(entry)
             if found:
                 return found
         return []
@@ -410,12 +428,13 @@ def plan_metrics(lines: Iterable[MetricLine]) -> MetricPlan:
     periods = sorted({p for line in lines for p in line.figures})
     cases: dict[str, dict[PeriodKey, _Case]] = defaultdict(dict)
     whole: dict[PeriodKey, Period] = {}
+    extra_tags = {ln.line_id: ln.extra_concepts for ln in lines if ln.extra_concepts}
     for period in periods:
         here = [e for line in lines if (e := entry_in(line, period))]
         filed = {ln.line_id for ln in lines if not _computed(ln, period)}
-        finder = _Finder(here)
+        finder = _Finder(here, extra_tags)
         all_lines = whole[period] = Period(here, finder.tagged_as)
-        reported = _Finder([e for e in here if e.line_id in filed])
+        reported = _Finder([e for e in here if e.line_id in filed], extra_tags)
         shown = proofs(Period(reported.entries, reported.candidates))
         by_id = {e.line_id: e for e in here}
         for metric in METRICS:
