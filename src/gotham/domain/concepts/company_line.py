@@ -16,7 +16,7 @@ A line document::
     hidden           {"annual": bool, "quarterly": bool}
     merged_into      {cadence: {"line_id", "by"}}; ``by`` is "admin" or "load"
     first_period     {cadence: last day of the first period reported}
-    standard_label   the company's own standard label, or None
+    metrics          the metrics it is, such as revenue (``domain/metrics``, D-244)
 
 Pure: no I/O.
 """
@@ -180,7 +180,6 @@ class _Planner:
             "hidden": dict.fromkeys(CADENCES, False),
             "merged_into": dict.fromkeys(CADENCES),
             "first_period": dict.fromkeys(CADENCES),
-            "standard_label": None,
         }
         self.changed.add(line_id)
 

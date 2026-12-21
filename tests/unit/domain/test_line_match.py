@@ -2,6 +2,7 @@
 
 import pytest
 
+from gotham.domain.concepts import line_match
 from gotham.domain.concepts.line_match import (
     FiledLine,
     StoredLine,
@@ -184,3 +185,10 @@ def test_zeros_prove_nothing():
     assert compare_figures({1: 0, 2: 0}, {1: 0, 2: 0}) is None
     assert compare_figures({1: 0, 2: 3}, {1: 0, 2: 3}) is True
     assert compare_figures({1: 2, 2: 3}, {1: -2, 2: 3}) is False
+
+
+def test_a_margin_is_not_the_money_its_old_name_mentions():
+    assert line_match.tag_key("net-margin-us-gaap:NetIncomeLoss") != line_match.tag_key(
+        "us-gaap:NetIncomeLoss"
+    )
+    assert line_match.tag_key("ifrs-full:Revenue") == line_match.tag_key("x:Revenue")

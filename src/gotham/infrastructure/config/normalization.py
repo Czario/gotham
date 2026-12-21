@@ -90,3 +90,10 @@ def member_llm_match_enabled() -> bool:
     member is a stored row of the same line item (D-212)? Read on each call."""
     val = os.getenv("MEMBER_LLM_MATCH", "1").strip().lower()
     return val not in ("0", "false", "no", "off")
+
+
+def metric_llm_suggest_enabled() -> bool:
+    """``METRIC_LLM_SUGGEST`` (default off): may the LLM suggest which line a metric is
+    when the rules cannot tell (D-245)? Read on each call."""
+    val = os.getenv("METRIC_LLM_SUGGEST", "0").strip().lower()
+    return val in ("1", "true", "yes", "on")

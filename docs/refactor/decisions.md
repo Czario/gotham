@@ -3717,3 +3717,33 @@ environment drops them once by hand.
 ## D-243 — The one-time tools are checked before production
 - `migrate_line_ids.py --verify` is the gate after the run: rows without a line, lines that do not exist, a merged line on two rows, live charts still in the old format, chart entries pointing nowhere. A frozen company is a note, not a problem.
 - The order, the backups and the numbers to expect are in `production-migration.md`. The whole sequence was rehearsed on a restore of the original data in a scratch database, and a second run changed nothing.
+
+## D-244 — A line says which metric it is (owner)
+- Compare and the ratios found a metric by its tag. One tag is the total for one company and a part for another: CVS, Elevance and Wells Fargo showed a part of their revenue. About nine tags in ten are used by one company only, so no list of tags can be complete.
+- `domain/metrics/catalog.py` is the one place that says what a metric means, with the official tags that propose a line. `domain/metrics/checks.py` holds the identities that prove it (revenue - cost = gross profit, assets = liabilities + equity, profit / shares = EPS, ...). The answer is kept on the line: `company_lines.metrics.<key>` with `by`, `status` (`proven`, `ours` or `tag`), `checked` and `not_in`. It replaces `standard_label`, which nothing used.
+- The answer is made per period, because a company may file its total under a tag for years and use the tag for a part later. `not_in` names the periods in which the line is not the metric. At most one line is a metric in one period.
+- When the filing does not show which of two lines is the total, no line gets the key and the case is listed for a person. A figure we computed proves nothing. An unknown tag needs the arithmetic in two years. What an admin set wins in the periods it covers (D-246).
+- When a company files no total, TrueGrids already puts one on the statement (`system:CostOfRevenue`, `system:GrossProfit`, ...). Such a total is the metric (`ours`) and a tag beside it is a part. It proves nothing about other lines.
+- Net income is the parent's part before preferred dividends; equity is the parent's; diluted never falls back to basic; a share count on one day is no average; gross interest income is not a bank's revenue.
+- `give_metric_keys` runs at the end of every load. The script of the same name does it for stored companies (dry run unless `--apply`). No model is asked.
+- The ratio engine reads the key instead of matching tags, so `concepts_standard_mapping` gives a metric only its name.
+
+## D-245 — Metrics filed in parts, and a suggestion for the open cases (owner)
+- Most open cases were debt. Companies file commercial paper, short-term borrowings and the current part of long-term debt side by side, without a total. Such a metric is `SUM` in the catalog: in one period it is the sum of the lines that have its key (`status: "sum"`). This replaces "at most one line" of D-244 for these metrics only. A line that may include another, or the same figure under two tags, stays open: a double count is worse than a gap.
+- Finance lease payments are not repaid debt. Long-term debt with leases may stand in for the one without; the catalog says which tags are alike.
+- What the rules leave open is one document per company and metric in `metric_reviews`. A new collection, because a case can have no line at all, so `company_lines` cannot hold it. A metric nearly every company reports is also a case when the statement is there and no line has the key.
+- With `METRIC_LLM_SUGGEST=1` (default off) the LLM is asked once per company at the end of a load, only about cases of the latest period. It answers with line ids, never with figures; the answer is refused when a line is on another statement, has no figure, is proven to be another metric, or counts more or less than the metric. The same question is not asked twice in one period.
+- The live trial showed two mistakes of the rules: equity with the minority's part, and net income after preferred dividends or with the minority's part, were taken for the parent's. A line is now ruled out when the same statement shows the part it counts too much, or the profit before the preferred dividends. No other line is computed; the case is open.
+- The model sees each line's label, tag, place and last three years. A parked row (`404`, `555`) is marked `on_statement: false`, because its label is often only the tag's name.
+- A suggestion gives no key. Only the rules and an admin write `company_lines.metrics`, so compare never shows what a model guessed. Dry runs never ask.
+
+## D-246 — An admin answers for periods, not for a company (owner)
+- An admin picks the line of an open case. The line gets `metrics.<key> = {by: "admin", not_in: ...}`: it is the metric in the periods that were open and in later ones. The rules keep every other period, so one answer about this year does not empty the years before.
+- "None of these" is kept as `company_lines.not_metrics.<key>`, a list of periods. A later period follows the last no, unless its own figures prove the line.
+- The case keeps `answer`, with what the lines said before, so that it can be taken back. A load does not remove it. "Not reported" (no line at all) is not asked again while the rules find no line.
+
+## D-247 — The filing's own name for a line counts (owner)
+- Companies change a tag and keep the name: 43 companies had no pre-tax income in the latest year although a line said "Income before income taxes". `said` in the catalog lists names so clear that a line without a known tag is the metric by its name alone (`status: "name"`): pre-tax income, capital expenditure and total revenue. It only fills periods in which no tag and no arithmetic gives an answer, never replaces one, and two such lines with different figures give no key. A parked row (`404`, `555`) does not count: its name is the tag's, not the filing's.
+- With such a name one year of arithmetic is enough. This changes the two years of D-244 for these names only.
+- Cost of revenue is not in the list. Where the answer is known, its name pointed at a part about one time in twenty, against one in three hundred for revenue. Lockheed Martin and Teradyne call their total "cost of products".
+- "Cost of products" and "cost of services" are added up only when a total above them adds up with both in it in two years, no other cost stands beside them, and together they are not more than the revenue.

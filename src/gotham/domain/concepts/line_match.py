@@ -99,9 +99,10 @@ class LineMatch:
 
 def tag_key(concept: Any) -> str:
     """A tag without its prefix: a filer may rename its prefix, or restate its own
-    tag as a standard one (D-191). Our own ``custom:`` names stay whole."""
+    tag as a standard one (D-191). Our own ``custom:`` names stay whole, and so does the
+    old name of a margin row (``net-margin-us-gaap:NetIncomeLoss``): it is no net income."""
     text = str(concept or "")
-    if text.startswith("custom:"):
+    if text.startswith("custom:") or "margin-" in text.split(":")[0]:
         return text.lower()
     return _local(text).lower()
 

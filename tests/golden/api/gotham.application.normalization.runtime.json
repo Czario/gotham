@@ -10,13 +10,23 @@
       "stamp_row": "(self, cadence: 'str', row_id: 'Any', fields: 'dict') -> 'bool'"
     }
   },
+  "MetricLinesRepo": {
+    "init": "(*args, **kwargs)",
+    "kind": "class",
+    "methods": {
+      "figures": "(self, cik: 'str', cadence: 'str') -> 'list[dict]'",
+      "reviews": "(self, cik: 'str') -> 'list[dict]'",
+      "save_metrics": "(self, cik: 'str', metrics: 'dict[str, dict]') -> 'None'",
+      "save_reviews": "(self, cik: 'str', reviews: 'list[dict]') -> 'None'"
+    }
+  },
   "NormalizationConfig": {
     "init": "(*args, **kwargs)",
     "kind": "class",
     "methods": {}
   },
   "NormalizationRuntime": {
-    "init": "(connect: 'Callable[[Any], Any]', concept_repo: 'Callable[..., Any]', value_repo: 'Callable[..., Any]', company_repo: 'Callable[[Any], Any]', company_lines: 'Callable[[Any], CompanyLinesRepo]', duplicate_key_error: 'type[Exception]', sec_user_agent: 'Callable[[], Optional[str]]', revision_llm_verify_enabled: 'Callable[[], bool]', build_llm: 'Callable[..., Any]', member_llm_match_enabled: 'Callable[[], bool]') -> None",
+    "init": "(connect: 'Callable[[Any], Any]', concept_repo: 'Callable[..., Any]', value_repo: 'Callable[..., Any]', company_repo: 'Callable[[Any], Any]', company_lines: 'Callable[[Any], MetricLinesRepo]', duplicate_key_error: 'type[Exception]', sec_user_agent: 'Callable[[], Optional[str]]', revision_llm_verify_enabled: 'Callable[[], bool]', build_llm: 'Callable[..., Any]', member_llm_match_enabled: 'Callable[[], bool]', metric_llm_suggest_enabled: 'Callable[[], bool]') -> None",
     "kind": "class",
     "methods": {}
   },

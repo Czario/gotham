@@ -135,6 +135,7 @@ def _install_normalization(factory: Any) -> None:
             revision_llm_verify_enabled=lambda: config.revision_llm_verify_enabled(),
             build_llm=lambda **kw: factory.build_filings_llm(**kw),
             member_llm_match_enabled=lambda: config.member_llm_match_enabled(),
+            metric_llm_suggest_enabled=lambda: config.metric_llm_suggest_enabled(),
         )
     )
 

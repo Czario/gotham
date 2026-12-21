@@ -164,11 +164,17 @@ def _now(theme: Mapping[str, Any], field: str) -> Any:
 
 def migrate(db: Any, *, apply: bool = False) -> tuple[Counter, Counter]:
     """``(counts, names without a metric and in how many live themes)``."""
-    mappings = list(db["concepts_standard_mapping"].find({"isActive": {"$ne": False}}))
-    if not mappings:
-        raise SystemExit("No mapping found: run seed-mappings first.")
-    if any(not m.get("metric_key") for m in mappings):
-        raise SystemExit("A mapping has no metric_key: run merge-mapping-labels first.")
+    from gotham.domain.metrics.catalog import METRICS
+
+    mappings = [
+        {
+            "metric_key": m.key,
+            "standard_label": m.label,
+            "statement_type": m.statements[0],
+            "concepts": list(m.tags),
+        }
+        for m in METRICS
+    ]
     metrics = Metrics(mappings)
     stats: Counter = Counter()
     unknown: Counter = Counter()

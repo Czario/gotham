@@ -4,6 +4,44 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-21: A clear name gives the metric (D-247)
+
+Pre-tax income, capital expenditure and revenue are found by the filing's own name when the
+tag is unknown, and products and services are added up when the statement shows that they
+are the whole cost. Open cases of the latest period: 160 before, 139 after, in the local
+database. Found on the way and not fixed: a year's figure stored as Q4 (known-bugs).
+
+## 2026-12-21: The keys are in use (D-246)
+
+Branch `metric-keys` in gotham, ratio-engine, backend, frontend, admin_backend and
+admin_frontend, not committed. Keys and reviews are written to the local database, the
+ratio engine reads them, Compare says "Under review" or "Not reported", and the admin page
+Metric Reviews settles the open cases. Comparing the figures before and after showed four
+mistakes, now fixed: a margin row shared the line of the money it is made of, a part of
+the cost of revenue was taken for all of it, our own totals were ignored, and net interest
+income counted as interest expense. Next: load 100 new companies into a test database and
+compare them with their filings.
+
+## 2026-12-20: Debt in parts and LLM suggestions (D-245)
+
+Branch `metric-keys`, not committed. Metrics filed in parts are added up, open cases are
+kept in `metric_reviews`, and the LLM can suggest a line for them. The step is off.
+
+Live trial with `deepseek-flash`, nothing written: of 240 metrics whose line the
+arithmetic had proven and that were hidden from the model, it named the right line for
+237, and one was wrong (all costs taken for the cost of revenue). On open cases its
+answers change from run to run, so an admin has to confirm them. Not done: equity of the
+parent where only the whole and the minority's part are filed (the engine can subtract),
+and revenue of banks without a total.
+
+## 2026-12-20: Lines say which metric they are (D-244)
+
+Branch `metric-keys`, on top of `fix/revision-and-q4`, not committed. The catalog, the
+checks, the load step and the script `give_metric_keys` are done and were dry-run on the
+local database; nothing was written. Next: write the keys, let the ratio engine read them
+instead of `concepts_standard_mapping`, then a screen where an admin settles the cases
+without a clear line.
+
 ## 2026-12-19: Lasting line ids (D-236, D-237)
 
 Branch `fix/revision-and-q4`, not committed. `company_lines`, the new matching
