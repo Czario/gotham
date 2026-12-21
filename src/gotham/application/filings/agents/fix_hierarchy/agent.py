@@ -383,7 +383,6 @@ def fix_company_statement_hierarchy(
                 "cik": cik,
                 "statement_type": statement_type,
                 "concept": name,
-                "canonical_concept": name,
                 "label": mr.get("label") or name.split(":")[-1],
                 "form_type": main_docs[0].get("form_type"),
                 "abstract": True,

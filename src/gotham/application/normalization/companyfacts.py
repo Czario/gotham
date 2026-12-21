@@ -96,7 +96,9 @@ class CompanyFactsReconciliationService:
             )
             is_real[cid] = real
             if real:
-                canon = c.get("canonical_concept") or c["concept"]
+                from gotham.domain.concepts.canonical import canonical_concept
+
+                canon = canonical_concept(c["concept"])
                 group_concepts[(c["statement_type"], canon)].append(cid)
 
         # Gather filled periods per group and per statement_type universe.

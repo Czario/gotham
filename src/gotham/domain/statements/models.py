@@ -79,7 +79,6 @@ class ConceptDocument:
             "concept": self.concept,
             "form_type": self.form_type,
             "label": self.label,
-            "canonical_concept": self.canonical_concept or self.concept,
             "path": self.path,
             "order_key": self.order_key,
             "abstract": self.abstract,

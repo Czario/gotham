@@ -116,7 +116,5 @@ def test_a_wrong_alias_between_two_lines_of_the_filing_is_dropped():
         reserved_concepts=both,
     )
     assert found is None
-    row = db.c.find_one({"concept": "rivn:AccruedInventoryCurrent"})
     line = db.company_lines.find_one({"line_id": "ln_inv"})
     assert "us-gaap:InventoryNet" not in line["concepts"]
-    assert row["canonical_concept"] != "us-gaap:InventoryNet"

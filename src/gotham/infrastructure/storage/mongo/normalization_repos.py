@@ -236,24 +236,11 @@ class ConceptRepository:
         }
         if result and str(result.get("concept") or "") in reserved_here:
             # the filing reports both tags as lines of their own: drop the tag from company_lines (D-208)
-            from gotham.domain.concepts.canonical import canonical_concept
-
             if db_ref is not None and line_ids_with_tag:
                 pull_ids = list(dict.fromkeys([*line_ids_with_tag, *resolved_ids]))
                 db_ref["company_lines"].update_many(
                     {"line_id": {"$in": pull_ids}},
                     {"$pull": {"concepts": concept}},
-                )
-            if result.get("canonical_concept") == concept:
-                self.collection.update_one(
-                    {"_id": result["_id"]},
-                    {
-                        "$set": {
-                            "canonical_concept": canonical_concept(
-                                str(result.get("concept"))
-                            )
-                        }
-                    },
                 )
             logger.warning(
                 "Dropped historical concept %s from %s: both are lines of the same filing",
