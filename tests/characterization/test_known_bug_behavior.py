@@ -122,6 +122,7 @@ def test_kb7_fixed_save_period_data_withholds_only_unverified_values(mocker):
     )
     coll = MagicMock()
     coll.find_one.return_value = None
+    svc._reported_names = {}
     svc.quarterly_value_repo = MagicMock(collection=coll)
     svc._find_concept_in_any_collection = MagicMock(return_value={"_id": ObjectId()})
     svc._get_or_set_canonical_period_date = MagicMock(return_value="2024-06-30")

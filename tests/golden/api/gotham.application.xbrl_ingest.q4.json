@@ -1,4 +1,9 @@
 {
+  "Q4Context": {
+    "init": "(annual_by_local: 'dict[str, dict[str, Any]]', q_cid_by_local: 'dict[str, Any]', q_vals_by_cid: 'dict[Any, dict[int, float]]', q_evid_by_cid: 'dict[Any, dict[int, Optional[dict[str, Any]]]]', fiscal_year: 'int') -> None",
+    "kind": "class",
+    "methods": {}
+  },
   "auto_calculate_q4_for_fiscal_year": {
     "kind": "function",
     "signature": "(db: 'Any', cik: 'str', fiscal_year: 'int', *, only_annual_concept_ids: 'Optional[set]' = None, only_existing: 'bool' = False, statement_types: 'Optional[tuple[str, ...] | list[str]]' = None, on_existing: 'str' = 'overwrite', counts: 'Optional[Dict[str, int]]' = None) -> 'Dict[str, int]'"
@@ -6,5 +11,9 @@
   "calculate_q4_for_company": {
     "kind": "function",
     "signature": "(db: 'Any', cik: 'str', *, mode: 'str' = 'default', fiscal_years: 'Optional[list[int]]' = None, statement_types: 'Optional[list[str]]' = None) -> 'Dict[str, Any]'"
+  },
+  "eps_q4": {
+    "kind": "function",
+    "signature": "(ctx: 'Q4Context', concept: 'str') -> 'Optional[tuple[float, dict[str, Any]]]'"
   }
 }

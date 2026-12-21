@@ -110,7 +110,7 @@ def qcom_setup(mocker):
     )
     config = Mock(spec=AppConfig)
     config.database = Mock()
-    service = PeriodBasedFinancialCalculationService(config, None)
+    service = PeriodBasedFinancialCalculationService(config)
 
     op_cf_id = ObjectId()
     capex_id = ObjectId()

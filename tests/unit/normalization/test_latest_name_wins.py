@@ -1,5 +1,6 @@
 """The concept name of the latest filing period names the row, however it was matched (D-213)."""
 
+from datetime import datetime, timezone
 from unittest.mock import Mock
 
 import mongomock
@@ -7,6 +8,7 @@ import pytest
 from bson import ObjectId
 
 from gotham.application.normalization.service import FinancialNormalizationService
+from gotham.domain.statements.models import StatementBundle
 from gotham.infrastructure.config.normalization import AppConfig
 from gotham.infrastructure.storage.mongo.normalization_repos import ConceptRepository
 
@@ -170,3 +172,33 @@ def test_a_load_records_which_filing_reported_the_new_name(mocker):
     assert history["system:OperatingExpenses"]["first_accession"] == "0001-25-000009"
     assert history["system:OperatingExpenses"]["last_period"] == NEWER_END
     assert history[STORED]["source"] == "seed"
+
+
+def test_a_later_filing_of_the_same_load_still_names_the_row(mocker):
+    """Row ids are kept for one filing, so the second one updates the label too."""
+    service, db, row_id = _service(mocker, {"concept": STORED})
+    mocker.patch.object(service, "_ensure_company_in_target_from_dict")
+    mocker.patch.object(service, "_persist_comparative_period_slices")
+    mocker.patch.object(service, "_create_value_record")
+    for year, label in ((2024, "Operating costs"), (2025, "Costs and expenses")):
+        end = f"{year}-12-31"
+        service.persist_statement_bundle(
+            StatementBundle(
+                company_cik=CIK,
+                statement_type="income",
+                form_type="10-K",
+                reporting_period={"fiscal_year": year, "period_date": end},
+                created_at=datetime.now(tz=timezone.utc),
+                statement_id=ObjectId(),
+                filing_id=ObjectId(),
+                concepts=[
+                    {"concept": STORED, "label": label, "value": 1.0, "end_date": end}
+                ],
+                company_doc={"cik": CIK},
+            )
+        )
+        db.values.insert_one(
+            {"concept_id": row_id, "reporting_period": {"period_date": end}}
+        )
+        assert db.concepts.find_one({"_id": row_id})["label"] == label
+    assert db.concepts.count_documents({}) == 1

@@ -7,6 +7,7 @@ Verifies that normalization was split into a pure compute phase
 
 from unittest.mock import Mock
 
+import mongomock
 import pytest
 from bson import ObjectId
 
@@ -22,9 +23,6 @@ def service(mocker):
     """A service with its DB connection patched out (mirrors test_sync_behavior)."""
     mocker.patch(
         "gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection"
-    )
-    mocker.patch(
-        "gotham.infrastructure.storage.mongo.processing_tracker.DatabaseTracker"
     )
     config = Mock(spec=AppConfig)
     config.database = Mock()
@@ -140,6 +138,8 @@ def _recording_service(service):
 
     fake_repo = Mock()
     fake_repo.find_concept_reference_for_hierarchy.return_value = None
+    fake_repo.collection.find.return_value = []  # a company without stored rows
+    service.db_connection = Mock(target_db=mongomock.MongoClient()["t"])
 
     service._ensure_company_in_target_from_dict = Mock(
         side_effect=lambda *a, **k: calls.append("company")

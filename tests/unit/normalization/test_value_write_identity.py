@@ -38,9 +38,6 @@ def service(mocker):
     mocker.patch(
         "gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection"
     )
-    mocker.patch(
-        "gotham.infrastructure.storage.mongo.processing_tracker.DatabaseTracker"
-    )
     config = Mock(spec=AppConfig)
     config.database = Mock()
     return FinancialNormalizationService(config)
@@ -326,7 +323,10 @@ def test_reload_flag_threads_through_persist_statement_bundle(service, mocker):
     service._create_value_record = Mock(side_effect=fake_create)
     service._process_dimensional_data_enhanced = Mock()
     service._get_concept_repo_by_form_type = Mock(
-        return_value=Mock(find_concept_reference_for_hierarchy=Mock(return_value=None))
+        return_value=Mock(
+            find_concept_reference_for_hierarchy=Mock(return_value=None),
+            collection=Mock(find=Mock(return_value=[])),
+        )
     )
 
     from gotham.domain.statements.models import StatementBundle

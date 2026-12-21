@@ -23,8 +23,6 @@ from gotham.domain.concepts.row_identity import (
 from gotham.domain.statements.models import (
     ConceptDocument,
     ValueDocument,
-    FinancialStatement,
-    Filing,
     Company,
 )
 from gotham.infrastructure.config.normalization import DatabaseConfig
@@ -44,22 +42,8 @@ class DatabaseConnection:
 
     def __init__(self, config: DatabaseConfig):
         self.config = config
-        self._source_client: Optional[MongoClient] = None
         self._target_client: Optional[MongoClient] = None
-        self._source_db: Optional[Database] = None
         self._target_db: Optional[Database] = None
-
-    @property
-    def source_db(self) -> Database:
-        """Get source database connection."""
-        if self._source_db is None:
-            if self._source_client is None:
-                self._source_client = create_mongo_client(self.config.mongodb_uri)
-            # Type checker doesn't understand we've verified _source_client is not None
-            source_client = self._source_client
-            assert source_client is not None
-            self._source_db = source_client[self.config.source_db_name]
-        return self._source_db
 
     @property
     def target_db(self) -> Database:
@@ -75,53 +59,8 @@ class DatabaseConnection:
 
     def close(self):
         """Close database connections."""
-        if self._source_client:
-            self._source_client.close()
         if self._target_client:
             self._target_client.close()
-
-
-class FinancialStatementRepository:
-    """Repository for financial statements."""
-
-    def __init__(self, db_connection: DatabaseConnection):
-        self.db_connection = db_connection
-        self._collection: Optional[Collection] = None
-
-    @property
-    def collection(self) -> Collection:
-        """Get financial statements collection."""
-        if self._collection is None:
-            self._collection = self.db_connection.source_db["financial_statements"]
-        return self._collection
-
-    def find_all(self) -> Iterator[FinancialStatement]:
-        """Find all financial statements."""
-        cursor = self.collection.find({})
-        for doc in cursor:
-            yield FinancialStatement.from_dict(doc)
-
-
-class FilingRepository:
-    """Repository for filings."""
-
-    def __init__(self, db_connection: DatabaseConnection):
-        self.db_connection = db_connection
-        self._collection: Optional[Collection] = None
-
-    @property
-    def collection(self) -> Collection:
-        """Get filings collection."""
-        if self._collection is None:
-            self._collection = self.db_connection.source_db["filings"]
-        return self._collection
-
-    def find_by_id(self, filing_id: ObjectId) -> Optional[Filing]:
-        """Find filing by ID."""
-        doc = self.collection.find_one({"_id": filing_id})
-        if doc:
-            return Filing.from_dict(doc)
-        return None
 
 
 class ConceptRepository:
@@ -677,9 +616,13 @@ class ConceptRepository:
                 f"{concept_type} '{concept_doc.concept}' already exists with ID {existing_concept['_id']} - reusing existing (sync behavior)"
             )
             return existing_concept["_id"]
+        return self.insert_new(concept_doc)
 
-        # SECOND: every row is inserted with a usable (path, order_key) of its
-        # own; one the agent did not give, or gave twice, gets a default slot.
+    def insert_new(self, concept_doc: ConceptDocument) -> ObjectId:
+        """Insert a row the caller knows to be new, without looking for it by name.
+
+        Every row is inserted with a usable (path, order_key) of its own; one the
+        agent did not give, or gave twice, gets a default slot."""
         doc = concept_doc.to_dict()
         taken = None
         if has_placement(concept_doc.path, concept_doc.order_key):
@@ -833,15 +776,7 @@ class CompanyRepository:
 
     def __init__(self, db_connection: DatabaseConnection):
         self.db_connection = db_connection
-        self._source_collection: Optional[Collection] = None
         self._target_collection: Optional[Collection] = None
-
-    @property
-    def source_collection(self) -> Collection:
-        """Get source companies collection."""
-        if self._source_collection is None:
-            self._source_collection = self.db_connection.source_db["companies"]
-        return self._source_collection
 
     @property
     def target_collection(self) -> Collection:
@@ -849,12 +784,6 @@ class CompanyRepository:
         if self._target_collection is None:
             self._target_collection = self.db_connection.target_db["companies"]
         return self._target_collection
-
-    def find_all_source(self) -> Iterator[Company]:
-        """Find all companies from source database."""
-        cursor = self.source_collection.find({})
-        for doc in cursor:
-            yield Company.from_dict(doc)
 
     def insert_target(self, company: Company) -> ObjectId:
         """Insert company into target database."""

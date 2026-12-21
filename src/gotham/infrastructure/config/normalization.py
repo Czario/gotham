@@ -50,8 +50,6 @@ class DatabaseConfig:
 
     mongodb_uri: str
     database_name: str
-    # Kept for backward-compat; unused in merged pipeline
-    source_db_name: str = ""
 
 
 @dataclass
@@ -73,8 +71,6 @@ class AppConfig:
             raise RuntimeError(
                 "MONGODB_URI environment variable is required. Set it in your .env file."
             )
-        # SOURCE_DB_NAME retained only for legacy runs; merged pipeline ignores it
-        source_db_name = os.getenv("SOURCE_DB_NAME", "")
         database_name = os.getenv("DATABASE_NAME")
         if not database_name:
             raise RuntimeError(
@@ -85,7 +81,6 @@ class AppConfig:
             database=DatabaseConfig(
                 mongodb_uri=mongodb_uri,
                 database_name=database_name,
-                source_db_name=source_db_name,
             )
         )
 
@@ -95,3 +90,10 @@ def member_llm_match_enabled() -> bool:
     member is a stored row of the same line item (D-212)? Read on each call."""
     val = os.getenv("MEMBER_LLM_MATCH", "1").strip().lower()
     return val not in ("0", "false", "no", "off")
+
+
+def metric_llm_suggest_enabled() -> bool:
+    """``METRIC_LLM_SUGGEST`` (default off): may the LLM suggest which line a metric is
+    when the rules cannot tell (D-245)? Read on each call."""
+    val = os.getenv("METRIC_LLM_SUGGEST", "0").strip().lower()
+    return val in ("1", "true", "yes", "on")

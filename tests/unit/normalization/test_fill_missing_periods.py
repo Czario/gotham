@@ -41,11 +41,9 @@ def test_revised_only_runs_still_fill_nothing():
 
 @pytest.fixture
 def store(mocker):
-    for name in (
-        "normalization_repos.DatabaseConnection",
-        "processing_tracker.DatabaseTracker",
-    ):
-        mocker.patch(f"gotham.infrastructure.storage.mongo.{name}")
+    mocker.patch(
+        "gotham.infrastructure.storage.mongo.normalization_repos.DatabaseConnection"
+    )
     config = Mock(spec=AppConfig)
     config.database = Mock()
     service = FinancialNormalizationService(config)
@@ -168,9 +166,20 @@ def test_reloading_a_filing_starts_again_from_the_printed_sign(store):
     assert doc["is_revised"] is False
 
 
-def test_a_comparative_keeping_the_stored_sign_marks_it(store):
+@pytest.mark.parametrize("dimensional", [False, True])
+@pytest.mark.parametrize(
+    ("reversed_now", "printed", "stored", "aligned"),
+    [
+        (False, 60.0, -60.0, True),  # the other convention: turned, and marked
+        (True, 60.0, 60.0, False),  # the same convention: a charge became a gain
+        (None, 60.0, 60.0, False),  # not said: kept as filed
+    ],
+)
+def test_a_comparative_is_turned_only_when_it_is_printed_the_other_way(
+    store, dimensional, reversed_now, printed, stored, aligned
+):
     service, db = store
-    _row(db, "x:Sales")
+    cid = _row(db, "x:Sales", dimension_concept=dimensional)
     db.v.insert_one(
         {
             "value": -50.0,
@@ -180,13 +189,27 @@ def test_a_comparative_keeping_the_stored_sign_marks_it(store):
             "sec_html_sign": {"fact_id": "a", "reversed": True},
         }
     )
-    service._get_value_repo_by_form_type().find_existing_value = lambda *a, **k: (
-        db.v.find_one({})
-    )
+    repo = service._get_value_repo_by_form_type()
+    repo.find_existing_value = lambda *a, **k: db.v.find_one({})
+    repo.find_dimensional_existing_value = lambda *a, **k: db.v.find_one({})
     service._enrich_revised_info_with_evidence = lambda cik, merged, *a, **k: merged[
         "revised_info"
     ]
-    _tax(service, 60.0, "b", comparative=True)
+    mark = {"fact_id": "b"}
+    if reversed_now is not None:
+        mark["reversed"] = reversed_now
+    item = {**ITEM, "value": printed, "sec_html_sign": mark}
+    filing = Filing(
+        id=ObjectId(), form_type="10-K", accession_number="b", filing_date="2024-02-01"
+    )
+    if dimensional:
+        service._create_dimensional_value_record(
+            cid, _statement(), filing, item, is_comparative=True
+        )
+    else:
+        service._create_value_record(
+            cid, _statement(), filing, item, printed, is_comparative=True
+        )
     doc = db.v.find_one({})
-    assert doc["value"] == -60.0
-    assert doc["sec_html_sign"]["aligned"] is True
+    assert doc["value"] == stored
+    assert bool(doc["sec_html_sign"].get("aligned")) is aligned

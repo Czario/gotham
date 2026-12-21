@@ -16,8 +16,11 @@ this pipeline's schema and invariants:
     concept — a fabricated Q4 must never be stored.  With
     ``Q4_ALLOW_INCOMPLETE=1`` missing values are treated as 0 (the source
     project's behavior).
-  • **Point-in-time concepts** (cash balances, shares outstanding, period
-    markers): Q4 = Annual (copied verbatim, never differenced).
+  • **Point-in-time concepts** (cash balances, shares outstanding on a date,
+    period markers): Q4 = Annual (copied verbatim, never differenced).
+  • **Weighted-average shares**: Q4 = 4 x Annual − (Q1 + Q2 + Q3), and
+    **EPS**: Q4 = Q4 net income / Q4 weighted shares (D-184). Both are the
+    rules of the 10-K load and are skipped when an input is missing.
   • **Concept matching** (annual → quarterly): same concept name with path
     proximity scoring for duplicate names; label + path / label + path-prefix
     for dimensional/segment rows whose names differ between collections
@@ -48,7 +51,15 @@ from gotham.application.earnings.deaccumulate import (
 )
 from gotham.domain.earnings.period import DetectedPeriod
 from gotham.application.earnings.runtime import database
+from gotham.application.xbrl_ingest.q4 import Q4Context, eps_q4
 from gotham.domain.concepts.labels import split_member_label as _clean_label
+from gotham.domain.statements.concept_kind import (
+    ConceptKind,
+    classify,
+    eps_inputs,
+    q4_weighted_shares,
+)
+from gotham.domain.statements.derivation import evidence_of
 
 logger = logging.getLogger(__name__)
 
@@ -60,8 +71,7 @@ def _database() -> Any:
 
 # Point-in-time concept patterns — ported verbatim from the calculations
 # project (services/q4_calculation_service.py).  These concepts are snapshots
-# at a specific date (ending balances, weighted-average shares, period
-# markers) rather than flows over a period, so the Q4 = Annual − (Q1+Q2+Q3)
+# at a specific date (ending balances, shares on a date, period markers) rather than flows over a period, so the Q4 = Annual − (Q1+Q2+Q3)
 # differencing does NOT apply: Q4 = Annual (copied).
 _POINT_IN_TIME_PATTERNS = [
     # Cash and equivalents (balance sheet items - ending balances)
@@ -80,13 +90,10 @@ _POINT_IN_TIME_PATTERNS = [
     "BeginningOfThePeriod",
     "AtEndOf",
     "AtBeginningOf",
-    # Shares outstanding (point-in-time, not cumulative - these are AVERAGES not sums)
+    # Shares outstanding on a date (weighted averages have their own rule, D-184)
     "SharesOutstanding",
     "CommonStockSharesOutstanding",
     "StockSharesOutstanding",
-    "WeightedAverageNumberOfShares",
-    "WeightedAverageNumberOfDilutedShares",
-    "WeightedAverageNumberOfSharesOutstanding",
     # Exchange rate effects and increases/decreases (these are reconciliation items)
     "PeriodIncreaseDecrease",
     "EffectOfExchangeRate",
@@ -109,11 +116,13 @@ def _is_point_in_time_concept(
     - All Balance Sheet items are point-in-time snapshots as of the period end date
       (Assets, Liabilities, Equity ending balances). Therefore Q4 = Annual.
     - Cash Flow ending/beginning balances and period markers are point-in-time.
-    - Shares outstanding and per-share average figures are point-in-time.
+    - Shares outstanding on a date are point-in-time; weighted averages are not.
     - Other Income Statement and Cash Flow operating/investing/financing metrics are flows.
     """
     if statement_type == "balancesheet":
         return True
+    if classify(concept_name) is ConceptKind.WEIGHTED_SHARES:
+        return False
 
     concept_lower = concept_name.lower()
     label_lower = label.lower()
@@ -154,6 +163,7 @@ def _find_quarterly_concept(
     / ``_find_quarterly_concept`` (direction reversed: annual → quarterly),
     with the same fallback ladder:
 
+    0. The same line (``line_id``, D-236).
     1. Same ``concept`` name (+ cik + statement_type).  When multiple rows
        share the name, the row whose path shares the most leading segments
        with the annual concept's path wins (path proximity scoring).
@@ -170,6 +180,14 @@ def _find_quarterly_concept(
     concept = annual_concept.get("concept") or ""
     base: dict[str, Any] = {"cik": cik, "statement_type": statement_type}
     q_col = db["normalized_concepts_quarterly"]
+
+    # ── 0. Same line ──────────────────────────────────────────────────────
+    line_id = annual_concept.get("line_id")
+    same_line = line_id and q_col.find_one(
+        {**base, "$or": [{"line_id": line_id}, {"merged_line_ids": line_id}]}
+    )
+    if same_line:
+        return same_line
 
     # ── 1. Same concept name ──────────────────────────────────────────────
     if concept:
@@ -329,6 +347,53 @@ def _find_q3_ending_cash(
         if row and isinstance(row.get("value"), (int, float)):
             return float(row["value"]), _row_currency(row)
     return None
+
+
+def _eps_context(
+    db: Any, concept: str, cik: str, fiscal_year: int, currency: str
+) -> Q4Context:
+    """The stored net income and weighted share rows the Q4 EPS of *concept* needs.
+
+    A row in another currency is left out, so the EPS is skipped, never mixed.
+    """
+    numerators, share_tags = eps_inputs(concept) or ((), ())
+    wanted = {
+        *numerators,
+        *share_tags,
+        "ProfitLoss",
+        "NetIncomeLossAttributableToNoncontrollingInterest",
+    }
+    ctx = Q4Context({}, {}, {}, {}, fiscal_year)
+    for row in db["normalized_concepts_annual"].find(
+        {"cik": cik, "statement_type": "income", "dimension_concept": {"$ne": True}}
+    ):
+        local = str(row.get("concept") or "").split(":")[-1]
+        if local not in wanted or local in ctx.annual_by_local:
+            continue
+        annual = db["concept_values_annual"].find_one(
+            {
+                "concept_id": row["_id"],
+                "cik": cik,
+                "reporting_period.fiscal_year": fiscal_year,
+            }
+        )
+        quarterly = _find_quarterly_concept(db, row, cik, "income")
+        if not annual or not quarterly or annual.get("value") is None:
+            continue
+        q_rows = _load_q_values(db, quarterly["_id"], cik, fiscal_year, "income")
+        if any(
+            _row_currency(r) not in (None, currency) for r in (annual, *q_rows.values())
+        ):
+            continue
+        ctx.annual_by_local[local] = annual
+        ctx.q_cid_by_local[local] = quarterly["_id"]
+        ctx.q_vals_by_cid[quarterly["_id"]] = {
+            q: float(r["value"]) for q, r in q_rows.items()
+        }
+        ctx.q_evid_by_cid[quarterly["_id"]] = {
+            q: evidence_of(r) for q, r in q_rows.items()
+        }
+    return ctx
 
 
 def _build_q4_doc(
@@ -558,8 +623,46 @@ def calculate_q4_for_period(
             concept_name, label, statement_type=stmt
         )
 
+        # a breakdown row holds the kind of value its line item does
+        line = (
+            str(annual_concept.get("parent_concept") or concept_name)
+            if annual_concept.get("dimension_concept")
+            else concept_name
+        )
+        kind = ConceptKind.FLOW if stmt == "balancesheet" else classify(line)
+
         note = None
-        if is_beg_cash:
+        derived: dict[str, Any] | None = None
+        if kind is ConceptKind.EPS:
+            found = (
+                None
+                if annual_concept.get("dimension_concept")
+                else eps_q4(
+                    _eps_context(db, line, cik, fiscal_year, annual_currency), line
+                )
+            )
+            if found is None:
+                summary["skipped"] += 1
+                _bump_skip(summary, "missing net income or shares for EPS")
+                continue
+            q4_value, derived = found
+            note = "Q4 = Q4 net income / Q4 weighted shares"
+        elif kind is ConceptKind.WEIGHTED_SHARES:
+            # never with a missing quarter, not even in allow_incomplete mode
+            shares = (
+                q4_weighted_shares(
+                    annual_value, *(float(q_rows[q]["value"]) for q in (1, 2, 3))
+                )
+                if len(q_rows) == 3
+                else None
+            )
+            if shares is None:
+                summary["skipped"] += 1
+                _bump_skip(summary, "weighted shares need the year and Q1-Q3")
+                continue
+            q4_value = shares
+            note = "Q4 = 4 x annual - (Q1 + Q2 + Q3) (weighted average)"
+        elif is_beg_cash:
             # Rule 1: beginning cash takes Q3 ending cash (never Annual - (Q1+Q2+Q3))
             q3_cash_row = _find_q3_ending_cash(db, cik, fiscal_year)
             if q3_cash_row is None:
@@ -610,6 +713,8 @@ def calculate_q4_for_period(
                 currency=annual_currency,
                 note=note,
             )
+            if derived is not None:
+                doc["derived"] = derived
             if recalculate:
                 # Write-first upsert on the exact unique-index key
                 # (cik, concept_id, fiscal_year, quarter) — replaces a stale

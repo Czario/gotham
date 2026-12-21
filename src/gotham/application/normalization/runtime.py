@@ -25,19 +25,55 @@ class NormalizationConfig(Protocol):
     database: Any
 
 
+class CompanyLinesRepo(Protocol):
+    """``company_lines`` and the rows that carry their ids."""
+
+    def rows(self, cik: str, statement_type: str, cadence: str) -> list[dict]: ...
+
+    def lines(self, cik: str, statement_type: str) -> list[dict]: ...
+
+    def stamp_row(self, cadence: str, row_id: Any, fields: dict) -> bool:
+        """Set fields on a row that has no line yet; False when nothing was written."""
+        ...
+
+    def save_lines(self, lines: list[dict]) -> None: ...
+
+    def move_row(self, cadence: str, row_id: Any, fields: dict) -> None:
+        """Set ``path`` and ``parent_path`` of a row."""
+        ...
+
+
+class MetricLinesRepo(CompanyLinesRepo, Protocol):
+    """The lines with their figures, and the metrics they are (D-244)."""
+
+    def figures(self, cik: str, cadence: str) -> list[dict]:
+        """The company's own figures, without those of breakdowns."""
+        ...
+
+    def save_metrics(self, cik: str, metrics: dict[str, dict]) -> None:
+        """Make ``metrics`` the metrics of each line; a line not named has none."""
+        ...
+
+    def reviews(self, cik: str) -> list[dict]:
+        """The open metric cases of a company (``metric_reviews``, D-245)."""
+        ...
+
+    def save_reviews(self, cik: str, reviews: list[dict]) -> None:
+        """Make ``reviews`` the open cases of a company; the others are settled."""
+        ...
+
+
 @dataclass(frozen=True)
 class NormalizationRuntime:
     #: opens the normalization database from ``config.database``
     connect: Callable[[Any], Any]
     #: repositories over a connection; concept/value repos take the
     #: collection name as their second argument
-    financial_repo: Callable[[Any], Any]
-    filing_repo: Callable[[Any], Any]
     concept_repo: Callable[..., Any]
     value_repo: Callable[..., Any]
     company_repo: Callable[[Any], Any]
-    #: the processing tracker over (source, target) database settings
-    tracker: Callable[[Any, Any], Any]
+    #: the lasting line identities over a database (D-236)
+    company_lines: Callable[[Any], MetricLinesRepo]
     #: what an insert raises on a unique-index conflict
     duplicate_key_error: type[Exception]
     #: SEC ``User-Agent`` for revision evidence fetches (``None``: default)
@@ -48,6 +84,8 @@ class NormalizationRuntime:
     build_llm: Callable[..., Any]
     #: whether a renamed breakdown member may be matched by the LLM (D-212)
     member_llm_match_enabled: Callable[[], bool]
+    #: whether the LLM may suggest a line for an open metric case (D-245)
+    metric_llm_suggest_enabled: Callable[[], bool]
 
 
 RUNTIME: Slot[NormalizationRuntime] = Slot("normalization")

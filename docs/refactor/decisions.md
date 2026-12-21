@@ -3677,3 +3677,85 @@ environment drops them once by hand.
 - It is written in the one place a row's names change (`row_naming.name_updates`, new `seen` argument): a load (`_get_or_create_concept`, new rows too, and every match by alias, other prefix, label or agent) and `--fill-aliases`. Merging two rows (`apply_names`) carries the loser's history to the winner. `aliases` stays the flat list used for lookups.
 - Admin `mergeRows` does the same (`admin_backend/src/data_analysis/name-history.ts`): before the removed rows' values are repointed it builds each row's entry from its values (periods, accessions) and writes the union to the kept row. Both concept schemas declare `name_history` (an undeclared field is dropped by Mongoose).
 - Existing rows get a history from a `--fill-aliases` run; merges made before this have names without dates. `reported_as` on each value is not done yet.
+
+## D-233 — A comparative figure keeps the sign it was filed with (owner; replaces the sign rule of D-152)
+- D-152 gave every comparative column the stored sign and let only its size change. A profit restated as a loss was stored as a smaller profit: META's other non-cash items of 2021 went -127M, +105M and back to -127M, and were stored as -105M. In the local database the rule had turned 46 values.
+- Both values say whether they are printed reversed (D-218). When both do and they differ, the comparative is turned to the stored convention and its mark says `aligned`; otherwise the filed sign stands. The same size with the other sign is still a convention, never a revision.
+- A comparative quarter computed from a year-to-date figure already has the stored sign (D-219) and is not turned again.
+- A later filing that goes back to the original figure now clears the revision: value and `is_revised` return, every step stays in `revisions`. It was skipped before, so the figure in between stayed. Where no filing reported the period itself (D-229) the value stays a revision.
+- Stored values change only when their filings are loaded again.
+
+## D-234 — The 8-K / 6-K Q4 follows D-184 too
+- The earnings pipeline has its own Q4 writer, which copied the annual weighted-average shares and subtracted EPS. It now uses the rules of `concept_kind.py` and the 10-K load's EPS calculation (`eps_q4`). Both are skipped with a reason when an input is missing, also with `Q4_ALLOW_INCOMPLETE`, or is in another currency.
+- `WeightedAverageNumberOfShareOutstandingBasicAndDiluted` (the us-gaap tag, without the "s") was taken for an amount, in both pipelines: its Q4 was annual - Q1..Q3, mostly negative. It is a weighted count, and EPS can divide by it.
+
+## D-235 — Row ids are cached for one filing
+- `concept_cache` lived for a whole load. From the second filing on, a tag seen before returned its row id at once, so the row never got the later filing's label or name (D-213). It is cleared before each statement of a filing is written.
+
+## D-236 — Every statement line has a lasting `line_id` (owner)
+- A row's tag, label, path and `_id` all change when filings are loaded or a stock is deleted and loaded again, so nothing could point at a line for good. `company_lines` now keeps one document per line: an opaque `line_id`, every tag it was reported under, what it breaks down, hidden / merged per cadence, and the first period. The annual and the quarterly row of a line share it. It is never deleted.
+- Rows of `normalized_concepts_*` carry `line_id`, and `merged_line_ids` for the lines that were merged into them. Whatever points at a line shows the row that has its id in either field. There is no other way to find it.
+- After a reload a row gets its old line back by its tags; when two lines used one tag in turn, by the first period. A row an admin hid or deleted comes back hidden; rows an admin merged come back as one. A merge the loader made is decided again on every load.
+- Which row a filed line belongs to is decided for all lines of a filing together (`line_match.py`), in this order: same tag and equal figures; equal figures with one free row and a name that agrees; same tag with changed figures (a restatement); a standard successor tag; the same label when no figure says otherwise; else a new row. A close case that is not clear makes a new row and is logged as `review`. Before, the tag alone decided, so a tag that moved to another line mixed two series.
+- The quarterly cash flow step uses the rows persist wrote to, so a line renamed between Q1 and Q2 still meets its earlier quarter.
+- When ids cannot be written the values stay and `last_write_failures` gets stage `line_id`; the next load gives the ids.
+
+## D-237 — A value keeps the name and unit it was reported with
+- `concept_values_*` get `reported_concept`, `reported_label`, `unit` (`currency`, `per_share`, `shares`, `pure`) and `currency`; `as_reported` and each revision keep their own names. A unit id that does not say what it measures is left out.
+- A later filing that repeats a figure under another tag is recorded in `concept_changes`, not in `revisions`: the app shows a value with two revisions as revised, and this figure was not.
+
+## D-238 — One mapping per metric (owner)
+- `concepts_standard_mapping` held a document per label. It now holds one per metric: `metric_key` never changes, `standard_label` is the name shown, `other_labels` also find it. The ratio engine, the admin screen and compare read it; Gotham only follows the keys of `company_lines`.
+- The change is made once by `ratio-engine merge-mapping-labels`.
+
+## D-239 — The source-database batch is gone
+- `normalize_data()` and everything behind it (`DatabaseTracker`, the statement and filing repositories, `SOURCE_DB_NAME`, the quarterly service's own source reads, the console progress bars) read `financial_statements` and `filings` of a second database. Nothing called it and it could not run (DEAD-6). It was the only reader of `filings`.
+- The no-op left of `concept_aliases` went too: a tag a row was reported under is on the row and on its line.
+
+## D-240 — One path per row
+- About four rows in ten shared their path with another row, so nobody could tell whose child a deeper row was. The last step of a load moves them apart in the order the screen shows them; a child goes with the parent it is linked to. `404` / `555` stay shared, `100` belongs to the performance metrics.
+- A path may change on every load. It is only for display and order: whatever must find a row again uses `line_id`. The earnings Q4 pairs the annual and the quarterly row by line before it looks at names and paths.
+
+## D-241 — Stored data moves to line ids once
+- `migrate_line_ids.py` runs the code of a load on one company in memory and writes the result, so a dry run and a real run take the same decisions. Charts are converted before paths change, because the old ones are found by path.
+- A chart takes a row only when exactly one fits. What has none is listed, and the chart as it was is kept in `bi_charts_before_line_ids`. A frozen company is skipped and named, never written around.
+- It is deleted after the production run.
+
+## D-242 — Themes use the metric key
+- A saved chart theme named each metric by its `standard_label`, so renaming a metric switched its styles off. It now uses `metric_key`, which never changes. A chart points at a line (one company), a theme at a metric (every company).
+- `migrate_theme_metrics.py` converts the saved themes once. A name counts only when it is exactly a name of one mapping or is in the script's short list of names no mapping remembers. A segment of one company has no metric: its style stays under its old name and is not applied.
+- Of two names for one metric the one that applied before wins; the other stays under its old name. Each theme as it was is kept in `bi_theme_before_metric_keys`. The script is deleted after the production run.
+
+## D-243 — The one-time tools are checked before production
+- `migrate_line_ids.py --verify` is the gate after the run: rows without a line, lines that do not exist, a merged line on two rows, live charts still in the old format, chart entries pointing nowhere. A frozen company is a note, not a problem.
+- The order, the backups and the numbers to expect are in `production-migration.md`. The whole sequence was rehearsed on a restore of the original data in a scratch database, and a second run changed nothing.
+
+## D-244 — A line says which metric it is (owner)
+- Compare and the ratios found a metric by its tag. One tag is the total for one company and a part for another: CVS, Elevance and Wells Fargo showed a part of their revenue. About nine tags in ten are used by one company only, so no list of tags can be complete.
+- `domain/metrics/catalog.py` is the one place that says what a metric means, with the official tags that propose a line. `domain/metrics/checks.py` holds the identities that prove it (revenue - cost = gross profit, assets = liabilities + equity, profit / shares = EPS, ...). The answer is kept on the line: `company_lines.metrics.<key>` with `by`, `status` (`proven`, `ours` or `tag`), `checked` and `not_in`. It replaces `standard_label`, which nothing used.
+- The answer is made per period, because a company may file its total under a tag for years and use the tag for a part later. `not_in` names the periods in which the line is not the metric. At most one line is a metric in one period.
+- When the filing does not show which of two lines is the total, no line gets the key and the case is listed for a person. A figure we computed proves nothing. An unknown tag needs the arithmetic in two years. What an admin set wins in the periods it covers (D-246).
+- When a company files no total, TrueGrids already puts one on the statement (`system:CostOfRevenue`, `system:GrossProfit`, ...). Such a total is the metric (`ours`) and a tag beside it is a part. It proves nothing about other lines.
+- Net income is the parent's part before preferred dividends; equity is the parent's; diluted never falls back to basic; a share count on one day is no average; gross interest income is not a bank's revenue.
+- `give_metric_keys` runs at the end of every load. The script of the same name does it for stored companies (dry run unless `--apply`). No model is asked.
+- The ratio engine reads the key instead of matching tags, so `concepts_standard_mapping` gives a metric only its name.
+
+## D-245 — Metrics filed in parts, and a suggestion for the open cases (owner)
+- Most open cases were debt. Companies file commercial paper, short-term borrowings and the current part of long-term debt side by side, without a total. Such a metric is `SUM` in the catalog: in one period it is the sum of the lines that have its key (`status: "sum"`). This replaces "at most one line" of D-244 for these metrics only. A line that may include another, or the same figure under two tags, stays open: a double count is worse than a gap.
+- Finance lease payments are not repaid debt. Long-term debt with leases may stand in for the one without; the catalog says which tags are alike.
+- What the rules leave open is one document per company and metric in `metric_reviews`. A new collection, because a case can have no line at all, so `company_lines` cannot hold it. A metric nearly every company reports is also a case when the statement is there and no line has the key.
+- With `METRIC_LLM_SUGGEST=1` (default off) the LLM is asked once per company at the end of a load, only about cases of the latest period. It answers with line ids, never with figures; the answer is refused when a line is on another statement, has no figure, is proven to be another metric, or counts more or less than the metric. The same question is not asked twice in one period.
+- The live trial showed two mistakes of the rules: equity with the minority's part, and net income after preferred dividends or with the minority's part, were taken for the parent's. A line is now ruled out when the same statement shows the part it counts too much, or the profit before the preferred dividends. No other line is computed; the case is open.
+- The model sees each line's label, tag, place and last three years. A parked row (`404`, `555`) is marked `on_statement: false`, because its label is often only the tag's name.
+- A suggestion gives no key. Only the rules and an admin write `company_lines.metrics`, so compare never shows what a model guessed. Dry runs never ask.
+
+## D-246 — An admin answers for periods, not for a company (owner)
+- An admin picks the line of an open case. The line gets `metrics.<key> = {by: "admin", not_in: ...}`: it is the metric in the periods that were open and in later ones. The rules keep every other period, so one answer about this year does not empty the years before.
+- "None of these" is kept as `company_lines.not_metrics.<key>`, a list of periods. A later period follows the last no, unless its own figures prove the line.
+- The case keeps `answer`, with what the lines said before, so that it can be taken back. A load does not remove it. "Not reported" (no line at all) is not asked again while the rules find no line.
+
+## D-247 — The filing's own name for a line counts (owner)
+- Companies change a tag and keep the name: 43 companies had no pre-tax income in the latest year although a line said "Income before income taxes". `said` in the catalog lists names so clear that a line without a known tag is the metric by its name alone (`status: "name"`): pre-tax income, capital expenditure and total revenue. It only fills periods in which no tag and no arithmetic gives an answer, never replaces one, and two such lines with different figures give no key. A parked row (`404`, `555`) does not count: its name is the tag's, not the filing's.
+- With such a name one year of arithmetic is enough. This changes the two years of D-244 for these names only.
+- Cost of revenue is not in the list. Where the answer is known, its name pointed at a part about one time in twenty, against one in three hundred for revenue. Lockheed Martin and Teradyne call their total "cost of products".
+- "Cost of products" and "cost of services" are added up only when a total above them adds up with both in it in two years, no other cost stands beside them, and together they are not more than the revenue.

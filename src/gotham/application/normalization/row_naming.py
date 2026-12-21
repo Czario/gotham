@@ -6,7 +6,8 @@ here, so the rule cannot drift between paths:
 
 * the newest filing's concept name and label are the row's own;
 * every older concept name goes to ``aliases`` (names only, never labels);
-* existing aliases stay, nothing repeats, the row's own name is never an alias.
+* existing aliases stay, nothing repeats, the row's own name is never an alias;
+* the kept row answers for the dropped row's line as well (``merged_line_ids``, D-236).
 
 Which side is newest is decided here too, from the periods the rows hold values for.
 """
@@ -21,6 +22,7 @@ from gotham.domain.concepts.primary_name import merge_names
 __all__ = [
     "apply_names",
     "incoming_is_newer",
+    "merged_line_ids",
     "name_updates",
     "period_span",
     "row_is_newer",
@@ -108,6 +110,16 @@ def name_updates(
     return updates
 
 
+def merged_line_ids(stored: Mapping[str, Any], gone: Mapping[str, Any]) -> list[str]:
+    """Every line ``stored`` answers for once ``gone`` is merged into it."""
+    ids = [
+        *(stored.get("merged_line_ids") or []),
+        gone.get("line_id"),
+        *(gone.get("merged_line_ids") or []),
+    ]
+    return [i for i in dict.fromkeys(ids) if i and i != stored.get("line_id")]
+
+
 def apply_names(
     concepts: Any,
     row_id: Any,
@@ -115,8 +127,14 @@ def apply_names(
     other: Mapping[str, Any],
     other_is_newer: bool,
 ) -> dict[str, Any]:
-    """Write :func:`name_updates` onto the stored row and return what changed."""
+    """Write :func:`name_updates` onto the stored row and return what changed.
+
+    ``other`` is a row about to be deleted: whatever points at its line must reach
+    the kept row from now on."""
     updates = name_updates(stored, other, other_is_newer)
+    lines = merged_line_ids(stored, other)
+    if lines != list(stored.get("merged_line_ids") or []):
+        updates["merged_line_ids"] = lines
     if updates:
         concepts.update_one({"_id": row_id}, {"$set": updates})
     return updates

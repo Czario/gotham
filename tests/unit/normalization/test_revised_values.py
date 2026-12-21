@@ -409,6 +409,7 @@ def test_fill_revised_mode_only_writes_genuinely_revised_existing_rows():
     service = FinancialNormalizationService.__new__(FinancialNormalizationService)
     service.concept_cache = {}
     service.last_write_failures = []
+    service.rows_of_statement = {}
     service.last_revisions = []
     service._ensure_company_in_target_from_dict = MagicMock()
     service._resolve_concept_alias = MagicMock(return_value=None)
@@ -607,6 +608,7 @@ def test_fill_revised_mode_also_fills_an_empty_past_cell_as_a_revision():
     service = FinancialNormalizationService.__new__(FinancialNormalizationService)
     service.concept_cache = {}
     service.last_write_failures = []
+    service.rows_of_statement = {}
     service.last_revisions = []
     service._ensure_company_in_target_from_dict = MagicMock()
     service._resolve_concept_alias = MagicMock(return_value=None)

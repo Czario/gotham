@@ -99,6 +99,8 @@ def test_persist_statement_bundle_no_new_concept_only_writes_existing():
     service = FinancialNormalizationService.__new__(FinancialNormalizationService)
     service.concept_cache = {}
     service.last_write_failures = []
+    service.rows_of_statement = {}
+    service.db_connection = MagicMock()
     service._ensure_company_in_target_from_dict = MagicMock()
     service._create_concept = MagicMock(
         side_effect=AssertionError("must not create concepts")

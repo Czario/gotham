@@ -17,7 +17,7 @@ Key Features:
 
 from gotham.domain.forms import is_quarterly_form
 import logging
-from typing import Dict, List, Optional, Any, Tuple
+from typing import Dict, List, Optional, Any
 from datetime import datetime
 from dataclasses import dataclass
 from collections import defaultdict
@@ -33,12 +33,9 @@ from gotham.domain.statements.derivation import (
     is_derivation,
 )
 from gotham.domain.periods.fiscal import ANNUAL_REPORT_FORMS, is_annual_form
-from gotham.harness.tracing.status import get_status_logger
 from gotham.application.normalization.runtime import NormalizationConfig, runtime
 from gotham.domain.statements.models import ValueDocument
-from gotham.harness.tracing.progress import (
-    create_progress_bar,
-)
+from gotham.domain.statements.reported import reported_fields
 
 logger = logging.getLogger(__name__)
 
@@ -106,17 +103,10 @@ class AnnualData:
 class PeriodBasedFinancialCalculationService:
     """Clean service for cash flow deaccumulation."""
 
-    def __init__(self, config: NormalizationConfig, db_tracker=None):
+    def __init__(self, config: NormalizationConfig):
         self.config = config
         rt = runtime()  # D-140: repositories come from the installed adapters
         self.db_connection = rt.connect(config.database)
-        self.db_tracker = db_tracker
-
-        # Initialize status logger
-        self.status_logger = get_status_logger(__name__)
-
-        # Initialize filing repository for accession_number access
-        self.filing_repo = rt.filing_repo(self.db_connection)
 
         # Use separate repositories for annual and quarterly concepts
         self.annual_concept_repo = rt.concept_repo(
@@ -139,6 +129,8 @@ class PeriodBasedFinancialCalculationService:
         # Cache for canonical period_dates to ensure consistency across filings
         # Key: (company_cik, statement_type, fiscal_year, quarter)
         # Value: canonical period_date string
+        # (accession, row tag) -> the name and unit a filing gave the figure (D-237)
+        self._reported_names: Dict[tuple, Dict[str, str]] = {}
         self._canonical_period_date_cache: Dict[tuple, str] = {}
 
     def _get_concept_repo_by_form_type(self, form_type: str) -> Any:
@@ -205,172 +197,6 @@ class PeriodBasedFinancialCalculationService:
 
         return None
 
-    def process_all_companies(self) -> None:
-        """Process companies for cash flow deaccumulation using database tracker if available."""
-        logger.info("Starting cash flow processing for all companies")
-
-        if self.db_tracker:
-            # Use tracker to only process companies that need processing
-            companies_to_process = self.db_tracker.get_companies_to_process()
-
-            if len(companies_to_process) == 0:
-                self.status_logger.info("✅ No companies need quarterly processing")
-                return
-
-            self.status_logger.info(
-                f"📊 Processing quarterly calculations for {len(companies_to_process)} companies..."
-            )
-            logger.info(
-                f"Found {len(companies_to_process)} companies to process (using tracker)"
-            )
-
-            # Use progress bar for company processing
-            with create_progress_bar(
-                total=len(companies_to_process),
-                desc="Quarterly Processing",
-                disable=False,
-            ) as pbar:
-                processed_count = 0
-                for company_cik in companies_to_process:
-                    try:
-                        # Get unprocessed statements for this company
-                        unprocessed_statements = (
-                            self.db_tracker.get_unprocessed_statements_for_company(
-                                company_cik
-                            )
-                        )
-                        if unprocessed_statements:
-                            self.status_logger.info(
-                                f"🔢 Quarterly processing for company {company_cik} ({len(unprocessed_statements)} statements)"
-                            )
-                            logger.debug(
-                                f"Processing quarterly calculations for company: {company_cik}"
-                            )
-                            self._process_company_with_tracker(
-                                company_cik, unprocessed_statements
-                            )
-                            processed_count += 1
-                        else:
-                            logger.debug(
-                                f"No unprocessed statements for company {company_cik}"
-                            )
-                    except Exception as e:
-                        logger.error(
-                            f"Error processing company {company_cik}: {e}",
-                            exc_info=True,
-                        )
-                        continue
-                    finally:
-                        pbar.update(1)
-
-                if processed_count > 0:
-                    self.status_logger.info(
-                        f"✅ Processed quarterly data for {processed_count} companies"
-                    )
-        else:
-            # Fallback to processing all companies (original behavior)
-            source_db = self.db_connection.source_db
-            companies = source_db["financial_statements"].distinct("cik")
-
-            logger.info(f"Found {len(companies)} companies to process (no tracker)")
-
-            # Use progress bar for company processing
-            with create_progress_bar(
-                total=len(companies), desc="Quarterly Processing", disable=False
-            ) as pbar:
-                processed_count = 0
-                for company_cik in companies:
-                    try:
-                        logger.debug(
-                            f"Processing quarterly calculations for company: {company_cik}"
-                        )
-                        self._process_company(company_cik)
-                        processed_count += 1
-                    except Exception as e:
-                        logger.error(
-                            f"Error processing company {company_cik}: {e}",
-                            exc_info=True,
-                        )
-                        continue
-                    finally:
-                        pbar.update(1)
-
-                self.status_logger.info(
-                    f"✅ Processed quarterly data for {processed_count} companies"
-                )
-
-        logger.info("Completed cash flow processing for all companies")
-
-    def _process_company_with_tracker(
-        self, company_cik: str, unprocessed_statements: set
-    ) -> None:
-        """Process only specific unprocessed statements for a company."""
-        source_db = self.db_connection.source_db
-
-        # Get all statements for this company
-        statements = list(source_db["financial_statements"].find({"cik": company_cik}))
-
-        # Filter to only process unprocessed statements
-        statements_to_process = [
-            stmt for stmt in statements if stmt["_id"] in unprocessed_statements
-        ]
-
-        if not statements_to_process:
-            logger.info(f"No statements to process for company {company_cik}")
-            return
-
-        logger.info(
-            f"Processing {len(statements_to_process)} unprocessed statements for company {company_cik}"
-        )
-
-        # Group statements by type for processing
-        statements_by_type = {}
-        for stmt in statements_to_process:
-            stmt_type = stmt["statement_type"]
-            if stmt_type not in statements_by_type:
-                statements_by_type[stmt_type] = []
-            statements_by_type[stmt_type].append(stmt)
-
-        for statement_type, statements in statements_by_type.items():
-            try:
-                if statement_type.lower() in ["cash_flow", "cashflow", "cashflow"]:
-                    self._process_cash_flow_statement(company_cik, statement_type)
-                elif statement_type.lower() not in ["balancesheet", "balance_sheets"]:
-                    # Process income statements and other statement types
-                    self._process_income_statement(company_cik, statement_type)
-                # Balance sheets are skipped (point-in-time snapshots)
-            except KeyError as e:
-                logger.error(f"Missing field {e} in {statement_type} for {company_cik}")
-            except Exception as e:
-                logger.error(
-                    f"Error processing {statement_type} for {company_cik}: {e}"
-                )
-                continue
-
-    def _process_company(self, company_cik: str) -> None:
-        """Process a single company for cash flow calculations."""
-        # Get statement types for this company
-        source_db = self.db_connection.source_db
-        statement_types = source_db["financial_statements"].distinct(
-            "statement_type", {"cik": company_cik}
-        )
-
-        for statement_type in statement_types:
-            try:
-                if statement_type.lower() in ["cash_flow", "cashflow", "cashflow"]:
-                    self._process_cash_flow_statement(company_cik, statement_type)
-                elif statement_type.lower() not in ["balancesheet", "balance_sheets"]:
-                    # Process income statements and other statement types
-                    self._process_income_statement(company_cik, statement_type)
-                # Balance sheets are skipped (point-in-time snapshots)
-            except KeyError as e:
-                logger.error(f"Missing field {e} in {statement_type} for {company_cik}")
-            except Exception as e:
-                logger.error(
-                    f"Error processing {statement_type} for {company_cik}: {e}"
-                )
-                continue
-
     # ------------------------------------------------------------------
     # In-memory entry point — used by the merged scraper pipeline
     # ------------------------------------------------------------------
@@ -432,16 +258,20 @@ class PeriodBasedFinancialCalculationService:
             from bson import ObjectId as _OID
 
             evidence: Dict[str, Optional[Dict[str, Any]]] = {}
-            values = self._extract_financial_values(stmt.get("data", []), evidence)
+            accession = filing_doc.get(
+                "accession_number", filing_doc.get("accessionNumber", "")
+            )
+            items = self._items_under_row_names(
+                stmt.get("data", []), stmt.get("_rows") or {}, str(accession)
+            )
+            values = self._extract_financial_values(items, evidence)
 
             # Embed cik + statement_type + accession_number into reporting_period
-            # so _save_period_data can use them without touching source_db
+            # so _save_period_data can use them
             enriched_period = dict(reporting_period)
             enriched_period["_cik"] = company_cik
             enriched_period["_statement_type"] = statement_type
-            enriched_period["accession_number"] = filing_doc.get(
-                "accession_number", filing_doc.get("accessionNumber", "")
-            )
+            enriched_period["accession_number"] = accession
 
             if is_quarterly_form(form_type):
                 period_data.append(
@@ -470,6 +300,34 @@ class PeriodBasedFinancialCalculationService:
                 )
 
         return period_data, annual_data
+
+    def _items_under_row_names(
+        self, items: list, rows: Dict[str, Any], accession: str
+    ) -> list:
+        """The filing's lines under the tag their stored row goes by now (D-236).
+
+        Quarters are subtracted from each other by tag; a line renamed between two
+        10-Qs must still meet its own earlier quarter. ``rows`` is where the load put
+        each line. The tag the filing used is remembered for the stored value.
+        """
+        tags = (
+            {
+                row["_id"]: row.get("concept")
+                for row in self.quarterly_concept_repo.collection.find(
+                    {"_id": {"$in": list(rows.values())}}, {"concept": 1}
+                )
+            }
+            if rows
+            else {}
+        )
+        named = []
+        for item in items:
+            concept = item.get("concept")
+            tag = tags.get(rows.get(concept)) or concept
+            if concept:
+                self._reported_names[(accession, tag)] = reported_fields(item)
+            named.append(item if tag == concept else {**item, "concept": tag})
+        return named
 
     def _get_filing_doc_for_statement(self, stmt: dict) -> Optional[object]:
         """Return a minimal Filing-like object from the in-memory filing dict."""
@@ -644,7 +502,7 @@ class PeriodBasedFinancialCalculationService:
     ) -> int:
         """Deaccumulate quarterly cash-flow values directly in target_db (concept_values_quarterly).
 
-        Useful both as a repair/backfill entrypoint and when source_db is not used.
+        Also a repair/backfill entrypoint.
         Returns the number of fiscal years processed.
         """
         match_query: Dict[str, Any] = {
@@ -780,213 +638,6 @@ class PeriodBasedFinancialCalculationService:
                 self._save_period_data(period, is_calculated=True)
 
         self._memory_filing_map = {}
-
-    def _process_cash_flow_statement(
-        self, company_cik: str, statement_type: str
-    ) -> None:
-        """Process cash flow statements with clean deaccumulation logic.
-
-        Standard cashflow pattern in source DB:
-        - Q1: Individual deaccumulative values (already correct)
-        - Q2: Cumulative (Q1 individual + Q2 individual)
-        - Q3: Cumulative (Q1 individual + Q2 individual + Q3 individual)
-
-        Target DB receives only individual deaccumulative values:
-        - Q1: Preserved as-is
-        - Q2: Q2_cumulative - Q1_individual
-        - Q3: Q3_cumulative - (Q1_individual + Q2_individual)
-        """
-        logger.info(
-            f"Processing cashflow for {company_cik} using clean deaccumulation logic"
-        )
-
-        # Get period and annual data
-        period_data, annual_data = self._get_filing_data(company_cik, statement_type)
-        if not period_data and not annual_data:
-            # Fallback to deaccumulating directly in target_db when source_db is empty
-            self.deaccumulate_company_cashflow_in_db(company_cik)
-            return
-
-        # Group by fiscal year
-        data_by_year = self._group_by_fiscal_year(period_data, annual_data)
-
-        for fiscal_year, year_data in data_by_year.items():
-            periods = list(year_data["periods"])
-            annual = year_data["annual"]
-
-            in_memory_quarters = {
-                p.reporting_period.get("quarter")
-                for p in periods
-                if (p.reporting_period or {}).get("quarter") is not None
-            }
-            db_periods = self._load_db_periods_for_fiscal_year(
-                company_cik,
-                statement_type,
-                fiscal_year,
-                exclude_quarters=in_memory_quarters,
-            )
-            if db_periods:
-                periods.extend(db_periods)
-                periods.sort(
-                    key=lambda x: (
-                        (x.reporting_period or {}).get("quarter") or 0,
-                        x.period_date,
-                    )
-                )
-
-            if not periods:
-                continue
-
-            logger.info(
-                f"Processing cashflow {fiscal_year} with {len(periods)} periods"
-            )
-
-            # Step 1: Always assume standard cumulative pattern for cashflow
-            is_cumulative = self._detect_cumulative_pattern(periods)
-
-            # Step 2: Apply clean deaccumulation logic
-            individual_periods = self._deaccumulate_periods(periods)
-
-            # Step 3: Save ONLY individual deaccumulative values to target database
-            for period in individual_periods:
-                self._save_period_data(period, is_calculated=True)
-
-    def _process_income_statement(self, company_cik: str, statement_type: str) -> None:
-        """Process income statements.
-
-        Income statements are typically individual quarters already, so we save them
-        as calculated to maintain consistency with cash flow processing.
-        """
-        logger.info(f"Processing income statement for {company_cik}")
-
-        # Get period and annual data
-        period_data, annual_data = self._get_filing_data(company_cik, statement_type)
-
-        # Group by fiscal year
-        data_by_year = self._group_by_fiscal_year(period_data, annual_data)
-
-        for fiscal_year, year_data in data_by_year.items():
-            periods = year_data["periods"]
-            annual = year_data["annual"]
-
-            # Save income statement periods as calculated (they're already individual)
-            for period in periods:
-                self._save_period_data(period, is_calculated=True)
-
-    def _get_filing_data(
-        self, company_cik: str, statement_type: str
-    ) -> Tuple[List[PeriodData], List[AnnualData]]:
-        """Get period and annual filing data for a company and statement type."""
-        source_db = self.db_connection.source_db
-
-        # Get statements with filing information
-        pipeline = [
-            {"$match": {"cik": company_cik, "statement_type": statement_type}},
-            {
-                "$lookup": {
-                    "from": "filings",
-                    "localField": "filing_id",
-                    "foreignField": "_id",
-                    "as": "filing_info",
-                }
-            },
-            {"$unwind": "$filing_info"},
-            {"$match": {"filing_info.form_type": {"$in": ["10-Q", "10-K"]}}},
-            {
-                "$sort": {
-                    "reporting_period.fiscal_year": 1,
-                    "reporting_period.period_date": 1,
-                }
-            },
-        ]
-
-        statements = list(source_db["financial_statements"].aggregate(pipeline))
-
-        # Debug: Log what form types we found
-        form_types = {}
-        for stmt in statements:
-            form_type = stmt["filing_info"]["form_type"]
-            form_types[form_type] = form_types.get(form_type, 0) + 1
-
-        logger.info(f"Found filings for {company_cik} {statement_type}: {form_types}")
-
-        period_data = []
-        annual_data = []
-
-        for stmt in statements:
-            form_type = stmt["filing_info"]["form_type"]
-            reporting_period = stmt.get("reporting_period", {})
-
-            if not reporting_period:
-                continue
-
-            # Use existing fiscal year from source database (no calculation needed)
-            fiscal_year = reporting_period.get("fiscal_year")
-            period_date = reporting_period.get("period_date")
-
-            if not fiscal_year:
-                logger.warning(
-                    f"No fiscal_year found in reporting_period for statement {stmt['_id']}"
-                )
-                continue
-
-            if not period_date:
-                logger.warning(
-                    f"No period_date found in reporting_period for statement {stmt['_id']}"
-                )
-                continue
-
-            # Extract financial values - use 'data' field from database
-            financial_data = stmt.get("data", stmt.get("financial_data", []))
-            values = self._extract_financial_values(financial_data)
-
-            # Debug: Log how many values were extracted
-            logger.debug(
-                f"Extracted {len(values)} values from {form_type} {period_date}"
-            )
-
-            if is_quarterly_form(form_type):
-                period_data.append(
-                    PeriodData(
-                        fiscal_year=fiscal_year,
-                        period_date=period_date,
-                        form_type=form_type,
-                        filing_id=stmt["filing_id"],
-                        statement_id=stmt["_id"],
-                        reporting_period=reporting_period,
-                        values=values,
-                        is_calculated=False,
-                    )
-                )
-            elif _is_annual_form_type(form_type):
-                annual_data.append(
-                    AnnualData(
-                        fiscal_year=fiscal_year,
-                        form_type=form_type,
-                        filing_id=stmt["filing_id"],
-                        statement_id=stmt["_id"],
-                        reporting_period=reporting_period,
-                        values=values,
-                    )
-                )
-
-        logger.info(
-            f"Processed {len(period_data)} quarterly periods and {len(annual_data)} annual statements"
-        )
-        return period_data, annual_data
-
-    def _normalize_period_key(self, period_key: str) -> str:
-        """Normalize period key to extract just the date portion.
-
-        Handles both formats:
-        - "2025-03-31" -> "2025-03-31"
-        - "2025-03-31 (Q1)" -> "2025-03-31"
-        """
-        import re
-
-        # Extract just the date part (YYYY-MM-DD) from the key
-        match = re.match(r"^(\d{4}-\d{2}-\d{2})", period_key.strip())
-        return match.group(1) if match else period_key
 
     def _extract_financial_values(
         self,
@@ -1492,12 +1143,8 @@ class PeriodBasedFinancialCalculationService:
             # Prefer values embedded by _build_period_data_from_memory (merged pipeline),
             # otherwise fall back to source-DB reads (legacy standalone runs).
             rp = period_data.reporting_period or {}
-            company_cik = rp.get("_cik") or self._extract_cik_from_period_data(
-                period_data
-            )
-            statement_type = rp.get(
-                "_statement_type"
-            ) or self._extract_statement_type_from_period_data(period_data)
+            company_cik = rp.get("_cik")
+            statement_type = rp.get("_statement_type")
 
             if not company_cik or not statement_type:
                 logger.error(
@@ -1548,7 +1195,7 @@ class PeriodBasedFinancialCalculationService:
 
                         # Get filing information for accession_number.
                         # Prefer accession_number already embedded in reporting_period (merged pipeline).
-                        # Fall back to _memory_filing_map, then skip (never read source_db).
+                        # Fall back to _memory_filing_map, then skip.
                         # Normalize period_date to ensure consistency for the same fiscal period
                         # This prevents duplicate period columns when the same fiscal period has slightly different dates
                         clean_reporting_period = (
@@ -1616,7 +1263,10 @@ class PeriodBasedFinancialCalculationService:
                             accession_number=accession_number,
                         )
 
-                        value_doc_dict = value_doc.to_dict()
+                        reported: Dict[str, str] = self._reported_names.get(
+                            (str(accession_number), str(concept_doc.get("concept"))), {}
+                        )
+                        value_doc_dict = {**value_doc.to_dict(), **reported}
                         value_doc_dict["calculated"] = is_calculated
                         value_doc_dict["derived"] = derived
                         value_doc_dict.pop("_id", None)
@@ -1721,6 +1371,7 @@ class PeriodBasedFinancialCalculationService:
                                 update_fields: Dict[str, Any] = {
                                     "reporting_period": clean_reporting_period,
                                     "derived": derived,
+                                    **reported,
                                 }
                                 if value is not None:
                                     update_fields["value"] = value
@@ -1856,24 +1507,6 @@ class PeriodBasedFinancialCalculationService:
             "as_reported", [_input("reported", period_data, value, evidence)]
         )
 
-    def _extract_cik_from_period_data(self, period_data: PeriodData) -> Optional[str]:
-        """Extract company CIK from period data."""
-        source_db = self.db_connection.source_db
-        statement = source_db["financial_statements"].find_one(
-            {"_id": period_data.statement_id}
-        )
-        return statement.get("cik") if statement else None
-
-    def _extract_statement_type_from_period_data(
-        self, period_data: PeriodData
-    ) -> Optional[str]:
-        """Extract statement type from period data."""
-        source_db = self.db_connection.source_db
-        statement = source_db["financial_statements"].find_one(
-            {"_id": period_data.statement_id}
-        )
-        return statement.get("statement_type") if statement else None
-
     def _get_base_concept(self, value_key: str) -> str:
         """Extract base concept from value key by removing date suffix."""
         import re
@@ -1898,13 +1531,3 @@ class PeriodBasedFinancialCalculationService:
             concept = concept.replace(":", "_")
 
         return concept
-
-    def generate_period_report(
-        self, company_cik: str, fiscal_year: int
-    ) -> Dict[str, Any]:
-        """Generate a report showing period data calculations for a company."""
-        return {
-            "cik": company_cik,
-            "fiscal_year": fiscal_year,
-            "status": "Report generation not implemented in lean version",
-        }

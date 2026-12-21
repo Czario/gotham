@@ -42,7 +42,6 @@ MODULES = [
     # harness
     "gotham.harness.models.registry",
     "gotham.harness.tracing.hooks",
-    "gotham.harness.tracing.progress",
     "gotham.harness.tracing.status",
     "gotham.harness.loop.filings_loop",
     "gotham.harness.loop.earnings_loop",

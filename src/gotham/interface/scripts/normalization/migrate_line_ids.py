@@ -1,0 +1,621 @@
+#!/usr/bin/env python3
+"""One-time move of the stored data to lasting line ids (D-236, D-240).
+
+For every company, in this order:
+
+1. every concept row gets its ``line_id`` and ``company_lines`` its line, by the same
+   code a load uses; a hidden row is remembered as hidden on its line;
+2. rows an admin merged before are remembered as merged, so a reload keeps them one;
+3. saved charts point at lines: ``selectedConcepts`` becomes ``selectedLines`` and each
+   Sankey node gets a ``line_id``. A row is taken only when it is the one row the chart
+   can mean. A node without one keeps its name and waits for the user to pick a row; no
+   chart is deleted, and each chart as it was is kept in ``bi_charts_before_line_ids``;
+4. rows that share a path are moved apart.
+
+A company with a freeze is left alone and listed: unfreeze it and run again. Running
+again continues where the last run stopped. Dry-run by default; pass ``--apply`` to
+write. Delete this script after the production run.
+
+Usage::
+
+    MONGODB_URI=mongodb://localhost:27017/ DATABASE_NAME=normalize_data \
+        python -m gotham.interface.scripts.normalization.migrate_line_ids \
+        [--apply] [--cik CIK] [--report report.json]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from collections import Counter, defaultdict
+from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+from datetime import UTC, datetime
+from typing import Any, Optional
+
+from pymongo import UpdateOne
+
+from gotham.application.normalization.filing_lines import (
+    STATEMENT_TYPES,
+    give_unique_paths,
+    keep_lines_of_company,
+)
+from gotham.domain.concepts.company_line import CADENCES, new_line_id
+from gotham.domain.concepts.row_identity import is_polluted_path
+from gotham.infrastructure.storage.mongo.client import create_mongo_client
+from gotham.infrastructure.storage.mongo.company_lines import (
+    COLLECTION,
+    MongoCompanyLinesRepo,
+)
+
+CHART_BACKUP = "bi_charts_before_line_ids"
+#: a growth row of the statement table was saved as ``YoY Growth-us-gaap:Revenues``
+_GROWTH = re.compile(r"^((?:YoY|QoQ)[^-:]*)-(.+)$")
+#: margins were saved under a name the app made up from the row they were computed from
+_MARGIN = re.compile(
+    r"^(gross|operating|net|net-interest)-margin-|^(efficiency-ratio)-"
+)
+_MARGIN_ROWS = {
+    "gross": "system:GrossMargin",
+    "operating": "system:OperatingMargin",
+    "net": "system:NetMargin",
+    "net-interest": "system:NetInterestMargin",
+    "efficiency-ratio": "system:EfficiencyRatio",
+}
+
+
+class CompanyInMemory:
+    """One company's rows and lines; the line code works on it, nothing is written."""
+
+    def __init__(self, db: Any, cik: str):
+        self.cik = cik
+        self.rows_by_id: dict[str, dict[Any, dict]] = {
+            cadence: {
+                row["_id"]: row
+                for row in db[f"normalized_concepts_{cadence}"].find({"cik": cik})
+            }
+            for cadence in CADENCES
+        }
+        self.line_docs: dict[str, dict] = {
+            line["line_id"]: line
+            for line in db["company_lines"].find({"cik": cik}, {"_id": 0})
+        }
+        self.row_changes: dict[tuple[str, Any], dict] = defaultdict(dict)
+        self.moves: dict[tuple[str, Any], dict] = {}
+        self.changed_lines: set[str] = set()
+
+    # -- the port the line code uses ---------------------------------------
+
+    def rows(self, cik: str, statement_type: str, cadence: str) -> list[dict]:
+        return [
+            row
+            for row in self.rows_by_id[cadence].values()
+            if row.get("statement_type") == statement_type
+        ]
+
+    def lines(self, cik: str, statement_type: str) -> list[dict]:
+        return [
+            deepcopy(line)
+            for line in self.line_docs.values()
+            if line.get("statement_type") == statement_type
+        ]
+
+    def stamp_row(self, cadence: str, row_id: Any, fields: dict) -> bool:
+        self.rows_by_id[cadence][row_id].update(fields)
+        self.row_changes[(cadence, row_id)].update(fields)
+        return True
+
+    def move_row(self, cadence: str, row_id: Any, fields: dict) -> None:
+        self.rows_by_id[cadence][row_id].update(fields)
+        self.moves[(cadence, row_id)] = fields
+
+    def save_lines(self, lines: list[dict]) -> None:
+        for line in lines:
+            self.line_docs[line["line_id"]] = line
+            self.changed_lines.add(line["line_id"])
+
+    def change_line(self, line_id: str, field: str, cadence: str, value: Any) -> None:
+        line = self.line_docs[line_id]
+        if (line.get(field) or {}).get(cadence) != value:
+            line[field] = {**(line.get(field) or {}), cadence: value}
+            self.changed_lines.add(line_id)
+
+
+def _names(row: Mapping[str, Any]) -> list[str]:
+    return [str(n) for n in (row.get("concept"), *(row.get("aliases") or [])) if n]
+
+
+# -- 1. what a line remembers ------------------------------------------------
+
+
+def remember_hidden(company: CompanyInMemory) -> None:
+    for cadence, rows in company.rows_by_id.items():
+        for row in rows.values():
+            if row.get("hide") and row.get("line_id"):
+                company.change_line(row["line_id"], "hidden", cadence, True)
+
+
+def remember_first_periods(company: CompanyInMemory, db: Any) -> None:
+    """The last day of the first filing that reported the row. A filing also carries
+    older comparative figures, so its own period is the latest one it reports."""
+    figures = {
+        cadence: [
+            (value.get("concept_id"), value["accession_number"], str(day)[:10])
+            for value in db[f"concept_values_{cadence}"].find(
+                {"cik": company.cik, "accession_number": {"$nin": [None, ""]}},
+                {"concept_id": 1, "accession_number": 1, "reporting_period": 1},
+            )
+            if (day := (value.get("reporting_period") or {}).get("end_date"))
+        ]
+        for cadence in CADENCES
+    }
+    for cadence, values in figures.items():
+        filed: dict[str, str] = {}
+        for _, accession, day in values:
+            filed[accession] = max(day, filed.get(accession, ""))
+        first: dict[Any, str] = {}
+        for row_id, accession, _ in values:
+            first[row_id] = min(filed[accession], first.get(row_id, "9999"))
+        for row_id, day in first.items():
+            row = company.rows_by_id[cadence].get(row_id)
+            line = company.line_docs.get((row or {}).get("line_id") or "")
+            if line and not (line.get("first_period") or {}).get(cadence):
+                company.change_line(line["line_id"], "first_period", cadence, day)
+
+
+# -- 2. merges an admin made before ------------------------------------------
+
+
+def remember_merges(company: CompanyInMemory, db: Any, stats: Counter) -> None:
+    seen = set()
+    for merge in db["concept_merge_aliases"].find(
+        {"cik": company.cik, "sourceConcept": {"$exists": True}}
+    ):
+        source, kept_id = merge["sourceConcept"], merge.get("targetConceptId")
+        for cadence, rows in company.rows_by_id.items():
+            row = next((r for i, r in rows.items() if str(i) == str(kept_id)), None)
+            if row is None or (kept_id, source) in seen:
+                continue
+            seen.add((kept_id, source))
+            if row.get("concept") == source:
+                continue
+            kept = company.line_docs[row["line_id"]]
+            own = _line_of_merged(company, kept, source, cadence)
+            if own is None:
+                stats["merges_undone_by_a_later_load"] += 1
+                continue
+            target = {"line_id": kept["line_id"], "by": "admin"}
+            company.change_line(own, "merged_into", cadence, target)
+            merged = list(row.get("merged_line_ids") or [])
+            if own not in merged:
+                company.stamp_row(
+                    cadence, row["_id"], {"merged_line_ids": [*merged, own]}
+                )
+                stats["merges_remembered"] += 1
+
+
+def _line_of_merged(
+    company: CompanyInMemory, kept: dict, source: str, cadence: str
+) -> Optional[str]:
+    """The line of a row that was merged away; None when it has a row of its own again."""
+    place = {
+        k: kept.get(k)
+        for k in ("statement_type", "dimension", "breakdown_of", "header")
+    }
+    if source.endswith("Member") and not kept.get("dimension"):
+        # a segment that was merged into the very line it splits
+        place.update(dimension=True, breakdown_of=kept["line_id"], header=None)
+    candidates = [
+        line
+        for line_id, line in company.line_docs.items()
+        if line_id != kept["line_id"]
+        and source in (line.get("concepts") or [])
+        and all(line.get(k) == v for k, v in place.items())
+    ]
+    into = {
+        c["line_id"]: ((c.get("merged_into") or {}).get(cadence) or {}).get("line_id")
+        for c in candidates
+    }
+    here = {r.get("line_id") for r in company.rows_by_id[cadence].values()}
+    for line_id in into:
+        if into[line_id] == kept["line_id"]:
+            return line_id
+    if here & set(into):
+        return None
+    for line_id in into:
+        if into[line_id] is None:
+            return line_id  # merged away here, but it has a line from the other cadence
+    line_id = new_line_id()
+    company.save_lines(
+        [
+            {
+                **deepcopy(kept),
+                **place,
+                "line_id": line_id,
+                "concepts": [source],
+                "slice": None,
+                "hidden": dict.fromkeys(CADENCES, False),
+                "merged_into": dict.fromkeys(CADENCES),
+                "first_period": dict.fromkeys(CADENCES),
+                "standard_label": None,
+            }
+        ]
+    )
+    in_use = {
+        row.get("concept")
+        for rows in company.rows_by_id.values()
+        for row in rows.values()
+        if row.get("line_id") == kept["line_id"]
+    }
+    if source in (kept.get("concepts") or []) and source not in in_use:
+        # the tag belongs to the merged line: undoing the merge must find it there
+        tags = [c for c in kept["concepts"] if c != source]
+        company.save_lines([{**kept, "concepts": tags}])
+    return line_id
+
+
+# -- 3. charts ---------------------------------------------------------------
+
+
+class ChartRows:
+    """Finds the one row of a statement a saved chart can mean."""
+
+    def __init__(self, rows: list[dict]):
+        visible = [
+            r for r in rows if not r.get("hide") and not is_polluted_path(r.get("path"))
+        ]
+        self.groups = [visible, [r for r in rows if r not in visible]]
+        self.by_id = {r["_id"]: r for r in rows}
+        self.by_path: dict[str, list[dict]] = defaultdict(list)
+        for row in rows:
+            self.by_path[str(row.get("path") or "")].append(row)
+
+    def _lines_above(self, row: Mapping[str, Any]) -> set[str]:
+        """The names of the rows above ``row``: by its parent link, and by its path only
+        where it has none, because two rows may stand on the path above it."""
+        names: set[str] = set()
+        seen: set[Any] = set()
+        pending: list[Mapping[str, Any]] = [row]
+        while pending:
+            current = pending.pop()
+            if current.get("_id") in seen:
+                continue
+            seen.add(current.get("_id"))
+            names.add(str(current.get("parent_concept") or ""))
+            links = (current.get("parent_concept_id"), current.get("concept_id"))
+            above = [self.by_id[i] for i in links if i in self.by_id]
+            path = str(current.get("path") or "")
+            while not above and "." in path:
+                path = path.rpartition(".")[0]
+                above = self.by_path.get(path, [])
+            for parent in above:
+                names.update(_names(parent))
+            pending.extend(above)
+        return names
+
+    def find(self, wanted: Mapping[str, Any]) -> Optional[dict]:
+        concept = wanted.get("concept")
+        if not concept:
+            return None
+        path, order_key = wanted.get("path"), wanted.get("orderKey")
+        line = wanted.get("lineConcept")
+        margin = _MARGIN.match(str(concept))
+        if margin:
+            concept = _MARGIN_ROWS[margin[1] or margin[2]]
+
+        def direct(row: dict) -> bool:
+            return row.get("concept") == concept
+
+        def renamed(row: dict) -> bool:
+            return concept in (row.get("aliases") or [])
+
+        def here(row: dict) -> bool:
+            return bool(path) and row.get("path") == path
+
+        def same_line(row: dict) -> bool:
+            if line is None:
+                return False
+            if not line:
+                return not row.get("dimension_concept")
+            return line in self._lines_above(row)
+
+        steps: list[Callable[[dict], bool]] = [
+            lambda r: direct(r) and here(r),
+            lambda r: direct(r) and here(r) and r.get("order_key") == order_key,
+            lambda r: direct(r) and here(r) and same_line(r),
+            lambda r: direct(r) and same_line(r),
+            lambda r: renamed(r) and here(r),
+            lambda r: renamed(r) and same_line(r),
+            direct,
+            renamed,
+        ]
+        for rows in self.groups:
+            for step in steps:
+                found = [r for r in rows if step(r)]
+                if len(found) == 1:
+                    return found[0]
+        return None
+
+
+def convert_chart(
+    chart: Mapping[str, Any], rows: list[dict]
+) -> Optional[tuple[dict, list[str]]]:
+    """``(fields to set, what has no row)``; None when the chart must be skipped."""
+    settings = chart.get("settings") or {}
+    bindings = settings.get("sankeyNodeBindings") or []
+    if settings.get("sankeyLinks") and not bindings:
+        return None
+    finder = ChartRows(rows)
+    missing: list[str] = []
+    lines: list[dict] = []
+    for saved in chart.get("selectedConcepts") or []:
+        selector = {"concept": saved} if isinstance(saved, str) else dict(saved)
+        growth = _GROWTH.match(str(selector.get("concept") or ""))
+        if growth:
+            selector["concept"] = growth[2]
+        row = finder.find(selector)
+        if row is None:
+            missing.append(str(selector.get("concept")))
+            continue
+        line = {"line_id": row["line_id"]}
+        if growth:
+            line["derived"] = growth[1]
+        if line not in lines:
+            lines.append(line)
+    fields: dict[str, Any] = {"selectedLines": lines}
+    if bindings:
+        used: set[str] = set()
+        nodes = []
+        for binding in bindings:
+            row = finder.find(binding)
+            if row is not None and row["line_id"] in used:
+                row = None  # two nodes cannot show one row
+            label = binding.get("label") or (row or {}).get("label")
+            label = label or binding.get("concept")
+            if row is not None:
+                used.add(row["line_id"])
+            elif binding.get("concept"):
+                missing.append(f"node {label}")
+            nodes.append(
+                {
+                    "nodeKey": binding["nodeKey"],
+                    "line_id": row["line_id"] if row else "",
+                    **({"label": str(label)} if label else {}),
+                }
+            )
+        fields["settings.sankeyNodeBindings"] = nodes
+    return fields, missing
+
+
+def convert_charts(
+    company: CompanyInMemory, db: Any, stats: Counter
+) -> tuple[list[tuple[dict, dict]], list[dict]]:
+    updates, report = [], []
+    for chart in db["bi_charts"].find(
+        {"cik": company.cik, "selectedLines": {"$exists": False}}
+    ):
+        statement = chart.get("statement_type") or chart.get("statementType")
+        cadence = "annual" if chart.get("periodType") == "annually" else "quarterly"
+        rows = company.rows(company.cik, str(statement), cadence)
+        result = convert_chart(chart, rows)
+        entry = {
+            "chart": str(chart["_id"]),
+            "name": chart.get("name"),
+            "type": chart.get("chartType"),
+            "deleted": bool(chart.get("isDeleted")),
+            "cik": company.cik,
+        }
+        if result is None:
+            stats["charts_with_links_but_no_nodes"] += 1
+            report.append({**entry, "skipped": "run scripts/sankey-repair first"})
+            continue
+        fields, missing = result
+        updates.append((chart, fields))
+        stats["charts"] += 1
+        if missing:
+            stats["charts_to_fix_by_hand"] += 1
+            stats["rows_not_found"] += len(missing)
+            report.append({**entry, "not_found": missing})
+    return updates, report
+
+
+# -- a company ---------------------------------------------------------------
+
+
+def migrate_company(db: Any, cik: str, *, apply: bool) -> tuple[Counter, list[dict]]:
+    stats: Counter = Counter(companies=1)
+    company = CompanyInMemory(db, cik)
+    stats["rows_given_an_id"] = keep_lines_of_company(company, cik)
+    remember_hidden(company)
+    remember_first_periods(company, db)
+    remember_merges(company, db, stats)
+    charts, report = convert_charts(company, db, stats)  # they know the old paths
+    stats["rows_moved"] = give_unique_paths(company, cik)
+    stats["lines"] = len(company.line_docs)
+    for cadence, rows in company.rows_by_id.items():
+        others = Counter(
+            str(r.get("statement_type")) for r in rows.values() if not r.get("line_id")
+        )
+        if others:
+            stats["rows_of_other_statements"] += others.total()
+            report.append({"cik": cik, "cadence": cadence, "other_statements": others})
+    if apply:
+        _write(db, company, charts)
+    return stats, report
+
+
+def _write(db: Any, company: CompanyInMemory, charts: list[tuple[dict, dict]]) -> None:
+    """Stopped halfway, the next run finishes it: paths change last, because the charts
+    are found by them."""
+    if company.changed_lines:
+        db[COLLECTION].bulk_write(
+            [
+                UpdateOne({"line_id": i}, {"$set": company.line_docs[i]}, upsert=True)
+                for i in company.changed_lines
+            ],
+            ordered=False,
+        )
+    _write_rows(db, company.row_changes)
+    for chart, fields in charts:
+        db[CHART_BACKUP].update_one(
+            {"_id": chart["_id"]},
+            {"$setOnInsert": {"original": chart, "savedAt": datetime.now(UTC)}},
+            upsert=True,
+        )
+        old = {"selectedConcepts": "", "selectedRowIds": "", "selectedRows": ""}
+        db["bi_charts"].update_one(
+            {"_id": chart["_id"]}, {"$set": fields, "$unset": old}
+        )
+    _write_rows(db, company.moves)
+
+
+def _write_rows(db: Any, changes: Mapping[tuple[str, Any], dict]) -> None:
+    for cadence in CADENCES:
+        updates = [
+            UpdateOne({"_id": row_id}, {"$set": fields})
+            for (of, row_id), fields in changes.items()
+            if of == cadence
+        ]
+        if updates:
+            db[f"normalized_concepts_{cadence}"].bulk_write(updates, ordered=False)
+
+
+def migrate(
+    db: Any, *, cik: Optional[str] = None, apply: bool = False, workers: int = 4
+) -> tuple[Counter, list[dict]]:
+    ciks = {cik} if cik else set()
+    if not cik:
+        for cadence in CADENCES:
+            ciks.update(db[f"normalized_concepts_{cadence}"].distinct("cik"))
+        ciks.update(db["bi_charts"].distinct("cik"))
+    frozen = set(db["freeze_states"].distinct("scope.cik"))
+    total: Counter = Counter(companies_frozen=len(ciks & frozen))
+    report: list[dict] = [
+        {"cik": c, "skipped": "frozen"} for c in sorted(ciks & frozen)
+    ]
+    if apply:
+        MongoCompanyLinesRepo(db).ensure_indexes()
+    with ThreadPoolExecutor(workers) as pool:
+        for stats, lines in pool.map(
+            lambda c: migrate_company(db, c, apply=apply),
+            sorted(c for c in ciks - frozen if c),
+        ):
+            total.update(stats)
+            report.extend(lines)
+    return total, report
+
+
+def verify(db: Any) -> tuple[list[str], list[str]]:
+    """``(problems, notes)`` after a run: what a person must look at before deploying.
+
+    A frozen company is a note, not a problem: its rows wait for the next run."""
+    frozen = set(db["freeze_states"].distinct("scope.cik"))
+    lines = set(db[COLLECTION].distinct("line_id"))
+    problems: list[str] = []
+    for cadence in CADENCES:
+        missing, unknown, claimed = Counter(), Counter(), Counter()
+        for row in db[f"normalized_concepts_{cadence}"].find(
+            {"statement_type": {"$in": list(STATEMENT_TYPES)}},
+            {"cik": 1, "line_id": 1, "merged_line_ids": 1},
+        ):
+            if row.get("cik") in frozen:
+                continue
+            if not row.get("line_id"):
+                missing[row.get("cik")] += 1
+            elif row["line_id"] not in lines:
+                unknown[row["line_id"]] += 1
+            claimed.update(row.get("merged_line_ids") or [])
+        if missing:
+            problems.append(
+                f"{cadence}: {missing.total()} rows without a line ({len(missing)} companies)"
+            )
+        if unknown:
+            problems.append(
+                f"{cadence}: {unknown.total()} rows name a line that does not exist"
+            )
+        if shared := [i for i, n in claimed.items() if n > 1]:
+            problems.append(f"{cadence}: {len(shared)} merged lines sit on two rows")
+        if gone := [i for i in claimed if i not in lines]:
+            problems.append(f"{cadence}: {len(gone)} merged lines do not exist")
+    notes = []
+    dangling = old = to_pick = deleted_old = 0
+    for chart in db["bi_charts"].find({"cik": {"$nin": list(frozen)}}):
+        if "selectedLines" not in chart:
+            if chart.get("isDeleted"):
+                deleted_old += 1
+            else:
+                old += 1
+            continue
+        settings = chart.get("settings") or {}
+        wanted = [
+            *(chart.get("selectedLines") or []),
+            *(settings.get("sankeyNodeBindings") or []),
+        ]
+        wanted_ids = [w.get("line_id") for w in wanted]
+        dangling += sum(1 for i in wanted_ids if i and i not in lines)
+        to_pick += (not chart.get("isDeleted")) and "" in wanted_ids
+    problems += [f"{old} live charts are still in the old format"] * bool(old)
+    problems += [
+        f"{dangling} chart entries point at a line that does not exist"
+    ] * bool(dangling)
+    notes.append(f"{to_pick} live charts have nodes to pick by hand")
+    notes.append(f"{deleted_old} deleted charts are still in the old format")
+    notes.append(f"{len(frozen)} companies are frozen and were not checked")
+    return problems, notes
+
+
+def require_writable(path: Optional[str]) -> None:
+    """Fail before a long run, not after it, when the report cannot be written."""
+    if path and not os.path.isdir(os.path.dirname(os.path.abspath(path))):
+        raise SystemExit(f"The folder of --report does not exist: {path}")
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    from gotham.interface.composition import install_runtime
+
+    install_runtime()  # D-140: adapters behind the application's ports
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--apply", action="store_true", help="write (default: dry-run)")
+    parser.add_argument(
+        "--verify", action="store_true", help="check the result; exit 1 on a problem"
+    )
+    parser.add_argument("--cik", default=None, help="limit to one CIK")
+    parser.add_argument("--report", default=None, help="write the details to this file")
+    args = parser.parse_args(argv)
+    require_writable(args.report)
+
+    uri = os.getenv("MONGODB_URI", "mongodb://localhost:27017/")
+    db_name = os.getenv("DATABASE_NAME", "normalize_data")
+    db = create_mongo_client(uri, server_selection_timeout_ms=5000)[db_name]
+    if args.verify:
+        problems, notes = verify(db)
+        print(f"VERIFY line ids on {db_name}")
+        for line in notes:
+            print(f"  note: {line}")
+        for line in problems:
+            print(f"  PROBLEM: {line}")
+        print("OK" if not problems else "NOT OK")
+        return 1 if problems else 0
+    print(
+        f"{'APPLYING' if args.apply else 'DRY-RUN'} line ids on {db_name}", flush=True
+    )
+    stats, report = migrate(db, cik=args.cik, apply=args.apply)
+    for key in sorted(stats):
+        print(f"  {key:32} {stats[key]}")
+    if args.report:
+        with open(args.report, "w", encoding="utf-8") as out:
+            json.dump(report, out, indent=1, default=str)
+        print(f"Details: {args.report}")
+    if stats["companies_frozen"]:
+        print("Frozen companies were left alone: unfreeze them and run again.")
+    if not args.apply:
+        print("Nothing written. Re-run with --apply to write.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

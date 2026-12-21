@@ -3,8 +3,6 @@
     "init": "(config: gotham.application.normalization.runtime.NormalizationConfig, *, http: Optional[Any] = None)",
     "kind": "class",
     "methods": {
-      "generate_period_report": "(self, company_cik: str, fiscal_year: int) -> Dict",
-      "normalize_data": "(self) -> None",
       "reset_caches": "(self) -> None"
     }
   }

@@ -1,10 +1,19 @@
 """``SECDataScraperApp``: quarterly cash-flow de-accumulation and Q4 derivation (D-145)."""
 
 from gotham.domain.forms import is_quarterly_form
-from typing import Dict
+from typing import Any, Dict
 
 from gotham.domain.periods.fiscal import is_annual_form
 from gotham.interface.cli.scraper_base import ScraperMixinBase, logger
+
+
+def rows_of_filing(norm_service: Any, filing_doc: Any, statement_type: str) -> dict:
+    """``{tag: row id}`` the load decided for this statement; empty when unknown."""
+    known = getattr(norm_service, "rows_of_statement", None)
+    if not isinstance(known, dict):
+        return {}
+    accession = str((filing_doc or {}).get("accession_number") or "")
+    return dict(known.get((accession, statement_type)) or {})
 
 
 class CashflowMixin(ScraperMixinBase):
@@ -57,6 +66,9 @@ class CashflowMixin(ScraperMixinBase):
             "filing_id": statement_doc.get("filing_id"),
             "data": statement_doc.get("data", []),
             "_filing_doc": filing_doc,  # carry filing for accession_number lookup
+            "_rows": rows_of_filing(
+                getattr(self, "_norm_service", None), filing_doc, stmt_type
+            ),
         }
         if stmt_type.lower() in ("cashflow", "cash_flow") and is_quarterly_form(
             form_type

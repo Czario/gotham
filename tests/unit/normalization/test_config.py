@@ -13,12 +13,10 @@ class TestDatabaseConfig:
         """Test creating database config."""
         config = DatabaseConfig(
             mongodb_uri="mongodb://localhost:27017",
-            source_db_name="source_db",
             database_name="target_db",
         )
 
         assert config.mongodb_uri == "mongodb://localhost:27017"
-        assert config.source_db_name == "source_db"
         assert config.database_name == "target_db"
 
 
@@ -29,7 +27,6 @@ class TestAppConfig:
         """Test creating app config."""
         db_config = DatabaseConfig(
             mongodb_uri="mongodb://localhost:27017",
-            source_db_name="source_db",
             database_name="target_db",
         )
 
@@ -42,7 +39,6 @@ class TestAppConfig:
         os.environ,
         {
             "MONGODB_URI": "mongodb://test:27017",
-            "SOURCE_DB_NAME": "test_source",
             "DATABASE_NAME": "test_target",
         },
     )
@@ -51,7 +47,6 @@ class TestAppConfig:
         config = AppConfig.from_env()
 
         assert config.database.mongodb_uri == "mongodb://test:27017"
-        assert config.database.source_db_name == "test_source"
         assert config.database.database_name == "test_target"
 
     @patch.dict(os.environ, {}, clear=True)

@@ -84,11 +84,11 @@ def _resolve_concept(db: Any, guidance_doc: dict[str, Any]) -> dict[str, Any] | 
 
     Prefers the stored ``concept`` name (direct row join — takes priority in
     the backend enrichment); otherwise resolves ``standard_label`` → concept
-    names via ``concepts_standard_mapping`` (the existing mapping
-    vocabulary).  Checks both quarterly and annual concept collections so the
-    resolution works regardless of how the covered period is stored.
-    Returns None when the company has no such row (e.g. non-GAAP metrics
-    with no GAAP concept) — the caller then keeps ``concept`` null.
+    names via ``gotham.domain.metrics.catalog.METRICS``. Checks both quarterly
+    and annual concept collections so the resolution works regardless of how
+    the covered period is stored. Returns None when the company has no such row
+    (e.g. non-GAAP metrics with no GAAP concept) — the caller then keeps
+    ``concept`` null.
     """
     cik = guidance_doc.get("cik")
     if not cik:
@@ -118,27 +118,24 @@ def _resolve_concept(db: Any, guidance_doc: dict[str, Any]) -> dict[str, Any] | 
         label = (guidance_doc.get("standard_label") or "").strip()
         if not label:
             return None
-        variants = _label_variants(label)
-        mapping = db["concepts_standard_mapping"]
-        docs = list(
-            mapping.find(
-                {
-                    "standard_label": {"$in": variants},
-                    "statement_type": statement_type,
-                    "isActive": {"$ne": False},
-                }
-            )
-        )
-        for d in docs:
-            for n in d.get("concepts") or []:
-                if n and n not in names:
-                    names.append(n)
+        variants = {_norm_label(v) for v in _label_variants(label)}
+        from gotham.domain.metrics.catalog import METRICS
+
+        for metric in METRICS:
+            if statement_type not in metric.statements:
+                continue
+            if (
+                _norm_label(metric.label) in variants
+                or _norm_label(metric.key) in variants
+            ):
+                for tag in metric.tags:
+                    if tag and tag not in names:
+                        names.append(tag)
         if not names:
             # Final fallback: the standard_label may BE the row's label (e.g.
             # "Provision for income taxes", "Total costs and expenses") rather
-            # than a concepts_standard_mapping entry.  Match normalized_concepts
-            # rows by normalized label so the direct-row join still works for
-            # GAAP labels the mapping vocabulary lacks.
+            # than a catalog entry. Match normalized_concepts rows by
+            # normalized label so the direct-row join still works.
             norm_label = _norm_label(label)
             for col_name in col_order:
                 for row in db[col_name].find(

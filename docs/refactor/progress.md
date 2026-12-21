@@ -4,6 +4,52 @@ Update at the end of every session: date, branch, what changed, what's next.
 
 <!-- Newest entries first. -->
 
+## 2026-12-21: A clear name gives the metric (D-247)
+
+Pre-tax income, capital expenditure and revenue are found by the filing's own name when the
+tag is unknown, and products and services are added up when the statement shows that they
+are the whole cost. Open cases of the latest period: 160 before, 139 after, in the local
+database. Found on the way and not fixed: a year's figure stored as Q4 (known-bugs).
+
+## 2026-12-21: The keys are in use (D-246)
+
+Branch `metric-keys` in gotham, ratio-engine, backend, frontend, admin_backend and
+admin_frontend, not committed. Keys and reviews are written to the local database, the
+ratio engine reads them, Compare says "Under review" or "Not reported", and the admin page
+Metric Reviews settles the open cases. Comparing the figures before and after showed four
+mistakes, now fixed: a margin row shared the line of the money it is made of, a part of
+the cost of revenue was taken for all of it, our own totals were ignored, and net interest
+income counted as interest expense. Next: load 100 new companies into a test database and
+compare them with their filings.
+
+## 2026-12-20: Debt in parts and LLM suggestions (D-245)
+
+Branch `metric-keys`, not committed. Metrics filed in parts are added up, open cases are
+kept in `metric_reviews`, and the LLM can suggest a line for them. The step is off.
+
+Live trial with `deepseek-flash`, nothing written: of 240 metrics whose line the
+arithmetic had proven and that were hidden from the model, it named the right line for
+237, and one was wrong (all costs taken for the cost of revenue). On open cases its
+answers change from run to run, so an admin has to confirm them. Not done: equity of the
+parent where only the whole and the minority's part are filed (the engine can subtract),
+and revenue of banks without a total.
+
+## 2026-12-20: Lines say which metric they are (D-244)
+
+Branch `metric-keys`, on top of `fix/revision-and-q4`, not committed. The catalog, the
+checks, the load step and the script `give_metric_keys` are done and were dry-run on the
+local database; nothing was written. Next: write the keys, let the ratio engine read them
+instead of `concepts_standard_mapping`, then a screen where an admin settles the cases
+without a clear line.
+
+## 2026-12-19: Lasting line ids (D-236, D-237)
+
+Branch `fix/revision-and-q4`, not committed. `company_lines`, the new matching
+order and the reported names on values are written by a load. Not run against a
+real filing, and stored rows have no ids yet: the migration and the reload come
+after the code is complete in every repo. Goes with the admin merge / undo and
+charts that point at `line_id`.
+
 ## 2026-12-16: Freeze guard (D-225)
 
 Branch `feat/partial-stock-freeze`. Gotham no longer writes over
@@ -984,3 +1030,11 @@ New known bugs: KB-24 (13 `NameError`s), KB-25 (Semgrep), KB-26 (127 dep advisor
 - D-230: --fill-revised also fills empty past cells as revisions
 - D-231: --fill-aliases (CLI and worker) records the concept names stored filings used as aliases. Next: name_history and reported_as on values
 - D-232: name_history on concept rows (Gotham load, --fill-aliases, admin merge). Next: reported_as on values, stock_serve and UI
+- D-233: a comparative keeps its filed sign unless it is printed in the other convention; going back to the original figure clears the revision. Next: reload the companies whose values the old rule turned
+- D-234: 8-K / 6-K Q4 of weighted shares and EPS follows D-184; the "ShareOutstanding" tag counts as weighted shares
+- D-235: the concept id cache lasts one filing, so every filing of a load can name its rows
+- D-238 / D-239: one mapping per metric; the source-database batch, `DatabaseTracker` and the `concept_aliases` no-op are removed
+- D-240: every load ends with one path per row
+- D-241: `migrate_line_ids.py` moves the stored rows, admin merges and charts to line ids. Dry run on the local database: 334,701 rows get an id, 2,037 charts convert, 43 of them have rows to pick by hand. Next: apply it (after `sankey-repair`), run `merge-mapping-labels` and the ratio engine, then delete both one-time tools
+- D-242: chart themes point at metric keys; `migrate_theme_metrics.py` converted the local themes (80 of 102, 28 of them again once Selling and Marketing had a metric). Next: in production run it after `merge-mapping-labels` and `seed-mappings`
+- D-243: `migrate_line_ids.py --verify`, a `--report` folder check, and `production-migration.md` (rehearsed on a restore of the original data). Next: run it on production in that order

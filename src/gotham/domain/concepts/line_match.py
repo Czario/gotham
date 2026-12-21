@@ -1,0 +1,265 @@
+"""Which stored row each line of a filing belongs to, decided for all lines together (D-236).
+
+A filing repeats earlier years next to its own, and those repeated figures say which
+stored row a line is, whatever the filer calls it now. The order:
+
+1. same tag, and the repeated figures agree with the row;
+2. the figures agree with exactly one other free row, and the name agrees too;
+3. same tag, but the figures changed and no better row took it: a restatement;
+   then another spelling of the same thing (an equivalent tag, or the same label)
+   where the figures do not speak against it;
+4. otherwise a new row. When a row came close, it is named for a person to review.
+
+One row takes one line of a filing, and one line takes one row. Pure: no I/O.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Any, Callable, Hashable, Iterable, Mapping, Optional
+
+from gotham.domain.concepts.canonical import (
+    are_distinct_net_income,
+    equivalence_class,
+)
+from gotham.domain.concepts.labels import (
+    CATCH_ALL_LABELS,
+    clean_label,
+    line_label_key,
+)
+
+__all__ = [
+    "FiledLine",
+    "LineMatch",
+    "StoredLine",
+    "compare_figures",
+    "match_lines",
+    "tag_key",
+]
+
+Figures = Mapping[Hashable, float]
+
+_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
+_IGNORED = frozenset({"and", "of", "the", "in", "to", "for", "on", "from", "by", "a"})
+# Two labels alike but for one of these words are two lines of a statement.
+_OPPOSITES = (
+    ("basic", "diluted"),
+    ("current", "noncurrent"),
+    ("gross", "net"),
+    ("purchase", "sale"),
+    ("purchases", "sales"),
+    ("increase", "decrease"),
+    ("issuance", "repurchase"),
+    ("issued", "outstanding"),
+    ("asset", "liability"),
+    ("assets", "liabilities"),
+    ("receivable", "payable"),
+    ("income", "expense"),
+    ("short", "long"),
+    ("beginning", "ending"),
+    ("authorized", "remaining"),
+)
+
+
+@dataclass(frozen=True)
+class FiledLine:
+    """One line of the filing. ``figures`` are all its columns, by period."""
+
+    concept: str
+    figures: Figures
+    label: Optional[str] = None
+    #: another line of this filing has the same label, so the label names neither
+    label_shared: bool = False
+    parent: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class StoredLine:
+    """One stored row, with every tag it was reported under."""
+
+    row_id: Any
+    concept: str
+    figures: Figures
+    aliases: tuple[str, ...] = ()
+    label: Optional[str] = None
+    parent: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class LineMatch:
+    """``row_id`` is the row to write to, or None for a new row."""
+
+    row_id: Any
+    reason: str
+    #: rows that came close when none was chosen
+    review: tuple[Any, ...] = field(default_factory=tuple)
+
+
+def tag_key(concept: Any) -> str:
+    """A tag without its prefix: a filer may rename its prefix, or restate its own
+    tag as a standard one (D-191). Our own ``custom:`` names stay whole, and so does the
+    old name of a margin row (``net-margin-us-gaap:NetIncomeLoss``): it is no net income."""
+    text = str(concept or "")
+    if text.startswith("custom:") or "margin-" in text.split(":")[0]:
+        return text.lower()
+    return _local(text).lower()
+
+
+def compare_figures(a: Figures, b: Figures) -> Optional[bool]:
+    """Do two lines report the same figures? None when no shared period says so.
+
+    One line may be stored with the other sign throughout (D-218). A period where
+    both are zero says nothing: many lines are zero.
+    """
+    shared = [(a[p], b[p]) for p in a if p in b and (a[p] or b[p])]
+    if not shared:
+        return None
+    return any(all(_same(x, factor * y) for x, y in shared) for factor in (1, -1))
+
+
+def _same(x: float, y: float) -> bool:
+    size = max(abs(x), abs(y))
+    return abs(x - y) <= (1e-4 if size < 100 else max(size * 1e-6, 1.0))
+
+
+def _local(concept: str) -> str:
+    return str(concept or "").rpartition(":")[2]
+
+
+def _words(text: str) -> set[str]:
+    spaced = re.sub(r"non[\s-]*current", "noncurrent", text, flags=re.IGNORECASE)
+    return {w.lower() for w in _WORD.findall(spaced)} - _IGNORED
+
+
+def _opposed(a: set[str], b: set[str]) -> bool:
+    return any(
+        (x in a and y in b and x not in b and y not in a)
+        or (y in a and x in b and y not in b and x not in a)
+        for x, y in _OPPOSITES
+    )
+
+
+def _alike(a: set[str], b: set[str]) -> bool:
+    return bool(a and b) and 2 * len(a & b) >= len(a | b)
+
+
+def _label(line: FiledLine | StoredLine) -> str:
+    key = line_label_key(clean_label(line.label))
+    return "" if key in CATCH_ALL_LABELS else key
+
+
+def _same_label(line: FiledLine, row: StoredLine) -> bool:
+    if line.label_shared or _label(line) != _label(row) or not _label(line):
+        return False
+    mine, theirs = tag_key(line.parent), tag_key(row.parent)
+    return not (mine and theirs and mine != theirs)
+
+
+def _names_agree(line: FiledLine, row: StoredLine) -> bool:
+    """Could these be two names of one line? Used only when the figures agree."""
+    if _same_label(line, row):
+        return True
+    labels = _words(clean_label(line.label) or ""), _words(clean_label(row.label) or "")
+    tags = _words(_local(line.concept)), _words(_local(row.concept))
+    if _opposed(*labels) or _opposed(*tags):
+        return False
+    return _alike(*labels) or _alike(*tags)
+
+
+def _distinct(line: FiledLine, row: StoredLine) -> bool:
+    return are_distinct_net_income(line.concept, row.concept)
+
+
+def _same_tag(line: FiledLine, row: StoredLine) -> bool:
+    key = tag_key(line.concept)
+    return key == tag_key(row.concept) or (
+        not _distinct(line, row) and any(key == tag_key(a) for a in row.aliases)
+    )
+
+
+def _equivalent(line: FiledLine, row: StoredLine) -> bool:
+    if _distinct(line, row):
+        return False
+    family = {tag_key(c) for c in equivalence_class(line.concept)}
+    return len(family) > 1 and any(
+        tag_key(c) in family for c in (row.concept, *row.aliases)
+    )
+
+
+def match_lines(
+    filed: Iterable[FiledLine], stored: Iterable[StoredLine]
+) -> dict[str, LineMatch]:
+    """The stored row of every line of one statement, by the line's tag."""
+    left: dict[str, FiledLine] = {}
+    for line in filed:
+        left.setdefault(line.concept, line)
+    free: dict[Any, StoredLine] = {row.row_id: row for row in stored}
+    found: dict[str, LineMatch] = {}
+
+    def take(line: FiledLine, row: StoredLine, reason: str) -> None:
+        found[line.concept] = LineMatch(row.row_id, reason)
+        left.pop(line.concept)
+        free.pop(row.row_id)
+
+    def own_tag_first(line: FiledLine) -> Callable[[StoredLine], tuple]:
+        # the row now known by this tag comes before one that once was
+        return lambda row: (
+            row.concept != line.concept,
+            tag_key(row.concept) != tag_key(line.concept),
+            str(row.row_id),
+        )
+
+    def agrees(line: FiledLine, row: StoredLine) -> Optional[bool]:
+        return compare_figures(line.figures, row.figures)
+
+    def one_to_one(test: Callable[[FiledLine, StoredLine], bool], reason: str) -> None:
+        wanted = {
+            concept: [row for row in free.values() if test(line, row)]
+            for concept, line in left.items()
+        }
+        claims = Counter(row.row_id for rows in wanted.values() for row in rows)
+        for concept, rows in wanted.items():
+            if len(rows) == 1 and claims[rows[0].row_id] == 1:
+                take(left[concept], rows[0], reason)
+
+    for line in list(left.values()):
+        rows = [r for r in free.values() if _same_tag(line, r) and agrees(line, r)]
+        if rows:
+            take(line, min(rows, key=own_tag_first(line)), "same_tag_same_figures")
+
+    one_to_one(
+        lambda line, row: (
+            agrees(line, row) is True
+            and not _distinct(line, row)
+            and _names_agree(line, row)
+        ),
+        "same_figures",
+    )
+
+    for line in list(left.values()):
+        rows = [r for r in free.values() if _same_tag(line, r)]
+        if rows:
+            row = min(rows, key=own_tag_first(line))
+            take(line, row, "same_tag" if agrees(line, row) is None else "restated")
+
+    one_to_one(_equivalent, "equivalent_tag")
+    one_to_one(
+        lambda line, row: (
+            agrees(line, row) is None
+            and not _distinct(line, row)
+            and _same_label(line, row)
+        ),
+        "same_label",
+    )
+
+    for concept, line in left.items():
+        near = tuple(
+            row.row_id
+            for row in free.values()
+            if not _distinct(line, row)
+            and (agrees(line, row) is True or _same_label(line, row))
+        )
+        found[concept] = LineMatch(None, "review" if near else "new", near)
+    return found

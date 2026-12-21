@@ -21,6 +21,7 @@ from typing import Any, Mapping, Optional, Sequence
 __all__ = [
     "aligned_fields",
     "as_printed",
+    "in_stored_sign",
     "is_reversed",
     "mark_for_value",
     "values_to_flip",
@@ -114,11 +115,26 @@ def as_printed(doc: Mapping[str, Any]) -> dict[str, Any]:
     return dict(doc)
 
 
+def in_stored_sign(
+    stored: Mapping[str, Any], incoming: Mapping[str, Any], value: float
+) -> float:
+    """The printed ``value`` of ``incoming`` in the sign convention of ``stored``.
+
+    It is turned only when both say how they were printed and they differ. Otherwise
+    the sign is part of the figure: a profit restated as a loss stays a loss.
+    """
+    ours, theirs = is_reversed(stored), is_reversed(incoming)
+    if ours is None or theirs is None or ours == theirs:
+        return value
+    tag, other = _tag(stored), _tag(incoming)
+    return -value if not tag or not other or tag == other else value
+
+
 def mark_for_value(
     mark: Mapping[str, Any], printed: float, stored: float
 ) -> dict[str, Any]:
     """The evidence to store with ``stored`` when the filing prints ``printed``: a
-    comparative column keeps the stored sign (D-152), and the mark has to say so."""
+    comparative column can be turned to the stored convention, and the mark says so."""
     if printed * stored < 0:
         return {**mark, "aligned": not mark.get("aligned")}
     return dict(mark)

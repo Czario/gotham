@@ -716,24 +716,6 @@
                 }
             }
         ],
-        "./src/gotham/harness/tracing/progress.py": [
-            {
-                "code": "reportPossiblyUnboundVariable",
-                "range": {
-                    "startColumn": 15,
-                    "endColumn": 19,
-                    "lineCount": 1
-                }
-            },
-            {
-                "code": "reportPossiblyUnboundVariable",
-                "range": {
-                    "startColumn": 15,
-                    "endColumn": 19,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./src/gotham/infrastructure/config/normalization.py": [
             {
                 "code": "reportPossiblyUnboundVariable",
