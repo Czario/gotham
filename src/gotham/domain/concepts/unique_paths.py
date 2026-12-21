@@ -76,10 +76,7 @@ def _owner(row: Mapping[str, Any], parents: list[_Node]) -> _Node:
     named = [
         p
         for p in parents
-        if name
-        and any(
-            name in (r.get("concept"), *(r.get("aliases") or [])) for r in p.line_up()
-        )
+        if name and any(name == r.get("concept") for r in p.line_up())
     ]
     if len(named) == 1:
         return named[0]

@@ -10,6 +10,7 @@ from typing import Any, Dict, List
 from gotham.application.normalization.row_naming import (
     incoming_is_newer,
     name_updates,
+    record_row_concepts,
 )
 from gotham.application.normalization.service_base import ServiceMixinBase
 from gotham.domain.concepts.labels import clean_label, shared_labels
@@ -76,21 +77,21 @@ class AliasMixin(ServiceMixinBase):
                         existing["_id"],
                         period_end(item.get("end_date") or item.get("period")),
                     ),
-                    {
-                        "period": period_end(
-                            item.get("end_date") or item.get("period")
-                        ),
-                        "accession": getattr(bundle, "accession_number", None),
-                        "source": "filing",
-                    },
                 )
                 names.pop("label", None)  # this pass records names, not wording
-                if not names:
+                added_to_line = record_row_concepts(
+                    concept_repo.collection,
+                    existing,
+                    existing.get("concept"),
+                    name,
+                )
+                if not names and not added_to_line:
                     results.append({"concept": name, "action": "known"})
                     continue
-                concept_repo.collection.update_one(
-                    {"_id": existing["_id"]}, {"$set": names}
-                )
+                if names:
+                    concept_repo.collection.update_one(
+                        {"_id": existing["_id"]}, {"$set": names}
+                    )
                 results.append(
                     {
                         "concept": name,

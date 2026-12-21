@@ -125,44 +125,75 @@ class ConceptRepository:
             logger.debug(f"Found existing concept: {concept}")
             return result
 
-        # 2. Match via aliases array (in-place updated or historically aliased tags)
-        alias_query: Dict[str, Any] = {
-            "cik": company_cik,
-            "statement_type": statement_type,
-            "aliases": concept,
-            "dimension_concept": dimension_concept,
-            "path": {"$not": _POLLUTED_PATH_RX},
-        }
-        if parent_concept is not None:
-            alias_query["parent_concept"] = parent_concept
-        # D-184: an alias left by an older run can name a different net income
-        # measure (NetIncomeLoss on the ProfitLoss row); never route onto it
+        # 2. Match via historical concepts recorded on company_lines
+        db_ref = getattr(self.collection, "database", None)
+        line_ids_with_tag: list[str] = []
+        if db_ref is not None:
+            try:
+                line_ids_with_tag = [
+                    str(lid)
+                    for lid in db_ref["company_lines"].distinct(
+                        "line_id",
+                        {
+                            "cik": company_cik,
+                            "statement_type": statement_type,
+                            "concepts": concept,
+                        },
+                    )
+                    if lid
+                ]
+            except Exception:
+                line_ids_with_tag = []
+        result = None
+        # D-184: never route onto a distinct net income measure
         other_net_income = other_net_income_tags(concept)
-        if other_net_income:
-            alias_query["concept"] = {"$nin": other_net_income}
-        result = self.collection.find_one(alias_query)
+        if line_ids_with_tag:
+            alias_query: Dict[str, Any] = {
+                "cik": company_cik,
+                "statement_type": statement_type,
+                "$or": [
+                    {"line_id": {"$in": line_ids_with_tag}},
+                    {"merged_line_ids": {"$in": line_ids_with_tag}},
+                ],
+                "dimension_concept": dimension_concept,
+                "path": {"$not": _POLLUTED_PATH_RX},
+            }
+            if parent_concept is not None:
+                alias_query["parent_concept"] = parent_concept
+            if other_net_income:
+                alias_query["concept"] = {"$nin": other_net_income}
+            result = self.collection.find_one(alias_query)
         reserved_here = {str(c) for c in (reserved_concepts or ()) if c} - {
             str(concept)
         }
         if result and str(result.get("concept") or "") in reserved_here:
-            # the filing reports both tags as lines of their own: the alias that
-            # tied this tag to the other line's row is wrong; drop it (D-208)
+            # the filing reports both tags as lines of their own: drop the tag from company_lines (D-208)
             from gotham.domain.concepts.canonical import canonical_concept
 
-            fix: Dict[str, Any] = {"$pull": {"aliases": concept}}
+            if db_ref is not None and line_ids_with_tag:
+                db_ref["company_lines"].update_many(
+                    {"line_id": {"$in": line_ids_with_tag}},
+                    {"$pull": {"concepts": concept}},
+                )
             if result.get("canonical_concept") == concept:
-                fix["$set"] = {
-                    "canonical_concept": canonical_concept(str(result.get("concept")))
-                }
-            self.collection.update_one({"_id": result["_id"]}, fix)
+                self.collection.update_one(
+                    {"_id": result["_id"]},
+                    {
+                        "$set": {
+                            "canonical_concept": canonical_concept(
+                                str(result.get("concept"))
+                            )
+                        }
+                    },
+                )
             logger.warning(
-                "Dropped alias %s from %s: both are lines of the same filing",
+                "Dropped historical concept %s from %s: both are lines of the same filing",
                 concept,
                 result.get("concept"),
             )
             result = None
         if result:
-            logger.debug(f"Found existing concept via aliases: {concept}")
+            logger.debug(f"Found existing concept via company_lines: {concept}")
             return result
 
         # 2b. Same tag under another namespace prefix or spelled with different
@@ -196,15 +227,33 @@ class ConceptRepository:
 
             eq_class = equivalence_class(concept)
             if len(eq_class) > 1:
+                eq_lids: list[str] = []
+                if db_ref is not None:
+                    try:
+                        eq_lids = [
+                            str(lid)
+                            for lid in db_ref["company_lines"].distinct(
+                                "line_id",
+                                {
+                                    "cik": company_cik,
+                                    "statement_type": statement_type,
+                                    "concepts": {"$in": list(eq_class)},
+                                },
+                            )
+                            if lid
+                        ]
+                    except Exception:
+                        eq_lids = []
+                eq_or: list[Dict[str, Any]] = [{"concept": {"$in": list(eq_class)}}]
+                if eq_lids:
+                    eq_or.append({"line_id": {"$in": eq_lids}})
+                    eq_or.append({"merged_line_ids": {"$in": eq_lids}})
                 canon_query: Dict[str, Any] = {
                     "cik": company_cik,
                     "statement_type": statement_type,
                     "dimension_concept": False,
                     "path": {"$not": _POLLUTED_PATH_RX},
-                    "$or": [
-                        {"concept": {"$in": list(eq_class)}},
-                        {"aliases": {"$in": list(eq_class)}},
-                    ],
+                    "$or": eq_or,
                 }
                 if other_net_income:
                     canon_query["concept"] = {"$nin": other_net_income}
@@ -243,16 +292,33 @@ class ConceptRepository:
                     str(concept)
                 }
                 want_parent = str(label_parent or "").rpartition(":")[2]
+                line_concepts: Dict[str, list[str]] = {}
+                if db_ref is not None and reserved:
+                    try:
+                        for cl in db_ref["company_lines"].find(
+                            {"cik": company_cik, "statement_type": statement_type},
+                            {"line_id": 1, "concepts": 1},
+                        ):
+                            if cl.get("line_id"):
+                                line_concepts[str(cl["line_id"])] = [
+                                    str(c) for c in (cl.get("concepts") or []) if c
+                                ]
+                    except Exception:
+                        line_concepts = {}
                 for doc in self.collection.find(lbl_query):
                     if _clean_label(
                         doc.get("label")
                     ) == target_lbl and not is_polluted_path(doc.get("path")):
                         if are_distinct_net_income(concept, doc.get("concept") or ""):
                             continue
-                        if reserved & {
-                            str(doc.get("concept") or ""),
-                            *map(str, doc.get("aliases") or []),
-                        }:
+                        doc_tags = {str(doc.get("concept") or "")}
+                        for lid in (
+                            doc.get("line_id"),
+                            *(doc.get("merged_line_ids") or []),
+                        ):
+                            if lid:
+                                doc_tags.update(line_concepts.get(str(lid), ()))
+                        if reserved & doc_tags:
                             continue
                         has_parent = str(doc.get("parent_concept") or "").rpartition(
                             ":"
@@ -265,6 +331,38 @@ class ConceptRepository:
             f"Concept not found in DB: company_cik={company_cik}, statement_type={statement_type}, concept={concept}"
         )
         return None
+
+    def _dim_line_ids(
+        self, company_cik: str, statement_type: str, concept: str
+    ) -> list[str]:
+        """``line_id``s of dimensional lines in ``company_lines`` that ever used ``concept``."""
+        db_ref = getattr(self.collection, "database", None)
+        if db_ref is None:
+            return []
+        try:
+            return [
+                str(lid)
+                for lid in db_ref["company_lines"].distinct(
+                    "line_id",
+                    {
+                        "cik": company_cik,
+                        "statement_type": statement_type,
+                        "dimension": True,
+                        "concepts": concept,
+                    },
+                )
+                if lid
+            ]
+        except Exception:
+            return []
+
+    def _line_or(
+        self, company_cik: str, statement_type: str, concept: str
+    ) -> list[Dict[str, Any]]:
+        lids = self._dim_line_ids(company_cik, statement_type, concept)
+        if not lids:
+            return []
+        return [{"line_id": {"$in": lids}}, {"merged_line_ids": {"$in": lids}}]
 
     def find_dimensional_existing(
         self,
@@ -295,14 +393,37 @@ class ConceptRepository:
         refines its XBRL taxonomy tag for the same line item.
         """
 
+        db_ref = getattr(self.collection, "database", None)
+        dim_lids: list[str] = []
+        if db_ref is not None:
+            try:
+                dim_lids = [
+                    str(lid)
+                    for lid in db_ref["company_lines"].distinct(
+                        "line_id",
+                        {
+                            "cik": company_cik,
+                            "statement_type": statement_type,
+                            "dimension": True,
+                            "concepts": concept,
+                        },
+                    )
+                    if lid
+                ]
+            except Exception:
+                dim_lids = []
+        dim_or: list[Dict[str, Any]] = [
+            {"concept": concept},
+            {"concept": {"$regex": f"_{_re.escape(concept)}$"}},
+        ]
+        if dim_lids:
+            dim_or.append({"line_id": {"$in": dim_lids}})
+            dim_or.append({"merged_line_ids": {"$in": dim_lids}})
+
         query = {
             "cik": company_cik,
             "statement_type": statement_type,
-            "$or": [
-                {"concept": concept},
-                {"aliases": concept},
-                {"concept": {"$regex": f"_{_re.escape(concept)}$"}},
-            ],
+            "$or": dim_or,
             "dimension_concept": True,
         }
         if parent_concept_id:
@@ -327,11 +448,7 @@ class ConceptRepository:
             lq = {
                 "cik": company_cik,
                 "statement_type": statement_type,
-                "$or": [
-                    {"concept": concept},
-                    {"aliases": concept},
-                    {"concept": {"$regex": f"_{_re.escape(concept)}$"}},
-                ],
+                "$or": dim_or,
                 "dimension_concept": True,
                 "dimension_signature": {"$exists": False},
             }
@@ -353,10 +470,14 @@ class ConceptRepository:
             other_header: Dict[str, Any] = (
                 {"$in": [None, ""]} if parent_header else {"$nin": [None, ""]}
             )
+            hdr_or: list[Dict[str, Any]] = [{"concept": concept}]
+            if dim_lids:
+                hdr_or.append({"line_id": {"$in": dim_lids}})
+                hdr_or.append({"merged_line_ids": {"$in": dim_lids}})
             header_query: Dict[str, Any] = {
                 "cik": company_cik,
                 "statement_type": statement_type,
-                "$or": [{"concept": concept}, {"aliases": concept}],
+                "$or": hdr_or,
                 "dimension_concept": True,
                 "dimension_signature": dimension_signature,
                 "parent_header": other_header,
@@ -418,7 +539,10 @@ class ConceptRepository:
             member_query: Dict[str, Any] = {
                 "cik": company_cik,
                 "statement_type": statement_type,
-                "$or": [{"concept": concept}, {"aliases": concept}],
+                "$or": [
+                    {"concept": concept},
+                    *self._line_or(company_cik, statement_type, concept),
+                ],
                 "dimension_concept": True,
                 "path": {"$not": _POLLUTED_PATH_RX},
             }
@@ -449,9 +573,10 @@ class ConceptRepository:
         alias_query: Dict[str, Any] = {
             "cik": company_cik,
             "statement_type": statement_type,
-            "aliases": concept,
             "dimension_concept": True,
         }
+        alias_or = self._line_or(company_cik, statement_type, concept)
+        alias_query["$or"] = alias_or or [{"line_id": {"$in": []}}]
         if parent_concept_id:
             alias_query["concept_id"] = parent_concept_id
         if parent_header:
@@ -521,7 +646,7 @@ class ConceptRepository:
             "statement_type": statement_type,
             "$or": [
                 {"concept": concept},
-                {"aliases": concept},
+                *self._line_or(company_cik, statement_type, concept),
                 {"concept": {"$regex": f"_{_re.escape(concept)}$"}},
             ],
             "dimension_concept": True,

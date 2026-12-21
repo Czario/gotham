@@ -476,6 +476,17 @@ def _write(db: Any, company: CompanyInMemory, charts: list[tuple[dict, dict]]) -
             {"_id": chart["_id"]}, {"$set": fields, "$unset": old}
         )
     _write_rows(db, company.moves)
+    for cadence in CADENCES:
+        db[f"normalized_concepts_{cadence}"].update_many(
+            {
+                "cik": company.cik,
+                "$or": [
+                    {"aliases": {"$exists": True}},
+                    {"name_history": {"$exists": True}},
+                ],
+            },
+            {"$unset": {"aliases": "", "name_history": ""}},
+        )
 
 
 def _write_rows(db: Any, changes: Mapping[tuple[str, Any], dict]) -> None:
@@ -522,18 +533,29 @@ def verify(db: Any) -> tuple[list[str], list[str]]:
     lines = set(db[COLLECTION].distinct("line_id"))
     problems: list[str] = []
     for cadence in CADENCES:
-        missing, unknown, claimed = Counter(), Counter(), Counter()
+        missing, unknown, claimed, leftover_aliases = (
+            Counter(),
+            Counter(),
+            Counter(),
+            Counter(),
+        )
         for row in db[f"normalized_concepts_{cadence}"].find(
             {"statement_type": {"$in": list(STATEMENT_TYPES)}},
-            {"cik": 1, "line_id": 1, "merged_line_ids": 1},
+            {"cik": 1, "line_id": 1, "merged_line_ids": 1, "aliases": 1},
         ):
             if row.get("cik") in frozen:
                 continue
+            if "aliases" in row:
+                leftover_aliases[row.get("cik")] += 1
             if not row.get("line_id"):
                 missing[row.get("cik")] += 1
             elif row["line_id"] not in lines:
                 unknown[row["line_id"]] += 1
             claimed.update(row.get("merged_line_ids") or [])
+        if leftover_aliases:
+            problems.append(
+                f"{cadence}: {leftover_aliases.total()} rows still carry aliases ({len(leftover_aliases)} companies)"
+            )
         if missing:
             problems.append(
                 f"{cadence}: {missing.total()} rows without a line ({len(missing)} companies)"

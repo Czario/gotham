@@ -10,6 +10,10 @@ from __future__ import annotations
 import logging
 from typing import Any, Iterable, Optional
 
+from gotham.application.normalization.row_naming import (
+    line_concepts_map,
+    row_extra_concepts,
+)
 from gotham.application.normalization.runtime import CompanyLinesRepo
 from gotham.domain.concepts.company_line import CADENCES, plan_lines
 from gotham.domain.concepts.line_match import (
@@ -131,6 +135,11 @@ def match_filing_lines(
         annual,
         bundle.statement_type == "cashflow",
     )
+    line_concepts = line_concepts_map(
+        getattr(concepts, "database", None),
+        bundle.company_cik,
+        bundle.statement_type,
+    )
     filed = _filed_figures(bundle, items, annual)
     matches = match_lines(
         (
@@ -149,7 +158,7 @@ def match_filing_lines(
                 row_id=row["_id"],
                 concept=str(row.get("concept")),
                 figures=stored.get(row["_id"], {}),
-                aliases=tuple(str(a) for a in row.get("aliases") or []),
+                aliases=tuple(row_extra_concepts(row, line_concepts)),
                 label=row.get("label"),
                 parent=row.get("parent_concept"),
             )

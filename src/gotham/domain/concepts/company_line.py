@@ -229,18 +229,9 @@ class _Planner:
             and self.kept_line(other) == line_id
         ]
         if joined:
-            # an admin's merge outlives a reload: the tags of both lines find this row
+            # an admin's merge outlives a reload: merged_line_ids routes lookups to those lines
             update["merged_line_ids"] = joined
             self.joined.update(joined)
-            tags = [
-                t
-                for o in (line_id, *joined)
-                for t in self.lines[o].get("concepts") or []
-            ]
-            tags = [*(row.get("aliases") or []), *tags]
-            update["aliases"] = [
-                t for t in dict.fromkeys(tags) if t != row.get("concept")
-            ]
         if (line.get("hidden") or {}).get(self.cadence):
             update["hide"] = True
         self.row_updates[row["_id"]] = update

@@ -273,8 +273,7 @@ def _find_missing_stored_members(
     missing = []
     for d in stored:
         c = str(d.get("concept") or "")
-        aliases = [str(a) for a in (d.get("aliases") or []) if a]
-        all_names = [c] + aliases
+        all_names = [c, *(str(a) for a in (d.get("_line_concepts") or ()) if a)]
         if any(
             n in ext_qnames or n.split(":")[-1].lower() in ext_locals
             for n in all_names
@@ -427,7 +426,7 @@ def make_revenue_cost_breakdown_node(
                 for w in re.findall(r"[a-z0-9]+", lbl_raw.lower()):
                     if len(w) >= 3 and w not in generic and w in table_words:
                         return True
-                for cname in [doc.get("concept"), *(doc.get("aliases") or [])]:
+                for cname in [doc.get("concept"), *(doc.get("_line_concepts") or ())]:
                     if not cname:
                         continue
                     local = str(cname).split(":")[-1]

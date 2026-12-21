@@ -200,7 +200,7 @@ def test_the_company_merge_keeps_the_dropped_rows_aliases():
 
     assert merge_duplicate_breakdowns(db, CIK)["rows_merged"] == 1
     kept = db.normalized_concepts_annual.find_one({"_id": keep})
-    assert kept["aliases"] == ["x:OldGovMember"]
+    assert "aliases" not in kept
     assert db.normalized_concepts_annual.find_one({"_id": drop}) is None
 
 
@@ -262,7 +262,7 @@ def test_differently_named_members_with_the_same_numbers_merge_when_the_llm_agre
     kept = db.normalized_concepts_annual.find_one({"_id": old})
     assert kept["concept"] == "x:GovernmentOperatingSegmentMember"
     assert kept["label"] == "Government Operating"
-    assert kept["aliases"] == ["us-gaap:GovernmentMember"]
+    assert "aliases" not in kept
     assert db.normalized_concepts_annual.find_one({"_id": new}) is None
 
 

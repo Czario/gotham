@@ -11,6 +11,10 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from gotham.application.normalization.row_naming import (
+    line_concepts_map,
+    row_extra_concepts,
+)
 from gotham.domain.statements.sign_convention import aligned_fields, values_to_flip
 
 logger = logging.getLogger(__name__)
@@ -21,7 +25,8 @@ _KINDS = ("annual", "quarterly")
 
 
 def _lines(db: Any, cik: str) -> list[list[tuple[str, Any]]]:
-    """``[(kind, row id), ...]`` per line item; rows sharing a name or alias are one."""
+    """``[(kind, row id), ...]`` per line item; rows sharing a ``line_id`` or concept tag are one."""
+    line_concepts = line_concepts_map(db, cik, "income")
     lines: list[tuple[set, list[tuple[str, Any]]]] = []
     for kind in _KINDS:
         rows = db[f"normalized_concepts_{kind}"].find(
@@ -32,7 +37,15 @@ def _lines(db: Any, cik: str) -> list[list[tuple[str, Any]]]:
             }
         )
         for row in rows:
-            names = {row.get("concept"), *(row.get("aliases") or [])} - {None, ""}
+            names = {
+                row.get("concept"),
+                *(
+                    f"lid:{lid}"
+                    for lid in (row.get("line_id"), *(row.get("merged_line_ids") or []))
+                    if lid
+                ),
+                *row_extra_concepts(row, line_concepts),
+            } - {None, ""}
             members = [(kind, row["_id"])]
             apart = []
             for other_names, other_members in lines:

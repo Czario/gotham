@@ -47,28 +47,28 @@ def _periods(db, values_name: str, concept_id: Any) -> str:
 
 def repair(db, *, cik: Optional[str] = None, apply: bool = False) -> dict:
     stats: Counter = Counter()
-    query: dict[str, Any] = {"aliases": {"$exists": True, "$ne": []}}
+    line_flt: dict[str, Any] = {"concepts.1": {"$exists": True}}
     if cik:
-        query["cik"] = cik
-    for concepts_name, values_name in COLLECTIONS:
-        for doc in db[concepts_name].find(query):
-            concept = str(doc.get("concept") or "")
-            aliases = list(doc.get("aliases") or [])
-            merged = [a for a in aliases if are_distinct_net_income(concept, str(a))]
-            if not merged:
-                continue
-            stats["rows_with_merged_alias"] += 1
-            print(
-                f"  {concepts_name}: {doc.get('cik')} {doc.get('statement_type')} "
-                f"{concept} has alias {', '.join(merged)}"
+        line_flt["cik"] = cik
+    for line in db["company_lines"].find(line_flt):
+        concepts = [str(c) for c in (line.get("concepts") or []) if c]
+        if len(concepts) < 2:
+            continue
+        primary = concepts[0]
+        merged = [a for a in concepts[1:] if are_distinct_net_income(primary, a)]
+        if not merged:
+            continue
+        stats["rows_with_merged_alias"] += 1
+        print(
+            f"  company_lines: {line.get('cik')} {line.get('statement_type')} "
+            f"{line.get('line_id')} ({primary}) has distinct net income tag {', '.join(merged)}"
+        )
+        if apply:
+            db["company_lines"].update_one(
+                {"line_id": line["line_id"]},
+                {"$set": {"concepts": [a for a in concepts if a not in merged]}},
             )
-            print(f"      values on this row: {_periods(db, values_name, doc['_id'])}")
-            if apply:
-                db[concepts_name].update_one(
-                    {"_id": doc["_id"]},
-                    {"$set": {"aliases": [a for a in aliases if a not in merged]}},
-                )
-                stats["aliases_removed"] += len(merged)
+            stats["aliases_removed"] += len(merged)
     return dict(stats)
 
 

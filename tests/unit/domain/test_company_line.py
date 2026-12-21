@@ -183,7 +183,7 @@ def test_an_admin_merge_survives_a_reload():
     row = store.rows["annual"]["n"]
     assert row["line_id"] == sales
     assert row["merged_line_ids"] == [net_sales]
-    assert row["aliases"] == ["co:Sales"]
+    assert "aliases" not in row
     # the quarterly rows were not merged
     store.load("quarterly", _row("q", "co:NetSales"))
     assert store.line("quarterly", "q") == net_sales

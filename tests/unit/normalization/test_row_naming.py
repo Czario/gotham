@@ -64,12 +64,9 @@ def test_the_newest_names_the_row_and_the_old_concept_becomes_an_alias():
     assert name_updates(stored, other, True) == {
         "concept": "x:IntelligentCloudRevenue",
         "label": "Intelligent Cloud Revenue",
-        "aliases": ["x:Old", "x:CloudRevenue"],
     }
-    # an older fact never renames the row; its name is only remembered
-    assert name_updates(stored, other, False) == {
-        "aliases": ["x:Old", "x:IntelligentCloudRevenue"]
-    }
+    # an older fact never renames the row; old names live on company_lines
+    assert name_updates(stored, other, False) == {}
 
 
 def test_nothing_is_written_when_nothing_changes():
@@ -86,9 +83,5 @@ def test_apply_names_writes_only_the_changed_fields():
     concepts.insert_one({"_id": 1, **row, "path": "001"})
     apply_names(concepts, 1, row, {"concept": "x:C", "label": "C"}, True)
     doc = concepts.find_one({"_id": 1})
-    assert (doc["concept"], doc["label"], doc["aliases"], doc["path"]) == (
-        "x:C",
-        "C",
-        ["x:A"],
-        "001",
-    )
+    assert (doc["concept"], doc["label"], doc["path"]) == ("x:C", "C", "001")
+    assert "aliases" not in doc

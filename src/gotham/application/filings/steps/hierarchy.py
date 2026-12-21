@@ -834,6 +834,23 @@ def _stored_rows_for(
                 dim.get("concept_id")
             )
     stored = main + dims
+    target_db = getattr(getattr(norm_service, "db_connection", None), "target_db", None)
+    if target_db is not None and stored:
+        from gotham.application.normalization.row_naming import (
+            line_concepts_map,
+            row_extra_concepts,
+        )
+
+        line_concepts = line_concepts_map(
+            target_db,
+            getattr(bundle, "company_cik", None),
+            getattr(bundle, "statement_type", None),
+        )
+        if line_concepts:
+            for s in stored:
+                extra = row_extra_concepts(s, line_concepts)
+                if extra:
+                    s["_line_concepts"] = extra
 
     # Concept rows do not carry their most recent observed period. Fetch it from
     # the matching annual/quarterly value collection so alias promotions are
@@ -897,19 +914,18 @@ def _stored_rows_for(
         if s.get("order_key") is not None:
             identity_order_keys.setdefault(key, str(s["order_key"]))
 
-        # Also register aliases so incoming concepts matching an alias find stored placement
-        if s.get("aliases") and isinstance(s.get("aliases"), list):
-            for alias in s["aliases"]:
-                if alias and alias != s["concept"]:
-                    alias_key = (
-                        alias,
-                        s.get("parent_concept"),
-                        bool(s.get("dimension_concept")),
-                        s.get("parent_header"),
-                    )
-                    identity_paths.setdefault(alias_key, str(s["path"]))
-                    if s.get("order_key") is not None:
-                        identity_order_keys.setdefault(alias_key, str(s["order_key"]))
+        # Also register historical tags from company_lines so incoming concepts find stored placement
+        for alias in s.get("_line_concepts") or ():
+            if alias and alias != s["concept"]:
+                alias_key = (
+                    alias,
+                    s.get("parent_concept"),
+                    bool(s.get("dimension_concept")),
+                    s.get("parent_header"),
+                )
+                identity_paths.setdefault(alias_key, str(s["path"]))
+                if s.get("order_key") is not None:
+                    identity_order_keys.setdefault(alias_key, str(s["order_key"]))
     return stored, path_by_concept, occupied, identity_paths, identity_order_keys
 
 
@@ -1234,7 +1250,7 @@ def make_hierarchy_agent_node(
                             stored_dim_headers.setdefault(
                                 (r_p, short_c), r["parent_header"]
                             )
-                    for al in r.get("aliases") or []:
+                    for al in r.get("_line_concepts") or ():
                         if al:
                             stored_dim_identities.add((r_p, al))
                             if al != c:
@@ -1247,7 +1263,7 @@ def make_hierarchy_agent_node(
                     stored_main_names.add(c)
                     if "_" in c:
                         stored_main_names.add(c.split("_")[-1])
-                    for al in r.get("aliases") or []:
+                    for al in r.get("_line_concepts") or ():
                         if al:
                             stored_main_names.add(al)
                             if al != c and str(al) not in primary_stored_main:

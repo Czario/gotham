@@ -16,7 +16,11 @@ from gotham.application.normalization.member_match import pick_same_member
 from gotham.application.normalization.row_naming import (
     apply_names,
     incoming_is_newer,
+    line_concepts_map,
+    matching_line_ids,
     name_updates,
+    record_row_concepts,
+    row_extra_concepts,
     row_is_newer,
 )
 from gotham.application.normalization.runtime import runtime
@@ -335,11 +339,16 @@ class DimensionalMixin(ServiceMixinBase):
             rows = list(concept_repo.collection.find(query))
         except TypeError:  # a collection that cannot be searched this way
             return None
+        line_concepts = line_concepts_map(
+            getattr(concept_repo.collection, "database", None),
+            company_cik,
+            statement_type,
+        )
         candidates = [
             row
             for row in rows
             if row.get("concept") != concept
-            and concept not in (row.get("aliases") or [])
+            and concept not in row_extra_concepts(row, line_concepts)
             and not is_polluted_path(row.get("path"))
             and "|" not in str(row.get("dimension_signature") or "")
             and str(row.get("dimension_signature") or "") not in reserved
@@ -481,11 +490,19 @@ class DimensionalMixin(ServiceMixinBase):
         existing = None
         _reserved = set(getattr(self, "_bundle_slice_signatures", ())) - {_signature}
         if alias_target:
+            db_ref = getattr(concept_repo.collection, "database", None)
+            alias_lids = matching_line_ids(
+                db_ref, company_cik, statement_type, [alias_target]
+            )
+            or_clauses: list[Dict[str, Any]] = [{"concept": alias_target}]
+            if alias_lids:
+                or_clauses.append({"line_id": {"$in": alias_lids}})
+                or_clauses.append({"merged_line_ids": {"$in": alias_lids}})
             alias_q: Dict[str, Any] = {
                 "cik": company_cik,
                 "statement_type": statement_type,
                 "dimension_concept": True,
-                "$or": [{"concept": alias_target}, {"aliases": alias_target}],
+                "$or": or_clauses,
             }
             if concept_id:
                 alias_q["concept_id"] = concept_id
@@ -674,6 +691,13 @@ class DimensionalMixin(ServiceMixinBase):
                     ),
                 )
             )
+            if concept and concept != existing.get("concept"):
+                record_row_concepts(
+                    concept_repo.collection,
+                    existing,
+                    existing.get("concept"),
+                    concept,
+                )
 
             # Completely ignore 404/555 dimensional concepts: never change path/order_key/hide.
             if is_polluted_path(existing.get("path")):

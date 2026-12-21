@@ -2558,17 +2558,14 @@ def test_completeness_validator_maps_breakdowns_through_merged_parent():
 
 
 def test_stored_parent_and_dim_aliases_trigger_zero_llm_fast_path():
-    """Once approved merges are stored in aliases, repeat filings skip the LLM
+    """Once approved merges are stored in company_lines.concepts, repeat filings skip the LLM
     completely and resolve both _concept_target and breakdown paths."""
     rev_id = ObjectId()
     stored_docs = [
         {
             "_id": rev_id,
             "concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
-            "aliases": [
-                "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
-                "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
-            ],
+            "line_id": "ln_rev",
             "path": "001",
             "order_key": "a",
             "dimension_concept": False,
@@ -2576,7 +2573,7 @@ def test_stored_parent_and_dim_aliases_trigger_zero_llm_fast_path():
         {
             "_id": ObjectId(),
             "concept": "pltr:GovernmentOperatingSegmentMember",
-            "aliases": ["us-gaap:GovernmentMember"],
+            "line_id": "ln_gov",
             "concept_id": rev_id,
             "parent_concept": "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
             "parent_header": "custom:RevenueBusinessSegmentSegmentation",
@@ -2598,7 +2595,30 @@ def test_stored_parent_and_dim_aliases_trigger_zero_llm_fast_path():
 
             self.collection = type("C", (), {"find": staticmethod(_find)})()
 
+    line_docs = [
+        {
+            "line_id": "ln_rev",
+            "concepts": [
+                "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+                "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+            ],
+        },
+        {"line_id": "ln_gov", "concepts": ["us-gaap:GovernmentMember"]},
+    ]
+
+    class _LinesCol:
+        @staticmethod
+        def find(*_a, **_k):
+            return list(line_docs)
+
+    class _TargetDb(dict):
+        pass
+
     class _DimAwareService:
+        db_connection = type(
+            "Conn", (), {"target_db": _TargetDb(company_lines=_LinesCol())}
+        )()
+
         def _get_concept_repo_by_form_type(self, _ft):
             return _QueryRepo(stored_docs)
 
@@ -2694,13 +2714,7 @@ def test_get_or_create_concept_persists_merged_alias_on_surviving_concept():
     ((flt, op),) = updates
     assert flt == {"_id": existing_id}
     named = dict(op["$set"])
-    history = named.pop("name_history")
     assert named == {"concept": "us-gaap:NetIncomeLoss", "label": "Net loss"}
-    # both tags are in the row's name history (D-232)
-    assert {h["concept"] for h in history} == {
-        "us-gaap:NetIncomeLoss",
-        "us-gaap:ProfitLoss",
-    }
 
 
 def test_custom_member_stays_a_breakdown_not_a_header():

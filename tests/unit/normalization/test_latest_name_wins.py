@@ -19,7 +19,7 @@ NEWER_END = "2024-12-31"
 OLDER_END = "2021-12-31"
 
 
-def _service(mocker, stored_row):
+def _service(mocker, stored_row, line_concepts=()):
     db = mongomock.MongoClient()["t"]
     row_id = ObjectId()
     db.concepts.insert_one(
@@ -31,7 +31,18 @@ def _service(mocker, stored_row):
             "label": "Total operating expenses",
             "path": "004",
             "order_key": "d",
+            "line_id": "ln_opex",
             **stored_row,
+        }
+    )
+    concepts = list(dict.fromkeys([stored_row.get("concept"), *line_concepts]))
+    db.company_lines.insert_one(
+        {
+            "line_id": "ln_opex",
+            "cik": CIK,
+            "statement_type": "income",
+            "dimension": False,
+            "concepts": [c for c in concepts if c],
         }
     )
     db.values.insert_one(
@@ -59,17 +70,17 @@ def _load(service, incoming, end, **extra):
     )
 
 
-# (how the stored row is matched, the stored row, the incoming concept, extra item fields)
+# (how the stored row is matched, extra line concepts, the incoming concept, extra item fields)
 MATCHES = {
     "alias": (
-        {"aliases": ["custom:Earlier", "system:OperatingExpenses"]},
+        ["custom:Earlier", "system:OperatingExpenses"],
         {"concept": "system:OperatingExpenses"},
         {},
     ),
-    "cross-prefix": ({}, {"concept": "ifrs-full:OperatingExpenses"}, {}),
-    "label": ({}, {"concept": "us-gaap:CostsAndExpenses"}, {}),
+    "cross-prefix": ([], {"concept": "ifrs-full:OperatingExpenses"}, {}),
+    "label": ([], {"concept": "us-gaap:CostsAndExpenses"}, {}),
     "agent-decided": (
-        {},
+        [],
         {"concept": "us-gaap:CostsAndExpenses"},
         {"_concept_target": STORED},
     ),
@@ -77,10 +88,12 @@ MATCHES = {
 
 
 @pytest.mark.parametrize("how", MATCHES)
-def test_newer_filing_names_the_row_and_the_old_name_becomes_an_alias(mocker, how):
-    stored_extra, incoming, extra = MATCHES[how]
+def test_newer_filing_names_the_row_and_company_lines_records_both(mocker, how):
+    extra_concepts, incoming, extra = MATCHES[how]
     service, db, row_id = _service(
-        mocker, {"concept": STORED, "aliases": ["custom:Earlier"], **stored_extra}
+        mocker,
+        {"concept": STORED},
+        line_concepts=["custom:Earlier", *extra_concepts],
     )
 
     assert _load(service, incoming, NEWER_END, **extra) == row_id
@@ -88,39 +101,49 @@ def test_newer_filing_names_the_row_and_the_old_name_becomes_an_alias(mocker, ho
     row = db.concepts.find_one({"_id": row_id})
     assert db.concepts.count_documents({}) == 1
     assert row["concept"] == incoming["concept"]
-    assert STORED in row["aliases"]
-    assert "custom:Earlier" in row["aliases"]
-    assert incoming["concept"] not in row["aliases"]
-    assert len(row["aliases"]) == len(set(row["aliases"]))
+    assert "aliases" not in row
+    line = db.company_lines.find_one({"line_id": "ln_opex"})
+    assert STORED in line["concepts"]
+    assert "custom:Earlier" in line["concepts"]
+    assert incoming["concept"] in line["concepts"]
+    assert len(line["concepts"]) == len(set(line["concepts"]))
 
 
 @pytest.mark.parametrize("how", MATCHES)
-def test_older_filing_never_takes_the_name_but_is_remembered(mocker, how):
-    stored_extra, incoming, extra = MATCHES[how]
+def test_older_filing_never_takes_the_name_but_is_remembered_on_company_lines(
+    mocker, how
+):
+    extra_concepts, incoming, extra = MATCHES[how]
     service, db, row_id = _service(
-        mocker, {"concept": STORED, "aliases": ["custom:Earlier"], **stored_extra}
+        mocker,
+        {"concept": STORED},
+        line_concepts=["custom:Earlier", *extra_concepts],
     )
 
     _load(service, incoming, OLDER_END, **extra)
 
     row = db.concepts.find_one({"_id": row_id})
     assert row["concept"] == STORED
-    assert incoming["concept"] in row["aliases"]
-    assert "custom:Earlier" in row["aliases"]
-    assert STORED not in row["aliases"]
+    assert "aliases" not in row
+    line = db.company_lines.find_one({"line_id": "ln_opex"})
+    assert incoming["concept"] in line["concepts"]
+    assert "custom:Earlier" in line["concepts"]
+    assert STORED in line["concepts"]
 
 
 @pytest.mark.parametrize("how", MATCHES)
 def test_same_period_keeps_the_stored_name(mocker, how):
-    stored_extra, incoming, extra = MATCHES[how]
-    service, db, row_id = _service(mocker, {"concept": STORED, **stored_extra})
+    extra_concepts, incoming, extra = MATCHES[how]
+    service, db, row_id = _service(
+        mocker, {"concept": STORED}, line_concepts=extra_concepts
+    )
 
     _load(service, incoming, STORED_END, **extra)
 
     assert db.concepts.find_one({"_id": row_id})["concept"] == STORED
 
 
-def test_a_second_newer_filing_keeps_every_earlier_name(mocker):
+def test_a_second_newer_filing_keeps_every_earlier_name_in_company_lines(mocker):
     service, db, row_id = _service(mocker, {"concept": STORED})
 
     _load(
@@ -139,39 +162,23 @@ def test_a_second_newer_filing_keeps_every_earlier_name(mocker):
 
     row = db.concepts.find_one({"_id": row_id})
     assert row["concept"] == "us-gaap:OperatingCostsAndExpenses"
-    assert sorted(row["aliases"]) == sorted([STORED, "us-gaap:CostsAndExpenses"])
+    assert "aliases" not in row
+    line = db.company_lines.find_one({"line_id": "ln_opex"})
+    assert set(line["concepts"]) == {
+        STORED,
+        "us-gaap:CostsAndExpenses",
+        "us-gaap:OperatingCostsAndExpenses",
+    }
 
 
 def test_the_name_already_in_use_changes_nothing(mocker):
-    service, db, row_id = _service(mocker, {"concept": STORED, "aliases": [STORED]})
+    service, db, row_id = _service(mocker, {"concept": STORED})
 
     _load(service, {"concept": STORED}, NEWER_END)
 
     row = db.concepts.find_one({"_id": row_id})
     assert row["concept"] == STORED
-    assert STORED not in row.get("aliases", [])
-
-
-def test_a_load_records_which_filing_reported_the_new_name(mocker):
-    service, db, row_id = _service(mocker, {"concept": STORED})
-    item = {
-        "concept": "system:OperatingExpenses",
-        "label": "Total operating expenses",
-        "end_date": NEWER_END,
-    }
-    service._get_or_create_concept(
-        cik=CIK,
-        statement_type="income",
-        item=item,
-        form_type="10-K",
-        accession="0001-25-000009",
-    )
-    history = {
-        h["concept"]: h for h in db.concepts.find_one({"_id": row_id})["name_history"]
-    }
-    assert history["system:OperatingExpenses"]["first_accession"] == "0001-25-000009"
-    assert history["system:OperatingExpenses"]["last_period"] == NEWER_END
-    assert history[STORED]["source"] == "seed"
+    assert "aliases" not in row
 
 
 def test_a_later_filing_of_the_same_load_still_names_the_row(mocker):

@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
+from gotham.application.normalization.row_naming import (
+    line_concepts_map,
+    row_extra_concepts,
+)
 from gotham.domain.statements.coverage import (
     Gap,
     Stored,
@@ -16,6 +20,7 @@ def stored_breakdowns(db: Any, cik: str, accession: str) -> list[Stored]:
     """The dimensional rows that hold a value written from this filing, with all
     their values (a later filing may have replaced one)."""
     out: list[Stored] = []
+    line_concepts = line_concepts_map(db, cik)
     for kind in ("annual", "quarterly"):
         ids = db[f"concept_values_{kind}"].distinct(
             "concept_id", {"cik": cik, "accession_number": accession}
@@ -25,7 +30,13 @@ def stored_breakdowns(db: Any, cik: str, accession: str) -> list[Stored]:
         parents: dict[Any, str] = {}
         for row in db[f"normalized_concepts_{kind}"].find(
             {"_id": {"$in": ids}, "dimension_concept": True},
-            {"concept": 1, "aliases": 1, "statement_type": 1, "concept_id": 1},
+            {
+                "concept": 1,
+                "line_id": 1,
+                "merged_line_ids": 1,
+                "statement_type": 1,
+                "concept_id": 1,
+            },
         ):
             parent_id = row.get("concept_id")
             if parent_id not in parents:
@@ -41,7 +52,10 @@ def stored_breakdowns(db: Any, cik: str, accession: str) -> list[Stored]:
                     end = rp["end_date"].strftime("%Y-%m-%d")
                 if end and isinstance(v.get("value"), (int, float)):
                     values.append((end, float(v["value"])))
-            names = (str(row.get("concept") or ""), *map(str, row.get("aliases") or []))
+            names = (
+                str(row.get("concept") or ""),
+                *row_extra_concepts(row, line_concepts),
+            )
             out.append(
                 Stored(
                     str(row.get("statement_type") or ""),

@@ -152,7 +152,7 @@ def test_promotion_creates_the_winner_when_absent(mocker):
     update_call = concept_repo.collection.update_one.call_args_list[0]
     assert update_call[0][0] == {"_id": loser["_id"]}
     assert update_call[0][1]["$set"]["concept"] == NEW_TAG
-    assert OLD_TAG in update_call[0][1]["$set"]["aliases"]
+    assert "aliases" not in update_call[0][1]["$set"]
 
 
 def test_promotion_does_not_repath_an_existing_winner(mocker):
@@ -167,12 +167,10 @@ def test_promotion_does_not_repath_an_existing_winner(mocker):
 
     service.promote_concept("0000789019", "income", "10-Q", OLD_TAG, NEW_TAG)
 
-    # the winner keeps its placement; it only gains the loser's name (D-212)
-    (call,) = concept_repo.collection.update_one.call_args_list
-    assert call.args == (
-        {"_id": winner["_id"]},
-        {"$set": {"aliases": [OLD_TAG]}},
-    )
+    # the winner keeps its placement; no row field is rewritten (names live on company_lines)
+    for call in concept_repo.collection.update_one.call_args_list:
+        assert "aliases" not in (call.args[1].get("$set") or {})
+        assert "path" not in (call.args[1].get("$set") or {})
 
 
 def test_promotion_is_idempotent_when_loser_is_gone(mocker):

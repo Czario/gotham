@@ -31,7 +31,10 @@ from gotham.application.filings.agents.hierarchy.prompts import (
 from gotham.harness.loop.filings_loop import run_agent_loop
 from gotham.application.filings.tools.html_table import build_html_table_tools
 from gotham.application.filings.steps.hierarchy import _materialize
-from gotham.application.normalization.row_naming import merged_line_ids
+from gotham.application.normalization.row_naming import (
+    merged_line_ids,
+    record_row_concepts,
+)
 from gotham.domain.concepts.placement import place
 
 logger = logging.getLogger(__name__)
@@ -484,13 +487,13 @@ def fix_company_statement_hierarchy(
             vcol.delete_one({"_id": vid})
         for vid in m["move_values"]:
             vcol.update_one({"_id": vid}, {"$set": {"concept_id": tgt_doc["_id"]}})
-        aliases = list(
-            dict.fromkeys((tgt_doc.get("aliases") or []) + [src_doc.get("concept")])
-        )
-        names = {"aliases": aliases}
         if lines := merged_line_ids(tgt_doc, src_doc):
-            names["merged_line_ids"] = lines
-        ccol.update_one({"_id": tgt_doc["_id"]}, {"$set": names})
+            ccol.update_one(
+                {"_id": tgt_doc["_id"]}, {"$set": {"merged_line_ids": lines}}
+            )
+        record_row_concepts(
+            ccol, tgt_doc, tgt_doc.get("concept"), src_doc.get("concept")
+        )
         ccol.delete_one({"_id": src_doc["_id"]})
     placed = {cid: new for cid, new in updates}
     for header in new_headers:  # inserted complete: never without a placement

@@ -33,6 +33,16 @@ def world(mocker):
             "label": LABEL,
             "path": "004",
             "order_key": "d",
+            "line_id": "ln_opex",
+        }
+    )
+    db.company_lines.insert_one(
+        {
+            "line_id": "ln_opex",
+            "cik": CIK,
+            "statement_type": "income",
+            "dimension": False,
+            "concepts": [STORED],
         }
     )
     db.values.insert_one(
@@ -76,37 +86,25 @@ def _row(db, row_id):
     return db.concepts.find_one({"_id": row_id})
 
 
-def test_an_older_name_becomes_an_alias_and_the_row_keeps_its_name(world):
+def test_an_older_name_is_recorded_on_company_lines_and_the_row_keeps_its_name(world):
     service, db, row_id = world
     got = service.record_bundle_aliases(
         _bundle(comparative=[("us-gaap:CostsAndExpenses", "2021-12-31")])
     )
     assert [g["action"] for g in got] == ["named"]
     row = _row(db, row_id)
-    assert row["concept"] == STORED and row["aliases"] == ["us-gaap:CostsAndExpenses"]
+    assert row["concept"] == STORED and "aliases" not in row
+    line = db.company_lines.find_one({"line_id": "ln_opex"})
+    assert line["concepts"] == [STORED, "us-gaap:CostsAndExpenses"]
 
 
-def test_a_newer_name_names_the_row_and_the_stored_name_becomes_an_alias(world):
+def test_a_newer_name_names_the_row_and_company_lines_keeps_both_names(world):
     service, db, row_id = world
     service.record_bundle_aliases(_bundle(primary=[("system:OpEx", "2024-12-31")]))
     row = _row(db, row_id)
-    assert row["concept"] == "system:OpEx" and row["aliases"] == [STORED]
-
-
-def test_the_history_says_which_filing_reported_which_name_for_which_periods(world):
-    service, db, row_id = world
-    service.record_bundle_aliases(
-        _bundle(
-            primary=[(STORED, "2024-12-31")],
-            comparative=[("us-gaap:CostsAndExpenses", "2021-12-31")],
-        )
-    )
-    history = {h["concept"]: h for h in _row(db, row_id)["name_history"]}
-    assert history[STORED]["last_period"] == "2024-12-31"
-    assert history[STORED]["last_accession"] == "0001-25-000009"
-    old = history["us-gaap:CostsAndExpenses"]
-    assert (old["first_period"], old["last_period"]) == ("2021-12-31", "2021-12-31")
-    assert old["source"] == "filing"
+    assert row["concept"] == "system:OpEx" and "aliases" not in row
+    line = db.company_lines.find_one({"line_id": "ln_opex"})
+    assert set(line["concepts"]) == {STORED, "system:OpEx"}
 
 
 def test_a_label_never_changes(world):

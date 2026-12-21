@@ -1,12 +1,12 @@
-"""The one place a row's concept name, label and aliases change in a merge (D-213).
+"""The one place a row's concept name and label change, while historical tags live in ``company_lines.concepts``.
 
-Every way two rows turn out to be one line (reused by name, label, alias, stem or
+Every way two rows turn out to be one line (reused by name, label, line_id, stem or
 the LLM; a duplicate row coalesced; a concept promoted; the company merge) ends
 here, so the rule cannot drift between paths:
 
-* the newest filing's concept name and label are the row's own;
-* every older concept name goes to ``aliases`` (names only, never labels);
-* existing aliases stay, nothing repeats, the row's own name is never an alias;
+* the newest filing's concept name and label are the row's own on ``normalized_concepts_*``;
+* ``normalized_concepts_*`` never stores ``aliases``; historical tags are recorded in
+  ``company_lines.concepts``;
 * the kept row answers for the dropped row's line as well (``merged_line_ids``, D-236).
 
 Which side is newest is decided here too, from the periods the rows hold values for.
@@ -14,19 +14,138 @@ Which side is newest is decided here too, from the periods the rows hold values 
 
 from __future__ import annotations
 
-from typing import Any, Mapping, Optional
+from typing import Any, Iterable, Mapping, Optional, Sequence
 
-from gotham.domain.concepts.name_history import merge_histories, record_name
 from gotham.domain.concepts.primary_name import merge_names
 
 __all__ = [
     "apply_names",
     "incoming_is_newer",
+    "line_concepts_map",
+    "matching_line_ids",
     "merged_line_ids",
     "name_updates",
     "period_span",
+    "record_row_concepts",
+    "row_extra_concepts",
     "row_is_newer",
 ]
+
+
+def line_concepts_map(
+    db: Any, cik: Optional[str], statement_type: Optional[str] = None
+) -> dict[str, list[str]]:
+    """Return ``{line_id: [concepts...]}`` from ``company_lines`` for ``cik``."""
+    if db is None or not cik:
+        return {}
+    try:
+        col = db["company_lines"]
+        flt: dict[str, Any] = {"cik": cik}
+        if statement_type:
+            flt["statement_type"] = statement_type
+        return {
+            str(d["line_id"]): [str(c) for c in (d.get("concepts") or []) if c]
+            for d in col.find(flt, {"line_id": 1, "concepts": 1})
+            if d.get("line_id")
+        }
+    except Exception:
+        return {}
+
+
+def row_extra_concepts(
+    row: Mapping[str, Any],
+    line_concepts: Optional[Mapping[str, Sequence[str]]] = None,
+) -> list[str]:
+    """All known historical tags of ``row`` from ``company_lines`` (excluding ``row.concept``)."""
+    if not line_concepts:
+        return []
+    primary = str(row.get("concept") or "")
+    lids = [row.get("line_id"), *(row.get("merged_line_ids") or [])]
+    seen: list[str] = []
+    for lid in lids:
+        if not lid:
+            continue
+        for tag in line_concepts.get(str(lid), ()):
+            if tag and tag != primary and tag not in seen:
+                seen.append(tag)
+    return seen
+
+
+def matching_line_ids(
+    db: Any, cik: str, statement_type: str, tags: Iterable[str]
+) -> list[str]:
+    """Return ``line_id``s in ``company_lines`` whose ``concepts`` include any of ``tags``."""
+    tag_list = [str(t) for t in tags if t]
+    if db is None or not cik or not tag_list:
+        return []
+    try:
+        return [
+            str(lid)
+            for lid in db["company_lines"].distinct(
+                "line_id",
+                {
+                    "cik": cik,
+                    "statement_type": statement_type,
+                    "concepts": {"$in": tag_list},
+                },
+            )
+            if lid
+        ]
+    except Exception:
+        return []
+
+
+def record_row_concepts(
+    concepts_col: Any, row: Mapping[str, Any], *tags: Optional[str]
+) -> bool:
+    """Record ``tags`` onto ``row``'s ``company_lines.concepts`` entry.
+
+    Returns True when at least one new tag was added to ``company_lines``.
+    """
+    clean = [str(t) for t in dict.fromkeys(tags) if t]
+    if not clean or concepts_col is None:
+        return False
+    db = getattr(concepts_col, "database", None)
+    if db is None:
+        return False
+    lid = row.get("line_id")
+    if not lid and row.get("_id") is not None:
+        col_name = str(getattr(concepts_col, "name", "") or "")
+        cik = row.get("cik")
+        stmt = row.get("statement_type")
+        if (
+            cik
+            and stmt in ("income", "balancesheet", "cashflow")
+            and col_name
+            in ("normalized_concepts_annual", "normalized_concepts_quarterly")
+        ):
+            cadence = "annual" if col_name.endswith("_annual") else "quarterly"
+            try:
+                from gotham.application.normalization.filing_lines import (
+                    keep_company_lines,
+                )
+                from gotham.application.normalization.runtime import runtime
+
+                keep_company_lines(
+                    runtime().company_lines(db), str(cik), str(stmt), cadence
+                )
+            except Exception:
+                pass
+        try:
+            fresh = concepts_col.find_one({"_id": row["_id"]}, {"line_id": 1})
+            lid = (fresh or {}).get("line_id")
+        except Exception:
+            lid = None
+    if not lid:
+        return False
+    try:
+        res = db["company_lines"].update_one(
+            {"line_id": str(lid)},
+            {"$addToSet": {"concepts": {"$each": clean}}},
+        )
+        return bool(getattr(res, "modified_count", 0))
+    except Exception:
+        return False
 
 
 def period_span(values: Any, row_id: Any) -> tuple[Optional[str], Optional[str]]:
@@ -49,12 +168,7 @@ def period_span(values: Any, row_id: Any) -> tuple[Optional[str], Optional[str]]
 
 
 def incoming_is_newer(values: Any, row_id: Any, incoming_end: Optional[str]) -> bool:
-    """Does a fact ending ``incoming_end`` come after everything the row holds?
-
-    Unknown dates count as newer (that is how a row is first written); the same
-    period is not newer, so when one filing reports a line under two names the
-    stored name stays.
-    """
+    """Does a fact ending ``incoming_end`` come after everything the row holds?"""
     _, last = period_span(values, row_id)
     if not incoming_end or not last:
         return True
@@ -72,41 +186,15 @@ def name_updates(
     stored: Mapping[str, Any],
     other: Mapping[str, Any],
     other_is_newer: bool,
-    seen: Optional[Mapping[str, Any]] = None,
 ) -> dict[str, Any]:
-    """The ``concept`` / ``label`` / ``aliases`` / ``name_history`` fields of ``stored``
-    that change when ``other`` is merged into it. Empty when nothing changes.
-
-    ``seen`` (``{"period", "accession", "source"}``) says that ``other``'s name was
-    reported for that period by that filing (D-232). Without it the history only
-    gains what ``other`` already carries (a merged row's own history)."""
+    """The ``concept`` / ``label`` fields of ``stored`` that change when ``other``
+    is merged into it. ``aliases`` is never written onto ``normalized_concepts_*``."""
     named = merge_names(other, stored) if other_is_newer else merge_names(stored, other)
     updates: dict[str, Any] = {}
     if named.concept and named.concept != stored.get("concept"):
         updates["concept"] = named.concept
     if named.label and named.label != stored.get("label"):
         updates["label"] = named.label
-    if named.aliases != list(stored.get("aliases") or []):
-        updates["aliases"] = named.aliases
-    history = merge_histories(stored.get("name_history"), other.get("name_history"))
-    if seen is not None:
-        if not history:  # the name the row had until now, dates unknown
-            history = record_name(
-                history,
-                concept=stored.get("concept"),
-                label=stored.get("label"),
-                source="seed",
-            )
-        history = record_name(
-            history,
-            concept=other.get("concept"),
-            label=other.get("label"),
-            period=seen.get("period"),
-            accession=seen.get("accession"),
-            source=str(seen.get("source") or "filing"),
-        )
-    if history and history != list(stored.get("name_history") or []):
-        updates["name_history"] = history
     return updates
 
 
@@ -127,14 +215,12 @@ def apply_names(
     other: Mapping[str, Any],
     other_is_newer: bool,
 ) -> dict[str, Any]:
-    """Write :func:`name_updates` onto the stored row and return what changed.
-
-    ``other`` is a row about to be deleted: whatever points at its line must reach
-    the kept row from now on."""
+    """Write :func:`name_updates` and ``merged_line_ids`` onto ``stored`` and record tags in ``company_lines``."""
     updates = name_updates(stored, other, other_is_newer)
     lines = merged_line_ids(stored, other)
     if lines != list(stored.get("merged_line_ids") or []):
         updates["merged_line_ids"] = lines
     if updates:
         concepts.update_one({"_id": row_id}, {"$set": updates})
+    record_row_concepts(concepts, stored, stored.get("concept"), other.get("concept"))
     return updates

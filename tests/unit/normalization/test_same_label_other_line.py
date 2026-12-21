@@ -82,11 +82,19 @@ def test_a_wrong_alias_between_two_lines_of_the_filing_is_dropped():
             {
                 "concept": "rivn:AccruedInventoryCurrent",
                 "canonical_concept": "us-gaap:InventoryNet",
-                "aliases": ["rivn:AccruedInventoryCurrent", "us-gaap:InventoryNet"],
+                "line_id": "ln_inv",
                 "label": "Inventory",
                 "parent_concept": "us-gaap:AccruedLiabilitiesCurrent",
             }
         ]
+    )
+    db.company_lines.insert_one(
+        {
+            "line_id": "ln_inv",
+            "cik": CIK,
+            "statement_type": "balancesheet",
+            "concepts": ["rivn:AccruedInventoryCurrent", "us-gaap:InventoryNet"],
+        }
     )
     both = {"us-gaap:InventoryNet", "rivn:AccruedInventoryCurrent"}
     found = repo.find_existing(
@@ -99,5 +107,6 @@ def test_a_wrong_alias_between_two_lines_of_the_filing_is_dropped():
     )
     assert found is None
     row = db.c.find_one({"concept": "rivn:AccruedInventoryCurrent"})
-    assert "us-gaap:InventoryNet" not in row["aliases"]
+    line = db.company_lines.find_one({"line_id": "ln_inv"})
+    assert "us-gaap:InventoryNet" not in line["concepts"]
     assert row["canonical_concept"] != "us-gaap:InventoryNet"

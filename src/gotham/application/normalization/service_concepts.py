@@ -20,10 +20,10 @@ from gotham.application.normalization.row_naming import (
     apply_names,
     incoming_is_newer,
     name_updates,
+    record_row_concepts,
 )
 from gotham.domain.concepts.canonical import canonical_concept
 from gotham.domain.concepts.labels import clean_label
-from gotham.domain.concepts.name_history import record_name
 from gotham.domain.concepts.primary_name import period_end
 from gotham.domain.concepts.row_identity import is_polluted_path
 from gotham.domain.statements.models import (
@@ -57,12 +57,6 @@ class ConceptMixin(ServiceMixinBase):
         """
         if item.get("concept", "").split(":")[-1].endswith("Abstract"):
             return None
-        # the filing and period this name was reported for (D-232 name_history)
-        seen = {
-            "period": period_end(item.get("end_date") or item.get("period")),
-            "accession": accession,
-            "source": "filing",
-        }
         # Preserve abstract=True for custom: grouping headers; force False for all others.
         if not item.get("concept", "").startswith("custom:"):
             item["abstract"] = False
@@ -116,12 +110,17 @@ class ConceptMixin(ServiceMixinBase):
                             concept_id,
                             period_end(item.get("end_date") or item.get("period")),
                         ),
-                        seen,
                     )
                     if names:
                         concept_repo.collection.update_one(
                             {"_id": concept_id}, {"$set": names}
                         )
+                    record_row_concepts(
+                        concept_repo.collection,
+                        existing,
+                        existing.get("concept"),
+                        item.get("concept"),
+                    )
                 logger.debug(
                     f"Alias reuse: {item['concept']} -> {alias_target} "
                     f"(ID: {concept_id}), skipping separate creation"
@@ -258,7 +257,6 @@ class ConceptMixin(ServiceMixinBase):
                             concept_id,
                             period_end(item.get("end_date") or item.get("period")),
                         ),
-                        seen,
                     )
                 )
 
@@ -292,6 +290,13 @@ class ConceptMixin(ServiceMixinBase):
                 update_op: Dict[str, Any] = {"$set": update_fields}
 
                 concept_repo.collection.update_one({"_id": concept_id}, update_op)
+                if incoming_concept and incoming_concept != existing.get("concept"):
+                    record_row_concepts(
+                        concept_repo.collection,
+                        existing,
+                        existing.get("concept"),
+                        incoming_concept,
+                    )
             logger.debug(
                 f"Reusing existing concept: {incoming_concept} (ID: {concept_id}) - updated in-place"
             )
@@ -305,21 +310,6 @@ class ConceptMixin(ServiceMixinBase):
             # Only create new concept if it doesn't exist
             logger.debug(f"Creating new concept: {item['concept']}")
             concept_id = self._create_concept(cik, statement_type, item, form_type)
-            if concept_id:
-                concept_repo.collection.update_one(
-                    {"_id": concept_id},
-                    {
-                        "$set": {
-                            "name_history": record_name(
-                                None,
-                                concept=item.get("concept"),
-                                label=clean_label(item.get("label")),
-                                period=seen["period"],
-                                accession=accession,
-                            )
-                        }
-                    },
-                )
 
         # Cache the result with form type
         self.concept_cache[cache_key] = concept_id
@@ -433,6 +423,12 @@ class ConceptMixin(ServiceMixinBase):
             concept_repo.collection.update_one(
                 {"_id": loser["_id"]},
                 {"$set": update_fields},
+            )
+            record_row_concepts(
+                concept_repo.collection,
+                loser,
+                loser.get("concept"),
+                to_concept,
             )
             concept_repo.collection.update_many(
                 {

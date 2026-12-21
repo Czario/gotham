@@ -21,7 +21,20 @@ class _Conn:
         self.target_db = db
 
 
-def _profit_loss_row(db, aliases):
+def _profit_loss_row(db, line_concepts):
+    lid = "ln_profit"
+    db.company_lines.insert_one(
+        {
+            "line_id": lid,
+            "cik": CIK,
+            "statement_type": "income",
+            "dimension": False,
+            "concepts": [
+                "us-gaap:ProfitLoss",
+                *[c for c in line_concepts if c != "us-gaap:ProfitLoss"],
+            ],
+        }
+    )
     return db.normalized_concepts_annual.insert_one(
         {
             "cik": CIK,
@@ -30,7 +43,7 @@ def _profit_loss_row(db, aliases):
             "dimension_concept": False,
             "path": "012",
             "label": "Net loss",
-            "aliases": aliases,
+            "line_id": lid,
         }
     ).inserted_id
 
@@ -50,17 +63,17 @@ def test_a_harmless_alias_still_matches(db):
 
 
 def test_repair_dry_run_lists_and_apply_removes_only_the_merged_alias(db):
-    row = _profit_loss_row(
+    _profit_loss_row(
         db, ["us-gaap:NetIncomeLoss", "us-gaap:ProfitLoss", "us-gaap:SomeOldTag"]
     )
     assert fix.repair(db)["rows_with_merged_alias"] == 1
     assert (
         "us-gaap:NetIncomeLoss"
-        in db.normalized_concepts_annual.find_one({"_id": row})["aliases"]
+        in db.company_lines.find_one({"line_id": "ln_profit"})["concepts"]
     )
     stats = fix.repair(db, apply=True)
     assert stats["aliases_removed"] == 1
-    assert db.normalized_concepts_annual.find_one({"_id": row})["aliases"] == [
+    assert db.company_lines.find_one({"line_id": "ln_profit"})["concepts"] == [
         "us-gaap:ProfitLoss",
         "us-gaap:SomeOldTag",
     ]
