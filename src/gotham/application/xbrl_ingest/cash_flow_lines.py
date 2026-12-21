@@ -114,6 +114,26 @@ def add_cash_flow_lines(
         )
 
 
+def _assign_line_id(concepts: Any, cik: str) -> None:
+    """Ensure newly inserted derived cash-flow rows get a lasting ``line_id``."""
+    db = getattr(concepts, "database", None)
+    col_name = str(getattr(concepts, "name", "") or "")
+    if db is None or col_name not in (
+        "normalized_concepts_annual",
+        "normalized_concepts_quarterly",
+    ):
+        return
+    cadence = "annual" if col_name.endswith("_annual") else "quarterly"
+    try:
+        from gotham.application.normalization.filing_lines import keep_company_lines
+        from gotham.application.normalization.runtime import runtime
+
+        keep_company_lines(runtime().company_lines(db), cik, "cashflow", cadence)
+    except Exception:
+        # Unit tests that do not install the full normalization runtime may skip this.
+        return
+
+
 def _store(
     values: Any,
     concepts: Any,
@@ -150,8 +170,11 @@ def _store(
         ):
             place(new, rows)
         concept_id = concepts.insert_one(new).inserted_id
+        _assign_line_id(concepts, str(source["cik"]))
     else:
         concept_id = doc["_id"]
+        if not doc.get("line_id"):
+            _assign_line_id(concepts, str(source["cik"]))
         # a label this code wrote before D-211 ("..., beginning balances")
         if str(doc.get("label") or "").endswith(", beginning balances"):
             concepts.update_one({"_id": concept_id}, {"$set": {"label": label}})

@@ -112,6 +112,34 @@ def test_one_member_under_two_lines_is_two_lines():
     assert line["dimension"] is True
 
 
+def test_deep_nested_breakdown_inherits_owning_statement_line_from_path():
+    store = Store()
+    store.load(
+        "annual",
+        _row("rev", "us-gaap:Revenues", path="001"),
+        _row("hdr", "custom:BySegment", path="001.001"),
+        _row(
+            "foa",
+            "meta:FamilyOfAppsMember",
+            path="001.001.001",
+            dimension_concept=True,
+            dimension_signature="Segment=meta:familyofappsmember",
+        ),
+        _row(
+            "ads",
+            "meta:AdvertisingMember",
+            path="001.001.001.001",
+            dimension_concept=True,
+            dimension_signature="Segment=meta:familyofappsmember|Product=meta:advertisingmember",
+        ),
+    )
+
+    rev_lid = store.line("annual", "rev")
+    assert store.lines[store.line("annual", "hdr")]["breakdown_of"] == rev_lid
+    assert store.lines[store.line("annual", "foa")]["breakdown_of"] == rev_lid
+    assert store.lines[store.line("annual", "ads")]["breakdown_of"] == rev_lid
+
+
 def test_a_grouping_header_belongs_to_its_parent():
     store = Store()
     store.load(

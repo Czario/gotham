@@ -79,26 +79,55 @@ class _Planner:
         self.lines = {str(line["line_id"]): dict(line) for line in lines}
         self.line_of = {r["_id"]: r["line_id"] for r in self.docs if r.get("line_id")}
         self.by_name: dict[str, Any] = {}
+        self.by_path: dict[str, dict[str, Any]] = {}
         for row in self.docs:
             if not row.get("dimension_concept"):
                 self.by_name.setdefault(str(row.get("concept")), row["_id"])
+            path = str(row.get("path") or "")
+            if path:
+                self.by_path.setdefault(path, row)
         self.taken = set(self.line_of.values())
         #: lines shown by the row they were merged into; no other row may take them
         self.joined = {i for r in self.docs for i in r.get("merged_line_ids") or []}
         self.row_updates: dict[Any, dict[str, Any]] = {}
         self.changed: set[str] = set()
 
+    def _ancestor_line(self, row: Mapping[str, Any]) -> Optional[str]:
+        """Walk up ``path`` (then ``parent_concept``) to the owning statement line."""
+        path = str(row.get("path") or "")
+        while "." in path:
+            path = path.rsplit(".", 1)[0]
+            ancestor = self.by_path.get(path)
+            if (
+                ancestor
+                and not ancestor.get("dimension_concept")
+                and not _is_header(ancestor)
+            ):
+                lid = self.line_of.get(ancestor["_id"])
+                if lid:
+                    return lid
+        parent_name = row.get("parent_concept")
+        if parent_name:
+            pid = self.by_name.get(str(parent_name))
+            if pid and pid != row.get("_id"):
+                return self.line_of.get(pid)
+        return None
+
     def owner(self, row: Mapping[str, Any]) -> Optional[str]:
         """The line this row breaks down, or the line a grouping header stands under."""
         if row.get("dimension_concept"):
             parent = row.get("concept_id") or row.get("parent_concept_id")
-        elif _is_header(row):
+            if parent and parent in self.line_of:
+                return self.line_of[parent]
+            return self._ancestor_line(row)
+        if _is_header(row):
             parent = row.get("parent_concept_id") or self.by_name.get(
                 str(row.get("parent_concept"))
             )
-        else:
-            return None
-        return self.line_of.get(parent)
+            if parent and parent in self.line_of:
+                return self.line_of[parent]
+            return self._ancestor_line(row)
+        return None
 
     def kept_line(self, line_id: str) -> str:
         """The line an admin merged this one into for this cadence, else itself."""

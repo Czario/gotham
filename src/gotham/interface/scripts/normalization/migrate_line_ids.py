@@ -172,7 +172,12 @@ def remember_first_periods(company: CompanyInMemory, db: Any) -> None:
 
 def remember_merges(company: CompanyInMemory, db: Any, stats: Counter) -> None:
     seen = set()
-    for merge in db["concept_merge_aliases"].find(
+    col_name = (
+        "merge_log"
+        if "merge_log" in db.list_collection_names()
+        else "concept_merge_aliases"
+    )
+    for merge in db[col_name].find(
         {"cik": company.cik, "sourceConcept": {"$exists": True}}
     ):
         source, kept_id = merge["sourceConcept"], merge.get("targetConceptId")

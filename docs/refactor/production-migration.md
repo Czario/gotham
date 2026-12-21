@@ -37,7 +37,7 @@ Gotham tools read `MONGODB_URI` and `DATABASE_NAME`.
 1. Deploy gotham, calculations, ratio-engine, backend, admin_backend and both frontends together.
 2. Start the workers.
 3. Re-freeze the companies from "Before 3". A company that was still frozen during the run has none of this yet: unfreeze it, run 6, 8 and 10 for it (`--cik <cik>`; for 10 `pipeline --cik <cik> --skip-fetch --force`), freeze it again.
-4. Delete `migrate_line_ids.py`, `migrate_theme_metrics.py`, `scripts/sankey-repair`, and drop the obsolete `concepts_standard_mapping` (and `concepts_standard_mapping_before_metric_key`) collections from MongoDB.
+4. Delete `migrate_line_ids.py`, `migrate_theme_metrics.py`, `scripts/sankey-repair`, rename `concept_merge_aliases` to `merge_log`, and drop the obsolete `concepts_standard_mapping`, `concepts_standard_mapping_before_metric_key`, `concept_aliases`, and `filings` collections from MongoDB.
 
 ## What to expect (numbers from the rehearsal; production will differ a little)
 - About 335,000 rows get a line id and 130,000 rows get a new path.
