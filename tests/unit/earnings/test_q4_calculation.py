@@ -201,12 +201,16 @@ class Q4EngineTestBase(unittest.TestCase):
 class TestSameLine(unittest.TestCase):
     """The annual and the quarterly row are paired by line before name or path (D-240)."""
 
-    def _find(self, quarterly_rows):
+    def _find(self, quarterly_rows, company_lines=None):
         db = mongomock.MongoClient()["d"]
         base = {"cik": "1", "statement_type": "income"}
         db["normalized_concepts_quarterly"].insert_many(
             [{**base, **row} for row in quarterly_rows]
         )
+        if company_lines:
+            db["company_lines"].insert_many(
+                [{**base, **line} for line in company_lines]
+            )
         annual = {"concept": "x:Sales", "path": "001", "line_id": "ln_a"}
         return _find_quarterly_concept(db, annual, "1", "income")
 
@@ -227,9 +231,15 @@ class TestSameLine(unittest.TestCase):
                     "concept": "x:NetSales",
                     "path": "009",
                     "line_id": "ln_c",
-                    "merged_line_ids": ["ln_a"],
                 },
-            ]
+            ],
+            company_lines=[
+                {
+                    "line_id": "ln_a",
+                    "merged_into": {"line_id": "ln_c", "by": "admin"},
+                },
+                {"line_id": "ln_c", "merged_into": None},
+            ],
         )
         self.assertEqual(found["concept"], "x:NetSales")
 

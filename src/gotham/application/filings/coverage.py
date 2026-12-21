@@ -33,7 +33,6 @@ def stored_breakdowns(db: Any, cik: str, accession: str) -> list[Stored]:
             {
                 "concept": 1,
                 "line_id": 1,
-                "merged_line_ids": 1,
                 "statement_type": 1,
                 "concept_id": 1,
             },

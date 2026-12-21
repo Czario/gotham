@@ -497,7 +497,6 @@ class DimensionalMixin(ServiceMixinBase):
             or_clauses: list[Dict[str, Any]] = [{"concept": alias_target}]
             if alias_lids:
                 or_clauses.append({"line_id": {"$in": alias_lids}})
-                or_clauses.append({"merged_line_ids": {"$in": alias_lids}})
             alias_q: Dict[str, Any] = {
                 "cik": company_cik,
                 "statement_type": statement_type,

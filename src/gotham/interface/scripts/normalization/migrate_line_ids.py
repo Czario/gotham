@@ -45,6 +45,7 @@ from gotham.application.normalization.filing_lines import (
     keep_lines_of_company,
 )
 from gotham.domain.concepts.company_line import CADENCES, new_line_id
+from gotham.domain.concepts.line_survivors import build_survivor_map
 from gotham.domain.concepts.row_identity import is_polluted_path
 from gotham.infrastructure.storage.mongo.client import create_mongo_client
 from gotham.infrastructure.storage.mongo.company_lines import (
@@ -124,6 +125,20 @@ class CompanyInMemory:
             line[field] = {**(line.get(field) or {}), cadence: value}
             self.changed_lines.add(line_id)
 
+    def set_line_field(self, line_id: str, field: str, value: Any) -> None:
+        line = self.line_docs[line_id]
+        if line.get(field) != value:
+            line[field] = value
+            self.changed_lines.add(line_id)
+
+    def add_line_concepts(self, line_id: str, tags: list[str]) -> None:
+        line = self.line_docs[line_id]
+        existing = list(line.get("concepts") or [])
+        added = [t for t in dict.fromkeys(tags) if t and t not in existing]
+        if added:
+            line["concepts"] = [*existing, *added]
+            self.changed_lines.add(line_id)
+
 
 def _names(row: Mapping[str, Any]) -> list[str]:
     return [str(n) for n in (row.get("concept"), *(row.get("aliases") or [])) if n]
@@ -170,8 +185,27 @@ def remember_first_periods(company: CompanyInMemory, db: Any) -> None:
 # -- 2. merges an admin made before ------------------------------------------
 
 
+def _merged_target_id(
+    line: Mapping[str, Any], cadence: Optional[str] = None
+) -> Optional[str]:
+    """Read target ``line_id`` from either single-value or legacy per-cadence ``merged_into``."""
+    mi = line.get("merged_into")
+    if not isinstance(mi, Mapping):
+        return None
+    if mi.get("line_id"):
+        return str(mi["line_id"])
+    if cadence and isinstance(mi.get(cadence), Mapping) and mi[cadence].get("line_id"):
+        return str(mi[cadence]["line_id"])
+    for c in CADENCES:
+        entry = mi.get(c)
+        if isinstance(entry, Mapping) and entry.get("line_id"):
+            return str(entry["line_id"])
+    return None
+
+
 def remember_merges(company: CompanyInMemory, db: Any, stats: Counter) -> None:
     seen = set()
+    now = datetime.now(UTC)
     col_name = (
         "merge_log"
         if "merge_log" in db.list_collection_names()
@@ -193,14 +227,24 @@ def remember_merges(company: CompanyInMemory, db: Any, stats: Counter) -> None:
             if own is None:
                 stats["merges_undone_by_a_later_load"] += 1
                 continue
-            target = {"line_id": kept["line_id"], "by": "admin"}
-            company.change_line(own, "merged_into", cadence, target)
-            merged = list(row.get("merged_line_ids") or [])
-            if own not in merged:
-                company.stamp_row(
-                    cadence, row["_id"], {"merged_line_ids": [*merged, own]}
+            existing_mi = company.line_docs[own].get("merged_into")
+            already_merged = (
+                isinstance(existing_mi, Mapping)
+                and existing_mi.get("line_id") == kept["line_id"]
+                and "annual" not in existing_mi
+                and "quarterly" not in existing_mi
+            )
+            if not already_merged:
+                company.set_line_field(
+                    own,
+                    "merged_into",
+                    {"line_id": kept["line_id"], "by": "admin", "at": now},
                 )
                 stats["merges_remembered"] += 1
+            company.add_line_concepts(
+                kept["line_id"],
+                [source, *(company.line_docs[own].get("concepts") or [])],
+            )
 
 
 def _line_of_merged(
@@ -221,10 +265,7 @@ def _line_of_merged(
         and source in (line.get("concepts") or [])
         and all(line.get(k) == v for k, v in place.items())
     ]
-    into = {
-        c["line_id"]: ((c.get("merged_into") or {}).get(cadence) or {}).get("line_id")
-        for c in candidates
-    }
+    into = {c["line_id"]: _merged_target_id(c, cadence) for c in candidates}
     here = {r.get("line_id") for r in company.rows_by_id[cadence].values()}
     for line_id in into:
         if into[line_id] == kept["line_id"]:
@@ -244,23 +285,84 @@ def _line_of_merged(
                 "concepts": [source],
                 "slice": None,
                 "hidden": dict.fromkeys(CADENCES, False),
-                "merged_into": dict.fromkeys(CADENCES),
+                "merged_into": None,
                 "first_period": dict.fromkeys(CADENCES),
                 "standard_label": None,
             }
         ]
     )
-    in_use = {
-        row.get("concept")
-        for rows in company.rows_by_id.values()
-        for row in rows.values()
-        if row.get("line_id") == kept["line_id"]
-    }
-    if source in (kept.get("concepts") or []) and source not in in_use:
-        # the tag belongs to the merged line: undoing the merge must find it there
-        tags = [c for c in kept["concepts"] if c != source]
-        company.save_lines([{**kept, "concepts": tags}])
     return line_id
+
+
+def normalize_merges(company: CompanyInMemory, stats: Counter) -> None:
+    """Convert legacy per-cadence ``merged_into`` and row ``merged_line_ids`` into
+    the single-value ``company_lines.merged_into`` shape and propagate absorbed
+    concepts onto surviving lines."""
+    now = datetime.now(UTC)
+
+    # 1. Fold any existing row.merged_line_ids into company_lines.merged_into
+    for rows in company.rows_by_id.values():
+        for row in rows.values():
+            surv_lid = row.get("line_id")
+            if not surv_lid or surv_lid not in company.line_docs:
+                continue
+            for gone in row.get("merged_line_ids") or []:
+                if not gone or gone == surv_lid or gone not in company.line_docs:
+                    continue
+                existing_mi = company.line_docs[gone].get("merged_into")
+                if (
+                    isinstance(existing_mi, Mapping)
+                    and existing_mi.get("line_id")
+                    and "annual" not in existing_mi
+                    and "quarterly" not in existing_mi
+                ):
+                    continue
+                company.set_line_field(
+                    gone,
+                    "merged_into",
+                    {"line_id": surv_lid, "by": "admin", "at": now},
+                )
+                stats["row_merges_migrated"] += 1
+
+    # 2. Convert any legacy per-cadence merged_into dict to single dict | None
+    for lid, line in company.line_docs.items():
+        mi = line.get("merged_into")
+        if isinstance(mi, Mapping) and ("annual" in mi or "quarterly" in mi):
+            entries = [
+                e
+                for e in (mi.get("annual"), mi.get("quarterly"))
+                if isinstance(e, Mapping) and e.get("line_id")
+            ]
+            chosen = next((e for e in entries if e.get("by") == "admin"), None)
+            if chosen is None and entries:
+                chosen = entries[0]
+            if chosen is not None:
+                company.set_line_field(
+                    lid,
+                    "merged_into",
+                    {
+                        "line_id": str(chosen["line_id"]),
+                        "by": str(chosen.get("by") or "admin"),
+                        "at": chosen.get("at") or now,
+                    },
+                )
+            else:
+                company.set_line_field(lid, "merged_into", None)
+            stats["merged_into_normalized"] += 1
+
+    # 3. Propagate all absorbed concepts to their final survivor and ensure rows point to survivor
+    smap = build_survivor_map(company.line_docs.values())
+    for absorbed, surv_lid in smap.items():
+        if surv_lid in company.line_docs and absorbed in company.line_docs:
+            company.add_line_concepts(
+                surv_lid, list(company.line_docs[absorbed].get("concepts") or [])
+            )
+    if smap:
+        for cadence, rows in company.rows_by_id.items():
+            for row_id, row in rows.items():
+                lid = row.get("line_id")
+                if lid and lid in smap:
+                    company.stamp_row(cadence, row_id, {"line_id": smap[lid]})
 
 
 # -- 3. charts ---------------------------------------------------------------
@@ -438,6 +540,7 @@ def migrate_company(db: Any, cik: str, *, apply: bool) -> tuple[Counter, list[di
     remember_hidden(company)
     remember_first_periods(company, db)
     remember_merges(company, db, stats)
+    normalize_merges(company, stats)
     charts, report = convert_charts(company, db, stats)  # they know the old paths
     stats["rows_moved"] = give_unique_paths(company, cik)
     stats["lines"] = len(company.line_docs)
@@ -483,9 +586,16 @@ def _write(db: Any, company: CompanyInMemory, charts: list[tuple[dict, dict]]) -
                 "$or": [
                     {"aliases": {"$exists": True}},
                     {"name_history": {"$exists": True}},
+                    {"merged_line_ids": {"$exists": True}},
                 ],
             },
-            {"$unset": {"aliases": "", "name_history": ""}},
+            {
+                "$unset": {
+                    "aliases": "",
+                    "name_history": "",
+                    "merged_line_ids": "",
+                }
+            },
         )
 
 
@@ -533,7 +643,7 @@ def verify(db: Any) -> tuple[list[str], list[str]]:
     lines = set(db[COLLECTION].distinct("line_id"))
     problems: list[str] = []
     for cadence in CADENCES:
-        missing, unknown, claimed, leftover_aliases = (
+        missing, unknown, leftover_aliases, leftover_merged = (
             Counter(),
             Counter(),
             Counter(),
@@ -547,14 +657,19 @@ def verify(db: Any) -> tuple[list[str], list[str]]:
                 continue
             if "aliases" in row:
                 leftover_aliases[row.get("cik")] += 1
+            if "merged_line_ids" in row:
+                leftover_merged[row.get("cik")] += 1
             if not row.get("line_id"):
                 missing[row.get("cik")] += 1
             elif row["line_id"] not in lines:
                 unknown[row["line_id"]] += 1
-            claimed.update(row.get("merged_line_ids") or [])
         if leftover_aliases:
             problems.append(
                 f"{cadence}: {leftover_aliases.total()} rows still carry aliases ({len(leftover_aliases)} companies)"
+            )
+        if leftover_merged:
+            problems.append(
+                f"{cadence}: {leftover_merged.total()} rows still carry merged_line_ids ({len(leftover_merged)} companies)"
             )
         if missing:
             problems.append(
@@ -564,10 +679,44 @@ def verify(db: Any) -> tuple[list[str], list[str]]:
             problems.append(
                 f"{cadence}: {unknown.total()} rows name a line that does not exist"
             )
-        if shared := [i for i, n in claimed.items() if n > 1]:
-            problems.append(f"{cadence}: {len(shared)} merged lines sit on two rows")
-        if gone := [i for i in claimed if i not in lines]:
-            problems.append(f"{cadence}: {len(gone)} merged lines do not exist")
+    legacy_merged_into = 0
+    missing_merge_targets = 0
+    direct_merges: dict[str, str] = {}
+    for cl in db[COLLECTION].find(
+        {"cik": {"$nin": list(frozen)}}, {"line_id": 1, "merged_into": 1}
+    ):
+        lid = cl.get("line_id")
+        mi = cl.get("merged_into")
+        if isinstance(mi, Mapping):
+            if "annual" in mi or "quarterly" in mi:
+                legacy_merged_into += 1
+            elif mi.get("line_id"):
+                target = str(mi["line_id"])
+                if target not in lines:
+                    missing_merge_targets += 1
+                elif lid:
+                    direct_merges[str(lid)] = target
+    cycles = 0
+    for start in direct_merges:
+        cur = start
+        seen = {cur}
+        while cur in direct_merges:
+            nxt = direct_merges[cur]
+            if nxt in seen:
+                cycles += 1
+                break
+            seen.add(nxt)
+            cur = nxt
+    if legacy_merged_into:
+        problems.append(
+            f"{legacy_merged_into} company_lines docs still have legacy per-cadence merged_into"
+        )
+    if missing_merge_targets:
+        problems.append(
+            f"{missing_merge_targets} company_lines docs point merged_into at a missing line_id"
+        )
+    if cycles:
+        problems.append(f"{cycles} company_lines docs have a cycle in merged_into")
     notes = []
     dangling = old = to_pick = deleted_old = 0
     for chart in db["bi_charts"].find({"cik": {"$nin": list(frozen)}}):

@@ -7,15 +7,22 @@ here, so the rule cannot drift between paths:
 * the newest filing's concept name and label are the row's own on ``normalized_concepts_*``;
 * ``normalized_concepts_*`` never stores ``aliases``; historical tags are recorded in
   ``company_lines.concepts``;
-* the kept row answers for the dropped row's line as well (``merged_line_ids``, D-236).
+* the kept row's surviving ``company_lines`` document holds all historical tags, and
+  any absorbed line points at it via ``company_lines.merged_into``.
 
 Which side is newest is decided here too, from the periods the rows hold values for.
 """
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
+from gotham.domain.concepts.line_survivors import (
+    build_survivor_map,
+    load_survivor_map,
+    survivor,
+)
 from gotham.domain.concepts.primary_name import merge_names
 
 __all__ = [
@@ -23,7 +30,6 @@ __all__ = [
     "incoming_is_newer",
     "line_concepts_map",
     "matching_line_ids",
-    "merged_line_ids",
     "name_updates",
     "period_span",
     "record_row_concepts",
@@ -35,7 +41,10 @@ __all__ = [
 def line_concepts_map(
     db: Any, cik: Optional[str], statement_type: Optional[str] = None
 ) -> dict[str, list[str]]:
-    """Return ``{line_id: [concepts...]}`` from ``company_lines`` for ``cik``."""
+    """Return ``{line_id: [concepts...]}`` from ``company_lines`` for ``cik``.
+
+    Concepts of absorbed lines are also folded into their surviving ``line_id``.
+    """
     if db is None or not cik:
         return {}
     try:
@@ -43,11 +52,20 @@ def line_concepts_map(
         flt: dict[str, Any] = {"cik": cik}
         if statement_type:
             flt["statement_type"] = statement_type
-        return {
-            str(d["line_id"]): [str(c) for c in (d.get("concepts") or []) if c]
-            for d in col.find(flt, {"line_id": 1, "concepts": 1})
-            if d.get("line_id")
-        }
+        docs = list(col.find(flt, {"line_id": 1, "concepts": 1, "merged_into": 1}))
+        smap = build_survivor_map(docs)
+        out: dict[str, list[str]] = {}
+        for d in docs:
+            lid = d.get("line_id")
+            if not lid:
+                continue
+            lid_str = str(lid)
+            tags = [str(c) for c in (d.get("concepts") or []) if c]
+            out[lid_str] = list(dict.fromkeys([*out.get(lid_str, []), *tags]))
+            surv = survivor(smap, lid_str)
+            if surv != lid_str and tags:
+                out[surv] = list(dict.fromkeys([*out.get(surv, []), *tags]))
+        return out
     except Exception:
         return {}
 
@@ -55,17 +73,24 @@ def line_concepts_map(
 def row_extra_concepts(
     row: Mapping[str, Any],
     line_concepts: Optional[Mapping[str, Sequence[str]]] = None,
+    survivor_map: Optional[Mapping[str, str]] = None,
 ) -> list[str]:
     """All known historical tags of ``row`` from ``company_lines`` (excluding ``row.concept``)."""
     if not line_concepts:
         return []
     primary = str(row.get("concept") or "")
-    lids = [row.get("line_id"), *(row.get("merged_line_ids") or [])]
+    lid = row.get("line_id")
+    if not lid:
+        return []
+    lid_str = str(lid)
+    lids = [lid_str]
+    if survivor_map:
+        surv = survivor(survivor_map, lid_str)
+        if surv != lid_str:
+            lids.append(surv)
     seen: list[str] = []
-    for lid in lids:
-        if not lid:
-            continue
-        for tag in line_concepts.get(str(lid), ()):
+    for candidate in lids:
+        for tag in line_concepts.get(candidate, ()):
             if tag and tag != primary and tag not in seen:
                 seen.append(tag)
     return seen
@@ -74,12 +99,12 @@ def row_extra_concepts(
 def matching_line_ids(
     db: Any, cik: str, statement_type: str, tags: Iterable[str]
 ) -> list[str]:
-    """Return ``line_id``s in ``company_lines`` whose ``concepts`` include any of ``tags``."""
+    """Return surviving ``line_id``s in ``company_lines`` whose ``concepts`` include any of ``tags``."""
     tag_list = [str(t) for t in tags if t]
     if db is None or not cik or not tag_list:
         return []
     try:
-        return [
+        raw = [
             str(lid)
             for lid in db["company_lines"].distinct(
                 "line_id",
@@ -91,6 +116,10 @@ def matching_line_ids(
             )
             if lid
         ]
+        if not raw:
+            return []
+        smap = load_survivor_map(db, cik)
+        return list(dict.fromkeys(survivor(smap, lid) for lid in raw))
     except Exception:
         return []
 
@@ -138,9 +167,11 @@ def record_row_concepts(
             lid = None
     if not lid:
         return False
+    smap = load_survivor_map(db, str(row.get("cik") or ""))
+    target_lid = survivor(smap, str(lid))
     try:
         res = db["company_lines"].update_one(
-            {"line_id": str(lid)},
+            {"line_id": target_lid},
             {"$addToSet": {"concepts": {"$each": clean}}},
         )
         return bool(getattr(res, "modified_count", 0))
@@ -198,16 +229,6 @@ def name_updates(
     return updates
 
 
-def merged_line_ids(stored: Mapping[str, Any], gone: Mapping[str, Any]) -> list[str]:
-    """Every line ``stored`` answers for once ``gone`` is merged into it."""
-    ids = [
-        *(stored.get("merged_line_ids") or []),
-        gone.get("line_id"),
-        *(gone.get("merged_line_ids") or []),
-    ]
-    return [i for i in dict.fromkeys(ids) if i and i != stored.get("line_id")]
-
-
 def apply_names(
     concepts: Any,
     row_id: Any,
@@ -215,12 +236,40 @@ def apply_names(
     other: Mapping[str, Any],
     other_is_newer: bool,
 ) -> dict[str, Any]:
-    """Write :func:`name_updates` and ``merged_line_ids`` onto ``stored`` and record tags in ``company_lines``."""
+    """Write :func:`name_updates` onto ``stored``, link absorbed ``company_lines``,
+    and record tags on the surviving ``company_lines`` doc."""
     updates = name_updates(stored, other, other_is_newer)
-    lines = merged_line_ids(stored, other)
-    if lines != list(stored.get("merged_line_ids") or []):
-        updates["merged_line_ids"] = lines
     if updates:
         concepts.update_one({"_id": row_id}, {"$set": updates})
-    record_row_concepts(concepts, stored, stored.get("concept"), other.get("concept"))
+    extra_tags: list[Optional[str]] = [stored.get("concept"), other.get("concept")]
+    db = getattr(concepts, "database", None)
+    src_lid = other.get("line_id")
+    tgt_lid = stored.get("line_id")
+    if db is not None and src_lid and tgt_lid and str(src_lid) != str(tgt_lid):
+        try:
+            smap = load_survivor_map(
+                db, str(stored.get("cik") or other.get("cik") or "")
+            )
+            surv_tgt = survivor(smap, str(tgt_lid))
+            if str(src_lid) != surv_tgt:
+                src_line = db["company_lines"].find_one(
+                    {"line_id": str(src_lid)}, {"concepts": 1}
+                )
+                if src_line:
+                    extra_tags.extend(src_line.get("concepts") or [])
+                db["company_lines"].update_one(
+                    {"line_id": str(src_lid)},
+                    {
+                        "$set": {
+                            "merged_into": {
+                                "line_id": surv_tgt,
+                                "by": "load",
+                                "at": datetime.now(timezone.utc),
+                            }
+                        }
+                    },
+                )
+        except Exception:
+            pass
+    record_row_concepts(concepts, stored, *extra_tags)
     return updates

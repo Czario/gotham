@@ -14,7 +14,7 @@ A line document::
                      grouping header; None for a line of the statement
     header, slice    which breakdown of it (grouping header, axis=member pairs)
     hidden           {"annual": bool, "quarterly": bool}
-    merged_into      {cadence: {"line_id", "by"}}; ``by`` is "admin" or "load"
+    merged_into      {"line_id": str, "by": "admin" | "load", "at": datetime} | None
     first_period     {cadence: last day of the first period reported}
     metrics          the metrics it is, such as revenue (``domain/metrics``, D-244)
 
@@ -27,6 +27,7 @@ from typing import Any, Callable, Iterable, Mapping, NamedTuple, Optional
 from uuid import uuid4
 
 from gotham.domain.concepts.line_match import tag_key
+from gotham.domain.concepts.line_survivors import build_survivor_map, survivor
 from gotham.domain.concepts.row_identity import slice_key
 
 __all__ = ["CADENCES", "LinePlan", "new_line_id", "plan_lines"]
@@ -87,8 +88,9 @@ class _Planner:
             if path:
                 self.by_path.setdefault(path, row)
         self.taken = set(self.line_of.values())
-        #: lines shown by the row they were merged into; no other row may take them
-        self.joined = {i for r in self.docs for i in r.get("merged_line_ids") or []}
+        self.survivor_map = build_survivor_map(self.lines.values())
+        #: lines absorbed into another line; no row may take an absorbed id
+        self.joined = set(self.survivor_map.keys())
         self.row_updates: dict[Any, dict[str, Any]] = {}
         self.changed: set[str] = set()
 
@@ -130,19 +132,12 @@ class _Planner:
         return None
 
     def kept_line(self, line_id: str) -> str:
-        """The line an admin merged this one into for this cadence, else itself."""
-        seen = {line_id}
-        while True:
-            merge = self.merge_of(line_id)
-            target = str(merge.get("line_id") or "")
-            if merge.get("by") != "admin" or target in seen or target not in self.lines:
-                return line_id
-            seen.add(target)
-            line_id = target
+        """The surviving line this one was merged into, else itself."""
+        return survivor(self.survivor_map, line_id)
 
     def merge_of(self, line_id: str) -> Mapping[str, Any]:
-        merges = self.lines[line_id].get("merged_into") or {}
-        return merges.get(self.cadence) or {}
+        merge = self.lines[line_id].get("merged_into")
+        return merge if isinstance(merge, Mapping) and merge.get("line_id") else {}
 
     def known_line(self, row: Mapping[str, Any]) -> Optional[str]:
         """The line this row already was, before a reload or in the other cadence."""
@@ -153,8 +148,6 @@ class _Planner:
         fits: list[tuple[tuple, str]] = []
         for line_id, line in self.lines.items():
             kept = self.kept_line(line_id)
-            if kept in self.taken:
-                kept = line_id
             if (
                 kept in self.taken
                 or kept in self.joined
@@ -207,7 +200,7 @@ class _Planner:
             "header": row.get("parent_header") or None,
             "slice": slice_key(row.get("dimension_signature")) or None,
             "hidden": dict.fromkeys(CADENCES, False),
-            "merged_into": dict.fromkeys(CADENCES),
+            "merged_into": None,
             "first_period": dict.fromkeys(CADENCES),
         }
         self.changed.add(line_id)
@@ -221,17 +214,6 @@ class _Planner:
         self.taken.add(line_id)
         line = self.lines[line_id]
         update: dict[str, Any] = {"line_id": line_id}
-        joined = [
-            other
-            for other in self.lines
-            if other != line_id
-            and other not in self.taken
-            and self.kept_line(other) == line_id
-        ]
-        if joined:
-            # an admin's merge outlives a reload: merged_line_ids routes lookups to those lines
-            update["merged_line_ids"] = joined
-            self.joined.update(joined)
         if (line.get("hidden") or {}).get(self.cadence):
             update["hide"] = True
         self.row_updates[row["_id"]] = update
@@ -243,16 +225,7 @@ class _Planner:
             self.add(row, line_id)
         line = self.lines[line_id]
         known = list(line.get("concepts") or [])
-        # the tags of a merged line stay with that line: the other cadence may still
-        # have it as a row of its own
-        others = {
-            tag
-            for gone in row.get("merged_line_ids")
-            or self.row_updates.get(row["_id"], {}).get("merged_line_ids")
-            or []
-            for tag in self.lines.get(gone, {}).get("concepts") or []
-        }
-        names = [n for n in _names(row) if n not in known and n not in others]
+        names = [n for n in _names(row) if n not in known]
         if names:
             self.change(line_id, concepts=[*known, *names])
         first = line.get("first_period") or {}
@@ -260,13 +233,9 @@ class _Planner:
             self.change(line_id, first_period={**first, self.cadence: self.period_end})
         if self.merge_of(line_id).get("by") == "load":
             self.set_merge(line_id, None)  # it has a row of its own again
-        for gone in row.get("merged_line_ids") or []:
-            if gone in self.lines and not self.merge_of(gone):
-                self.set_merge(gone, {"line_id": line_id, "by": "load"})
 
-    def set_merge(self, line_id: str, merge: Optional[dict[str, str]]) -> None:
-        merges = {**(self.lines[line_id].get("merged_into") or {}), self.cadence: merge}
-        self.change(line_id, merged_into=merges)
+    def set_merge(self, line_id: str, merge: Optional[dict[str, Any]]) -> None:
+        self.change(line_id, merged_into=merge)
 
     def change(self, line_id: str, **fields: Any) -> None:
         self.lines[line_id].update(fields)

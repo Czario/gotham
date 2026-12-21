@@ -122,13 +122,20 @@ def test_rows_get_lines_that_remember_what_an_admin_did(db):
     sales, costs = (lines[rows[i]["line_id"]] for i in (SALES, COSTS))
     assert costs["hidden"]["quarterly"] is True
     assert sales["first_period"]["quarterly"] == "2021-03-31"
-    (merged,) = rows[SALES]["merged_line_ids"]
-    assert lines[merged]["concepts"] == ["x:OldSales"]
-    assert lines[merged]["merged_into"]["quarterly"] == {
-        "line_id": sales["line_id"],
-        "by": "admin",
-    }
-    assert sales["concepts"] == ["us-gaap:Revenues"]
+    assert "merged_line_ids" not in rows[SALES]
+    merged_lines = [
+        line
+        for line in lines.values()
+        if (line.get("merged_into") or {}).get("line_id") == sales["line_id"]
+    ]
+    assert len(merged_lines) == 1
+    merged = merged_lines[0]
+    assert merged["concepts"] == ["x:OldSales"]
+    assert merged["merged_into"]["line_id"] == sales["line_id"]
+    assert merged["merged_into"]["by"] == "admin"
+    assert merged["merged_into"]["at"] is not None
+    assert "x:OldSales" in sales["concepts"]
+    assert "us-gaap:Revenues" in sales["concepts"]
     # one path per row, and each slice goes with the line it splits
     paths = {i: r["path"] for i, r in rows.items()}
     assert paths == {SALES: "001", COSTS: "002", EU: "001.001", US: "002.001"}
@@ -147,15 +154,19 @@ def test_a_segment_merged_into_the_line_it_splits_is_a_breakdown_of_it(db):
     migrate(db, apply=True)
 
     rows = {r["_id"]: r for r in db["normalized_concepts_quarterly"].find()}
-    lines = list(db["company_lines"].find({"concepts": "x:AllMember"}))
+    by_lid = {r["line_id"]: r for r in rows.values()}
+    lines = [
+        line
+        for line in db["company_lines"].find({"concepts": "x:AllMember"})
+        if line.get("dimension") is True
+    ]
     assert len(lines) == 2
     for line in lines:
-        (row,) = [
-            r for r in rows.values() if line["line_id"] in r.get("merged_line_ids", [])
-        ]
+        target_lid = line["merged_into"]["line_id"]
+        row = by_lid[target_lid]
         assert line["dimension"] is True
         assert line["breakdown_of"] == row["line_id"]
-        assert line["merged_into"]["quarterly"]["line_id"] == row["line_id"]
+        assert "merged_line_ids" not in row
 
 
 def test_a_chart_points_at_the_rows_it_showed(db):
@@ -276,6 +287,140 @@ def test_verify_finds_what_a_run_leaves_wrong_and_passes_a_clean_one(db):
 
     db["freeze_states"].insert_one({"scope": {"level": "stock", "cik": CIK}})
     assert verify(db)[0] == []
+
+
+def test_legacy_merged_into_and_row_merged_line_ids_are_migrated_and_unset():
+    db = mongomock.MongoClient()["d"]
+    surv_id = ObjectId()
+    db["normalized_concepts_annual"].insert_one(
+        _row(
+            surv_id,
+            "us-gaap:Revenues",
+            "001",
+            "a",
+            line_id="ln_surv",
+            merged_line_ids=["ln_old_row"],
+        )
+    )
+    db["company_lines"].insert_many(
+        [
+            {
+                "line_id": "ln_surv",
+                "cik": CIK,
+                "statement_type": "income",
+                "dimension": False,
+                "concepts": ["us-gaap:Revenues"],
+                "hidden": {"annual": False, "quarterly": False},
+                "merged_into": {"annual": None, "quarterly": None},
+                "first_period": {"annual": None, "quarterly": None},
+            },
+            {
+                "line_id": "ln_old_cadence",
+                "cik": CIK,
+                "statement_type": "income",
+                "dimension": False,
+                "concepts": ["co:LegacyRev"],
+                "hidden": {"annual": False, "quarterly": False},
+                "merged_into": {
+                    "annual": {"line_id": "ln_surv", "by": "admin"},
+                    "quarterly": None,
+                },
+                "first_period": {"annual": None, "quarterly": None},
+            },
+            {
+                "line_id": "ln_old_row",
+                "cik": CIK,
+                "statement_type": "income",
+                "dimension": False,
+                "concepts": ["co:RowMergedRev"],
+                "hidden": {"annual": False, "quarterly": False},
+                "merged_into": None,
+                "first_period": {"annual": None, "quarterly": None},
+            },
+        ]
+    )
+
+    migrate(db, apply=True)
+
+    row = db["normalized_concepts_annual"].find_one({"_id": surv_id})
+    assert "merged_line_ids" not in row
+    assert row["line_id"] == "ln_surv"
+
+    surv = db["company_lines"].find_one({"line_id": "ln_surv"})
+    assert surv["merged_into"] is None
+    assert set(surv["concepts"]) == {
+        "us-gaap:Revenues",
+        "co:LegacyRev",
+        "co:RowMergedRev",
+    }
+
+    old_cad = db["company_lines"].find_one({"line_id": "ln_old_cadence"})
+    assert old_cad["merged_into"]["line_id"] == "ln_surv"
+    assert old_cad["merged_into"]["by"] == "admin"
+
+    old_row = db["company_lines"].find_one({"line_id": "ln_old_row"})
+    assert old_row["merged_into"]["line_id"] == "ln_surv"
+
+    # company_lines docs are never deleted
+    assert db["company_lines"].count_documents({}) == 3
+    assert verify(db)[0] == []
+
+
+def test_verify_catches_merged_line_ids_legacy_shape_missing_target_and_cycles(db):
+    migrate(db, apply=True)
+    assert verify(db)[0] == []
+
+    # 1. Leftover merged_line_ids on a row
+    db["normalized_concepts_quarterly"].update_one(
+        {"_id": SALES}, {"$set": {"merged_line_ids": ["ln_x"]}}
+    )
+    problems, _ = verify(db)
+    assert any("merged_line_ids" in p for p in problems)
+    db["normalized_concepts_quarterly"].update_one(
+        {"_id": SALES}, {"$unset": {"merged_line_ids": ""}}
+    )
+
+    # 2. Legacy per-cadence merged_into on company_lines
+    db["company_lines"].insert_one(
+        {
+            "line_id": "ln_legacy",
+            "cik": CIK,
+            "merged_into": {"annual": None, "quarterly": None},
+        }
+    )
+    problems, _ = verify(db)
+    assert any("legacy per-cadence merged_into" in p for p in problems)
+    db["company_lines"].delete_one({"line_id": "ln_legacy"})
+
+    # 3. Missing target in merged_into
+    db["company_lines"].insert_one(
+        {
+            "line_id": "ln_dangling",
+            "cik": CIK,
+            "merged_into": {"line_id": "ln_does_not_exist", "by": "admin"},
+        }
+    )
+    problems, _ = verify(db)
+    assert any("missing line_id" in p for p in problems)
+    db["company_lines"].delete_one({"line_id": "ln_dangling"})
+
+    # 4. Cycle in merged_into
+    db["company_lines"].insert_many(
+        [
+            {
+                "line_id": "ln_cyc1",
+                "cik": CIK,
+                "merged_into": {"line_id": "ln_cyc2", "by": "admin"},
+            },
+            {
+                "line_id": "ln_cyc2",
+                "cik": CIK,
+                "merged_into": {"line_id": "ln_cyc1", "by": "admin"},
+            },
+        ]
+    )
+    problems, _ = verify(db)
+    assert any("cycle in merged_into" in p for p in problems)
 
 
 def test_a_report_in_a_missing_folder_is_refused_before_the_run(tmp_path):

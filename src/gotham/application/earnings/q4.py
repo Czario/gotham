@@ -53,6 +53,11 @@ from gotham.domain.earnings.period import DetectedPeriod
 from gotham.application.earnings.runtime import database
 from gotham.application.xbrl_ingest.q4 import Q4Context, eps_q4
 from gotham.domain.concepts.labels import split_member_label as _clean_label
+from gotham.domain.concepts.line_survivors import (
+    absorbed_ids,
+    load_survivor_map,
+    survivor,
+)
 from gotham.domain.statements.concept_kind import (
     ConceptKind,
     classify,
@@ -183,11 +188,14 @@ def _find_quarterly_concept(
 
     # ── 0. Same line ──────────────────────────────────────────────────────
     line_id = annual_concept.get("line_id")
-    same_line = line_id and q_col.find_one(
-        {**base, "$or": [{"line_id": line_id}, {"merged_line_ids": line_id}]}
-    )
-    if same_line:
-        return same_line
+    if line_id:
+        smap = load_survivor_map(db, cik)
+        target_lid = survivor(smap, str(line_id))
+        same_line = q_col.find_one(
+            {**base, "line_id": {"$in": absorbed_ids(smap, target_lid)}}
+        )
+        if same_line:
+            return same_line
 
     # ── 1. Same concept name ──────────────────────────────────────────────
     if concept:

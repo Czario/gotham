@@ -32,9 +32,9 @@ from gotham.harness.loop.filings_loop import run_agent_loop
 from gotham.application.filings.tools.html_table import build_html_table_tools
 from gotham.application.filings.steps.hierarchy import _materialize
 from gotham.application.normalization.row_naming import (
-    merged_line_ids,
     record_row_concepts,
 )
+from gotham.domain.concepts.line_survivors import load_survivor_map, survivor
 from gotham.domain.concepts.placement import place
 
 logger = logging.getLogger(__name__)
@@ -481,19 +481,41 @@ def fix_company_statement_hierarchy(
             "added_concept_ids": [h["_id"] for h in new_headers],
         }
     )
+    smap = load_survivor_map(db, cik)
     for m in merge_plan:
         src_doc, tgt_doc = m["source"], m["target"]
         for vid in m["delete_values"]:
             vcol.delete_one({"_id": vid})
         for vid in m["move_values"]:
             vcol.update_one({"_id": vid}, {"$set": {"concept_id": tgt_doc["_id"]}})
-        if lines := merged_line_ids(tgt_doc, src_doc):
-            ccol.update_one(
-                {"_id": tgt_doc["_id"]}, {"$set": {"merged_line_ids": lines}}
-            )
-        record_row_concepts(
-            ccol, tgt_doc, tgt_doc.get("concept"), src_doc.get("concept")
-        )
+        extra_tags: list[Optional[str]] = [
+            tgt_doc.get("concept"),
+            src_doc.get("concept"),
+        ]
+        src_lid = src_doc.get("line_id")
+        tgt_lid = tgt_doc.get("line_id")
+        if src_lid and tgt_lid and str(src_lid) != str(tgt_lid):
+            surv_tgt = survivor(smap, str(tgt_lid))
+            if str(src_lid) != surv_tgt:
+                src_line = db["company_lines"].find_one(
+                    {"line_id": str(src_lid)}, {"concepts": 1}
+                )
+                if src_line:
+                    extra_tags.extend(src_line.get("concepts") or [])
+                db["company_lines"].update_one(
+                    {"line_id": str(src_lid)},
+                    {
+                        "$set": {
+                            "merged_into": {
+                                "line_id": surv_tgt,
+                                "by": "load",
+                                "at": datetime.now(timezone.utc),
+                            }
+                        }
+                    },
+                )
+                smap[str(src_lid)] = surv_tgt
+        record_row_concepts(ccol, tgt_doc, *extra_tags)
         ccol.delete_one({"_id": src_doc["_id"]})
     placed = {cid: new for cid, new in updates}
     for header in new_headers:  # inserted complete: never without a placement

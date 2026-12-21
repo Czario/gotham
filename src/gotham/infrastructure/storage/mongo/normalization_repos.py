@@ -13,6 +13,11 @@ import logging
 import re as _re
 
 from gotham.domain.concepts.canonical import other_net_income_tags
+from gotham.domain.concepts.line_survivors import (
+    build_survivor_map,
+    load_survivor_map,
+    survivor,
+)
 from gotham.domain.concepts.placement import has_placement, place
 from gotham.domain.concepts.row_identity import (
     POLLUTED_PATH_RX,
@@ -127,7 +132,9 @@ class ConceptRepository:
 
         # 2. Match via historical concepts recorded on company_lines
         db_ref = getattr(self.collection, "database", None)
+        smap: dict[str, str] = {}
         line_ids_with_tag: list[str] = []
+        resolved_ids: list[str] = []
         if db_ref is not None:
             try:
                 line_ids_with_tag = [
@@ -142,19 +149,22 @@ class ConceptRepository:
                     )
                     if lid
                 ]
+                if line_ids_with_tag:
+                    smap = load_survivor_map(db_ref, company_cik)
+                    resolved_ids = list(
+                        dict.fromkeys(survivor(smap, lid) for lid in line_ids_with_tag)
+                    )
             except Exception:
                 line_ids_with_tag = []
+                resolved_ids = []
         result = None
         # D-184: never route onto a distinct net income measure
         other_net_income = other_net_income_tags(concept)
-        if line_ids_with_tag:
+        if resolved_ids:
             alias_query: Dict[str, Any] = {
                 "cik": company_cik,
                 "statement_type": statement_type,
-                "$or": [
-                    {"line_id": {"$in": line_ids_with_tag}},
-                    {"merged_line_ids": {"$in": line_ids_with_tag}},
-                ],
+                "line_id": {"$in": resolved_ids},
                 "dimension_concept": dimension_concept,
                 "path": {"$not": _POLLUTED_PATH_RX},
             }
@@ -171,8 +181,9 @@ class ConceptRepository:
             from gotham.domain.concepts.canonical import canonical_concept
 
             if db_ref is not None and line_ids_with_tag:
+                pull_ids = list(dict.fromkeys([*line_ids_with_tag, *resolved_ids]))
                 db_ref["company_lines"].update_many(
-                    {"line_id": {"$in": line_ids_with_tag}},
+                    {"line_id": {"$in": pull_ids}},
                     {"$pull": {"concepts": concept}},
                 )
             if result.get("canonical_concept") == concept:
@@ -230,7 +241,7 @@ class ConceptRepository:
                 eq_lids: list[str] = []
                 if db_ref is not None:
                     try:
-                        eq_lids = [
+                        raw_eq_lids = [
                             str(lid)
                             for lid in db_ref["company_lines"].distinct(
                                 "line_id",
@@ -242,12 +253,19 @@ class ConceptRepository:
                             )
                             if lid
                         ]
+                        if raw_eq_lids:
+                            if not smap:
+                                smap = load_survivor_map(db_ref, company_cik)
+                            eq_lids = list(
+                                dict.fromkeys(
+                                    survivor(smap, lid) for lid in raw_eq_lids
+                                )
+                            )
                     except Exception:
                         eq_lids = []
                 eq_or: list[Dict[str, Any]] = [{"concept": {"$in": list(eq_class)}}]
                 if eq_lids:
                     eq_or.append({"line_id": {"$in": eq_lids}})
-                    eq_or.append({"merged_line_ids": {"$in": eq_lids}})
                 canon_query: Dict[str, Any] = {
                     "cik": company_cik,
                     "statement_type": statement_type,
@@ -295,14 +313,29 @@ class ConceptRepository:
                 line_concepts: Dict[str, list[str]] = {}
                 if db_ref is not None and reserved:
                     try:
-                        for cl in db_ref["company_lines"].find(
-                            {"cik": company_cik, "statement_type": statement_type},
-                            {"line_id": 1, "concepts": 1},
-                        ):
+                        cl_docs = list(
+                            db_ref["company_lines"].find(
+                                {"cik": company_cik, "statement_type": statement_type},
+                                {"line_id": 1, "concepts": 1, "merged_into": 1},
+                            )
+                        )
+                        cl_smap = build_survivor_map(cl_docs)
+                        for cl in cl_docs:
                             if cl.get("line_id"):
-                                line_concepts[str(cl["line_id"])] = [
-                                    str(c) for c in (cl.get("concepts") or []) if c
-                                ]
+                                lid_str = str(cl["line_id"])
+                                tags = [str(c) for c in (cl.get("concepts") or []) if c]
+                                line_concepts[lid_str] = list(
+                                    dict.fromkeys(
+                                        [*line_concepts.get(lid_str, []), *tags]
+                                    )
+                                )
+                                surv = survivor(cl_smap, lid_str)
+                                if surv != lid_str and tags:
+                                    line_concepts[surv] = list(
+                                        dict.fromkeys(
+                                            [*line_concepts.get(surv, []), *tags]
+                                        )
+                                    )
                     except Exception:
                         line_concepts = {}
                 for doc in self.collection.find(lbl_query):
@@ -312,12 +345,8 @@ class ConceptRepository:
                         if are_distinct_net_income(concept, doc.get("concept") or ""):
                             continue
                         doc_tags = {str(doc.get("concept") or "")}
-                        for lid in (
-                            doc.get("line_id"),
-                            *(doc.get("merged_line_ids") or []),
-                        ):
-                            if lid:
-                                doc_tags.update(line_concepts.get(str(lid), ()))
+                        if doc.get("line_id"):
+                            doc_tags.update(line_concepts.get(str(doc["line_id"]), ()))
                         if reserved & doc_tags:
                             continue
                         has_parent = str(doc.get("parent_concept") or "").rpartition(
@@ -335,12 +364,12 @@ class ConceptRepository:
     def _dim_line_ids(
         self, company_cik: str, statement_type: str, concept: str
     ) -> list[str]:
-        """``line_id``s of dimensional lines in ``company_lines`` that ever used ``concept``."""
+        """Surviving ``line_id``s of dimensional lines in ``company_lines`` that ever used ``concept``."""
         db_ref = getattr(self.collection, "database", None)
         if db_ref is None:
             return []
         try:
-            return [
+            raw = [
                 str(lid)
                 for lid in db_ref["company_lines"].distinct(
                     "line_id",
@@ -353,6 +382,10 @@ class ConceptRepository:
                 )
                 if lid
             ]
+            if not raw:
+                return []
+            smap = load_survivor_map(db_ref, company_cik)
+            return list(dict.fromkeys(survivor(smap, lid) for lid in raw))
         except Exception:
             return []
 
@@ -362,7 +395,7 @@ class ConceptRepository:
         lids = self._dim_line_ids(company_cik, statement_type, concept)
         if not lids:
             return []
-        return [{"line_id": {"$in": lids}}, {"merged_line_ids": {"$in": lids}}]
+        return [{"line_id": {"$in": lids}}]
 
     def find_dimensional_existing(
         self,
@@ -393,32 +426,13 @@ class ConceptRepository:
         refines its XBRL taxonomy tag for the same line item.
         """
 
-        db_ref = getattr(self.collection, "database", None)
-        dim_lids: list[str] = []
-        if db_ref is not None:
-            try:
-                dim_lids = [
-                    str(lid)
-                    for lid in db_ref["company_lines"].distinct(
-                        "line_id",
-                        {
-                            "cik": company_cik,
-                            "statement_type": statement_type,
-                            "dimension": True,
-                            "concepts": concept,
-                        },
-                    )
-                    if lid
-                ]
-            except Exception:
-                dim_lids = []
+        dim_lids = self._dim_line_ids(company_cik, statement_type, concept)
         dim_or: list[Dict[str, Any]] = [
             {"concept": concept},
             {"concept": {"$regex": f"_{_re.escape(concept)}$"}},
         ]
         if dim_lids:
             dim_or.append({"line_id": {"$in": dim_lids}})
-            dim_or.append({"merged_line_ids": {"$in": dim_lids}})
 
         query = {
             "cik": company_cik,
@@ -473,7 +487,6 @@ class ConceptRepository:
             hdr_or: list[Dict[str, Any]] = [{"concept": concept}]
             if dim_lids:
                 hdr_or.append({"line_id": {"$in": dim_lids}})
-                hdr_or.append({"merged_line_ids": {"$in": dim_lids}})
             header_query: Dict[str, Any] = {
                 "cik": company_cik,
                 "statement_type": statement_type,

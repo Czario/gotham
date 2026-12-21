@@ -172,51 +172,43 @@ def test_an_admin_merge_survives_a_reload():
     store = Store()
     store.load("annual", _row("a", "co:Sales"), _row("b", "co:NetSales"))
     sales, net_sales = store.line("annual", "a"), store.line("annual", "b")
-    store.lines[net_sales]["merged_into"] = {
-        "annual": {"line_id": sales, "by": "admin"},
-        "quarterly": None,
-    }
+    assert store.lines[sales]["merged_into"] is None
+    store.lines[net_sales]["merged_into"] = {"line_id": sales, "by": "admin"}
+    store.lines[sales]["concepts"].append("co:NetSales")
     store.delete_stock()
 
     store.load("annual", _row("n", "co:NetSales"))
 
     row = store.rows["annual"]["n"]
     assert row["line_id"] == sales
-    assert row["merged_line_ids"] == [net_sales]
+    assert "merged_line_ids" not in row
     assert "aliases" not in row
-    # the quarterly rows were not merged
+    # single-value merged_into applies to both cadences
     store.load("quarterly", _row("q", "co:NetSales"))
-    assert store.line("quarterly", "q") == net_sales
+    assert store.line("quarterly", "q") == sales
 
 
 def test_a_merged_line_is_never_given_to_a_second_row():
     store = Store()
     store.load("annual", _row("a", "co:Sales"), _row("b", "co:NetSales"))
     sales, gone = store.line("annual", "a"), store.line("annual", "b")
-    store.lines[gone]["merged_into"] = {
-        "annual": {"line_id": sales, "by": "admin"},
-        "quarterly": None,
-    }
+    store.lines[gone]["merged_into"] = {"line_id": sales, "by": "admin"}
     del store.rows["annual"]["b"]
-    store.rows["annual"]["a"]["merged_line_ids"] = [gone]
 
     store.load("annual", _row("n", "co:NetSales"))
 
     assert store.line("annual", "n") not in (sales, gone)
 
 
-def test_rows_merged_by_a_load_are_recorded_on_the_line():
+def test_a_load_merged_line_clears_when_it_has_a_row_of_its_own():
     store = Store()
     store.load("annual", _row("a", "co:Sales"), _row("b", "co:NetSales"))
     sales, gone = store.line("annual", "a"), store.line("annual", "b")
-    del store.rows["annual"]["b"]
+    store.lines[gone]["merged_into"] = {"line_id": sales, "by": "load"}
 
-    store.load("annual", _row("a", "co:Sales", merged_line_ids=[gone]))
+    store.load("annual", _row("b", "co:NetSales", line_id=gone))
 
-    assert store.lines[gone]["merged_into"]["annual"] == {
-        "line_id": sales,
-        "by": "load",
-    }
+    assert store.lines[gone]["merged_into"] is None
 
 
 def test_an_unknown_cadence_is_an_error():
