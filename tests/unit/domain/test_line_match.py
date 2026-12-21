@@ -192,3 +192,60 @@ def test_a_margin_is_not_the_money_its_old_name_mentions():
         "us-gaap:NetIncomeLoss"
     )
     assert line_match.tag_key("ifrs-full:Revenue") == line_match.tag_key("x:Revenue")
+
+
+def test_incompatible_financial_concepts_never_auto_merge():
+    # Debt proceeds vs common stock proceeds (PLTR case)
+    assert line_match.are_incompatible_concepts(
+        "us-gaap:ProceedsFromIssuanceOfCommonStock",
+        "us-gaap:ProceedsFromDebtNetOfIssuanceCosts",
+        "Proceeds from the issuance of common stock, net of issuance costs",
+        "Proceeds from issuance of debt, net of issuance costs",
+    )
+    # Operating lease vs finance lease
+    assert line_match.are_incompatible_concepts(
+        "us-gaap:OperatingLeaseLiability", "us-gaap:FinanceLeaseLiability"
+    )
+    # Common stock vs preferred stock
+    assert line_match.are_incompatible_concepts(
+        "us-gaap:CommonStockValue", "us-gaap:PreferredStockValue"
+    )
+    # Realized vs unrealized gain/loss
+    assert line_match.are_incompatible_concepts(
+        "us-gaap:MarketableSecuritiesRealizedGainLoss",
+        "us-gaap:MarketableSecuritiesUnrealizedGainLoss",
+    )
+    # Proceeds vs repayments
+    assert line_match.are_incompatible_concepts(
+        "us-gaap:ProceedsFromLongTermLinesOfCredit",
+        "us-gaap:RepaymentsOfLongTermLinesOfCredit",
+    )
+    # Even with identical figures, debt and common stock must stay separate
+    stored = [
+        _row(
+            "debt",
+            "us-gaap:ProceedsFromDebtNetOfIssuanceCosts",
+            {2020: 199.0},
+            label="Proceeds from issuance of debt, net of issuance costs",
+        )
+    ]
+    filed = [
+        FiledLine(
+            "us-gaap:ProceedsFromIssuanceOfCommonStock",
+            {2020: 199.0},
+            label="Proceeds from the issuance of common stock, net of issuance costs",
+        )
+    ]
+    assert _match(filed, stored) == {
+        "us-gaap:ProceedsFromIssuanceOfCommonStock": (None, "review")
+    }
+    # Legitimate renames remain compatible
+    assert (
+        line_match.are_incompatible_concepts(
+            "us-gaap:Revenues",
+            "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+            "Revenue",
+            "Total revenue",
+        )
+        is None
+    )

@@ -394,7 +394,18 @@ class ConceptRepository:
                     if _clean_label(
                         doc.get("label")
                     ) == target_lbl and not is_polluted_path(doc.get("path")):
-                        if are_distinct_net_income(concept, doc.get("concept") or ""):
+                        from gotham.domain.concepts.line_match import (
+                            are_incompatible_concepts,
+                        )
+
+                        if are_distinct_net_income(
+                            concept, doc.get("concept") or ""
+                        ) or are_incompatible_concepts(
+                            concept,
+                            str(doc.get("concept") or ""),
+                            label,
+                            doc.get("label"),
+                        ):
                             continue
                         doc_tags = {str(doc.get("concept") or "")}
                         if doc.get("line_id"):

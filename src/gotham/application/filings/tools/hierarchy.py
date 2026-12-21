@@ -321,6 +321,12 @@ def build_unified_hierarchy_tools(
                         continue
                     sr_concept = str(sr.get("concept", ""))
                     sr_label = sr.get("label") or ""
+                    from gotham.domain.concepts.line_match import (
+                        are_incompatible_concepts,
+                    )
+
+                    if are_incompatible_concepts(c, sr_concept, lbl, sr_label):
+                        continue
                     sr_tokens = _concept_tokens(sr_concept, sr_label)
                     overlap = c_tokens & sr_tokens
                     exact_label_match = bool(
@@ -552,6 +558,23 @@ def build_unified_hierarchy_tools(
                     f"Error: '{concept}' and '{same_as}' are different measures "
                     f"(consolidated vs attributable to the company or to minority "
                     f"holders). Keep them separate or pass same_as=null."
+                )
+            from gotham.domain.concepts.line_match import are_incompatible_concepts
+
+            inc_lbl = next(
+                (r.get("label") for r in filing_rows if r.get("concept") == concept),
+                None,
+            )
+            sto_lbl = next(
+                (r.get("label") for r in stored_rows if r.get("concept") == same_as),
+                None,
+            )
+            conflict = are_incompatible_concepts(concept, same_as, inc_lbl, sto_lbl)
+            if conflict:
+                return (
+                    f"Error: '{concept}' and '{same_as}' are incompatible financial "
+                    f"concepts ({conflict}) and must NOT be merged. Keep them separate "
+                    f"or pass same_as=null."
                 )
         if keep_tag not in ("stored", "incoming"):
             return "Error: keep_tag must be 'stored' or 'incoming'."

@@ -34,6 +34,7 @@ __all__ = [
     "FiledLine",
     "LineMatch",
     "StoredLine",
+    "are_incompatible_concepts",
     "compare_figures",
     "match_lines",
     "tag_key",
@@ -43,8 +44,10 @@ Figures = Mapping[Hashable, float]
 
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 _IGNORED = frozenset({"and", "of", "the", "in", "to", "for", "on", "from", "by", "a"})
-# Two labels alike but for one of these words are two lines of a statement.
+# Two labels or XBRL tags alike except for one of these pairs are distinct financial lines
+# and must NEVER be auto-merged by figures, labels, or LLM alias suggestions.
 _OPPOSITES = (
+    # Accounting direction, timing, and scope
     ("basic", "diluted"),
     ("current", "noncurrent"),
     ("gross", "net"),
@@ -53,13 +56,51 @@ _OPPOSITES = (
     ("increase", "decrease"),
     ("issuance", "repurchase"),
     ("issued", "outstanding"),
+    ("proceeds", "payments"),
+    ("proceeds", "repayments"),
+    ("borrowings", "repayments"),
     ("asset", "liability"),
     ("assets", "liabilities"),
     ("receivable", "payable"),
+    ("receivables", "payables"),
     ("income", "expense"),
+    ("inflows", "outflows"),
     ("short", "long"),
     ("beginning", "ending"),
     ("authorized", "remaining"),
+    ("continuing", "discontinued"),
+    ("realized", "unrealized"),
+    ("restricted", "unrestricted"),
+    ("tangible", "intangible"),
+    ("cash", "noncash"),
+    ("domestic", "foreign"),
+    ("federal", "state"),
+    ("convertible", "nonconvertible"),
+    # Distinct financial instruments, leases, and cash-flow / income categories
+    ("debt", "stock"),
+    ("debt", "equity"),
+    ("debt", "shares"),
+    ("debt", "warrant"),
+    ("debt", "warrants"),
+    ("debt", "option"),
+    ("debt", "options"),
+    ("debt", "dividend"),
+    ("debt", "dividends"),
+    ("common", "preferred"),
+    ("warrant", "option"),
+    ("warrants", "options"),
+    ("operating", "financing"),
+    ("operating", "investing"),
+    ("financing", "investing"),
+    ("operating", "finance"),
+    ("interest", "dividend"),
+    ("interest", "dividends"),
+    ("interest", "tax"),
+    ("interest", "taxes"),
+    ("dividend", "tax"),
+    ("dividend", "taxes"),
+    ("product", "service"),
+    ("products", "services"),
 )
 
 
@@ -133,12 +174,44 @@ def _words(text: str) -> set[str]:
     return {w.lower() for w in _WORD.findall(spaced)} - _IGNORED
 
 
+def _opposed_pair(a: set[str], b: set[str]) -> Optional[tuple[str, str]]:
+    for x, y in _OPPOSITES:
+        if x in a and y in b and x not in b and y not in a:
+            return (x, y)
+        if y in a and x in b and y not in b and x not in a:
+            return (y, x)
+    return None
+
+
 def _opposed(a: set[str], b: set[str]) -> bool:
-    return any(
-        (x in a and y in b and x not in b and y not in a)
-        or (y in a and x in b and y not in b and x not in a)
-        for x, y in _OPPOSITES
-    )
+    return _opposed_pair(a, b) is not None
+
+
+def are_incompatible_concepts(
+    concept_a: str,
+    concept_b: str,
+    label_a: Optional[str] = None,
+    label_b: Optional[str] = None,
+) -> Optional[str]:
+    """Return a conflict description if two concepts represent mutually exclusive
+    financial lines (e.g. debt vs common stock, operating vs finance lease), else None."""
+    if not concept_a or not concept_b:
+        return None
+    if tag_key(concept_a) == tag_key(concept_b):
+        return None
+    if are_distinct_net_income(concept_a, concept_b):
+        return "distinct net income measures"
+    pair = _opposed_pair(_words(_local(concept_a)), _words(_local(concept_b)))
+    if pair is not None:
+        return f"'{pair[0]}' vs '{pair[1]}'"
+    if label_a and label_b:
+        lbl_pair = _opposed_pair(
+            _words(clean_label(label_a) or ""),
+            _words(clean_label(label_b) or ""),
+        )
+        if lbl_pair is not None:
+            return f"'{lbl_pair[0]}' vs '{lbl_pair[1]}'"
+    return None
 
 
 def _alike(a: set[str], b: set[str]) -> bool:

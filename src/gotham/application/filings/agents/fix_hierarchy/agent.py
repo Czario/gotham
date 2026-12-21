@@ -219,6 +219,16 @@ def fix_company_statement_hierarchy(
             )
         if tgt not in by_concept_main:
             return f"Error: '{tgt}' is not in stored main concepts."
+        from gotham.domain.concepts.line_match import are_incompatible_concepts
+
+        src_lbl = (by_concept_main.get(src) or {}).get("label")
+        tgt_lbl = (by_concept_main.get(tgt) or {}).get("label")
+        conflict = are_incompatible_concepts(src, tgt, src_lbl, tgt_lbl)
+        if conflict:
+            return (
+                f"Error: '{src}' and '{tgt}' are incompatible financial concepts "
+                f"({conflict}) and must NOT be merged."
+            )
         proposal["merges"][src] = tgt
         return f"OK — will merge '{src}' into '{tgt}'."
 
