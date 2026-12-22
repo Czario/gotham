@@ -22,6 +22,7 @@ from gotham.infrastructure.storage.mongo.client import (
 )
 from redis import Redis
 
+from gotham.harness.orchestration.deadline import restart_deadline
 from gotham.interface.composition import company_profile_kwargs
 from gotham.interface.workers.progress_text import (
     elapsed_text,
@@ -473,13 +474,9 @@ def _load_succeeded(entry: Any, *, full_history: bool) -> bool:
         return False
     left = entry.get("left") or []
     if left:
-        # filings the SEC did not serve: the job is not done, it is retried and
-        # then loads only these
-        logger.warning(
-            "%d filing(s) are still not loaded (SEC did not answer); the job "
-            "will be retried",
-            len(left),
-        )
+        # filings the SEC did not serve, or that the job's limits cut off: the
+        # job is not done, it is retried and then loads only these
+        logger.warning("%s; the job will be retried", _left_text(left))
         return False
     failed = int(entry.get("failed", 0) or 0)
     if failed and full_history:
@@ -588,7 +585,11 @@ def _left_text(left: list[dict[str, Any]]) -> str:
         for item in left[:6]
     )
     more = f" and {len(left) - 6} more" if len(left) > 6 else ""
-    why = str(left[0].get("reason") or "the SEC did not answer")
+    why = "; ".join(
+        dict.fromkeys(
+            str(item.get("reason") or "the SEC did not answer") for item in left
+        )
+    )
     noun = "filing is" if len(left) == 1 else "filings are"
     return f"{len(left)} {noun} still not loaded ({why}): {names}{more}"
 
@@ -852,6 +853,7 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     elapsed_str = elapsed_text(elapsed_s)
 
     # Keep the filing behind every value the company has, for audit (D-156).
+    restart_deadline()  # this and the profile are not the last filing's time
     try:
         from gotham.infrastructure.documents.value_filings import (
             ensure_value_filings,
@@ -946,6 +948,12 @@ def _process_payload(app: SECDataScraperApp, payload: dict[str, Any]) -> bool:
     elif left_filings:
         # remembered for the retry: the next try loads only these
         detail = _left_text(left_filings)
+        if full_load_counts is not None and full_load_counts.get("total_filings"):
+            done = int(full_load_counts.get("processed") or 0) + int(
+                full_load_counts.get("skipped") or 0
+            )
+            total = full_load_counts["total_filings"]
+            detail = f"{done} of {total} filings are loaded. {detail}"
         payload["resume_left"] = True
         payload["left_filings"] = [
             str(item.get("accession") or "") for item in left_filings

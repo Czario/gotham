@@ -151,9 +151,39 @@ def test_worker_job_scope_opens_budget_and_holds_the_queue(monkeypatch):
         assert b.max_tokens == 5000 and 119 < b.remaining_s() <= 120
         deadline.charge(_rec(inp=1_000_000, out=0))
         assert b.cost_usd == pytest.approx(1.0)
+        deadline.restart_deadline()
+        assert len(holds) == 2 and holds[1] >= holds[0]  # the queue is told too
     assert holds[0] is not None and holds[-1] is None
     assert deadline.current_budget() is None
     monkeypatch.setenv("JOB_DEADLINE_S", "0")
     monkeypatch.delenv("LLM_PRICES")
     with job_scope(object(), "run-2"):
         assert deadline.current_budget().deadline is None
+
+
+def test_restart_gives_the_next_filing_the_whole_time_and_keeps_the_caps(monkeypatch):
+    """D-248: 69 filings of a few minutes each do not share one hour."""
+    now = [0.0]
+    monkeypatch.setattr(deadline.time, "monotonic", lambda: now[0])
+    told = []
+    with job_budget(deadline_s=10, max_tokens=200, on_deadline=told.append) as b:
+        for _ in range(5):
+            now[0] += 8.0
+            deadline.check_budget()
+            deadline.restart_deadline()
+        assert told == [10.0, 18.0, 26.0, 34.0, 42.0, 50.0]
+        now[0] += 11.0
+        with pytest.raises(JobBudgetExceededError, match="exceeded after 10s"):
+            deadline.check_budget()
+        deadline.charge(_rec(inp=300, out=0))
+        deadline.restart_deadline()
+        assert not b.out_of_time() and b.over_cap() == "300 tokens > 200"
+        with pytest.raises(JobBudgetExceededError, match="job budget exceeded"):
+            deadline.check_budget()
+
+
+def test_restart_without_a_time_limit_does_nothing():
+    deadline.restart_deadline()  # no budget open
+    with job_budget(max_tokens=1) as b:
+        deadline.restart_deadline()
+        assert b.deadline is None and not b.out_of_time()

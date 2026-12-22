@@ -199,7 +199,8 @@ def job_scope(
 
     Limits come from ``JOB_DEADLINE_S`` (default 3600), ``JOB_MAX_TOKENS`` and
     ``JOB_MAX_COST_USD`` (0 = off; cost needs ``LLM_PRICES``). The queue's
-    heartbeat is told the deadline, so a job stuck past it is recovered.
+    heartbeat is told the deadline, and every restart of it (one per filing of a
+    company load, D-248), so a job stuck past it is recovered.
     The attempt is one ``gotham.job`` trace span (OBS-5, D-108), with
     *attributes* (ticker, form, attempt, pipeline) as ``gotham.*``; a no-op
     unless tracing is on.
@@ -232,10 +233,9 @@ def job_scope(
             max_tokens=settings.job_max_tokens,
             max_cost_usd=settings.job_max_cost_usd,
             price=price if prices else None,
+            on_deadline=hold,
         ),
     ):
-        if hold is not None and settings.job_deadline_s:
-            hold(time.monotonic() + settings.job_deadline_s)
         try:
             yield
         finally:
