@@ -5,8 +5,8 @@ Runs ONCE per company, after the per-filing loop has finished:
     quarterly_deaccumulation
         → companyfacts_reconciliation
         → merge_duplicate_breakdowns
-        → align_sign_conventions
         → keep_company_lines
+        → align_sign_conventions
         → give_metric_keys
         → stock_audit
         → END
@@ -67,14 +67,14 @@ def build_company_graph(
             description="Merge one breakdown stored twice under different axes.",
         ),
         Step(
-            "align_sign_conventions",
-            with_hooks(make_align_signs_node(target_db)),
-            description="Give each income statement line one sign convention.",
-        ),
-        Step(
             "keep_company_lines",
             with_hooks(make_company_lines_node(target_db)),
             description="Give every row its lasting line id.",
+        ),
+        Step(
+            "align_sign_conventions",
+            with_hooks(make_align_signs_node(target_db)),
+            description="Give each income statement line one sign convention.",
         ),
         Step(
             "give_metric_keys",
@@ -97,9 +97,9 @@ def build_company_graph(
     routes = {
         "quarterly_deaccumulation": "companyfacts_reconciliation",
         "companyfacts_reconciliation": "merge_duplicate_breakdowns",
-        "merge_duplicate_breakdowns": "align_sign_conventions",
-        "align_sign_conventions": "keep_company_lines",
-        "keep_company_lines": "give_metric_keys",
+        "merge_duplicate_breakdowns": "keep_company_lines",
+        "keep_company_lines": "align_sign_conventions",
+        "align_sign_conventions": "give_metric_keys",
         "give_metric_keys": "stock_audit",
         "stock_audit": END,
     }

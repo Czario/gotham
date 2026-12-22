@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 from gotham.application.normalization.semantic_line_links import (
+    cross_cadence_figures_contradict,
     find_semantic_cadence_candidates,
     link_semantic_cadence_lines,
 )
@@ -382,10 +383,15 @@ def test_deterministic_guards_reject_incompatible_and_non_bijective_llm_outputs(
         ],
     )
 
-    # 1) Debt vs Common Stock must never even enter candidate list
+    # 1) Debt vs Common Stock must never be paired as candidates
     cands = find_semantic_cadence_candidates(repo, "0001321655")
-    cand_annual_ids = {c["annual_line_id"] for c in cands}
-    assert "ln_a_debt" not in cand_annual_ids
+    debt_q_ids = {
+        qc["quarterly_line_id"]
+        for c in cands
+        if c["annual_line_id"] == "ln_a_debt"
+        for qc in c["quarterly_candidates"]
+    }
+    assert "ln_q_stock" not in debt_q_ids
 
     # 2) Even if a buggy LLM hallucinates both Debt->Stock AND a 2-to-1 match onto ln_q_adj,
     # deterministic bijection + candidate guards reject all of them.
@@ -414,3 +420,191 @@ def test_deterministic_guards_reject_incompatible_and_non_bijective_llm_outputs(
         }
     )
     assert link_semantic_cadence_lines(repo, "0001321655", llm=llm) == 0
+
+
+def test_zero_shared_word_synonyms_are_matched_and_return_unified_out():
+    repo = _FakeRepo(
+        annual_rows=[
+            {
+                "_id": "a_restruct",
+                "cik": "0001321655",
+                "statement_type": "income",
+                "concept": "pltr:WorkforceReductionCharges",
+                "label": "Workforce reduction charges",
+                "path": "004.003",
+                "line_id": "ln_a_restruct",
+            }
+        ],
+        quarterly_rows=[
+            {
+                "_id": "q_sev",
+                "cik": "0001321655",
+                "statement_type": "income",
+                "concept": "pltr:SeveranceAndTerminationBenefits",
+                "label": "Severance and termination benefits",
+                "path": "004.003",
+                "line_id": "ln_q_sev",
+            }
+        ],
+        lines=[
+            _make_line(
+                "ln_a_restruct",
+                "income",
+                ["pltr:WorkforceReductionCharges"],
+                annual_first="2024-12-31",
+            ),
+            _make_line(
+                "ln_q_sev",
+                "income",
+                ["pltr:SeveranceAndTerminationBenefits"],
+                quarterly_first="2024-03-31",
+            ),
+        ],
+        annual_figures=[
+            {
+                "concept_id": "a_restruct",
+                "reporting_period": {"fiscal_year": 2024},
+                "value": 40.0,
+            }
+        ],
+        quarterly_figures=[
+            {
+                "concept_id": "q_sev",
+                "reporting_period": {"fiscal_year": 2024, "quarter": 1},
+                "value": 10.0,
+            },
+            {
+                "concept_id": "q_sev",
+                "reporting_period": {"fiscal_year": 2024, "quarter": 2},
+                "value": 12.0,
+            },
+            {
+                "concept_id": "q_sev",
+                "reporting_period": {"fiscal_year": 2024, "quarter": 3},
+                "value": 8.0,
+            },
+        ],
+    )
+
+    cands = find_semantic_cadence_candidates(repo, "0001321655")
+    assert len(cands) == 1
+    llm = _FakeLLM(
+        {
+            "matches": [
+                {
+                    "annual_line_id": "ln_a_restruct",
+                    "quarterly_line_id": "ln_q_sev",
+                    "confidence": "high",
+                    "reason": "Exact same restructuring/severance expense line under different wording.",
+                }
+            ]
+        }
+    )
+    unified: list[str] = []
+    assert (
+        link_semantic_cadence_lines(repo, "0001321655", llm=llm, unified_out=unified)
+        == 1
+    )
+    assert unified == ["ln_a_restruct"]
+
+
+def test_cross_cadence_figures_contradict_blocks_mismatched_numbers():
+    # Balance sheet same-date FY vs filed Q4 mismatch
+    assert (
+        cross_cadence_figures_contradict(
+            "balancesheet",
+            {2024: 5000.0},
+            {2024: {3: 4800.0, 4: 1200.0}},
+        )
+        is not None
+    )
+    # Balance sheet matching FY vs Q4 passes
+    assert (
+        cross_cadence_figures_contradict(
+            "balancesheet",
+            {2024: 5000.0},
+            {2024: {3: 4800.0, 4: 5000.0}},
+        )
+        is None
+    )
+    # Income / cashflow 4-quarter sum mismatch
+    assert (
+        cross_cadence_figures_contradict(
+            "income",
+            {2024: 1000.0},
+            {2024: {1: 100.0, 2: 100.0, 3: 100.0, 4: 100.0}},
+            aconcept="co:Turnover",
+            qconcept="co:Sales",
+        )
+        is not None
+    )
+    # Monotonic partial-quarter overflow (Q1+Q2+Q3 = 3000 vs FY = 50)
+    assert (
+        cross_cadence_figures_contradict(
+            "cashflow",
+            {2024: 50.0},
+            {2024: {1: 1000.0, 2: 1000.0, 3: 1000.0}},
+            aconcept="co:CapexItemA",
+            qconcept="co:CapexItemB",
+        )
+        is not None
+    )
+    # Signed gain/loss swing line is NOT blocked when Q1-Q3 > FY (Q4 can reverse)
+    assert (
+        cross_cadence_figures_contradict(
+            "income",
+            {2024: 10.0},
+            {2024: {1: 500.0, 2: 600.0, 3: 400.0}},
+            aconcept="co:MarketableSecuritiesGainLoss",
+            qconcept="co:InvestmentGainLoss",
+        )
+        is None
+    )
+
+
+def test_not_same_line_review_cache_prevents_repeat_llm_calls():
+    repo = _FakeRepo(
+        annual_rows=[
+            {
+                "_id": "a_only",
+                "cik": "0001321655",
+                "statement_type": "income",
+                "concept": "pltr:AnnualFootnoteItem",
+                "label": "Annual footnote item",
+                "path": "007.001",
+                "line_id": "ln_a_only",
+            }
+        ],
+        quarterly_rows=[
+            {
+                "_id": "q_only",
+                "cik": "0001321655",
+                "statement_type": "income",
+                "concept": "pltr:QuarterlyInterimItem",
+                "label": "Quarterly interim item",
+                "path": "007.002",
+                "line_id": "ln_q_only",
+            }
+        ],
+        lines=[
+            _make_line("ln_a_only", "income", ["pltr:AnnualFootnoteItem"]),
+            _make_line("ln_q_only", "income", ["pltr:QuarterlyInterimItem"]),
+        ],
+    )
+
+    llm = _FakeLLM({"matches": []})
+    assert link_semantic_cadence_lines(repo, "0001321655", llm=llm) == 0
+    assert len(llm.prompts) == 1
+
+    # Second run makes ZERO LLM calls because the rejected pair is cached in not_same_line
+    assert find_semantic_cadence_candidates(repo, "0001321655") == []
+    assert link_semantic_cadence_lines(repo, "0001321655", llm=llm) == 0
+    assert len(llm.prompts) == 1
+
+    # If a future filing adds a new tag to ln_q_only, the pair becomes eligible again
+    qline = next(
+        d for d in repo.lines("0001321655", "income") if d["line_id"] == "ln_q_only"
+    )
+    qline["concepts"] = ["pltr:QuarterlyInterimItem", "pltr:AnnualFootnoteItemRenamed"]
+    repo.save_lines([qline])
+    assert len(find_semantic_cadence_candidates(repo, "0001321655")) == 1

@@ -60,6 +60,8 @@ class MongoCompanyLinesRepo:
                     "dimension_value": 1,
                     "value": 1,
                     "reporting_period": 1,
+                    "calculated": 1,
+                    "source": 1,
                 },
             )
         )

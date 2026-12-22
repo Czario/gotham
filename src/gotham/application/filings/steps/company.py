@@ -178,6 +178,46 @@ def make_merge_breakdowns_node(target_db: Any) -> Callable[[dict], dict]:
     return merge_duplicate_breakdowns_node
 
 
+def _recalculate_q4_for_unified_lines(
+    target_db: Any, cik: str, unified_line_ids: Iterable[str]
+) -> int:
+    """Recalculate Q4 across all fiscal years for annual rows whose ``line_id`` was
+    just unified with a quarterly row during ``keep_company_lines``."""
+    lids = [str(x) for x in unified_line_ids if x]
+    if not lids:
+        return 0
+    annual_docs = list(
+        target_db["normalized_concepts_annual"].find(
+            {"cik": cik, "line_id": {"$in": lids}}, {"_id": 1}
+        )
+    )
+    raw_cids = [d["_id"] for d in annual_docs if d.get("_id") is not None]
+    if not raw_cids:
+        return 0
+    years = sorted(
+        {
+            int(y)
+            for y in target_db["concept_values_annual"].distinct(
+                "reporting_period.fiscal_year",
+                {"cik": cik, "concept_id": {"$in": raw_cids}},
+            )
+            if isinstance(y, int) and not isinstance(y, bool)
+        }
+    )
+    if not years:
+        return 0
+    from gotham.application.xbrl_ingest.q4 import auto_calculate_q4_for_fiscal_year
+
+    cid_strs = {str(cid) for cid in raw_cids}
+    recomputed = 0
+    for fy in years:
+        written = auto_calculate_q4_for_fiscal_year(
+            target_db, cik, fy, only_annual_concept_ids=cid_strs
+        )
+        recomputed += sum(written.values())
+    return recomputed
+
+
 def make_align_signs_node(target_db: Any) -> Callable[[dict], dict]:
     """Build the ``align_sign_conventions`` node (D-218)."""
 
@@ -191,6 +231,13 @@ def make_align_signs_node(target_db: Any) -> Callable[[dict], dict]:
             )
 
             stats = align_sign_conventions(target_db, str(cik))
+            unified = (state.get("company_lines") or {}).get("unified_line_ids") or []
+            if unified:
+                q4_recomputed = _recalculate_q4_for_unified_lines(
+                    target_db, str(cik), unified
+                )
+                if q4_recomputed:
+                    stats = {**stats, "q4_recomputed": q4_recomputed}
         except Exception as exc:  # noqa: BLE001 - cleanup, never fatal
             logger.warning("align_sign_conventions failed for %s: %s", cik, exc)
             stats = {"error": str(exc)}
@@ -222,11 +269,16 @@ def make_company_lines_node(target_db: Any) -> Callable[[dict], dict]:
             )
 
             repo = runtime().company_lines(target_db)
-            stats = {
-                "new": keep_lines_of_company(repo, str(cik)),
-                "semantic_linked": link_semantic_cadence_lines(repo, str(cik)),
+            unified_lids: list[str] = []
+            stats: dict[str, Any] = {
+                "new": keep_lines_of_company(repo, str(cik), unified_out=unified_lids),
+                "semantic_linked": link_semantic_cadence_lines(
+                    repo, str(cik), unified_out=unified_lids
+                ),
                 "moved": give_unique_paths(repo, str(cik)),
             }
+            if unified_lids:
+                stats["unified_line_ids"] = unified_lids
         except Exception as exc:  # noqa: BLE001 - the next load gives the ids
             logger.error("keep_company_lines failed for %s: %s", cik, exc)
             stats = {"error": str(exc)}

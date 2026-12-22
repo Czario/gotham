@@ -5,11 +5,17 @@ linked deterministically by ``plan_lines`` / ``reconcile_cadence_lines``. Many o
 lines genuinely exist in only ONE cadence (annual-only 10-K footnote disclosures, or
 quarterly-only interim items) and MUST keep their own single-cadence ``line_id``.
 
-This module handles the semantic middle ground: when 10-K and 10-Q report the exact
-same economic line item (or breakdown member under the same parent metric) under
-different XBRL tags or slightly different labels/axes, a single batched, skeptical
-LLM call proposes high-confidence 1-to-1 links, and deterministic code guards validate
-every proposed pair before merging ``quarterly_line_id`` into ``annual_line_id``.
+This module handles the semantic middle ground without relying on string/word overlap:
+1. Groups remaining unlinked ``annual_only`` and ``quarterly_only`` lines by structural
+   slot ``(statement_type, dimension, surviving_breakdown_of)``.
+2. Pre-filters pairs using deterministic accounting and figure-math impossibility gates
+   (distinct official GAAP tags, distinct net-income measures, incompatible concept
+   opposites, and cross-cadence fiscal-year figure contradictions) plus a persistent
+   ``not_same_line`` review cache on ``company_lines`` so reviewed non-matches never
+   re-trigger LLM calls on repeat runs.
+3. Runs one batched, skeptical JSON LLM prompt per company and re-verifies every
+   ``confidence == "high"`` pair deterministically + enforces strict 1-to-1 bijection
+   before unifying ``quarterly_line_id`` into ``annual_line_id``.
 """
 
 from __future__ import annotations
@@ -32,47 +38,90 @@ from gotham.harness.models.llm_json import parse_llm_json
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["find_semantic_cadence_candidates", "link_semantic_cadence_lines"]
+__all__ = [
+    "cross_cadence_figures_contradict",
+    "find_semantic_cadence_candidates",
+    "link_semantic_cadence_lines",
+]
 
 _STATEMENT_TYPES = ("income", "balancesheet", "cashflow")
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
-_STOPWORDS = frozenset(
+# Lines containing these words can swing positive/negative across quarters (e.g. Q4
+# reversal offsetting Q1-Q3), so 3-quarter monotonic overflow does not apply to them.
+_SIGNED_SWING_TOKENS = frozenset(
     {
-        "us",
-        "gaap",
-        "ifrs",
-        "full",
-        "custom",
-        "member",
-        "axis",
-        "and",
-        "or",
-        "of",
-        "the",
-        "in",
-        "to",
-        "for",
-        "on",
-        "from",
-        "by",
-        "a",
-        "net",
+        "gain",
+        "gains",
+        "loss",
+        "losses",
+        "change",
+        "changes",
+        "tax",
+        "taxes",
+        "income",
         "other",
-        "total",
+        "adjustment",
+        "adjustments",
+        "reclassification",
+        "impairment",
+        "interest",
+        "foreign",
+        "exchange",
+        "currency",
+        "derivative",
+        "derivatives",
+        "fair",
+        "unrealized",
+        "realized",
+        "deferred",
     }
 )
 
 
-def _tokens(concept: str, label: str) -> set[str]:
+def _close(a: float, b: float, *, rel_tol: float = 0.05, abs_tol: float = 5.0) -> bool:
+    diff = abs(a - b)
+    if diff <= abs_tol:
+        return True
+    scale = max(abs(a), abs(b))
+    return scale > 0 and (diff / scale) <= rel_tol
+
+
+def _is_swing_line(concept: str, label: str) -> bool:
     local = str(concept or "").rpartition(":")[2]
-    raw = f"{local} {label or ''}"
-    return {w.lower() for w in _WORD.findall(raw) if len(w) > 2} - _STOPWORDS
+    words = {w.lower() for w in _WORD.findall(f"{local} {label or ''}")}
+    return bool(words & _SIGNED_SWING_TOKENS)
 
 
-def _sample_figures(
-    values: list[dict], concept_id: Any, cadence: str
-) -> dict[str, float]:
-    out: dict[str, float] = {}
+def _collect_annual_by_year(values: list[dict], concept_id: Any) -> dict[int, float]:
+    out: dict[int, float] = {}
+    for doc in values:
+        owner_id = (
+            doc.get("dimensional_concept_id") or doc.get("concept_id")
+            if doc.get("dimension_value")
+            else doc.get("concept_id")
+        )
+        if owner_id != concept_id and doc.get("dimensional_concept_id") != concept_id:
+            continue
+        rp = doc.get("reporting_period") or {}
+        fy = rp.get("fiscal_year")
+        val = doc.get("value")
+        if (
+            not isinstance(fy, int)
+            or isinstance(fy, bool)
+            or not isinstance(val, (int, float))
+            or isinstance(val, bool)
+        ):
+            continue
+        out[fy] = float(val)
+    return out
+
+
+def _collect_quarterly_by_year(
+    values: list[dict], concept_id: Any
+) -> tuple[dict[int, dict[int, float]], dict[int, dict[int, float]]]:
+    """Return ``(filed_by_year, all_by_year)`` mapping ``{fy: {quarter: value}}``."""
+    filed: dict[int, dict[int, float]] = {}
+    all_q: dict[int, dict[int, float]] = {}
     for doc in values:
         owner_id = (
             doc.get("dimensional_concept_id") or doc.get("concept_id")
@@ -85,12 +134,111 @@ def _sample_figures(
         fy = rp.get("fiscal_year")
         q = rp.get("quarter")
         val = doc.get("value")
-        if fy is None or not isinstance(val, (int, float)) or isinstance(val, bool):
+        if (
+            not isinstance(fy, int)
+            or isinstance(fy, bool)
+            or q not in (1, 2, 3, 4)
+            or not isinstance(val, (int, float))
+            or isinstance(val, bool)
+        ):
             continue
-        key = f"FY{fy}-Q{q}" if (cadence == "quarterly" and q) else f"FY{fy}"
-        out[key] = float(val)
-    # Keep at most the 4 most recent periods to keep prompts compact
-    return dict(sorted(out.items())[-4:])
+        fval = float(val)
+        all_q.setdefault(fy, {})[int(q)] = fval
+        if not doc.get("calculated") and doc.get("source") != "auto_q4_from_annual":
+            filed.setdefault(fy, {})[int(q)] = fval
+    return filed, all_q
+
+
+def _format_annual_prompt_figures(by_year: Mapping[int, float]) -> dict[str, float]:
+    items = sorted(by_year.items())[-4:]
+    return {f"FY{fy}": val for fy, val in items}
+
+
+def _format_quarterly_prompt_figures(
+    by_year: Mapping[int, Mapping[int, float]],
+) -> dict[str, float]:
+    flat = [
+        (fy, q, val)
+        for fy, qmap in sorted(by_year.items())
+        for q, val in sorted(qmap.items())
+    ]
+    return {f"FY{fy}-Q{q}": val for fy, q, val in flat[-4:]}
+
+
+def cross_cadence_figures_contradict(
+    statement_type: str,
+    annual_by_year: Mapping[int, float],
+    quarterly_filed_by_year: Mapping[int, Mapping[int, float]],
+    *,
+    aconcept: str = "",
+    alabel: str = "",
+    qconcept: str = "",
+    qlabel: str = "",
+) -> Optional[str]:
+    """Return a contradiction reason if overlapping fiscal-year figures rule out
+    two lines being the same economic item across Annual and Quarterly, else ``None``.
+    """
+    shared_years = sorted(set(annual_by_year) & set(quarterly_filed_by_year))
+    if not shared_years:
+        return None
+
+    if statement_type == "balancesheet":
+        for fy in shared_years:
+            qmap = quarterly_filed_by_year[fy]
+            if 4 in qmap:
+                a_val = annual_by_year[fy]
+                q4_val = qmap[4]
+                if not _close(abs(a_val), abs(q4_val), rel_tol=0.05, abs_tol=5.0):
+                    return f"FY{fy} balance sheet year-end ({a_val}) != filed Q4 ({q4_val})"
+        return None
+
+    # Flow statements: income and cashflow
+    swing = _is_swing_line(aconcept, alabel) or _is_swing_line(qconcept, qlabel)
+    all_q_vals = [
+        v for qmap in quarterly_filed_by_year.values() for v in qmap.values() if v != 0
+    ]
+    single_sign_quarters = bool(all_q_vals) and (
+        all(v > 0 for v in all_q_vals) or all(v < 0 for v in all_q_vals)
+    )
+
+    for fy in shared_years:
+        a_val = annual_by_year[fy]
+        qmap = quarterly_filed_by_year[fy]
+        # 1) All 4 quarters directly filed: sum(Q1..Q4) must match FY (up to sign flip)
+        if all(q in qmap for q in (1, 2, 3, 4)):
+            q_sum = sum(qmap[q] for q in (1, 2, 3, 4))
+            if not (
+                _close(a_val, q_sum, rel_tol=0.05, abs_tol=5.0)
+                or _close(a_val, -q_sum, rel_tol=0.05, abs_tol=5.0)
+            ):
+                return f"FY{fy} 4-quarter sum ({q_sum}) != annual ({a_val})"
+
+        # 2) Non-swing, single-sign flow line where partial quarters already wildly exceed FY
+        if not swing and single_sign_quarters:
+            q123 = [qmap[q] for q in (1, 2, 3) if q in qmap and qmap[q] != 0]
+            if len(q123) >= 2:
+                partial_abs = abs(sum(q123))
+                if partial_abs > max(abs(a_val) * 2.0, 1000.0):
+                    return (
+                        f"FY{fy} partial quarters ({sum(q123)}) exceed annual ({a_val})"
+                    )
+    return None
+
+
+def _review_pair_key(
+    qlid: str,
+    aline: Mapping[str, Any],
+    qline: Mapping[str, Any],
+    aconcept: str,
+    qconcept: str,
+) -> str:
+    a_tags = ",".join(
+        sorted({aconcept, *(str(c) for c in (aline.get("concepts") or []) if c)})
+    )
+    q_tags = ",".join(
+        sorted({qconcept, *(str(c) for c in (qline.get("concepts") or []) if c)})
+    )
+    return f"{qlid}|{a_tags}|{q_tags}"
 
 
 def _owner_slot(
@@ -106,10 +254,8 @@ def _owner_slot(
 def find_semantic_cadence_candidates(
     repo: CompanyLinesRepo, cik: str
 ) -> list[dict[str, Any]]:
-    """Find plausible ``(annual_only, quarterly_only)`` candidate groups per statement slot.
-
-    Returns a list of candidate groups ready for LLM review; empty when no ambiguous
-    cross-cadence pairs exist.
+    """Find unreviewed ``(annual_only, quarterly_only)`` candidate groups per structural
+    slot without requiring English word overlap.
     """
     figures_fn = cast(
         Optional[Callable[[str, str], Iterable[dict[str, Any]]]],
@@ -161,39 +307,63 @@ def find_semantic_cadence_candidates(
         if not a_only or not q_only:
             continue
 
+        a_figs_cache = {
+            alid: _collect_annual_by_year(a_values, a_by_lid[alid][0]["_id"])
+            for alid in a_only
+        }
+        q_figs_cache = {
+            qlid: _collect_quarterly_by_year(q_values, q_by_lid[qlid][0]["_id"])
+            for qlid in q_only
+        }
+
         for alid in a_only:
             arow = a_by_lid[alid][0]
+            aline = line_map[alid]
             aslot = _owner_slot(line_map, smap, alid)
             aconcept = str(arow.get("concept") or "")
             alabel = str(arow.get("label") or "")
-            atokens = _tokens(aconcept, alabel)
+            reviewed = set(str(x) for x in (aline.get("not_same_line") or []))
+            a_by_yr = a_figs_cache[alid]
 
             q_cands: list[dict[str, Any]] = []
             for qlid in q_only:
                 if _owner_slot(line_map, smap, qlid) != aslot:
                     continue
                 qrow = q_by_lid[qlid][0]
+                qline = line_map[qlid]
                 qconcept = str(qrow.get("concept") or "")
                 qlabel = str(qrow.get("label") or "")
+                pkey = _review_pair_key(qlid, aline, qline, aconcept, qconcept)
+                if pkey in reviewed:
+                    continue
                 if are_distinct_net_income(aconcept, qconcept):
                     continue
                 if not aslot[0] and is_distinct_official_tags(aconcept, qconcept):
                     continue
                 if are_incompatible_concepts(aconcept, qconcept, alabel, qlabel):
                     continue
-                qtokens = _tokens(qconcept, qlabel)
-                same_owner_breakdown = aslot[0] and aslot[1] is not None
-                if not (atokens & qtokens) and not same_owner_breakdown:
+                q_filed_yr, q_all_yr = q_figs_cache[qlid]
+                if cross_cadence_figures_contradict(
+                    stmt,
+                    a_by_yr,
+                    q_filed_yr,
+                    aconcept=aconcept,
+                    alabel=alabel,
+                    qconcept=qconcept,
+                    qlabel=qlabel,
+                ):
                     continue
                 q_cands.append(
                     {
                         "quarterly_line_id": qlid,
                         "quarterly_row_id": qrow["_id"],
+                        "pair_key": pkey,
                         "concept": qconcept,
                         "label": qlabel,
                         "path": str(qrow.get("path") or ""),
-                        "slice": line_map[qlid].get("slice"),
-                        "figures": _sample_figures(q_values, qrow["_id"], "quarterly"),
+                        "slice": qline.get("slice"),
+                        "filed_by_year": q_filed_yr,
+                        "figures": _format_quarterly_prompt_figures(q_all_yr),
                     }
                 )
             if q_cands:
@@ -203,12 +373,13 @@ def find_semantic_cadence_candidates(
                         "dimension": aslot[0],
                         "breakdown_of": aslot[1],
                         "annual_line_id": alid,
+                        "annual_by_year": a_by_yr,
                         "annual": {
                             "concept": aconcept,
                             "label": alabel,
                             "path": str(arow.get("path") or ""),
-                            "slice": line_map[alid].get("slice"),
-                            "figures": _sample_figures(a_values, arow["_id"], "annual"),
+                            "slice": aline.get("slice"),
+                            "figures": _format_annual_prompt_figures(a_by_yr),
                         },
                         "quarterly_candidates": q_cands,
                     }
@@ -228,9 +399,11 @@ def link_semantic_cadence_lines(
     cik: str,
     *,
     llm: Any = None,
+    unified_out: Optional[list[str]] = None,
 ) -> int:
-    """Use a skeptical LLM call to unify genuinely identical annual-only and
-    quarterly-only lines that differ in tag, label, or grouping header.
+    """Use a skeptical LLM call + deterministic math/accounting guards to unify
+    genuinely identical annual-only and quarterly-only lines, caching reviewed
+    non-matches on ``company_lines.not_same_line``.
 
     Returns the number of cross-cadence line pairs unified.
     """
@@ -249,7 +422,11 @@ def link_semantic_cadence_lines(
             "annual_line_id": g["annual_line_id"],
             "annual_row": g["annual"],
             "quarterly_candidates": [
-                {k: v for k, v in qc.items() if k != "quarterly_row_id"}
+                {
+                    k: v
+                    for k, v in qc.items()
+                    if k not in ("quarterly_row_id", "pair_key", "filed_by_year")
+                }
                 for qc in g["quarterly_candidates"]
             ],
         }
@@ -263,9 +440,10 @@ def link_semantic_cadence_lines(
         "- Many rows genuinely exist ONLY in 10-K (annual-only footnotes/breakdowns) or "
         "ONLY in 10-Q (interim-only items). DEFAULT is NOT to match them.\n"
         "- Only match an annual_line_id to a quarterly_line_id with confidence='high' "
-        "when BOTH represent the EXACT SAME economic line item (or exact same breakdown "
-        "member/slice under the same parent metric, e.g. 'Foreign' vs 'Non-US', or the "
-        "same tag/slice under differently named synthetic headers).\n"
+        "when BOTH represent the EXACT SAME economic line item (including true synonyms "
+        "with different wording, e.g. 'Turnover' vs 'Sales', 'Workforce reduction' vs "
+        "'Severance', or 'Foreign' vs 'Non-US' under the same parent breakdown) AND "
+        "their figures/scale are economically consistent.\n"
         "- Never match two different financial instruments, different assets/liabilities, "
         "or a sub-component to a total.\n"
         'Return ONLY JSON: {"matches": [{"annual_line_id": "...", '
@@ -284,7 +462,7 @@ def link_semantic_cadence_lines(
     if not isinstance(parsed, Mapping):
         return 0
     raw_matches = parsed.get("matches")
-    if not isinstance(raw_matches, list) or not raw_matches:
+    if not isinstance(raw_matches, list):
         return 0
 
     by_annual = {g["annual_line_id"]: g for g in candidates}
@@ -305,7 +483,7 @@ def link_semantic_cadence_lines(
         )
         if qc is None:
             continue
-        # Re-verify domain guards deterministically
+        # Re-verify domain & figure-math guards deterministically
         if are_distinct_net_income(grp["annual"]["concept"], qc["concept"]):
             continue
         if not grp["dimension"] and is_distinct_official_tags(
@@ -319,11 +497,19 @@ def link_semantic_cadence_lines(
             qc["label"],
         ):
             continue
+        if cross_cadence_figures_contradict(
+            grp["statement_type"],
+            grp["annual_by_year"],
+            qc["filed_by_year"],
+            aconcept=grp["annual"]["concept"],
+            alabel=grp["annual"]["label"],
+            qconcept=qc["concept"],
+            qlabel=qc["label"],
+        ):
+            continue
         proposed.append((alid, qlid, grp, qc))
 
-    if not proposed:
-        return 0
-
+    proposed_pairs = {(a, q) for a, q, _, _ in proposed}
     # Enforce strict 1-to-1 bijection
     a_counts = Counter(a for a, _, _, _ in proposed)
     q_counts = Counter(q for _, q, _, _ in proposed)
@@ -332,21 +518,23 @@ def link_semantic_cadence_lines(
         for a, q, grp, qc in proposed
         if a_counts[a] == 1 and q_counts[q] == 1
     ]
-    if not valid:
-        return 0
+    matched_annuals = {a for a, _, _, _ in valid}
 
     now = datetime.now(timezone.utc)
     lines_by_stmt: dict[str, dict[str, dict[str, Any]]] = {}
-    linked = 0
-    for alid, qlid, grp, qc in valid:
-        stmt = grp["statement_type"]
+
+    def _stmt_map(stmt: str) -> dict[str, dict[str, Any]]:
         if stmt not in lines_by_stmt:
             lines_by_stmt[stmt] = {
                 str(d["line_id"]): dict(d)
                 for d in repo.lines(cik, stmt)
                 if d.get("line_id")
             }
-        lmap = lines_by_stmt[stmt]
+        return lines_by_stmt[stmt]
+
+    linked = 0
+    for alid, qlid, grp, qc in valid:
+        lmap = _stmt_map(grp["statement_type"])
         if alid not in lmap or qlid not in lmap:
             continue
         aline = dict(lmap[alid])
@@ -377,8 +565,44 @@ def link_semantic_cadence_lines(
             lmap[alid] = aline
             lmap[qlid] = qline
             linked += 1
+            if unified_out is not None and alid not in unified_out:
+                unified_out.append(alid)
         except Exception as exc:  # noqa: BLE001 - frozen company or transient write error
             logger.warning(
                 "semantic line link %s -> %s skipped for %s: %s", qlid, alid, cik, exc
             )
+
+    # Persist reviewed non-matches on surviving annual company_lines docs so repeat
+    # runs never re-query the LLM unless a line's concepts change.
+    rejected_to_save: list[dict[str, Any]] = []
+    for grp in candidates:
+        alid = grp["annual_line_id"]
+        if alid in matched_annuals:
+            continue
+        lmap = _stmt_map(grp["statement_type"])
+        if alid not in lmap:
+            continue
+        aline = dict(lmap[alid])
+        existing_not = list(
+            dict.fromkeys(str(x) for x in (aline.get("not_same_line") or []))
+        )
+        added = False
+        for qc in grp["quarterly_candidates"]:
+            if (alid, qc["quarterly_line_id"]) in proposed_pairs:
+                continue
+            pkey = qc["pair_key"]
+            if pkey not in existing_not:
+                existing_not.append(pkey)
+                added = True
+        if added:
+            aline["not_same_line"] = existing_not
+            lmap[alid] = aline
+            rejected_to_save.append(aline)
+
+    if rejected_to_save:
+        try:
+            repo.save_lines(rejected_to_save)
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("not_same_line cache write skipped for %s: %s", cik, exc)
+
     return linked

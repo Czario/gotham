@@ -2,7 +2,10 @@
 
 import mongomock
 
-from gotham.application.filings.steps.company import make_company_lines_node
+from gotham.application.filings.steps.company import (
+    make_align_signs_node,
+    make_company_lines_node,
+)
 
 
 def _db():
@@ -63,3 +66,110 @@ def test_rows_that_share_a_path_are_moved_apart():
         "us-gaap:A": "001",
         "us-gaap:B": "002",
     }
+
+
+def test_newly_unified_cross_cadence_line_recalculates_q4_in_align_signs_step():
+    db = mongomock.MongoClient()["t"]
+    a_id = (
+        db["normalized_concepts_annual"]
+        .insert_one(
+            {
+                "cik": "0001321655",
+                "statement_type": "income",
+                "concept": "co:NewCustomRev",
+                "label": "Revenue",
+                "path": "001",
+                "line_id": "ln_a_rev",
+            }
+        )
+        .inserted_id
+    )
+    q_id = (
+        db["normalized_concepts_quarterly"]
+        .insert_one(
+            {
+                "cik": "0001321655",
+                "statement_type": "income",
+                "concept": "co:NewCustomRev",
+                "label": "Revenue",
+                "path": "001",
+                "line_id": "ln_q_rev",
+            }
+        )
+        .inserted_id
+    )
+    db["company_lines"].insert_many(
+        [
+            {
+                "line_id": "ln_a_rev",
+                "cik": "0001321655",
+                "statement_type": "income",
+                "dimension": False,
+                "concepts": ["co:NewCustomRev"],
+                "breakdown_of": None,
+                "header": None,
+                "slice": None,
+                "hidden": {"annual": False, "quarterly": False},
+                "merged_into": None,
+                "first_period": {"annual": "2024-12-31", "quarterly": None},
+            },
+            {
+                "line_id": "ln_q_rev",
+                "cik": "0001321655",
+                "statement_type": "income",
+                "dimension": False,
+                "concepts": ["co:OldCustomRev", "co:NewCustomRev"],
+                "breakdown_of": None,
+                "header": None,
+                "slice": None,
+                "hidden": {"annual": False, "quarterly": False},
+                "merged_into": None,
+                "first_period": {"annual": None, "quarterly": "2024-03-31"},
+            },
+        ]
+    )
+    db["concept_values_annual"].insert_one(
+        {
+            "cik": "0001321655",
+            "statement_type": "income",
+            "concept_id": a_id,
+            "dimension_value": False,
+            "value": 1000.0,
+            "reporting_period": {
+                "fiscal_year": 2024,
+                "period_date": "2024-12-31",
+                "end_date": "2024-12-31",
+                "form_type": "10-K",
+            },
+        }
+    )
+    for q_num, val in ((1, 200.0), (2, 220.0), (3, 250.0)):
+        db["concept_values_quarterly"].insert_one(
+            {
+                "cik": "0001321655",
+                "statement_type": "income",
+                "concept_id": q_id,
+                "dimension_value": False,
+                "value": val,
+                "reporting_period": {
+                    "fiscal_year": 2024,
+                    "quarter": q_num,
+                    "period_date": f"2024-0{q_num * 3}-30",
+                    "end_date": f"2024-0{q_num * 3}-30",
+                    "form_type": "10-Q",
+                },
+            }
+        )
+
+    state = make_company_lines_node(db)(
+        {"cik": "0001321655", "status": "breakdowns_merged"}
+    )
+    assert state["company_lines"]["unified_line_ids"] == ["ln_a_rev"]
+
+    state = make_align_signs_node(db)(state)
+    q4_doc = db["concept_values_quarterly"].find_one(
+        {"cik": "0001321655", "concept_id": q_id, "reporting_period.quarter": 4}
+    )
+    assert q4_doc is not None
+    assert q4_doc["value"] == 330.0
+    assert q4_doc["source"] == "auto_q4_from_annual"

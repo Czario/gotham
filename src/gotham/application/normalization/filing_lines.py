@@ -204,6 +204,8 @@ def keep_company_lines(
     statement_type: str,
     cadence: str,
     period_end: Optional[str] = None,
+    *,
+    unified_out: Optional[list[str]] = None,
 ) -> int:
     """Give every row without a ``line_id`` its line; return how many got one."""
     plan = plan_lines(
@@ -230,16 +232,24 @@ def keep_company_lines(
         try:
             for row_id, fields in rec.rows.items():
                 repo.move_row("quarterly", row_id, fields)
+                alid = fields.get("line_id")
+                if unified_out is not None and alid and alid not in unified_out:
+                    unified_out.append(str(alid))
             repo.save_lines(list(rec.lines.values()))
         except Exception:
             pass
     return len(plan.rows) - len(refused)
 
 
-def keep_lines_of_company(repo: CompanyLinesRepo, cik: str) -> int:
+def keep_lines_of_company(
+    repo: CompanyLinesRepo,
+    cik: str,
+    *,
+    unified_out: Optional[list[str]] = None,
+) -> int:
     """``keep_company_lines`` for every statement of a company, annual rows first."""
     return sum(
-        keep_company_lines(repo, cik, statement_type, cadence)
+        keep_company_lines(repo, cik, statement_type, cadence, unified_out=unified_out)
         for cadence in CADENCES
         for statement_type in STATEMENT_TYPES
     )

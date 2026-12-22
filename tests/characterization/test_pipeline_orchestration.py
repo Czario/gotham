@@ -422,8 +422,8 @@ def test_company_graph_runs_every_step_whatever_the_status(monkeypatch):
         "quarterly_deaccumulation",
         "companyfacts_reconciliation",
         "merge_duplicate_breakdowns",
-        "align_sign_conventions",
         "keep_company_lines",
+        "align_sign_conventions",
         "give_metric_keys",
         "stock_audit",
     ]
