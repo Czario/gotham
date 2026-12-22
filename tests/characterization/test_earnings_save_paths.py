@@ -102,3 +102,54 @@ def test_pending_replace_does_not_change_the_upsert_call():
         out = mongodb_save_node(_state(_pending_replace={"cik": "000123"}))
     assert out["status"] == "saved"
     assert upsert.call_args.kwargs["hard_replace"] is False
+
+
+def test_a_saved_release_gives_its_rows_line_ids_and_metric_keys(monkeypatch):
+    """D-251: the save looked for a ``db`` the value store never had and skipped this."""
+    import mongomock
+
+    from gotham.infrastructure.storage.mongo import earnings_values
+
+    db = mongomock.MongoClient()["normalize_data"]
+    row = {
+        "cik": "000123",
+        "statement_type": "income",
+        "concept": "us-gaap:Revenues",
+        "label": "Revenues",
+        "path": "001",
+    }
+    row_id = db["normalized_concepts_quarterly"].insert_one(dict(row)).inserted_id
+    db["concept_values_quarterly"].insert_one(
+        {
+            "cik": "000123",
+            "statement_type": "income",
+            "concept_id": row_id,
+            "value": 5.0,
+            "reporting_period": {
+                "fiscal_year": 2026,
+                "quarter": 2,
+                "end_date": "2026-06-30",
+            },
+        }
+    )
+    monkeypatch.setattr(earnings_values, "normalize_database", lambda: db)
+    monkeypatch.setattr(earnings_values, "upsert_concept_values", lambda **kw: 1)
+
+    assert mongodb_save_node(_state())["status"] == "saved"
+
+    line = db["company_lines"].find_one({"cik": "000123"})
+    stored = db["normalized_concepts_quarterly"].find_one({"_id": row_id})
+    assert stored["line_id"] == line["line_id"]
+    assert "revenue" in line["metrics"]
+
+
+def test_a_failed_line_id_update_does_not_fail_the_save(monkeypatch, caplog):
+    from gotham.infrastructure.storage.mongo import earnings_values
+
+    def broken():
+        raise RuntimeError("mongo down")
+
+    monkeypatch.setattr(earnings_values, "normalize_database", broken)
+    monkeypatch.setattr(earnings_values, "upsert_concept_values", lambda **kw: 1)
+    assert mongodb_save_node(_state())["status"] == "saved"
+    assert "line_id / metric_keys update skipped for 000123: mongo down" in caplog.text

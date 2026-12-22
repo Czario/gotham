@@ -13,9 +13,13 @@ This module handles the semantic middle ground without relying on string/word ov
    opposites, and cross-cadence fiscal-year figure contradictions) plus a persistent
    ``not_same_line`` review cache on ``company_lines`` so reviewed non-matches never
    re-trigger LLM calls on repeat runs.
-3. Runs one batched, skeptical JSON LLM prompt per company and re-verifies every
-   ``confidence == "high"`` pair deterministically + enforces strict 1-to-1 bijection
-   before unifying ``quarterly_line_id`` into ``annual_line_id``.
+3. Asks a skeptical LLM in batches of bounded size (each row once per batch, D-249) and
+   re-verifies every ``confidence == "high"`` pair deterministically + enforces strict
+   1-to-1 bijection across all batches before unifying ``quarterly_line_id`` into
+   ``annual_line_id``.
+
+A batch without a usable answer is logged, reported to the caller and asked again at the
+next load. Every other pair is asked once.
 """
 
 from __future__ import annotations
@@ -34,6 +38,7 @@ from gotham.domain.concepts.line_match import (
     is_distinct_official_tags,
 )
 from gotham.domain.concepts.line_survivors import build_survivor_map, survivor
+from gotham.harness.context.untrusted import UNTRUSTED_RULE, frame_untrusted
 from gotham.harness.models.llm_json import parse_llm_json
 
 logger = logging.getLogger(__name__)
@@ -45,6 +50,10 @@ __all__ = [
 ]
 
 _STATEMENT_TYPES = ("income", "balancesheet", "cashflow")
+#: size of the rows in one prompt, in characters (about 15,000 tokens)
+_MAX_BATCH_CHARS = 60_000
+#: after this many batches in a row without an answer the model is taken to be down
+_MAX_FAILURES_IN_A_ROW = 2
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 # Lines containing these words can swing positive/negative across quarters (e.g. Q4
 # reversal offsetting Q1-Q3), so 3-quarter monotonic overflow does not apply to them.
@@ -394,18 +403,183 @@ def _default_llm() -> Any:
         return None
 
 
+_TASK = """\
+You are a strict CPA reviewing unlinked Annual (10-K) vs Quarterly (10-Q) rows of ONE
+company's financial statements. Each group below is one place in a statement: compare
+its annual rows with its quarterly rows, never with those of another group.
+
+Rules:
+- Many rows genuinely exist ONLY in 10-K (annual-only footnotes/breakdowns) or ONLY in
+  10-Q (interim-only items). DEFAULT is NOT to match them.
+- Only match an annual_line_id to a quarterly_line_id with confidence='high' when BOTH
+  represent the EXACT SAME economic line item (including true synonyms with different
+  wording, e.g. 'Turnover' vs 'Sales', 'Workforce reduction' vs 'Severance', or 'Foreign'
+  vs 'Non-US' under the same parent breakdown) AND their figures/scale are economically
+  consistent.
+- Never match two different financial instruments, different assets/liabilities, or a
+  sub-component to a total.
+- A row matches at most one row of the other kind.
+
+Return ONLY JSON: {"matches": [{"annual_line_id": "...", "quarterly_line_id": "...",
+"confidence": "high" | "medium" | "low", "reason": "<short sentence>"}]}
+"""
+
+_Pair = tuple[str, str]
+
+
+class _Block:
+    """Annual and quarterly rows of one slot, with the pairs still to be judged."""
+
+    def __init__(
+        self,
+        slot: Mapping[str, Any],
+        annual: Mapping[str, dict[str, Any]],
+        quarterly: Mapping[str, dict[str, Any]],
+        pairs: Iterable[_Pair],
+    ):
+        self.slot = slot
+        self.pairs = [(a, q) for a, q in pairs if a in annual and q in quarterly]
+        a_open = {a for a, _ in self.pairs}
+        q_open = {q for _, q in self.pairs}
+        self.annual = {i: row for i, row in annual.items() if i in a_open}
+        self.quarterly = {i: row for i, row in quarterly.items() if i in q_open}
+        self.text = json.dumps(
+            {
+                **slot,
+                "annual_rows": list(self.annual.values()),
+                "quarterly_rows": list(self.quarterly.values()),
+            },
+            separators=(",", ":"),
+        )
+
+    def split(self, max_chars: int) -> list["_Block"]:
+        """This block, or smaller ones that together hold every pair once."""
+        if not self.pairs:
+            return []
+        if len(self.text) <= max_chars or len(self.pairs) == 1:
+            return [self]
+        halve_annual = len(self.annual) >= len(self.quarterly)
+        ids = list(self.annual if halve_annual else self.quarterly)
+        parts: list[_Block] = []
+        for half in (ids[: len(ids) // 2], ids[len(ids) // 2 :]):
+            kept = set(half)
+            pairs = [p for p in self.pairs if p[0 if halve_annual else 1] in kept]
+            parts += _Block(self.slot, self.annual, self.quarterly, pairs).split(
+                max_chars
+            )
+        return parts
+
+
+def _batches(candidates: list[dict[str, Any]], max_chars: int) -> list[list[_Block]]:
+    """The candidate pairs as prompts of at most *max_chars*, each pair in one of them."""
+    slots: dict[tuple, tuple[dict, dict, dict, list[_Pair]]] = {}
+    for g in candidates:
+        key = (g["statement_type"], g["dimension"], g["breakdown_of"])
+        slot, annual, quarterly, pairs = slots.setdefault(
+            key,
+            (
+                {
+                    "statement_type": g["statement_type"],
+                    "is_breakdown": g["dimension"],
+                    "breakdown_of_line_id": g["breakdown_of"],
+                },
+                {},
+                {},
+                [],
+            ),
+        )
+        alid = g["annual_line_id"]
+        annual[alid] = {"annual_line_id": alid, **g["annual"]}
+        for qc in g["quarterly_candidates"]:
+            qlid = qc["quarterly_line_id"]
+            quarterly[qlid] = {
+                k: v
+                for k, v in qc.items()
+                if k not in ("quarterly_row_id", "pair_key", "filed_by_year")
+            }
+            pairs.append((alid, qlid))
+
+    batches: list[list[_Block]] = []
+    size = 0
+    for slot, annual, quarterly, pairs in slots.values():
+        for block in _Block(slot, annual, quarterly, pairs).split(max_chars):
+            if not batches or size + len(block.text) > max_chars:
+                batches.append([])
+                size = 0
+            batches[-1].append(block)
+            size += len(block.text)
+    return batches
+
+
+def _ask(verifier: Any, batch: list[_Block]) -> list[Any]:
+    """The matches the model names for one batch; raises without a usable answer."""
+    rows = "\n".join(block.text for block in batch)
+    raw = verifier.invoke(
+        "\n\n".join(
+            (_TASK, UNTRUSTED_RULE, frame_untrusted(rows, source="company filings"))
+        )
+    )
+    text = raw if isinstance(raw, str) else str(getattr(raw, "content", raw))
+    parsed = parse_llm_json(text, fences="regex", object_slice="none")
+    matches = parsed.get("matches") if isinstance(parsed, Mapping) else None
+    if not isinstance(matches, list):
+        raise ValueError("the answer has no list of matches")
+    return matches
+
+
+def _ask_all(
+    verifier: Any, batches: list[list[_Block]], cik: str
+) -> tuple[list[tuple[Any, set[_Pair]]], set[_Pair], int]:
+    """``(match, pairs of its batch)`` for every match, the pairs that were judged, and
+    how many batches got no answer."""
+    matches: list[tuple[Any, set[_Pair]]] = []
+    judged: set[_Pair] = set()
+    failed = in_a_row = 0
+    for number, batch in enumerate(batches, 1):
+        try:
+            answer = _ask(verifier, batch)
+        except Exception as exc:  # noqa: BLE001 - fail closed: nothing is linked
+            failed += 1
+            in_a_row += 1
+            logger.warning(
+                "semantic line links for %s: no answer for batch %d of %d: %s",
+                cik,
+                number,
+                len(batches),
+                exc,
+            )
+            if in_a_row >= _MAX_FAILURES_IN_A_ROW and number < len(batches):
+                failed += len(batches) - number
+                logger.warning(
+                    "semantic line links for %s: the other %d batch(es) are left for "
+                    "the next load",
+                    cik,
+                    len(batches) - number,
+                )
+                break
+            continue
+        in_a_row = 0
+        pairs = {pair for block in batch for pair in block.pairs}
+        judged |= pairs
+        matches += [(item, pairs) for item in answer]
+    return matches, judged, failed
+
+
 def link_semantic_cadence_lines(
     repo: CompanyLinesRepo,
     cik: str,
     *,
     llm: Any = None,
     unified_out: Optional[list[str]] = None,
+    stats_out: Optional[dict[str, int]] = None,
+    max_batch_chars: int = _MAX_BATCH_CHARS,
 ) -> int:
-    """Use a skeptical LLM call + deterministic math/accounting guards to unify
-    genuinely identical annual-only and quarterly-only lines, caching reviewed
-    non-matches on ``company_lines.not_same_line``.
+    """Use a skeptical LLM + deterministic math/accounting guards to unify genuinely
+    identical annual-only and quarterly-only lines, caching reviewed non-matches on
+    ``company_lines.not_same_line``.
 
-    Returns the number of cross-cadence line pairs unified.
+    Returns the number of cross-cadence line pairs unified. *stats_out* gets
+    ``semantic_failed_batches`` and ``semantic_ambiguous`` when there are any.
     """
     candidates = find_semantic_cadence_candidates(repo, cik)
     if not candidates:
@@ -414,75 +588,31 @@ def link_semantic_cadence_lines(
     if verifier is None:
         return 0
 
-    prompt_items = [
-        {
-            "statement_type": g["statement_type"],
-            "is_breakdown": g["dimension"],
-            "breakdown_of_line_id": g["breakdown_of"],
-            "annual_line_id": g["annual_line_id"],
-            "annual_row": g["annual"],
-            "quarterly_candidates": [
-                {
-                    k: v
-                    for k, v in qc.items()
-                    if k not in ("quarterly_row_id", "pair_key", "filed_by_year")
-                }
-                for qc in g["quarterly_candidates"]
-            ],
-        }
-        for g in candidates
-    ]
-    prompt = (
-        "You are a strict CPA reviewing unlinked Annual (10-K) vs Quarterly (10-Q) rows "
-        "of ONE company's financial statements.\n\n"
-        f"{json.dumps(prompt_items, indent=2)}\n\n"
-        "Rules:\n"
-        "- Many rows genuinely exist ONLY in 10-K (annual-only footnotes/breakdowns) or "
-        "ONLY in 10-Q (interim-only items). DEFAULT is NOT to match them.\n"
-        "- Only match an annual_line_id to a quarterly_line_id with confidence='high' "
-        "when BOTH represent the EXACT SAME economic line item (including true synonyms "
-        "with different wording, e.g. 'Turnover' vs 'Sales', 'Workforce reduction' vs "
-        "'Severance', or 'Foreign' vs 'Non-US' under the same parent breakdown) AND "
-        "their figures/scale are economically consistent.\n"
-        "- Never match two different financial instruments, different assets/liabilities, "
-        "or a sub-component to a total.\n"
-        'Return ONLY JSON: {"matches": [{"annual_line_id": "...", '
-        '"quarterly_line_id": "...", "confidence": "high" | "medium" | "low", '
-        '"reason": "<short sentence>"}]}'
+    raw_matches, judged, failed = _ask_all(
+        verifier, _batches(candidates, max_batch_chars), cik
     )
-
-    try:
-        raw = verifier.invoke(prompt)
-        text = raw if isinstance(raw, str) else str(getattr(raw, "content", raw))
-        parsed = parse_llm_json(text, fences="regex", object_slice="none")
-    except Exception as exc:  # noqa: BLE001 - fail closed on LLM error
-        logger.debug("semantic line linker LLM unavailable for %s: %s", cik, exc)
-        return 0
-
-    if not isinstance(parsed, Mapping):
-        return 0
-    raw_matches = parsed.get("matches")
-    if not isinstance(raw_matches, list):
+    if failed and stats_out is not None:
+        stats_out["semantic_failed_batches"] = failed
+    if not judged:
         return 0
 
     by_annual = {g["annual_line_id"]: g for g in candidates}
     proposed: list[tuple[str, str, dict[str, Any], dict[str, Any]]] = []
-    for item in raw_matches:
+    seen: set[_Pair] = set()
+    for item, asked in raw_matches:
         if not isinstance(item, Mapping):
             continue
         if str(item.get("confidence") or "").lower() != "high":
             continue
         alid = str(item.get("annual_line_id") or "")
         qlid = str(item.get("quarterly_line_id") or "")
-        grp = by_annual.get(alid)
-        if grp is None:
+        if (alid, qlid) not in asked or (alid, qlid) in seen:
             continue
+        seen.add((alid, qlid))
+        grp = by_annual[alid]
         qc = next(
-            (c for c in grp["quarterly_candidates"] if c["quarterly_line_id"] == qlid),
-            None,
+            c for c in grp["quarterly_candidates"] if c["quarterly_line_id"] == qlid
         )
-        if qc is None:
-            continue
         # Re-verify domain & figure-math guards deterministically
         if are_distinct_net_income(grp["annual"]["concept"], qc["concept"]):
             continue
@@ -509,7 +639,6 @@ def link_semantic_cadence_lines(
             continue
         proposed.append((alid, qlid, grp, qc))
 
-    proposed_pairs = {(a, q) for a, q, _, _ in proposed}
     # Enforce strict 1-to-1 bijection
     a_counts = Counter(a for a, _, _, _ in proposed)
     q_counts = Counter(q for _, q, _, _ in proposed)
@@ -519,6 +648,22 @@ def link_semantic_cadence_lines(
         if a_counts[a] == 1 and q_counts[q] == 1
     ]
     matched_annuals = {a for a, _, _, _ in valid}
+    ambiguous = len(proposed) - len(valid)
+    if ambiguous:
+        # which of them is right is not known: nothing is linked, and the pairs count as
+        # reviewed so that the same question is not asked at every load
+        logger.warning(
+            "semantic line links for %s: %d match(es) name a line twice, not linked: %s",
+            cik,
+            ambiguous,
+            ", ".join(
+                f"{a} = {q}"
+                for a, q, _, _ in proposed
+                if a_counts[a] > 1 or q_counts[q] > 1
+            ),
+        )
+        if stats_out is not None:
+            stats_out["semantic_ambiguous"] = ambiguous
 
     now = datetime.now(timezone.utc)
     lines_by_stmt: dict[str, dict[str, dict[str, Any]]] = {}
@@ -557,7 +702,9 @@ def link_semantic_cadence_lines(
             for mk, mv in qmetrics.items():
                 ametrics.setdefault(mk, mv)
             aline["metrics"] = ametrics
-        aline.update(concepts=merged_concepts, first_period=afirst, hidden=ahidden)
+        aline.update(
+            concepts=merged_concepts, first_period=afirst, hidden=ahidden, q4_due=True
+        )
         qline["merged_into"] = {"line_id": alid, "by": "load", "at": now}
         try:
             repo.move_row("quarterly", qc["quarterly_row_id"], {"line_id": alid})
@@ -588,7 +735,7 @@ def link_semantic_cadence_lines(
         )
         added = False
         for qc in grp["quarterly_candidates"]:
-            if (alid, qc["quarterly_line_id"]) in proposed_pairs:
+            if (alid, qc["quarterly_line_id"]) not in judged:
                 continue
             pkey = qc["pair_key"]
             if pkey not in existing_not:
@@ -603,6 +750,11 @@ def link_semantic_cadence_lines(
         try:
             repo.save_lines(rejected_to_save)
         except Exception as exc:  # noqa: BLE001
-            logger.debug("not_same_line cache write skipped for %s: %s", cik, exc)
+            logger.warning(
+                "semantic line links for %s: the reviewed pairs were not stored, so "
+                "they are asked again: %s",
+                cik,
+                exc,
+            )
 
     return linked

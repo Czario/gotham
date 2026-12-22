@@ -3759,3 +3759,23 @@ environment drops them once by hand.
 - With such a name one year of arithmetic is enough. This changes the two years of D-244 for these names only.
 - Cost of revenue is not in the list. Where the answer is known, its name pointed at a part about one time in twenty, against one in three hundred for revenue. Lockheed Martin and Teradyne call their total "cost of products".
 - "Cost of products" and "cost of services" are added up only when a total above them adds up with both in it in two years, no other cost stands beside them, and together they are not more than the revenue.
+
+## D-248 — The time limit of a load is per filing (owner)
+- `JOB_DEADLINE_S` (3600) covered a whole company load. JPMorgan has 69 filings of about 3.5 minutes each: after an hour every later filing was downloaded, failed at once, and the job still reported success with 16 to 21 filings stored.
+- The clock now restarts before each filing, each retry, the company stage and the profile (`restart_deadline`). The queue is told each new deadline, so a job that hangs is still recovered. The token and cost limits stay for the whole job.
+- A filing that runs over its own limit is left and the next ones still load. When the token or cost limit is spent, the rest are left without being downloaded.
+- What is left goes into the job's `left` list: it is not reported as done, says "21 of 69 filings are loaded", and the next try loads only those.
+
+## D-249 — The line linking asks in batches and says when it failed (owner)
+- One prompt held every pair of an annual and a quarterly line, with the same rows repeated: about 55,000 tokens for JPMorgan and 857,000 for AT&T, more than a model takes. A failed call was only a debug message, and was made again at every load.
+- A row is now sent once per batch, and a batch has at most 60,000 characters. AT&T needs 3 prompts, about 29,000 tokens together; JPMorgan one of 8,000.
+- A batch without a usable answer is a warning and is counted in the step result (`semantic_failed_batches`). Only its pairs are asked again. After two failures in a row the rest waits for the next load.
+- When a line is matched twice, in one batch or in two, nothing is linked and the pairs count as reviewed. An admin can still merge them; new tags on a line open the question again.
+- Filing text in the prompt is framed as data (`frame_untrusted`).
+
+## D-250 — A line that gets its quarterly row late gets its Q4 (owner)
+- The company stage recalculated Q4 only for lines it had linked itself. A line linked while a filing was saved was missed.
+- Linking now marks the annual line `q4_due` in `company_lines`. The company stage calculates the Q4 of all marked lines and removes the mark. The mark survives a load that is cut off or a calculation that fails.
+
+## D-251 — An earnings release gives line ids and metric keys (owner)
+- The save step looked for a `db` that the value store never had, so this part of it never ran. It now uses the normalize database. The LLM is still not asked here, and a failure is a warning.

@@ -68,7 +68,8 @@ def test_rows_that_share_a_path_are_moved_apart():
     }
 
 
-def test_newly_unified_cross_cadence_line_recalculates_q4_in_align_signs_step():
+def _split_line_db():
+    """One line with an annual and a quarterly id, and no Q4 yet."""
     db = mongomock.MongoClient()["t"]
     a_id = (
         db["normalized_concepts_annual"]
@@ -160,6 +161,17 @@ def test_newly_unified_cross_cadence_line_recalculates_q4_in_align_signs_step():
                 },
             }
         )
+    return db, q_id
+
+
+def _q4(db, q_id):
+    return db["concept_values_quarterly"].find_one(
+        {"cik": "0001321655", "concept_id": q_id, "reporting_period.quarter": 4}
+    )
+
+
+def test_newly_unified_cross_cadence_line_recalculates_q4_in_align_signs_step():
+    db, q_id = _split_line_db()
 
     state = make_company_lines_node(db)(
         {"cik": "0001321655", "status": "breakdowns_merged"}
@@ -167,9 +179,77 @@ def test_newly_unified_cross_cadence_line_recalculates_q4_in_align_signs_step():
     assert state["company_lines"]["unified_line_ids"] == ["ln_a_rev"]
 
     state = make_align_signs_node(db)(state)
-    q4_doc = db["concept_values_quarterly"].find_one(
-        {"cik": "0001321655", "concept_id": q_id, "reporting_period.quarter": 4}
-    )
+    q4_doc = _q4(db, q_id)
     assert q4_doc is not None
     assert q4_doc["value"] == 330.0
     assert q4_doc["source"] == "auto_q4_from_annual"
+
+
+def test_a_line_unified_while_a_filing_was_saved_gets_its_q4_too():
+    """D-250: the save of a filing unifies the line, so the company step finds nothing new."""
+    from gotham.application.normalization.filing_lines import keep_company_lines
+    from gotham.application.normalization.runtime import runtime
+
+    db, q_id = _split_line_db()
+    repo = runtime().company_lines(db)
+    keep_company_lines(repo, "0001321655", "income", "quarterly", "2024-09-30")
+    assert db["company_lines"].count_documents({"q4_due": True}) == 1
+
+    state = make_company_lines_node(db)({"cik": "0001321655", "status": "x"})
+    assert "unified_line_ids" not in state["company_lines"]
+    state = make_align_signs_node(db)(state)
+
+    assert _q4(db, q_id)["value"] == 330.0
+    assert state["sign_alignment"]["q4_recomputed"] == 1
+    # once is enough
+    assert db["company_lines"].count_documents({"q4_due": {"$exists": True}}) == 0
+    again = make_align_signs_node(db)({"cik": "0001321655", "status": "x"})
+    assert "q4_recomputed" not in again["sign_alignment"]
+
+
+def test_a_failed_q4_calculation_stays_due(monkeypatch):
+    from gotham.application.filings.steps import company
+    from gotham.application.normalization.filing_lines import keep_company_lines
+    from gotham.application.normalization.runtime import runtime
+
+    db, q_id = _split_line_db()
+    repo = runtime().company_lines(db)
+    keep_company_lines(repo, "0001321655", "income", "quarterly", "2024-09-30")
+
+    def broken(*args):
+        raise RuntimeError("connection lost")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(company, "_recalculate_q4_for_unified_lines", broken)
+        state = make_align_signs_node(db)({"cik": "0001321655", "status": "x"})
+    assert state["sign_alignment"] == {"error": "connection lost"}
+
+    make_align_signs_node(db)({"cik": "0001321655", "status": "x"})
+    assert _q4(db, q_id)["value"] == 330.0
+
+
+def test_a_link_that_cannot_be_written_is_logged(caplog):
+    from gotham.application.normalization.filing_lines import keep_company_lines
+    from gotham.application.normalization.runtime import runtime
+
+    db, _ = _split_line_db()
+    repo = runtime().company_lines(db)
+
+    def refuse(*args):
+        raise RuntimeError("the company is frozen")
+
+    repo.move_row = refuse
+    keep_company_lines(repo, "0001321655", "income", "quarterly", "2024-09-30")
+    assert "the company is frozen" in caplog.text
+
+
+def test_batches_without_an_answer_are_in_the_step_result(monkeypatch):
+    from gotham.application.normalization import semantic_line_links
+
+    def link(repo, cik, *, unified_out, stats_out):
+        stats_out["semantic_failed_batches"] = 2
+        return 0
+
+    monkeypatch.setattr(semantic_line_links, "link_semantic_cadence_lines", link)
+    state = make_company_lines_node(_db())({"cik": "1", "status": "x"})
+    assert state["company_lines"]["semantic_failed_batches"] == 2

@@ -177,3 +177,11 @@ def test_build_bundle_cleans_line_item_and_dimensional_labels():
     assert bundle.source_items[0]["label"] == "Revenues"
     _details = bundle.source_items[0]["dimensional_facts"][0]["dimension_details"]
     assert _details["StatementGeographicalAxis"]["member_label"] == "Rest Of World"
+
+
+def test_an_item_that_is_not_a_dict_and_an_empty_label_are_left_alone():
+    from gotham.domain.concepts.labels import line_label_key
+
+    assert clean_labels_in_item("Revenues [Member]") == "Revenues [Member]"
+    assert line_label_key(None) == "" and line_label_key("") == ""
+    assert line_label_key("Property, net (Note 5):") == "property, net"

@@ -10,7 +10,23 @@ from gotham.interface.cli.progress_ui import (
 from gotham.domain.forms import (
     DEFAULT_XBRL_FORMS,
 )
+from gotham.harness.orchestration.deadline import current_budget, restart_deadline
 from gotham.interface.cli.scraper_base import ScraperMixinBase, logger
+
+
+def _over_cap_reason() -> Optional[str]:
+    """Why no further filing can be loaded in this job, else ``None``."""
+    budget = current_budget()
+    over = budget.over_cap() if budget is not None else None
+    return f"the job reached its token or cost limit ({over})" if over else None
+
+
+def _out_of_time_reason() -> Optional[str]:
+    """Why the filing that just failed was cut off, else ``None``."""
+    budget = current_budget()
+    if budget is None or not budget.out_of_time():
+        return None
+    return f"it took longer than the time limit of {budget.deadline_s or 0:.0f}s"
 
 
 class CompanyRunMixin(ScraperMixinBase):
@@ -145,6 +161,9 @@ class CompanyRunMixin(ScraperMixinBase):
             # filings that failed for a reason a later try can fix (the SEC
             # did not answer): remembered, retried below, reported if left
             unloaded: List[tuple] = []
+            # filings cut off by the job's limits: not tried again in this run,
+            # reported as left so the next try loads them (D-248)
+            cut_off: List[tuple] = []
             from gotham.application.normalization.revisions.backfill import (
                 expand_forms_with_amendments,
             )
@@ -204,6 +223,7 @@ class CompanyRunMixin(ScraperMixinBase):
                 form_type = filing.get("form", "")
                 filing_date_short = (filing.get("filingDate") or "")[:7]  # YYYY-MM
                 filing_bar.update(1)
+                restart_deadline()  # the time limit is per filing (D-248)
 
                 # Log to summary file
                 if summary and accession_number:
@@ -285,6 +305,12 @@ class CompanyRunMixin(ScraperMixinBase):
                                 )
                             continue
 
+                _capped = _over_cap_reason()
+                if _capped:
+                    filings_failed += 1
+                    cut_off.append((filing, _capped))
+                    continue
+
                 # Which filing this is (the CLI bar and the worker's log)
                 self.progress.set_status(
                     f"{ticker:<6} filing {i}/{total_target}  "
@@ -347,8 +373,11 @@ class CompanyRunMixin(ScraperMixinBase):
                         filing_date=filing.get("filingDate"),
                     )
                     _why = getattr(self, "_last_filing_transient", None)
+                    _limit = _over_cap_reason() or _out_of_time_reason()
                     if _why:
                         unloaded.append((filing, _why))
+                    elif _limit:
+                        cut_off.append((filing, _limit))
 
                 # Update company bar with live filing counts
                 _done = filings_processed + filings_skipped + filings_failed
@@ -373,6 +402,14 @@ class CompanyRunMixin(ScraperMixinBase):
                 filings_skipped += retried["skipped"]
                 filings_failed -= retried["saved"] + retried["skipped"]
                 left = retried["left"]
+            if cut_off:
+                left += [self._left_entry(f, why) for f, why in cut_off]
+                self.progress.error(
+                    f"  ⚠ {filings_processed + filings_skipped} of {total_target} "
+                    f"filing(s) loaded. {len(cut_off)} not loaded: {cut_off[0][1]}. "
+                    "Run the same load again and only these are loaded (the worker "
+                    "does this by itself)."
+                )
 
             # Step 4: Run post-processing only when this run actually saved a
             # filing. If every selected filing was skipped (or guidance-only),
@@ -380,6 +417,7 @@ class CompanyRunMixin(ScraperMixinBase):
             # company stage.
             if filings_processed > 0 and not self.guidance_only:
                 self.progress.set_status(f"{ticker:<6} company stage...")
+                restart_deadline()
                 self._run_company_agent_stage(cik, ticker)
             elif filings_processed > 0 and self.guidance_only:
                 self.progress.set_status(f"{ticker:<6} guidance complete")
@@ -420,6 +458,15 @@ class CompanyRunMixin(ScraperMixinBase):
         period = self._format_filing_period(filing, self.current_company_data)
         return f"{period} {filing.get('form', '')}".strip()
 
+    def _left_entry(self, filing: Dict, why: str) -> Dict[str, Any]:
+        """One filing of a company load's ``left`` list."""
+        return {
+            "accession": filing.get("accessionNumber", ""),
+            "form": filing.get("form", ""),
+            "period": self._format_filing_period(filing, self.current_company_data),
+            "reason": why,
+        }
+
     def _retry_unloaded_filings(
         self, cik: str, ticker: str, unloaded: List[tuple]
     ) -> Dict[str, Any]:
@@ -433,6 +480,7 @@ class CompanyRunMixin(ScraperMixinBase):
         rounds = max(0, int(os.getenv("FILING_RETRY_ROUNDS", "2") or 0))
         delay = max(0.0, float(os.getenv("FILING_RETRY_DELAY_S", "20") or 0))
         remaining = list(unloaded)
+        cut_off: List[tuple] = []  # stopped by the job's limits: not tried again
         saved = skipped = 0
 
         for rnd in range(1, rounds + 1):
@@ -451,6 +499,11 @@ class CompanyRunMixin(ScraperMixinBase):
             time.sleep(wait)
             still: List[tuple] = []
             for filing, _reason in remaining:
+                restart_deadline()
+                capped = _over_cap_reason()
+                if capped:
+                    cut_off.append((filing, capped))
+                    continue
                 accession = filing.get("accessionNumber", "")
                 self._last_filing_skipped = False
                 self._last_filing_transient = None
@@ -478,17 +531,14 @@ class CompanyRunMixin(ScraperMixinBase):
                     skipped += 1
                 elif self._last_filing_transient:
                     still.append((filing, self._last_filing_transient))
+                else:
+                    limit = _over_cap_reason() or _out_of_time_reason()
+                    if limit:
+                        cut_off.append((filing, limit))
             remaining = still
 
-        left = [
-            {
-                "accession": f.get("accessionNumber", ""),
-                "form": f.get("form", ""),
-                "period": self._format_filing_period(f, self.current_company_data),
-                "reason": why,
-            }
-            for f, why in remaining
-        ]
+        remaining += cut_off
+        left = [self._left_entry(f, why) for f, why in remaining]
         if left:
             names = ", ".join(self._filing_label(f) for f, _ in remaining[:6])
             self.progress.error(

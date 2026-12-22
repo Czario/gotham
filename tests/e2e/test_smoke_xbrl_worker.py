@@ -409,6 +409,33 @@ def test_filings_the_sec_did_not_serve_keep_the_job_open_and_are_remembered(qw):
     assert "FY2024 Q1 10-Q" in payload["last_error"]
 
 
+def test_a_load_cut_off_by_a_limit_says_how_far_it_came(qw):
+    class CutOffApp(RecorderApp):
+        def process_multiple_companies(self, ciks, resume=True):
+            left = [{**LEFT[0], "reason": "it took longer than the time limit"}]
+            return {
+                ciks[0]: {
+                    "success": True,
+                    "total_filings": 69,
+                    "processed": 20,
+                    "skipped": 1,
+                    "failed": 48,
+                    "left": left + LEFT,
+                }
+            }
+
+    payload = {
+        "load_request_id": "65f000000000000000000001",
+        "ticker": "AAPL",
+        "latest": False,
+    }
+    assert qw._process_payload(CutOffApp(), payload) is False
+    assert payload["resume_left"] is True
+    error = payload["last_error"]
+    assert error.startswith("21 of 69 filings are loaded. 2 filings are still")
+    assert "time limit" in error and "SEC did not answer" in error  # both reasons
+
+
 def test_the_retry_loads_only_what_is_left_and_never_replaces_again(qw):
     app = LeftOverApp()
     payload = {

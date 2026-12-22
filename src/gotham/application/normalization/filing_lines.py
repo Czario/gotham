@@ -207,7 +207,11 @@ def keep_company_lines(
     *,
     unified_out: Optional[list[str]] = None,
 ) -> int:
-    """Give every row without a ``line_id`` its line; return how many got one."""
+    """Give every row without a ``line_id`` its line; return how many got one.
+
+    An annual line that a quarterly row joins here is marked ``q4_due``: its Q4 can now be
+    calculated, which the company stage does (D-250).
+    """
     plan = plan_lines(
         repo.rows(cik, statement_type, cadence),
         repo.lines(cik, statement_type),
@@ -235,9 +239,20 @@ def keep_company_lines(
                 alid = fields.get("line_id")
                 if unified_out is not None and alid and alid not in unified_out:
                     unified_out.append(str(alid))
-            repo.save_lines(list(rec.lines.values()))
-        except Exception:
-            pass
+            joined = {str(fields.get("line_id")) for fields in rec.rows.values()}
+            repo.save_lines(
+                [
+                    {**line, "q4_due": True} if lid in joined else line
+                    for lid, line in rec.lines.items()
+                ]
+            )
+        except Exception as exc:  # noqa: BLE001 - a frozen company; the ids above stand
+            logger.warning(
+                "annual and quarterly lines of %s %s not unified: %s",
+                cik,
+                statement_type,
+                exc,
+            )
     return len(plan.rows) - len(refused)
 
 

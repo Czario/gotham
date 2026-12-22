@@ -218,6 +218,22 @@ def _recalculate_q4_for_unified_lines(
     return recomputed
 
 
+def _lines_with_q4_due(target_db: Any, cik: str) -> list[str]:
+    """Annual lines that a quarterly row joined since their Q4 was last calculated, also
+    while a filing was saved or in a load that was cut off (D-250)."""
+    from gotham.domain.concepts.line_survivors import build_survivor_map, survivor
+
+    docs = list(
+        target_db["company_lines"].find(
+            {"cik": cik}, {"_id": 0, "line_id": 1, "merged_into": 1, "q4_due": 1}
+        )
+    )
+    survivors = build_survivor_map(docs)
+    return sorted(
+        {survivor(survivors, str(d["line_id"])) for d in docs if d.get("q4_due")}
+    )
+
+
 def make_align_signs_node(target_db: Any) -> Callable[[dict], dict]:
     """Build the ``align_sign_conventions`` node (D-218)."""
 
@@ -231,10 +247,13 @@ def make_align_signs_node(target_db: Any) -> Callable[[dict], dict]:
             )
 
             stats = align_sign_conventions(target_db, str(cik))
-            unified = (state.get("company_lines") or {}).get("unified_line_ids") or []
-            if unified:
+            due = _lines_with_q4_due(target_db, str(cik))
+            if due:
                 q4_recomputed = _recalculate_q4_for_unified_lines(
-                    target_db, str(cik), unified
+                    target_db, str(cik), due
+                )
+                target_db["company_lines"].update_many(
+                    {"cik": str(cik), "q4_due": True}, {"$unset": {"q4_due": ""}}
                 )
                 if q4_recomputed:
                     stats = {**stats, "q4_recomputed": q4_recomputed}
@@ -270,13 +289,15 @@ def make_company_lines_node(target_db: Any) -> Callable[[dict], dict]:
 
             repo = runtime().company_lines(target_db)
             unified_lids: list[str] = []
+            semantic: dict[str, int] = {}
             stats: dict[str, Any] = {
                 "new": keep_lines_of_company(repo, str(cik), unified_out=unified_lids),
                 "semantic_linked": link_semantic_cadence_lines(
-                    repo, str(cik), unified_out=unified_lids
+                    repo, str(cik), unified_out=unified_lids, stats_out=semantic
                 ),
                 "moved": give_unique_paths(repo, str(cik)),
             }
+            stats.update(semantic)
             if unified_lids:
                 stats["unified_line_ids"] = unified_lids
         except Exception as exc:  # noqa: BLE001 - the next load gives the ids

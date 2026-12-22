@@ -14,7 +14,7 @@ from gotham.domain.earnings.period import (
 )
 from gotham.application.company_lock import run_locked
 
-from gotham.application.earnings.runtime import runtime
+from gotham.application.earnings.runtime import database, runtime
 
 logger = logging.getLogger(__name__)
 
@@ -201,11 +201,9 @@ def _save_unlocked(state: EarningsAgentState) -> EarningsAgentState:
                     runtime as norm_runtime,
                 )
 
-                db = getattr(runtime().values, "db", None)
-                if db is not None:
-                    lines_repo = norm_runtime().company_lines(db)
-                    keep_lines_of_company(lines_repo, str(cik))
-                    give_metric_keys(lines_repo, str(cik), allow_llm=False)
+                lines_repo = norm_runtime().company_lines(database())
+                keep_lines_of_company(lines_repo, str(cik))
+                give_metric_keys(lines_repo, str(cik), allow_llm=False)
             except Exception as exc:  # noqa: BLE001 - best-effort; next load retries
                 logger.warning(
                     "earnings save: line_id / metric_keys update skipped for %s: %s",

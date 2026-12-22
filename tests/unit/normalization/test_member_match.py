@@ -323,3 +323,18 @@ def test_a_member_stored_under_two_headers_is_not_guessed():
 def test_another_slice_is_never_taken_by_the_header_rule():
     repo = _repo({"concept": "pltr:CommercialMember", "dimension_signature": SEGMENT})
     assert _find_in(repo, None, signature="customer=pltr:commercialmember") is None
+
+
+def test_a_multi_axis_row_is_described_by_its_own_member():
+    from gotham.application.normalization.service_dimensions import (
+        _primary_axis_details,
+    )
+
+    items = {"member_qname": "us-gaap:OperatingSegmentsMember", "n": 1}
+    cloud = {"member_qname": "CloudMember", "n": 2}
+    details = {"ConsolidationItemsAxis": items, "SegmentsAxis": cloud}
+    assert _primary_axis_details("CloudMember", details) is cloud
+    assert _primary_axis_details("Revenues_CloudMember", details) is cloud
+    assert _primary_axis_details("OtherMember", details) is items  # the first one
+    assert _primary_axis_details("CloudMember", {"SegmentsAxis": "text"}) == {}
+    assert _primary_axis_details("CloudMember", None) == {}
