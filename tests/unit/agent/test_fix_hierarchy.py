@@ -512,3 +512,114 @@ def test_a_member_left_out_never_shares_a_slot():
     assert res["applied"] is True
     slots = [(d["path"], d["order_key"]) for d in concepts.find()]
     assert len({path for path, _ in slots}) == len(slots)
+
+
+@pytest.mark.parametrize(
+    ("rows", "merges", "problem"),
+    [
+        (GOOD, {REV: "us-gaap:Gone"}, "merge target is not a stored concept"),
+        (GOOD, {COGS: REV, REV: GP}, "is itself merged away"),
+        ({"concept": REV}, {}, "rows must be a list"),
+        ([*GOOD, "x", {"parent": REV}], {}, "row without a concept"),
+        (GOOD, {COGS: REV}, "is placed but merged away"),
+        ([*GOOD, *_rows(("custom:Group", None))], {}, "new heading without a parent"),
+    ],
+)
+def test_the_validator_names_each_problem(rows, merges, problem):
+    problems = validate_fix_proposal([REV, COGS, GP, OPEX], rows, merges)
+    assert any(problem in p for p in problems)
+
+
+@pytest.mark.parametrize(
+    ("merge", "answer"),
+    [
+        ({"concept": COGS, "same_as": COGS}, "provide distinct"),
+        ({"concept": COGS, "same_as": "us-gaap:Gone"}, "is not in stored main"),
+        (
+            {
+                "concept": "us-gaap:ProceedsFromIssuanceOfCommonStock",
+                "same_as": "us-gaap:ProceedsFromIssuanceOfDebt",
+            },
+            "are incompatible financial concepts",
+        ),
+    ],
+)
+def test_a_wrong_merge_is_refused_and_the_model_is_told(merge, answer):
+    db, _ = _db()
+    for path, name in (
+        ("004", "us-gaap:ProceedsFromIssuanceOfDebt"),
+        ("005", "us-gaap:ProceedsFromIssuanceOfCommonStock"),
+    ):
+        db["normalized_concepts_annual"].insert_one(
+            {"cik": CIK, "statement_type": "income", "concept": name, "path": path}
+        )
+    chat = _Recorder(GOOD, merges=[merge])
+    res = fix_company_statement_hierarchy(
+        db, CIK, "ROST", "annual", "income", chat_llm=chat
+    )
+    assert res["merged"] == 0
+    assert any(answer in m for m in chat.everything)
+
+
+class _Recorder(_Chat):
+    """Also keeps every message, not only the last of each turn."""
+
+    everything: list[str] = []
+
+    def invoke(self, messages):
+        self.everything = [str(getattr(m, "content", "")) for m in messages]
+        return super().invoke(messages)
+
+
+@pytest.mark.parametrize("same", [True, False])
+def test_two_official_tags_merge_only_when_the_verifier_agrees(same):
+    class Verifier:
+        def invoke(self, prompt):
+            return json.dumps(
+                {"same_line": same, "confidence": "high", "reason": "checked"}
+            )
+
+    db, _ = _db()
+    chat = _Recorder(
+        MERGED if same else GOOD, merges=[{"concept": COGS, "same_as": REV}]
+    )
+    res = fix_company_statement_hierarchy(
+        db,
+        CIK,
+        "ROST",
+        "annual",
+        "income",
+        chat_llm=chat,
+        verifier_llm=Verifier(),
+    )
+    assert res["merged"] == int(same)
+    assert any("rejected by equivalence" in m for m in chat.everything) is not same
+
+
+def test_a_merge_also_joins_the_two_line_ids():
+    db, _ = _db()
+    for concept, line_id in ((REV, "ln_rev"), (COGS, "ln_cogs")):
+        db["normalized_concepts_annual"].update_one(
+            {"concept": concept}, {"$set": {"line_id": line_id}}
+        )
+        db["company_lines"].insert_one(
+            {
+                "cik": CIK,
+                "line_id": line_id,
+                "concepts": [concept, f"old:{line_id}"],
+                "merged_into": None,
+            }
+        )
+    fix_company_statement_hierarchy(
+        db,
+        CIK,
+        "ROST",
+        "annual",
+        "income",
+        apply=True,
+        chat_llm=_Chat(MERGED, merges=[{"concept": COGS, "same_as": REV}]),
+    )
+    merged = db["company_lines"].find_one({"line_id": "ln_cogs"})
+    assert merged["merged_into"]["line_id"] == "ln_rev"
+    assert merged["merged_into"]["by"] == "load"
+    assert db["company_lines"].find_one({"line_id": "ln_rev"})["merged_into"] is None
