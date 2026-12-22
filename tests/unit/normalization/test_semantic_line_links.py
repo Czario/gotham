@@ -608,3 +608,170 @@ def test_not_same_line_review_cache_prevents_repeat_llm_calls():
     qline["concepts"] = ["pltr:QuarterlyInterimItem", "pltr:AnnualFootnoteItemRenamed"]
     repo.save_lines([qline])
     assert len(find_semantic_cadence_candidates(repo, "0001321655")) == 1
+
+
+class _ScriptedLLM:
+    """Answers each prompt with ``reply(prompt)``; an exception is raised."""
+
+    def __init__(self, reply):
+        self.reply = reply
+        self.prompts: list[str] = []
+
+    def invoke(self, prompt: str) -> str:
+        self.prompts.append(prompt)
+        out = self.reply(prompt)
+        return out if isinstance(out, str) else json.dumps(out)
+
+
+def _many(annual: int, quarterly: int) -> _FakeRepo:
+    """One slot with lines of custom tags that share no name."""
+
+    def rows(kind: str, n: int) -> list[dict[str, Any]]:
+        return [
+            {
+                "_id": f"{kind}{i}",
+                "cik": "0001321655",
+                "statement_type": "income",
+                "concept": f"co:{kind.upper()}item{i}x",
+                "label": f"{kind} line {i}",
+                "path": f"{i:03d}",
+                "line_id": f"ln_{kind}{i}",
+            }
+            for i in range(n)
+        ]
+
+    a, q = rows("a", annual), rows("q", quarterly)
+    return _FakeRepo(
+        annual_rows=a,
+        quarterly_rows=q,
+        lines=[_make_line(r["line_id"], "income", [r["concept"]]) for r in a + q],
+    )
+
+
+def _match(*pairs: tuple[str, str]) -> dict[str, Any]:
+    return {
+        "matches": [
+            {"annual_line_id": a, "quarterly_line_id": q, "confidence": "high"}
+            for a, q in pairs
+        ]
+    }
+
+
+def _pairs_in(prompt: str) -> set[tuple[str, str]]:
+    pairs: set[tuple[str, str]] = set()
+    for line in prompt.splitlines():
+        if line.startswith('{"statement_type"'):
+            block = json.loads(line)
+            pairs |= {
+                (a["annual_line_id"], q["quarterly_line_id"])
+                for a in block["annual_rows"]
+                for q in block["quarterly_rows"]
+            }
+    return pairs
+
+
+def test_a_row_is_sent_once_and_not_once_per_pair():
+    repo, llm = _many(30, 30), _ScriptedLLM(lambda p: {"matches": []})
+    link_semantic_cadence_lines(repo, "0001321655", llm=llm)
+    assert len(llm.prompts) == 1
+    assert llm.prompts[0].count("q line 7") == 1
+
+
+def test_large_companies_are_asked_in_bounded_batches_that_cover_every_pair_once():
+    repo, llm = _many(12, 9), _ScriptedLLM(lambda p: {"matches": []})
+    link_semantic_cadence_lines(repo, "0001321655", llm=llm, max_batch_chars=900)
+    assert len(llm.prompts) > 3
+    asked = [_pairs_in(p) for p in llm.prompts]
+    assert sum(len(a) for a in asked) == 12 * 9
+    assert len(set().union(*asked)) == 12 * 9
+    for prompt in llm.prompts:
+        rows = [ln for ln in prompt.splitlines() if ln.startswith('{"statement_type"')]
+        assert sum(map(len, rows)) <= 900
+    assert find_semantic_cadence_candidates(repo, "0001321655") == []
+
+
+def test_a_failed_batch_is_reported_and_only_it_is_asked_again(caplog):
+    def reply(prompt):
+        if len(llm.prompts) == 2:
+            raise RuntimeError("provider is down")
+        return {"matches": []}
+
+    repo, llm = _many(6, 6), _ScriptedLLM(reply)
+    stats: dict[str, int] = {}
+    link_semantic_cadence_lines(
+        repo, "0001321655", llm=llm, stats_out=stats, max_batch_chars=900
+    )
+    assert stats == {"semantic_failed_batches": 1}
+    assert "provider is down" in caplog.text
+    failed = _pairs_in(llm.prompts[1])
+    left = {
+        (g["annual_line_id"], c["quarterly_line_id"])
+        for g in find_semantic_cadence_candidates(repo, "0001321655")
+        for c in g["quarterly_candidates"]
+    }
+    assert left == failed
+
+
+def test_a_model_that_is_down_is_not_asked_for_every_batch():
+    def reply(prompt):
+        raise RuntimeError("provider is down")
+
+    repo, llm = _many(12, 9), _ScriptedLLM(reply)
+    stats: dict[str, int] = {}
+    assert (
+        link_semantic_cadence_lines(
+            repo, "0001321655", llm=llm, stats_out=stats, max_batch_chars=900
+        )
+        == 0
+    )
+    assert len(llm.prompts) == 2 and stats["semantic_failed_batches"] > 2
+
+
+def test_an_answer_without_matches_is_a_failure_and_not_a_review():
+    for answer in ('{"result": "ok"}', "[]", "no JSON", '{"matches": "none"}'):
+        repo, llm = _many(1, 1), _ScriptedLLM(lambda p, answer=answer: answer)
+        stats: dict[str, int] = {}
+        link_semantic_cadence_lines(repo, "0001321655", llm=llm, stats_out=stats)
+        assert stats == {"semantic_failed_batches": 1}
+        assert find_semantic_cadence_candidates(repo, "0001321655")
+
+
+def test_two_matches_for_one_line_link_nothing_and_are_asked_once():
+    repo = _many(1, 2)
+    llm = _ScriptedLLM(lambda p: _match(("ln_a0", "ln_q0"), ("ln_a0", "ln_q1")))
+    stats: dict[str, int] = {}
+    for _ in range(3):
+        assert (
+            link_semantic_cadence_lines(repo, "0001321655", llm=llm, stats_out=stats)
+            == 0
+        )
+    assert len(llm.prompts) == 1 and stats == {"semantic_ambiguous": 2}
+
+
+def test_one_line_matched_in_two_batches_is_ambiguous_too():
+    def reply(prompt):
+        return _match(*[p for p in _pairs_in(prompt) if p[1] == "ln_q0"])
+
+    repo, llm = _many(8, 1), _ScriptedLLM(reply)
+    stats: dict[str, int] = {}
+    linked = link_semantic_cadence_lines(
+        repo, "0001321655", llm=llm, stats_out=stats, max_batch_chars=500
+    )
+    assert len(llm.prompts) > 1
+    assert linked == 0 and stats == {"semantic_ambiguous": 8}
+
+
+def test_a_match_named_twice_in_one_answer_is_one_match():
+    repo = _many(1, 1)
+    llm = _ScriptedLLM(lambda p: _match(("ln_a0", "ln_q0"), ("ln_a0", "ln_q0")))
+    assert link_semantic_cadence_lines(repo, "0001321655", llm=llm) == 1
+
+
+def test_labels_are_framed_as_data_and_not_as_instructions():
+    from gotham.harness.context.untrusted import START_MARKER, UNTRUSTED_RULE
+
+    repo, llm = _many(1, 1), _ScriptedLLM(lambda p: {"matches": []})
+    link_semantic_cadence_lines(repo, "0001321655", llm=llm)
+    prompt = llm.prompts[0]
+    assert UNTRUSTED_RULE in prompt
+    assert prompt.rindex(START_MARKER) < prompt.index("a line 0")
