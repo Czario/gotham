@@ -220,3 +220,47 @@ def test_a_load_merged_line_clears_when_it_has_a_row_of_its_own():
 def test_an_unknown_cadence_is_an_error():
     with pytest.raises(ValueError, match="cadence"):
         plan_lines([], [], "monthly")
+
+
+def test_equivalent_fasb_tags_share_one_line_across_cadences():
+    store = Store()
+    # PLTR pattern: Q3 10-Q reports IncludingAssessedTax first, then FY 10-K reports ExcludingAssessedTax
+    store.load(
+        "quarterly",
+        _row("q_rev", "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax"),
+    )
+    store.load(
+        "annual",
+        _row("a_rev", "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"),
+    )
+
+    assert store.line("annual", "a_rev") == store.line("quarterly", "q_rev")
+    lid = store.line("annual", "a_rev")
+    assert set(store.lines[lid]["concepts"]) == {
+        "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+        "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+    }
+
+
+def test_reconcile_cadence_lines_unifies_delayed_custom_tag_switch():
+    from gotham.domain.concepts.company_line import reconcile_cadence_lines
+
+    store = Store()
+    store.load("quarterly", _row("q_rev", "co:OldCustomRev"))
+    store.load("annual", _row("a_rev", "co:NewCustomRev"))
+    q_lid = store.line("quarterly", "q_rev")
+    a_lid = store.line("annual", "a_rev")
+    assert q_lid != a_lid
+
+    # Later 10-Q renames the quarterly row to co:NewCustomRev
+    store.rows["quarterly"]["q_rev"]["concept"] = "co:NewCustomRev"
+    store.lines[q_lid]["concepts"].append("co:NewCustomRev")
+
+    rec = reconcile_cadence_lines(
+        store.rows["annual"].values(),
+        store.rows["quarterly"].values(),
+        store.lines.values(),
+    )
+    assert rec.rows == {"q_rev": {"line_id": a_lid}}
+    assert rec.lines[q_lid]["merged_into"]["line_id"] == a_lid
+    assert set(rec.lines[a_lid]["concepts"]) == {"co:OldCustomRev", "co:NewCustomRev"}

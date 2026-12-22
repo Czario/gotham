@@ -23,14 +23,23 @@ Pure: no I/O.
 
 from __future__ import annotations
 
+from collections import Counter
+from datetime import datetime, timezone
 from typing import Any, Callable, Iterable, Mapping, NamedTuple, Optional
 from uuid import uuid4
 
-from gotham.domain.concepts.line_match import tag_key
+from gotham.domain.concepts.canonical import are_distinct_net_income, equivalence_class
+from gotham.domain.concepts.line_match import are_incompatible_concepts, tag_key
 from gotham.domain.concepts.line_survivors import build_survivor_map, survivor
 from gotham.domain.concepts.row_identity import owner_row_of, slice_key
 
-__all__ = ["CADENCES", "LinePlan", "new_line_id", "plan_lines"]
+__all__ = [
+    "CADENCES",
+    "LinePlan",
+    "new_line_id",
+    "plan_lines",
+    "reconcile_cadence_lines",
+]
 
 CADENCES = ("annual", "quarterly")
 
@@ -120,9 +129,15 @@ class _Planner:
     def known_line(self, row: Mapping[str, Any]) -> Optional[str]:
         """The line this row already was, before a reload or in the other cadence."""
         owner = self.owner(row)
-        names = {tag_key(n) for n in _names(row)}
+        raw_names = _names(row)
+        names = {tag_key(n) for n in raw_names}
         own_slice = slice_key(row.get("dimension_signature"))
         breakdown = bool(row.get("dimension_concept"))
+        equiv_names = (
+            set()
+            if breakdown
+            else {tag_key(eq) for n in raw_names for eq in equivalence_class(n)} - names
+        )
         fits: list[tuple[tuple, str]] = []
         for line_id, line in self.lines.items():
             kept = self.kept_line(line_id)
@@ -140,19 +155,32 @@ class _Planner:
                 or (line.get("header") or None) != (row.get("parent_header") or None)
             ):
                 continue
-            known = {tag_key(n) for n in line.get("concepts") or []}
+            line_concepts = list(line.get("concepts") or [])
+            known = {tag_key(n) for n in line_concepts}
             same_slice = breakdown and line.get("slice") == own_slice
             if breakdown and own_slice and not same_slice:
                 # a renamed member, on one axis only
                 if "|" in own_slice or "|" in str(line.get("slice") or ""):
                     continue
-            if not same_slice and not names & known:
+            exact_name = bool(names & known)
+            equiv_name = (
+                not exact_name
+                and not breakdown
+                and bool(equiv_names & known)
+                and not any(
+                    are_distinct_net_income(str(row.get("concept") or ""), str(c))
+                    or are_incompatible_concepts(str(row.get("concept") or ""), str(c))
+                    for c in line_concepts
+                )
+            )
+            if not same_slice and not exact_name and not equiv_name:
                 continue
             first = (line.get("first_period") or {}).get(self.cadence)
             fits.append(
                 (
                     (
                         not same_slice,
+                        not exact_name,
                         tag_key(row.get("concept")) not in known,
                         self._apart(first),
                     ),
@@ -248,3 +276,122 @@ def plan_lines(
     for row in plan.docs:
         plan.record(row)
     return LinePlan(plan.row_updates, {i: plan.lines[i] for i in plan.changed})
+
+
+def reconcile_cadence_lines(
+    annual_rows: Iterable[Mapping[str, Any]],
+    quarterly_rows: Iterable[Mapping[str, Any]],
+    lines: Iterable[Mapping[str, Any]],
+) -> LinePlan:
+    """Unify single-cadence ``line_id``s when annual and quarterly rows later converge
+    onto the same tag (for example, 10-K adopts a new custom tag one filing before 10-Q).
+
+    Returns a :class:`LinePlan` whose ``rows`` are quarterly ``_id`` updates and whose
+    ``lines`` are the updated ``company_lines`` docs (annual ``line_id`` survives;
+    quarterly ``line_id`` gets ``merged_into`` pointing to the annual ``line_id``).
+    """
+    a_docs = [r for r in annual_rows if r.get("line_id") and r.get("_id") is not None]
+    q_docs = [
+        r for r in quarterly_rows if r.get("line_id") and r.get("_id") is not None
+    ]
+    line_map = {str(d["line_id"]): dict(d) for d in lines if d.get("line_id")}
+    if not a_docs or not q_docs or not line_map:
+        return LinePlan({}, {})
+
+    smap = build_survivor_map(line_map.values())
+    a_by_lid: dict[str, list[Mapping[str, Any]]] = {}
+    for r in a_docs:
+        a_by_lid.setdefault(survivor(smap, str(r["line_id"])), []).append(r)
+    q_by_lid: dict[str, list[Mapping[str, Any]]] = {}
+    for r in q_docs:
+        q_by_lid.setdefault(survivor(smap, str(r["line_id"])), []).append(r)
+
+    a_only = [
+        lid
+        for lid, rs in a_by_lid.items()
+        if len(rs) == 1 and lid not in q_by_lid and lid in line_map
+    ]
+    q_only = [
+        lid
+        for lid, rs in q_by_lid.items()
+        if len(rs) == 1 and lid not in a_by_lid and lid in line_map
+    ]
+    if not a_only or not q_only:
+        return LinePlan({}, {})
+
+    def _slot(lid: str) -> tuple:
+        ln = line_map[lid]
+        bo = ln.get("breakdown_of")
+        return (
+            ln.get("statement_type"),
+            bool(ln.get("dimension")),
+            survivor(smap, str(bo)) if bo else None,
+            ln.get("header") or None,
+            ln.get("slice") or None,
+        )
+
+    def _keys(lid: str, row: Mapping[str, Any]) -> set[str]:
+        raw = [row.get("concept"), *(line_map[lid].get("concepts") or [])]
+        return {tag_key(c) for c in raw if c}
+
+    candidates: dict[str, list[str]] = {}
+    for qlid in q_only:
+        qrow = q_by_lid[qlid][0]
+        qslot = _slot(qlid)
+        qkeys = _keys(qlid, qrow)
+        qtags = [
+            str(c)
+            for c in [qrow.get("concept"), *(line_map[qlid].get("concepts") or [])]
+            if c
+        ]
+        matches = []
+        for alid in a_only:
+            if _slot(alid) != qslot:
+                continue
+            arow = a_by_lid[alid][0]
+            if not (qkeys & _keys(alid, arow)):
+                continue
+            atags = [
+                str(c)
+                for c in [arow.get("concept"), *(line_map[alid].get("concepts") or [])]
+                if c
+            ]
+            if any(
+                are_distinct_net_income(qt, at) or are_incompatible_concepts(qt, at)
+                for qt in qtags
+                for at in atags
+            ):
+                continue
+            matches.append(alid)
+        if len(matches) == 1:
+            candidates[qlid] = matches
+
+    a_claims = Counter(m[0] for m in candidates.values())
+    row_updates: dict[Any, dict[str, Any]] = {}
+    changed: dict[str, dict[str, Any]] = {}
+    now = datetime.now(timezone.utc)
+    for qlid, (alid,) in candidates.items():
+        if a_claims[alid] != 1:
+            continue
+        qrow = q_by_lid[qlid][0]
+        aline = dict(line_map[alid])
+        qline = dict(line_map[qlid])
+        merged_concepts = list(
+            dict.fromkeys(
+                [*(aline.get("concepts") or []), *(qline.get("concepts") or [])]
+            )
+        )
+        afirst = dict(aline.get("first_period") or {})
+        qfirst = (qline.get("first_period") or {}).get("quarterly")
+        if qfirst and not afirst.get("quarterly"):
+            afirst["quarterly"] = qfirst
+        ahidden = dict(aline.get("hidden") or {})
+        if (qline.get("hidden") or {}).get("quarterly"):
+            ahidden["quarterly"] = True
+        aline.update(concepts=merged_concepts, first_period=afirst, hidden=ahidden)
+        qline["merged_into"] = {"line_id": alid, "by": "load", "at": now}
+        changed[alid] = aline
+        changed[qlid] = qline
+        row_updates[qrow["_id"]] = {"line_id": alid}
+
+    return LinePlan(row_updates, changed)

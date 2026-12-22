@@ -15,7 +15,11 @@ from gotham.application.normalization.row_naming import (
     row_extra_concepts,
 )
 from gotham.application.normalization.runtime import CompanyLinesRepo
-from gotham.domain.concepts.company_line import CADENCES, plan_lines
+from gotham.domain.concepts.company_line import (
+    CADENCES,
+    plan_lines,
+    reconcile_cadence_lines,
+)
 from gotham.domain.concepts.line_match import (
     FiledLine,
     LineMatch,
@@ -215,6 +219,20 @@ def keep_company_lines(
     }
     # a line whose row could not be written (a frozen company) is not created
     repo.save_lines([ln for i, ln in plan.lines.items() if i not in refused])
+
+    # Unify split annual vs quarterly lines if both cadences later converged onto one tag
+    rec = reconcile_cadence_lines(
+        repo.rows(cik, statement_type, "annual"),
+        repo.rows(cik, statement_type, "quarterly"),
+        repo.lines(cik, statement_type),
+    )
+    if rec.rows:
+        try:
+            for row_id, fields in rec.rows.items():
+                repo.move_row("quarterly", row_id, fields)
+            repo.save_lines(list(rec.lines.values()))
+        except Exception:
+            pass
     return len(plan.rows) - len(refused)
 
 
