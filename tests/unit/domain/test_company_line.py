@@ -264,3 +264,117 @@ def test_reconcile_cadence_lines_unifies_delayed_custom_tag_switch():
     assert rec.rows == {"q_rev": {"line_id": a_lid}}
     assert rec.lines[q_lid]["merged_into"]["line_id"] == a_lid
     assert set(rec.lines[a_lid]["concepts"]) == {"co:OldCustomRev", "co:NewCustomRev"}
+
+
+def test_dimensional_slice_unifies_across_different_synthetic_custom_headers():
+    from gotham.domain.concepts.company_line import reconcile_cadence_lines
+
+    store = Store()
+    # PLTR pattern: ShareBasedCompensation breakdown member pltr:GrowthUnitsMember
+    # has synthetic header custom:ShareBasedCompensationSegmentSegmentation in 10-Q
+    # vs custom:ShareBasedCompensationAwardTypeSegmentation in 10-K.
+    store.load(
+        "quarterly",
+        _row("q_sbc", "us-gaap:ShareBasedCompensation", path="001"),
+        _row(
+            "q_gu",
+            "pltr:GrowthUnitsMember",
+            path="001.001.001",
+            dimension_concept=True,
+            dimension_signature="AwardType=own:growthunitsmember",
+            parent_header="custom:ShareBasedCompensationSegmentSegmentation",
+        ),
+    )
+    store.load(
+        "annual",
+        _row("a_sbc", "us-gaap:ShareBasedCompensation", path="001"),
+        _row(
+            "a_gu",
+            "pltr:GrowthUnitsMember",
+            path="001.001.001",
+            dimension_concept=True,
+            dimension_signature="AwardType=own:growthunitsmember",
+            parent_header="custom:ShareBasedCompensationAwardTypeSegmentation",
+        ),
+    )
+
+    assert store.line("annual", "a_gu") == store.line("quarterly", "q_gu")
+
+    # Also verify reconcile_cadence_lines unifies pre-existing split lines
+    store2 = Store()
+    store2.rows["annual"] = {
+        "a_sbc": _row(
+            "a_sbc", "us-gaap:ShareBasedCompensation", path="001", line_id="L_sbc"
+        ),
+        "a_gu": _row(
+            "a_gu",
+            "pltr:GrowthUnitsMember",
+            path="001.001.001",
+            dimension_concept=True,
+            line_id="L_a_gu",
+        ),
+    }
+    store2.rows["quarterly"] = {
+        "q_sbc": _row(
+            "q_sbc", "us-gaap:ShareBasedCompensation", path="001", line_id="L_sbc"
+        ),
+        "q_gu": _row(
+            "q_gu",
+            "pltr:GrowthUnitsMember",
+            path="001.001.001",
+            dimension_concept=True,
+            line_id="L_q_gu",
+        ),
+    }
+    store2.lines = {
+        "L_sbc": {
+            "line_id": "L_sbc",
+            "cik": "1",
+            "statement_type": "income",
+            "dimension": False,
+            "concepts": ["us-gaap:ShareBasedCompensation"],
+            "breakdown_of": None,
+            "header": None,
+            "slice": None,
+            "hidden": {"annual": False, "quarterly": False},
+            "merged_into": None,
+            "first_period": {"annual": "2021-12-31", "quarterly": "2020-09-30"},
+        },
+        "L_a_gu": {
+            "line_id": "L_a_gu",
+            "cik": "1",
+            "statement_type": "income",
+            "dimension": True,
+            "concepts": ["pltr:GrowthUnitsMember"],
+            "breakdown_of": "L_sbc",
+            "header": "custom:ShareBasedCompensationAwardTypeSegmentation",
+            "slice": "awardtype=own:growthunitsmember",
+            "hidden": {"annual": False, "quarterly": False},
+            "merged_into": None,
+            "first_period": {"annual": "2021-12-31", "quarterly": None},
+        },
+        "L_q_gu": {
+            "line_id": "L_q_gu",
+            "cik": "1",
+            "statement_type": "income",
+            "dimension": True,
+            "concepts": ["pltr:GrowthUnitsMember"],
+            "breakdown_of": "L_sbc",
+            "header": "custom:ShareBasedCompensationSegmentSegmentation",
+            "slice": "awardtype=own:growthunitsmember",
+            "hidden": {"annual": False, "quarterly": False},
+            "merged_into": None,
+            "first_period": {"annual": None, "quarterly": "2020-09-30"},
+        },
+    }
+    rec = reconcile_cadence_lines(
+        store2.rows["annual"].values(),
+        store2.rows["quarterly"].values(),
+        store2.lines.values(),
+    )
+    assert rec.rows == {"q_gu": {"line_id": "L_a_gu"}}
+    assert rec.lines["L_q_gu"]["merged_into"]["line_id"] == "L_a_gu"
+    assert rec.lines["L_a_gu"]["first_period"] == {
+        "annual": "2021-12-31",
+        "quarterly": "2020-09-30",
+    }

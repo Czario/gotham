@@ -50,6 +50,20 @@ class MongoCompanyLinesRepo:
             )
         )
 
+    def all_figures(self, cik: str, cadence: str) -> list[dict]:
+        return list(
+            self.db[f"concept_values_{cadence}"].find(
+                {"cik": cik},
+                {
+                    "concept_id": 1,
+                    "dimensional_concept_id": 1,
+                    "dimension_value": 1,
+                    "value": 1,
+                    "reporting_period": 1,
+                },
+            )
+        )
+
     def save_metrics(self, cik: str, metrics: dict[str, dict]) -> None:
         collection = self.db[COLLECTION]
         collection.update_many(

@@ -67,6 +67,15 @@ def _is_header(row: Mapping[str, Any]) -> bool:
     )
 
 
+def _header_slot(header: Any, breakdown: bool, slice_val: Any) -> Optional[str]:
+    """Ignore synthetic ``custom:`` grouping header spelling differences when a
+    dimensional breakdown has an explicit ``slice`` under the same parent line."""
+    hdr = str(header) if header else None
+    if breakdown and slice_val and hdr and hdr.startswith("custom:"):
+        return None
+    return hdr
+
+
 def _rank(row: Mapping[str, Any]) -> tuple:
     """A parent before its breakdown: the breakdown's identity needs the parent's."""
     kind = 2 if row.get("dimension_concept") else int(_is_header(row))
@@ -152,7 +161,8 @@ class _Planner:
                     else None
                 )
                 != owner
-                or (line.get("header") or None) != (row.get("parent_header") or None)
+                or _header_slot(line.get("header"), breakdown, line.get("slice"))
+                != _header_slot(row.get("parent_header"), breakdown, own_slice)
             ):
                 continue
             line_concepts = list(line.get("concepts") or [])
@@ -322,12 +332,14 @@ def reconcile_cadence_lines(
     def _slot(lid: str) -> tuple:
         ln = line_map[lid]
         bo = ln.get("breakdown_of")
+        dim = bool(ln.get("dimension"))
+        slc = ln.get("slice") or None
         return (
             ln.get("statement_type"),
-            bool(ln.get("dimension")),
+            dim,
             survivor(smap, str(bo)) if bo else None,
-            ln.get("header") or None,
-            ln.get("slice") or None,
+            _header_slot(ln.get("header"), dim, slc),
+            slc,
         )
 
     def _keys(lid: str, row: Mapping[str, Any]) -> set[str]:
@@ -388,6 +400,12 @@ def reconcile_cadence_lines(
         ahidden = dict(aline.get("hidden") or {})
         if (qline.get("hidden") or {}).get("quarterly"):
             ahidden["quarterly"] = True
+        qmetrics = qline.get("metrics")
+        if isinstance(qmetrics, Mapping) and qmetrics:
+            ametrics = dict(aline.get("metrics") or {})
+            for mk, mv in qmetrics.items():
+                ametrics.setdefault(mk, mv)
+            aline["metrics"] = ametrics
         aline.update(concepts=merged_concepts, first_period=afirst, hidden=ahidden)
         qline["merged_into"] = {"line_id": alid, "by": "load", "at": now}
         changed[alid] = aline

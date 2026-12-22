@@ -217,10 +217,14 @@ def make_company_lines_node(target_db: Any) -> Callable[[dict], dict]:
                 keep_lines_of_company,
             )
             from gotham.application.normalization.runtime import runtime
+            from gotham.application.normalization.semantic_line_links import (
+                link_semantic_cadence_lines,
+            )
 
             repo = runtime().company_lines(target_db)
             stats = {
                 "new": keep_lines_of_company(repo, str(cik)),
+                "semantic_linked": link_semantic_cadence_lines(repo, str(cik)),
                 "moved": give_unique_paths(repo, str(cik)),
             }
         except Exception as exc:  # noqa: BLE001 - the next load gives the ids
