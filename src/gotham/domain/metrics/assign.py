@@ -61,6 +61,8 @@ class Figure(NamedTuple):
     value: float
     #: we computed it; it can be a metric but proves nothing
     calculated: bool = False
+    #: the tag this figure was reported under; a row has only its latest one (D-261)
+    tag: str = ""
 
 
 class MetricLine(NamedTuple):
@@ -98,7 +100,14 @@ def entry_in(line: MetricLine, period: PeriodKey) -> Optional[Entry]:
     if figure is None or row is None:
         return None
     concept, label, path = row
-    return Entry(line.line_id, line.statement, concept, label, path, figure.value)
+    tag = figure.tag or concept
+    return Entry(line.line_id, line.statement, tag, label, path, figure.value)
+
+
+def _tags_of(line: MetricLine) -> tuple[str, ...]:
+    """Every tag the line is known by: recorded on it, or of one of its figures."""
+    reported = sorted({f.tag for f in line.figures.values() if f.tag})
+    return tuple(dict.fromkeys((*line.extra_concepts, *reported)))
 
 
 _OURS = "system:"
@@ -428,7 +437,7 @@ def plan_metrics(lines: Iterable[MetricLine]) -> MetricPlan:
     periods = sorted({p for line in lines for p in line.figures})
     cases: dict[str, dict[PeriodKey, _Case]] = defaultdict(dict)
     whole: dict[PeriodKey, Period] = {}
-    extra_tags = {ln.line_id: ln.extra_concepts for ln in lines if ln.extra_concepts}
+    extra_tags = {ln.line_id: tags for ln in lines if (tags := _tags_of(ln))}
     for period in periods:
         here = [e for line in lines if (e := entry_in(line, period))]
         filed = {ln.line_id for ln in lines if not _computed(ln, period)}

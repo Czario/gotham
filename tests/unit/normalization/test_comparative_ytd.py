@@ -93,6 +93,10 @@ def store(mocker):
 
 
 def _later(service, value, kind="ytd_6m", quarter=2, **item):
+    _later_filing(service, [{"concept": PAY, "value": value, **item}], kind, quarter)
+
+
+def _later_filing(service, given, kind, quarter, statement_type="cashflow"):
     service.last_changed_years = set()
     service._persist_comparative_period_slices(
         bundle=SimpleNamespace(
@@ -101,7 +105,7 @@ def _later(service, value, kind="ytd_6m", quarter=2, **item):
                     "target_form_type": "10-Q",
                     "period_kind": kind,
                     "reporting_period": {"fiscal_year": 2025, "quarter": quarter},
-                    "concepts": [{"concept": PAY, "value": value, **item}],
+                    "concepts": given,
                 }
             ]
         ),
@@ -114,7 +118,7 @@ def _later(service, value, kind="ytd_6m", quarter=2, **item):
         statement=SimpleNamespace(
             id=ObjectId(),
             company_cik=CIK,
-            statement_type="cashflow",
+            statement_type=statement_type,
             created_at=datetime.now(tz=timezone.utc),
         ),
         concept_mapping={},
@@ -242,3 +246,165 @@ def test_a_stored_balance_without_its_mark_gets_it_though_the_figure_is_equal(
     assert doc["value"] == -17e9
     assert bool(doc["sign_info"].get("instant")) is instant
     assert ("derived" in doc) is not instant
+
+
+NEGATED = {"sign_from": "xbrl_negated_label"}
+
+
+def _filed_as(db, mark):
+    db.v.update_one({"reporting_period.quarter": 1}, {"$set": {"sign_info": mark}})
+
+
+def test_a_restated_figure_can_change_direction(store):
+    """D-265: 16 of prepaid expenses became -428; both filings print the line negated."""
+    service, db, _ = store
+    _filed_as(db, NEGATED)
+    _later(service, 428e9, sign_info=NEGATED)
+    assert _quarter(db, 2)["value"] == 441e9
+
+
+def test_a_figure_printed_the_other_way_is_turned_before_it_is_subtracted(store):
+    service, db, _ = store
+    _filed_as(db, NEGATED)
+    _later(service, 34e9, sign_info={"sign_from": "xbrl"})
+    assert _quarter(db, 2)["value"] == -21e9
+
+
+def test_the_stored_total_with_the_other_sign_is_not_a_change(store):
+    service, db, _ = store
+    _filed_as(db, NEGATED)
+    _later(service, 30e9, sign_info=NEGATED)
+    assert _quarter(db, 2)["value"] == -17e9
+    assert service.last_changed_years == set()
+
+
+def test_a_year_to_date_figure_has_the_quarters_of_a_replaced_line_too(store):
+    """D-327: 4 of the 34 were on the line this one replaced, and are no part of Q2."""
+    service, db, _ = store
+    derived = {
+        "method": "quarter_from_ytd",
+        "inputs": [
+            {"role": "q2_ytd", "value": -34e9, "evidence": {"fact_id": "f"}},
+            {
+                "role": "earlier quarters of Old",
+                "value": -4e9,
+                "evidence": {"line_replaced": True},
+            },
+        ],
+    }
+    db.v.update_one({"reporting_period.quarter": 2}, {"$set": {"derived": derived}})
+    third = {**_quarter(db, 2), "value": -9e9}
+    third.pop("_id")
+    third.pop("derived")
+    third["reporting_period"] = {"fiscal_year": 2025, "quarter": 3}
+    db.v.insert_one(third)
+    _later(service, -43e9, kind="ytd_9m", quarter=3)
+    assert _quarter(db, 3)["value"] == -9e9
+    assert service.last_changed_years == set()
+
+
+def test_a_restated_sign_and_a_dropped_line_are_proven_by_the_later_filing(store):
+    """D-331: the lines the later 10-Q gives are its total only that way"""
+    service, db, _ = store
+    db.c.delete_many({})
+    db.v.delete_many({})
+    before = {
+        "us-gaap:NetCash": ("001", 309e6),
+        "us-gaap:NetIncomeLoss": ("001.001", 196e6),
+        "us-gaap:Depreciation": ("001.002", 118e6),
+        "us-gaap:OtherNoncash": ("001.003", 4e6),
+        "us-gaap:ExcessTaxBenefit": ("001.004", -9e6),
+    }
+    for tag, (path, value) in before.items():
+        db.c.insert_one(
+            {
+                "_id": tag,
+                "cik": CIK,
+                "statement_type": "cashflow",
+                "concept": tag,
+                "path": path,
+                "dimension_concept": False,
+            }
+        )
+        db.v.insert_one(
+            {
+                "cik": CIK,
+                "statement_type": "cashflow",
+                "concept_id": tag,
+                "value": value,
+                "accession_number": "a1",
+                "form_type": "10-Q",
+                "filing_date": "2025-04-30",
+                "reporting_period": {"fiscal_year": 2025, "quarter": 1},
+            }
+        )
+    repo = service._get_concept_repo_by_form_type("10-Q")
+    repo.find_existing = lambda cik, st, name, **k: db.c.find_one({"_id": name})
+    given = [
+        {"concept": "us-gaap:NetCash", "value": 322e6},
+        {"concept": "us-gaap:NetIncomeLoss", "value": 208e6},
+        {"concept": "us-gaap:Depreciation", "value": 118e6},
+        {"concept": "us-gaap:OtherNoncash", "value": -4e6},
+    ]
+    _later_filing(service, given, "quarterly", 1)
+    now = {v["concept_id"]: v for v in db.v.find({})}
+    assert now["us-gaap:OtherNoncash"]["value"] == -4e6
+    assert now["us-gaap:OtherNoncash"]["as_reported"]["value"] == 4e6
+    assert now["us-gaap:ExcessTaxBenefit"]["value"] is None
+    assert service.last_changed_years == {2025}
+
+
+def test_a_later_filing_leaves_a_note_on_each_balance_and_finds_its_second_row(store):
+    """D-337: unchanged figures say who gave them again; a line that stands in another
+    section in this period gets no second figure in the first one."""
+    service, db, _ = store
+    db.c.delete_many({})
+    db.v.delete_many({})
+    rows = {
+        "x:Accrued": ("001", 900e6, {}),
+        "x:Wages": ("001.001", 900e6, {}),
+        "x:Rent": ("001.002", None, {}),
+        "second": ("002.001", 8e6, {"concept": "x:Rent", "other_place_of": "x:Rent"}),
+    }
+    base = {"cik": CIK, "statement_type": "balancesheet"}
+    for row, (path, value, more) in rows.items():
+        db.c.insert_one(
+            {
+                **base,
+                "_id": row,
+                "concept": row,
+                "path": path,
+                "dimension_concept": False,
+                **more,
+            }
+        )
+        if value is not None:
+            db.v.insert_one(
+                {
+                    **base,
+                    "concept_id": row,
+                    "value": value,
+                    "accession_number": "a1",
+                    "form_type": "10-Q",
+                    "filing_date": "2025-04-30",
+                    "reporting_period": {"fiscal_year": 2025, "quarter": 1},
+                }
+            )
+    # the section the second row stands in has a total of its own
+    db.c.insert_one({**base, "_id": "top", "concept": "x:Later", "path": "002"})
+    db.v.insert_one(
+        {**db.v.find_one({"concept_id": "second"}, {"_id": 0}), "concept_id": "top"}
+    )
+    repo = service._get_concept_repo_by_form_type("10-Q")
+    repo.find_existing = lambda cik, st, name, **k: db.c.find_one({"_id": name})
+    given = [
+        {"concept": "x:Wages", "value": 900e6},
+        {"concept": "x:Rent", "value": 8e6},
+    ]
+    for _ in range(2):
+        _later_filing(service, given, "quarterly", 1, "balancesheet")
+    by = {"accession_number": "b", "form_type": "10-Q", "filing_date": "2026-07-30"}
+    now = {v["concept_id"]: v for v in db.v.find({})}
+    assert now["x:Wages"]["given_by"] == now["second"]["given_by"] == [by]
+    assert "given_by" not in now["x:Accrued"]
+    assert "x:Rent" not in now

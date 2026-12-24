@@ -198,3 +198,23 @@ def test_cal_q4_counts_and_replaces_breakdown_rows_too():
     assert (res["inserted"], len(_q4(db))) == (1, 1)
     res = calculate_q4_for_company(db, CIK, mode="replace", statement_types=["income"])
     assert (res["deleted"], res["inserted"], len(_q4(db))) == (1, 1, 1)
+
+
+def _redefined(parent):
+    """The year's figure was restated for a region that now covers less (D-257)."""
+    db = mongomock.MongoClient().db
+    a = _row(db, "annual", "own:RestOfWorldMember", label="Rest", parent=parent)
+    q = _row(db, "quarterly", "own:RestOfWorldMember", label="Rest", parent=parent)
+    _value(db, "annual", a, 24, as_reported={"value": 150.0}, is_revised=True)
+    for n, v in ((1, 28), (2, 33), (3, 37)):
+        _value(db, "quarterly", q, v, n)
+    _run(db)
+    return [r["value"] for r in _q4(db)]
+
+
+def test_a_restated_region_keeps_the_meaning_its_quarters_have():
+    assert _redefined(LINE) == [52]
+
+
+def test_the_profit_of_a_segment_may_turn_to_a_loss():
+    assert _redefined("us-gaap:NetIncomeLoss") == [-74]

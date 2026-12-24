@@ -5,6 +5,7 @@ stored row a line is, whatever the filer calls it now. The order:
 
 1. same tag, and the repeated figures agree with the row;
 2. the figures agree with exactly one other free row, and the name agrees too;
+   once the tags have had their rows, the place in the statement will do for the name;
 3. same tag, but the figures changed and no better row took it: a restatement;
    then another spelling of the same thing (an equivalent tag, or the same label)
    where the figures do not speak against it;
@@ -34,6 +35,7 @@ __all__ = [
     "FiledLine",
     "LineMatch",
     "StoredLine",
+    "BY_FIGURES",
     "are_incompatible_concepts",
     "compare_figures",
     "figures_contradict",
@@ -43,6 +45,9 @@ __all__ = [
 ]
 
 Figures = Mapping[Any, float]
+
+#: reasons of a match that the repeated figures prove
+BY_FIGURES = frozenset({"same_tag_same_figures", "same_figures"})
 
 _WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 _IGNORED = frozenset({"and", "of", "the", "in", "to", "for", "on", "from", "by", "a"})
@@ -116,6 +121,8 @@ class FiledLine:
     #: another line of this filing has the same label, so the label names neither
     label_shared: bool = False
     parent: Optional[str] = None
+    #: the line of this filing that a note proves it to be a part of
+    part_of: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -285,6 +292,11 @@ def _same_label(line: FiledLine, row: StoredLine) -> bool:
     return not (mine and theirs and mine != theirs)
 
 
+def _another_label(line: FiledLine, row: StoredLine) -> bool:
+    """Is the line printed under another name than the row's?"""
+    return bool(_label(line)) and bool(_label(row)) and _label(line) != _label(row)
+
+
 def _names_agree(line: FiledLine, row: StoredLine) -> bool:
     """Could these be two names of one line? Used only when the figures agree."""
     if _same_label(line, row):
@@ -294,6 +306,19 @@ def _names_agree(line: FiledLine, row: StoredLine) -> bool:
     if _opposed(*labels) or _opposed(*tags):
         return False
     return _alike(*labels) or _alike(*tags)
+
+
+def _takes_its_place(line: FiledLine, row: StoredLine) -> bool:
+    """A line gone from the filing, and a new one in the same group that repeats its
+    figure (D-277). A figure of one or two digits can be equal by chance."""
+    if not (line.parent and row.parent) or tag_key(line.parent) != tag_key(row.parent):
+        return False
+    if _opposed(_words(_local(line.concept)), _words(_local(row.concept))):
+        return False
+    return any(
+        len(f"{abs(value):.0f}".rstrip("0")) >= 3 and row.figures.get(period)
+        for period, value in line.figures.items()
+    )
 
 
 def _distinct(line: FiledLine, row: StoredLine) -> bool:
@@ -352,6 +377,18 @@ def match_lines(
             if len(rows) == 1 and claims[rows[0].row_id] == 1:
                 take(left[concept], rows[0], reason)
 
+    # a total got a new tag and its old one stayed with a part of it: as long as both
+    # repeat the same figure, the row goes with the total that has its name (D-283)
+    for part in list(left.values()):
+        whole = left.get(part.part_of or "")
+        rows = [r for r in free.values() if _same_tag(part, r) and agrees(part, r)]
+        if whole is None or not rows:
+            continue
+        row = min(rows, key=own_tag_first(part))
+        others = [r for r in free.values() if r is not row and _same_tag(whole, r)]
+        if not others and agrees(whole, row) is True and _same_label(whole, row):
+            take(whole, row, "same_figures")
+
     for line in list(left.values()):
         rows = [r for r in free.values() if _same_tag(line, r) and agrees(line, r)]
         if rows:
@@ -366,12 +403,38 @@ def match_lines(
         "same_figures",
     )
 
+    # the tag of one line was given to another one, and a new tag has the row's label. Where
+    # the figures do not speak for the tag, the printed name says which line it is (D-316)
+    for line in list(left.values()):
+        rows = [r for r in free.values() if _same_tag(line, r)]
+        if not rows or not _label(line):
+            continue
+        row = min(rows, key=own_tag_first(line))
+        named = [
+            other
+            for other in left.values()
+            if other is not line
+            and _same_label(other, row)
+            and not any(_same_tag(other, r) for r in free.values())
+            and _another_label(line, row)
+        ]
+        if len(named) == 1:
+            take(named[0], row, "same_label")
+
     for line in list(left.values()):
         rows = [r for r in free.values() if _same_tag(line, r)]
         if rows:
             row = min(rows, key=own_tag_first(line))
             take(line, row, "same_tag" if agrees(line, row) is None else "restated")
 
+    one_to_one(
+        lambda line, row: (
+            agrees(line, row) is True
+            and not _distinct(line, row)
+            and _takes_its_place(line, row)
+        ),
+        "same_figures",
+    )
     one_to_one(_equivalent, "equivalent_tag")
     one_to_one(
         lambda line, row: (

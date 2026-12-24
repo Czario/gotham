@@ -3779,3 +3779,373 @@ environment drops them once by hand.
 
 ## D-251 — An earnings release gives line ids and metric keys (owner)
 - The save step looked for a `db` that the value store never had, so this part of it never ran. It now uses the normalize database. The LLM is still not asked here, and a failure is a warning.
+
+## D-252 — The guidance agent is told when its steps run out
+- The guidance agent often searched through all 8 steps and never called `finalize_guidance` (1 of 40 runs finished on 21–22 December). The run was reported `empty`, like a filing without guidance.
+- Before its second-to-last step it is now told to finalize with what it has (`warn_before_cap`). Only the guidance agent turns this on.
+- A run that ends without a result has the status `error`. A guidance-only run then fails; a full filing load still saves the filing.
+
+## D-253 — A save that meets changed rows is planned again
+- The ratio engine writes its `system:` margin rows while a company loads. The save saw changed rows, refused the filing and never tried again, so whole filings were missing.
+- `system:` rows no longer count as a change. On a real conflict the filing is planned again from its unchanged statements, up to three times; after that the load retries it like a network failure.
+
+## D-254 — A column of an earlier period is matched by its figures
+- A 10-Q repeats the last year-end balance and a 10-K can repeat quarters. Those columns were joined to the stored rows of the other cadence by tag only, so a moved tag put accounts payable on partners payable.
+- They are now matched like a filing's own lines: figures first, then the line id, then the tag. A row already taken by figures takes no second line.
+
+## D-255 — A line merged into another is emptied for the earlier year
+- When a later filing folds a line into another one, the total was updated but the old line kept its figure, so the section counted it twice.
+- The old cell is emptied only when the figures prove it: the section added up with the line before, adds up without it now, and not with it. `as_reported` keeps the filed figure and `merged_away` names the filing.
+
+## D-256 — The opening cash balance follows the change in cash
+- The added "beginning of period" line took cash without restricted cash although the change in cash included it. The closing balance is now the one that fits the change.
+- A corrected value also gets back the name it was filed under.
+
+## D-257 — Q4 takes the quarters its annual figure belongs to
+- Q4 used the quarters of the row linked to the annual row. In years where a tag stood in another row this gave the quarters of another line, or none (then the whole year became Q4).
+- `domain/statements/quarter_rows.py` decides by the tag each figure was reported under in that year. When it is not clear, there is no Q4.
+- A sales breakdown whose members were redefined (a region that would have to shrink) uses the figure as first reported, or gets no Q4. The year of a merged line uses first-reported figures too, because its quarters do.
+
+## D-258 — One figure never costs the rest of a column
+- A correction read `sec_html_sign`, which a page without inline XBRL does not have. The `KeyError` ended the pass, and every later restated figure of that filing was lost (10 filings of one company).
+- Both kinds of sign mark work. Each earlier-period figure is written on its own; one that fails is reported with the other defects of the statement.
+- A computed quarter is not corrected from the filing page: it is printed nowhere.
+
+## D-259 — A finished tree is used without the closing call
+- The hierarchy agent often had every new line in place and ran out of steps while polishing a header. Its tree was thrown away and the lines went to the end of the statement.
+- It is told when its steps run out (as D-252). Without the closing call its tree is used only when every new line is placed and no stored line moved or vanished. Otherwise D-174 stands.
+
+## D-260 — A load ends with one row per line
+- After all filings are in, rows of one line that were left apart are joined: the same member under another line than its own, and two rows with one label whose figures carry the same tags. A period with two different figures keeps them apart.
+- An empty row is removed only when the figures of its tag are in another row; an empty grouping header, when nothing is under it. Parked (404/555) and hidden rows are never touched.
+- This is the safety net and heals older loads; D-262 stops new ones.
+
+## D-261 — A metric is decided by the tag a figure was filed under
+- A row carries only its latest tag. When that is not a known tag of the metric, all earlier periods lost the metric. Each figure now counts by its own `reported_concept`.
+
+## D-262 — Split and empty rows are not written in the first place
+- The hierarchy step passed the whole stored tree to the save step as rows of the filing. A line the filing had just given a new tag was written again under the old one, as an empty row. Only reported lines, new rows, headers and the lines broken down in the filing are passed now.
+- A member could be placed under the header of another line. The next filing looked under the member's own line, did not find it and stored it again. A member now always stands under its own line.
+
+## D-263 — A year of the other sign than its quarters can be real
+- Q4 was refused whenever the year had the other sign than all three quarters. That stopped wrong signs, but also every real turn (deferred tax 183, 1, 174 and -37 for the year).
+- A line with only a wrong sign is over the year at least as large as in its largest quarter. Only then is Q4 refused now.
+
+## D-264 — Q4 takes a quarter from the row that holds the line in most quarters
+- A filing used the tag of a total once for a smaller line. The annual total was linked to that row, so Q4 took its one quarter from there and the others from the real row.
+- When one other row clearly holds the tag in more quarters, all quarters come from it.
+
+## D-265 — A restated year-to-date figure can change direction
+- D-219 gave a repeated year-to-date figure the sign that lands nearer to the stored total. A line restated from -16 to +428 was turned to -428, and its quarter and Q4 followed.
+- When both filings say how they print the line (D-218), that decides. The nearer sign is used only without that evidence, or when the figure is the stored total itself with the other sign.
+
+## D-266 — Two quarterly rows that carry each other's line are exchanged
+- A company filed a total once under the tag of one of its parts. The quarterly total was joined to the annual part for good, and the annual total to the row that used its tag for one quarter.
+- At the end of a load the tags of all figures decide: when a quarterly row holds the main tag of exactly one other annual line in four periods or more, and more than twice as often as the row joined to that line, the two rows exchange their lines and Q4 is calculated again. When no row is joined to that line, the row takes it when that tag is there at least twice as often as the tag of the line it has.
+
+## D-267 — A calculated income figure that is already stored no longer ends its period
+- The save step used one variable for the reported names and for the stored value it looks up. Gross profit that was already stored raised an error, and the other calculated figures of that quarter were not saved. A value stored as filed was written back over the row.
+
+## D-268 — The name of a figure is kept by statement
+- One tag can stand in the income and the cash flow statement of a filing with different figures and labels (deferred tax -185 and -186). The step that calculates quarters remembered the filed name by filing and tag only, so one statement could get the name of the other. Values were not affected: they are read by statement.
+
+## D-269 — Q4 of a merged line follows the quarters
+- D-255 calculated Q4 of a merged line from the year as first reported, because the quarters keep the old lines. Later 10-Qs can merge the quarters too: prepaid expenses took in income taxes receivable, the year became 355 and the quarters 433, but Q4 stayed -45 less 433.
+- When the quarters of a merged line were emptied as well, the line it went into uses the restated year, and the calculated Q4 of the emptied line is removed.
+
+## D-270 — A note part that fell to zero stays a part
+- Parts of a line are found by adding up the note's figures at the latest date, without the zeros. A part that fell to zero was left out, the earlier date then did not add up, and the whole breakdown was dropped for both years (other liabilities 2,892 = 2,431 + 461, and 3,157 a year earlier only with 267 that is now 0).
+- When no set adds up at both dates, parts reported as zero are added, and at least one earlier date must confirm the result.
+
+## D-271 — A member is never a cost or revenue line
+- Breakdowns of one cost tag are also looked for under the other cost tags. The step knew a cost line by its name or label, so the member `CostOfSalesMember` ("Cost of revenue") counted as one, got a borrowed breakdown and was stored as an empty income line.
+- Names ending in Member, Axis, Domain, Table, LineItems or Abstract are left out.
+
+## D-272 — A tag that changes only its capitals is the same row
+- A company wrote its own tag "...inPrepaids..." one year and "...InPrepaids..." the next. The rename looked up both names, found one row, and "moved" its breakdown to the place planned for the new row. The breakdown was left without a parent, and its emptied group header was removed.
+- When both names lead to one row, the row is renamed and nothing moves.
+
+## D-273 — A figure of last year is not this year's
+- A line takes the latest figure its tag has in the filing. When a company moves a line to a new tag, the old tag is left with last year's figure only, and that was stored for the new year (property and equipment 24,683 of 2018 also for 2019, next to the right 35,323).
+- The date most lines of the statement end on is the date of its column (`domain/statements/column_dates.py`). A line or breakdown figure more than 20 days from it is left out. Opening cash balances are not judged.
+
+## D-274 — A breakdown follows the name of its line
+- A line that is renamed left its breakdown rows with the old tag as `concept_name`. When the company later used that tag for another line, the rows pointed to that one (accounts payable for property: the change in it, then the balance).
+- The company stage gives a breakdown row the present tag of the line it stands under, when `company_lines` shows that the line had the old tag.
+
+## D-275 — One split under two header names is one split
+- The hierarchy step can give the grouping header of a stored breakdown a new name when the filing uses a new tag for the line. The lookup then stored the same members a second time under the second header, and the company stage left them apart because the headers differ (D-217).
+- The company stage now joins them when they break down the same line and the figures show it: a shared period with the same number, not zero, and no shared period that differs. Without that evidence they stay apart as before.
+
+## D-276 — A slice is never taken as the total of its line
+- Candidate figures are scored, one point per day of recency. A slice of this year (365 more) beat the total of last year (300 more for having no dimension), so 1,097 for one kind of property was stored as gross property and equipment of the year.
+- When the filing has a total for the tag, only totals are compared. If that total is of another date, D-273 leaves the line empty; the slices stay as its breakdown.
+
+## D-277 — The filing's figures decide before an older decision by name
+- Meta moved `AccountsPayableTradeCurrent` from partners payable to accounts payable in one 10-Q, and gave partners payable another tag. The figure match (D-236) saw it, but a stored name decision was applied first, so accounts payable was written to the partners row. A match proven by repeated figures now comes first.
+- A line whose tag is gone from the filing, and a new line in the same group that repeats its figure (three digits or more, one to one), are one line, also when the two tags look different. Before, the new tag got a row of its own for one quarter.
+
+## D-278 — A new part stands under the line it adds up to
+- Meta gave the total of its equity investments a new tag, and kept the old tag for a part of it (6,775 = 6,741 + 34). The hierarchy step took the old tag for the total: the part stood beside the total, and the other part under it, so the group counted twice.
+- For a new row the sum found in the note (D-204, D-215) now decides its line, also when the hierarchy step named another (this narrows D-220). A grouping header in between stands, and rows of earlier filings are not moved.
+- The conversion step hands the proof on for the balance sheet too; before, only the income statement kept it and the rule never ran on a real balance sheet. A row whose figures all come from the filing that is read again counts as new, so reading a filing twice gives the same tree.
+
+## D-279 — A refused LLM account stops the filing before it is saved
+- With no balance at the provider (HTTP 402) the hierarchy step failed, the filing was saved with default places for its new lines, and the run said success. The next load skipped it as stored.
+- A refusal of the account (no balance, bad key) now raises `ConfigError` in the hierarchy step: the filing is reported as failed and nothing of it is written, so the next load reads it again. One failed call of another kind still keeps the stored tree (KB-22).
+
+## D-280 — The income statement is the one with revenue or operating income
+- Meta's Q3 2012 10-Q has "Statements of Comprehensive Loss". Only "comprehensive income" was known, so that page (4 lines) was taken as the income statement and the real one was skipped as a second one. The quarter had no revenue and no breakdown until the next year's 10-Q repeated some of it.
+- Of several income statement roles, the one with revenue, gross profit or operating income wins, then the one not named "comprehensive", then the priority as before. A filing with a comprehensive statement only keeps using it.
+
+## D-281 — A member moved to another axis stays one row
+- Stock compensation by function moved from one axis to `IncomeStatementLocationAxis`. The two sets of rows never hold the same quarter, so the company stage had no shared number to join them on.
+- The same member of the same line on two single axes, with no period in common, is now one row when both stand under one grouping header, or when one axis ends before the other begins (the hierarchy step may give the new rows another header or none). Rows that share a period still need the same numbers.
+
+## D-282 — A restated balance in the cash flow statement is its own Q4
+- The 10-K of 2022 restated restricted cash at the end of 2020 from 241 to 378. It also merged two other lines of that year, and Q4 of such a year is calculated from the figures as first reported (D-255), so Q4 of the balance stayed 241.
+- D-255 is about amounts of a period, whose quarters keep the old lines. A balance on a date is not summed: its Q4 is always the year-end figure as last reported.
+- The opening cash balance is no longer calculated as year minus three quarters before `add_cash_flow_lines` writes the right one, and a line calculated there keeps no reported history (it held figures such as -45,496).
+
+## D-283 — When a total gets a new tag, its row goes with the total
+- Meta filed "Marketable securities" as `AvailableForSaleSecuritiesDebtSecuritiesCurrent`. In Q2 2022 the total became `MarketableSecuritiesCurrent` (27,808) and the old tag stayed with a part of it (27,683, next to 125 of equity securities). The repeated year-end figure was the same for both (31,397), so the tag decided: the old row went on with the part and the total got a second row.
+- A line that a note proves to be a part of another line of the filing does not keep the row when that other line repeats the row's figures and has its label. The part gets a row of its own, under the total (D-278).
+
+## D-284 — A line is not broken down into the total it belongs to
+- "Cash = cash and securities (41,286) - restricted cash (797) - debt securities - equity securities" adds up, so the note's total and the securities were stored as parts of cash. The same happened with a fair value table under marketable securities.
+- On the balance sheet, one line less two or more lines of the same XBRL balance as the line itself is such an equation and is passed over. Accumulated depreciation, allowances and discounts have the other balance and stay.
+
+## D-285 — A figure read from a tagged fact is never "healed" away
+- A stored value that differs from a later filing was looked up on the page of its own filing. When the new number stood in a row with a similar label and the old one did not, the old value was replaced as a misread, without a revision. Meta's 2012 other income (7 as filed) became -44 "as reported in 2012", and restricted cash 965 became 99, one of its two parts.
+- The rule was made for values of old loads without a source. A value that carries the id of its XBRL fact was read correctly, so the later figure is a revision and the filed one stays in `as_reported`.
+
+## D-286 — A part of a line in one segment is not the line
+- Meta's 2019 "Service, other" is 1,042. From the 2021 10-K the filing gives only its part in Family of Apps (541), tagged on two axes. The exact lookup keeps such slices apart, but the lookups by tag and by label did not, so the part replaced the total and Q4 became negative.
+- A stored row whose slice has more or fewer axes is no longer found by tag or label. The company stage joins the two rows when the figures show one line: equal in two shared periods or more, and all other periods after (or before) the wider row's. The joined row takes the slice of the newest filing.
+
+## D-287 — A breakdown member with a new name and the same history is one row
+- "Payments and other fees" became "Service, other" with the same figures for the years before, and both rows stayed. The LLM decides on names only and said no.
+- No question is needed when the figures prove it: one axis and header, two shared periods or more, all equal, and the old name was last filed before the new one was first filed.
+
+## D-288 — An older filing read again does not refill a merged line
+- `--upsert` of the 10-K wrote the figure back that a later filing had merged into another line (D-255). The cell stays empty while the merging filing is the newer one.
+
+## D-289 — A line printed only by member is the sum of the members on the page
+- Meta prints restricted cash as two lines, one in prepaid expenses and one in other assets, with one tag and no fact for the whole. The reader took the first member, so the row held 152 where the filing has 1,000 in all. A year later the new tag of that part had the same figures as the row and became it: the total was replaced by its part.
+- When a monetary tag has no fact without a member, its amount is the sum of the members the statement itself lists, on one axis. A member under another one that has a figure is not added again. Earlier periods are read the same way. Legal entities, scenarios and restatements are not parts.
+
+## D-290 — The two lines of one tag in the year they were first given
+- Impairment (2,218) and data center charges (1,341) had one tag in the 2022 10-K and two in the next. With D-289 the 2022 line is 3,559 and is restated to 1,341 when the other tag takes 2,218. Before, 2,218 stood in both.
+
+## D-291 — A total restated by one filing, its lines by another
+- The 2016 10-K restated the cash flow totals of the quarters, the 10-Qs of 2017 their lines. The test of D-255 compared the old lines with the new total and found no sum. It now takes any total the period had before. A line and its counter-entry that are both gone from the filing (a tax benefit added and taken out) go together.
+
+## D-292 — A part that became a line of its own stands next to the old line
+- Goodwill stood under "goodwill and intangible assets", which ended in 2014, so the section above did not add up in 50 quarters. A company-stage step, `application/normalization/section_totals.py`, now compares each section with its own total. The line moves up when the section adds up with it and not without it in two periods or more. In periods where the combined line has a figure, the line's own figure goes.
+- All rules of this step act on that proof only. They change nothing when run twice.
+
+## D-293 — A subtotal the filer no longer prints is calculated
+- "Other liabilities" was the sum of two lines and is not printed from 2024. When the same lines added up to it in two periods or more, and the section above needs them, the subtotal is stored as calculated (`derived.method = sum_of_lines`) and follows its lines.
+
+## D-294 — A later note does not add a figure the year already has
+- The 2014 10-K gives goodwill for 2012, whose balance sheet has it in a combined line. A figure from a later filing is removed when the section adds up without it and not with it.
+
+## D-295 — A cash flow line only the 10-K has gets a fourth quarter
+- The proceeds of the 2025 venture sale (2,554) were in the year and in no quarter. When the fourth quarter's section adds up only with such a line, it gets a quarterly row with the same line id.
+
+## D-296 — A deduction stored as an addition is turned
+- Accumulated amortization is negative in every year but 2015, where the filing has no negated label. It is turned when the section then adds up. Only lines whose name says they are deductions (accumulated depreciation, allowance, treasury stock, unamortized discount) are looked at: old data has net receivables under an allowance with the other sign, and that is another fault.
+
+## D-297 — A calculated rest follows its restated total
+- Non-current assets are total assets less current assets. When a later filing restates the total alone, the rest is calculated again, with a revision, if that brings it nearer to its lines.
+
+## D-298 — The half year of a line whose first quarter has no figure
+- An earlier year's half-year column was skipped when a quarter before it had no figure. A quarter emptied by a merge (D-255) counts as zero. A line the quarters never had gets a figure only when the section needs it.
+
+## D-299 — A line first given by the merging filing gets no Q4 of its own
+- "Sales and maturities" was first given for 2021 by the 10-K that merged the two old lines. The quarters and Q4 are on the old lines, so the new one's 42,586 was a second Q4.
+
+## D-300 — A line that turned in the fourth quarter is no sign error
+- Other operating items were 8, 10 and 1, and -64 for the year. That looks like a year stored with the wrong sign, so Q4 was left out. When the section needs exactly the -83, it is written.
+
+## D-301 — Accumulated amortization is not gross less net
+- The same equation as in D-284 from the other side: two lines of the kind the line is not, one added and one taken off. It put the gross and net amounts under accumulated amortization.
+
+## D-302 — A year-only line that went into another one belongs to that line's Q4
+- The 2023 10-K put the 2022 loss on equity securities (463) into "other". No quarter had that line, but Q4 of "other" stayed on the old figure (178 less its quarters), and "restructuring" (1,341) had no Q4 at all: operating cash flow of Q4 2022 was 1,804 off.
+- For each cash flow line the year less its four quarters is compared with what the section lacks in Q4. The fewest lines that explain it exactly take the year as it is now; two ways to explain it prove nothing. This replaces the separate cases of D-295 and D-300.
+- `--cal-q4` applies the same rule after an upsert or replace, so it does not undo it.
+
+## D-303 — A balance split into others leaves the fourth quarter too
+- Restricted cash (915) was later given as two lines (294 and 621). Its Q4 is the balance at the year end (D-282), but the emptied line fell under the rule for amounts (D-255), and Q4 had all three.
+
+## D-304 — The end of a load does not undo a restated quarter
+- The company stage saves the income quarters of all filings of the run once more. For a run of many filings it wrote the figures first filed over the ones a later filing had restated: 46 cells for one company, among them net income of Q1 2016 (1,738 back to 1,510). Loads of one filing at a time do not show it.
+- A quarter that another filing revised or merged is left as it is. Cash flow is not concerned: it is saved with each filing and skipped at the end.
+
+## D-305 — A line without quarters has no Q4 beside the old lines, whatever else moved
+- D-299 leaves out a line first given by the merging filing, unless later filings merged the quarters as well. Any other line merged in the quarters switched it off: "other financing" kept a second Q4 (-55 in 2014), and "sales and maturities" one of 42,586 in 2021. The exception is gone: had the quarters moved to the new line, it would have quarters. A line that is truly new in Q4 is found by its section (D-302).
+
+## D-306 — A line and its counter-entry need no proof from before
+- Excess tax benefit was +494 and -494 in operating cash flow of Q1 2016. The 10-K restated net income and the total, the 10-Q a year later the other lines, so the lines before fitted no total and the pair stayed; the year without the pair then gave Q4 -1,420. When a filing shows neither line, they are each other's exact opposite and the section adds up, both go.
+
+## D-307 — A filing that states last year's fiscal year
+- Two 10-Qs of one company (quarters ending April and July 2020) state fiscal year 2020 for 2021. They were stored over Q1 and Q2 of 2020: 274 wrong quarterly values, and 2021 had no first half and no fourth quarter.
+- The date cannot decide: 17 of the 500 stored companies name their years by the start, and their stated year is right. The company's other filings can. When the stated year differs from the calculated one, and another filing states the same year and quarter for another period, the year is taken from the same quarters within four years, if three of four (three at least) agree.
+- What the filings state comes from SEC's company facts, read once per company and only when the two years differ.
+- Not covered: a wrong stated year that equals the calculated one.
+
+## D-308 — What stands between liabilities and equity can have any name
+- Assets equal liabilities plus equity plus what stands between them. The check had a list of tags for that; debt that holders can turn in for cash was not on it, so total assets were left out as an error in three filings.
+- There are too many tags for a list. The list is gone: total assets are right when the filing's total of liabilities and equity is the same figure, or, where it has none, when the gap is a line of the statement.
+
+## D-309 — Two rounding units in one section
+- A filer went from thousands to millions. A period restated in part has figures of both kinds, and the section is off by the rounding of the larger unit. With two or more figures in full millions among finer ones, one million is allowed (at most 0.5% of the total).
+
+## D-310 — A line is lifted only when more periods speak for it than against it
+- Two periods in which a section adds up with a part moved up were enough to move it, and the periods inside were deleted: 14 right values of long-term debt. The periods that fit the present place now count too.
+
+## D-311 — A new line in the middle of the year is split from the lines it replaced
+- A 10-Q put four investing lines into two new ones. The new lines had no first quarter, so the half year was stored as Q2 (section 16,611 off). When the section adds up exactly after taking off the earlier quarters of the lines that are gone, and direction and size leave one new line for each, they are taken off and recorded as inputs.
+
+## D-312 — A year-only line is also proven by the figures first filed
+- A later 10-Q restated 250 of one line of Q2, without the line it came from in that year. The Q4 section was then 250 away from proving a 13,000 acquisition. When today's figures prove nothing, the ones first filed are tried.
+
+## D-313 — An older filing loaded again does not undo a restated cash flow quarter
+- D-304 left cash flow out, because it is saved with its own filing. Loading one filing again (`--replace`, `--upsert`) saves it after the later ones. The same guard now covers cash flow.
+
+## D-314 — Share counts tagged a thousand times too small
+- Three 10-Qs tag 594,802 shares for 594,802,000. Profit divided by the profit per share is the number of shares; when it is 1,000 or 1,000,000 times the tagged count (within 12%, and at least five cents a share), the count is multiplied while reading the filing.
+- Every column is corrected: the filing of a year later repeats the quarter with the same fault.
+- The kind of a figure comes from the words of its tag (per share, weighted average, diluted), so IFRS and company tags work too. Afterwards all share counts of the statement must be of one size, or nothing changes. On the stored periods of all companies it corrects 345 statements, and each count then fits the other periods of its company.
+
+## D-315 — A member follows the line it breaks down
+- A line got a place in a group and its segment members stayed at the old place, under a path no row stands on. At the end of a load a member without a row above it gets the next free place under its line, when exactly one row has that tag, or the tag the standard put in its place. Its own parts go with it. A free place that another lost member still points at is not used. Stored data today: 1,350 of 1,447 such rows in 62 companies; the others have no single line to go to.
+
+## D-316 — A tag given to another printed line does not take the row
+- The 10-K used one tag for "accrued and other current liabilities"; the 10-Qs used it for "other long-term liabilities", and a second tag for the accrued ones. The tag decided and the two rows held each other's figures. When the figures do not speak for the tag, its line is printed under another name, and one other line with an unknown tag has the row's exact name, that line takes the row.
+
+## D-317 — Two lines a total needs both of stand next to each other
+- Equity securities (30,237) stood under prepaid expenses (3,916), because an old note had them there. Current assets add up only with both, so the line is lifted like in D-292. Until now only periods in which the row above has no figure counted as proof.
+
+## D-318 — A page without inline tags prints the sign
+- Filings of about 2012 to 2019 have XBRL facts with ids and a page without inline tags. The check looked the id up on the page, found nothing, and took the sign from the XBRL label. Filers put a "negated" label on the wrong line: long-term liabilities printed (97) were stored as +97 for four years, and operating cash flow was off by twice that.
+- For such a page the figure is looked up by label, year and size in the table of its own statement (the one with most of the statement's figures, and one next to it). Only its sign is taken; `sign_info` says `filing_page`. Notes are not asked: they deduct what the statement adds. Not found, or printed both ways: the label decides as before.
+
+## D-319 — A line can stand more than one row too deep
+- Convertible debt between liabilities and equity stood under non-current liabilities. Total liabilities and equity adds up only with it beside the liabilities, two rows up. D-292 looked at the row right above only; now every row above is tried, the nearest first. Periods where the line is zero do not vote.
+
+## D-320 — A quarter restated without the ones before it goes back to its filing
+- A later 10-Q moved 456 of "other" to a new line in the half year; the first quarter was not restated. The half year less the first quarter gave +242 for a quarter that was filed as -214, and the section did not add up. The fewest such calculated figures that make the section add up go back to the figure first filed, and a line only the later filing has is removed there. Printed figures are never undone. The later figure stays in `restated_in_part`.
+
+## D-321 — A cash flow sign read from the page is never turned
+- D-233 turns a comparative to the stored convention when the two filings give their XBRL opposite signs. "Other" was printed 887 and, a year later, 1,572 for the same year, with the XBRL sign turned; it was stored as -1,572. On a cash flow statement brackets mean money going out in every filing, so a sign read from the page stands. Income statements keep D-218 and D-233.
+- When the same filing is read again, a sign read from the page also replaces the sign stored from that filing before.
+
+## D-322 — A figure stands on the line it was printed as
+- Five years of 10-Qs give "Other long-term liabilities" the tag that the 10-Ks give "Accrued liabilities". The figures followed the tag: accrued liabilities had two rows, and Q4 (year less quarters) was wrong on both lines.
+- D-316 matches a new filing by its label. For figures that are stored already, every figure keeps the label it was printed under. At the end of a load it moves to that line when three things agree: its row holds a figure printed under the label of exactly one neighbour, that neighbour has no other figure for the period, and a second row of the first label holds what was printed under it. No tag or label is named in the rule. The filings need not be loaded again.
+- Q4 pairs a line with its own row when all quarters there were printed under the line's label. Of 407,000 lines of all companies this changes two.
+- Two rows of one tag are also one line when the label of the row changed since ("marketable securities" became "marketable debt securities") and their figures were printed under a common label. No shared period may contradict it.
+
+## D-323 — Q4 share counts in a year with a stock split
+- The Q4 count is four times the year less the quarters. A 4-for-1 split left the first quarter before the split and the year after it: 4,318M instead of 2,476M, and Q4 earnings per share of 0.34 instead of 0.59.
+- When the result is far from every figure (more than 1.4 times the largest, or not positive), quarters that miss the year by a whole number are counted like the year. A purchase paid in new shares also gives a high count, and it stays; above twice the largest figure there is no Q4 count. Over all companies 143 had such years.
+
+## D-324 — The place of a line is a question of the period
+- Non-marketable equity securities were a part of "other assets" and are printed beside them since the 2025 year end. The row can stand in one place only, so non-current assets missed 3 to 65 billion in the newest periods. D-310 rightly refuses to lift it: 22 older quarters are right as they are.
+- When the totals prove one place before a filing and the other one from it on, two periods at least on either side, the line gets a second row in the other place (`other_place_of`) with the figures of those periods. No figure is changed. The second row is a line of its own, with one line id for both cadences. The filing decides and not the period, because a 10-K gives the year before in the new way too.
+- It works in both directions: a line beside the section it is a part of goes under it. There two totals must agree, the section having it too much and the row beside too little. When no period speaks for the present place the row itself moves.
+- A figure that a new filing gives the wrong one of the two rows is moved by its own proof. The join of leftover rows (D-260, D-322) leaves the two rows apart.
+
+## D-325 — A restated line takes the one it grew by
+- The 2018 10-K gives other liabilities of 2017 as 277 instead of 271 and has no line for the capital leases, which were 6. D-255 kept the 6, because a note still shows the tag. At the end of a load a balance sheet line is emptied as merged when exactly one line was restated by its amount in a later filing, and the section adds up without it and not with it.
+
+## D-326 — A subtotal that is one of its lines, or was emptied by mistake
+- Two 10-Qs print "long-term debt" with the tag of its detail "net carrying amount", so the subtotal had no figure. D-293 calculates a subtotal from the same lines as before; it now also does so from one line that was the whole subtotal in two periods or more, when the section above needs exactly that.
+- A figure emptied as merged (D-255) comes back when its section adds up with it and not without.
+- The steps of a balance sheet are repeated until they change nothing, four times at most.
+- Over all 502 companies in memory: 221 fewer failing sections in 18 companies, and none that added up before fails now.
+
+## D-327 — A year-to-date figure has the quarters of the lines it replaced
+- D-311 takes the first quarter of a replaced line off the second quarter of the new one. The third quarter, when its 10-Q was loaded after that, was nine months less the two quarters, and got what had been taken off: -34,278 instead of -15,696. The two were right only when they were loaded in one run.
+- Read twice, a filing that restates only a part of a year (D-320) changed the quarter for good: the first time its figure went back, and the mark it is known by was gone. A figure that went back before for the same filing goes back again.
+- The amount taken off is in the derivation of the quarter. The third quarter, a later filing's year to date and the fourth quarter subtract it too.
+
+## D-328 — Cash flow lines that a later filing put into another line
+- D-325 now also looks at the cash flow statement, where the same thing left the year and its Q4 open by the amount of the smaller line. The figure of every earlier filing is compared, not only the first, because a line can be restated twice.
+- A filer that went to full millions gives the sum of both lines rounded: -2.5 and -2.9 became -6. That counts when the section adds up to its total without the smaller line only.
+- Q4 of the years with such a line is calculated again.
+
+## D-329 — An exact figure is not replaced by the same one in full millions
+- A filing in full millions repeats the figures of the year before. A cash flow quarter is the year to date less the quarters before, so two roundings meet, and a filer moves a rounded figure by one more to close its column. Both passed for restatements.
+- In a section that does not add up, the exact figure comes back when the filing says itself that it is exact to a million only (`decimals`), and the year to date is less than one million off, or 1.5 when that is under 5% of it. `rounded_later` keeps what the later filing gave.
+- Full millions among exact figures are no sign of a quarter restated in part (D-320) when under 2 million are open.
+
+## D-330 — A line that takes in another one in the middle of the year
+- "Acquisitions" and "other" are "acquisitions and other" from the third quarter. Nine months less two quarters of acquisitions then has the other line's earlier quarters in it. D-311 knew only new lines.
+- The totals say how much is too much, not which line has it. The printed names do: exactly one line got nearer to the name of the line that is gone.
+- What went before the last quarter is not taken off twice.
+
+## D-331 — The lines of a later filing can prove themselves
+- A 10-Q of the year after turned "other" from 4 to -4 and dropped the tax benefit, which a new accounting rule moved to the tax expense. The same amount with the other sign is taken for another way of printing, and D-255 wanted the section to add up before.
+- When the lines a filing gives for a period are its total to the last digit with one sign turned, and not without, that line is turned. When they are the total and the other stored lines break it, those are emptied as merged. No rounding is allowed for in either.
+
+Over all 502 companies in memory the stored figures leave 26 fewer cash flow sections open in 5 companies with these rules. Four Q4 sections of one company fail now: its quarters are from an old load and its Q4 was not calculated since; calculating it without these rules gives the same.
+
+## D-332 — Two faults found while the filings were read again
+- The page prints the sign of a figure (D-318), found by label and amount. A 10-Q tags two lines "Other", 5 in the operating and 5 in the investing activities, and prints the second as "Investment in non-affiliates (5)". The investing line took the sign of the operating one. A label and amount that two lines of a column share are not looked up on the page; both take the sign of their XBRL label.
+- The Q4 of a line stayed when its quarters were all emptied as merged afterwards and the year's line is paired by tag only: the year less a quarter that is gone. It is removed now.
+
+## D-333 — A filing read again stands on the quarters known when it was made
+- A quarter is the year to date less the quarters before. When a 10-Q was read again after filings of the next year were loaded, the first quarter had been restated or merged by them, and the second one came out wrong by that amount (8 less 7 instead of 8 less 5).
+- The earlier quarters are taken as the filings up to that day gave them. A quarter that a later filing gave again keeps its figure, also when it had gone back to the first one (D-320).
+
+## D-334 — A line that a section's total is less by
+- A note gives "securities with cash equivalents 1,593" and "cash equivalents 312" under securities of 1,281. The figures are right; the second one is taken off, not added.
+- When in at least two periods the total is the other lines less this one, and in none all of them together, the row is marked `taken_off`. The figures stay as filed. Whoever adds up a section counts such a row with the other sign.
+
+## D-335 — A line of another section, and lines of the row beside them
+- Deferred rent stood in the accrued liabilities until 2012 and in the noncurrent ones from 2018. D-324 now looks at every section on the same side of the balance sheet: the one has it too much and the other too little, in two periods at least. The line has a row in both places.
+- "Unrecognized tax benefits" and "interest" stood next to the taxes payable that contain them. Up to three lines that leave together are looked at, because two totals agree only then.
+- A figure that is written again goes to the row the line has in that period. The balance at a year's end is one cell, so both cadences have it in the same place.
+
+## D-336 — A figure that is in the "other" line of a note already
+- A lease note says the current lease liability is in the accrued liabilities; their list has no line for it and adds up. It was counted twice. It stands under the line called "other" now, and keeps its figure, because ratios use it.
+- Only when the list is the total to the last digit without it, in two periods. Not for the totals of the balance sheet itself: what is too much there can be in any line, or the line can be wrong there (deferred tax liabilities among the assets).
+- A figure emptied as merged comes back there when no line of the section was ever restated.
+
+## D-337 — Who gave a figure again
+- Four lines went into "other" in the next 10-K. Nothing said which of the old lines the later filing still had, because an unchanged figure is not written again. Each balance keeps `given_by` now. When the lines of one later filing are the total to the last digit, the others are emptied as merged, also one that another note of that filing shows.
+- 17 is not 18: figures in full millions are equal or they are not when a restated line is compared with one it may have taken in (D-325).
+
+## D-338 — A year-end note line in its fourth quarter
+- The Q4 balance is the annual cell. Lines that only the 10-K has were missing in Q4, so a note had half of its lines there. They are added when the section adds up with them and has other lines already.
+
+Over all 502 companies in memory 250 fewer balance sheet sections stay open in 16 companies, and none has more.
+
+Two additions after the NVIDIA filings were read again: a merged line that is known to stand under the "other" line is shown there instead of being emptied (D-336), and the precision of a figure is also looked up in its revision (D-329), because reading its own filing again brought the rounded one back.
+
+## D-339 — The fourth quarter of income lines that only the total proves
+- The 10-Qs of the next year took investment gains out of "other" in Q2 and Q3; the 10-K still has them in it. The year less the new quarters was 9,204 instead of 5,603. When a Q4 section does not add up, and does with the quarters as their own filings gave them, those are the inputs of that Q4. The quarters themselves stay as restated.
+- This also corrects a Q4 that was never calculated again because the year has another sign than its quarters: the total says it is no sign error.
+- D-295 and D-300 now look at the income statement too: a settlement or an impairment that only the 10-K has is a line of Q4. The yearly statement can have the lines next to their total instead of under it.
+
+Over all 502 companies in memory 47 fewer income sections stay open in 25 companies, and none has more.
+
+## D-340 — The parts of a note that the most dates confirm
+- The first (smallest) set of note lines that adds up to the line was taken, also when only one date showed it. In a table of nine lines a chance match is easy: 469 + 19 - 17 + 116 = 587, while the full table gives 587 and, a quarter earlier, 632. The real lines were never loaded. Now the set that the most dates confirm wins, then the smallest; zero parts (D-270) take part in that choice.
+- A filer can declare its own tag for a balance with a period (a one-time tax payable, 317). The balance sheet notes left it out, so the taxes had no parts. Such a line of the filer's own is used only when the line does not add up without it, added to at least two others. A standard tag with a period stays a change, never a part.
+
+Old and new rules on 45 filings of 45 other companies: the same parts everywhere. On all 70 filings of NVIDIA: 10 changed. A company loaded before this needs those filings read again.
+
+## D-341 — No answer from the SEC is not "no XBRL"
+- A filing's folder that could not be read (time-out, 403, 5xx) gave the same result as a folder without an XBRL file, so the statements were read from the web page by the agent. The detector now says that the folder was not read, and the filing ends as `xbrl_unreachable`: nothing is written and it is loaded again later. Only a folder that was read, or a 404, means that there is no XBRL. The same holds for the index that shows a companion amendment.
+
+## D-342 — An older filing that is read again takes nothing back
+- For a year to date the quarters before it are read as they were known then (D-333). They were also saved again, over the figures of later filings. They now carry the day of the filing, and what was given again later stays.
+- A line that a later filing merged away was skipped whole, with its first figure. When its own filing is read again and gives another figure for the quarter, the first figure is corrected; the cell stays empty.
+
+## D-343 — A merge counts in its own section
+- When a 10-K merged lines and later 10-Qs merged the quarters too, Q4 takes the new year (D-269). That was asked for the filing as a whole: debt issuance costs merged in the financing section made "other" of the operating section take the new year (33 instead of 11), while its quarters still have the old lines. It is now asked for each section.
+- Free cash flow is calculated again at the end of the settling where one of its two figures changed since.

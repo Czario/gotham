@@ -289,7 +289,7 @@ def _run_cal_q4(
     payload: dict[str, Any], *, cik: str, label: str, mode: str, pub: Any
 ) -> str:
     """``--cal-q4`` from the admin: Q4 from stored values, for the year asked or all (D-207)."""
-    from gotham.application.xbrl_ingest.q4 import calculate_q4_for_company
+    from gotham.application.normalization.section_totals import recalculate_q4
     from gotham.domain.forms import canonicalize_statement_type
 
     quarter = str(payload.get("quarter") or "").strip().upper().lstrip("Q")
@@ -306,7 +306,7 @@ def _run_cal_q4(
         f"Calculating Q4 for {label} ({scope}, mode={mode})",
         kind="step_start",
     )
-    res = calculate_q4_for_company(
+    res = recalculate_q4(
         get_database(),
         cik,
         mode=mode,

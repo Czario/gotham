@@ -12,7 +12,7 @@ beginning balance here too.
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
 from gotham.domain.concepts.placement import has_placement, place
 from gotham.domain.statements.balance_lines import beginning_label
@@ -34,6 +34,19 @@ _CAPEX = (
 
 def _first(rows: dict[str, tuple], names: tuple[str, ...]) -> Optional[tuple]:
     return next((rows[n] for n in names if n in rows), None)
+
+
+def free_cash_flow(figures: Mapping[str, float]) -> Optional[float]:
+    """Operating cash flow less capital spending, from the figures by tag."""
+    operating = next((figures[n] for n in _OPERATING if n in figures), None)
+    capex = next((figures[n] for n in _CAPEX if n in figures), None)
+    return None if operating is None or capex is None else operating - abs(capex)
+
+
+def _with_restricted(pair: tuple[dict, dict]) -> bool:
+    """Whether the figure counts restricted cash, by the tag it was reported under."""
+    value, row = pair
+    return "Restricted" in str(value.get("reported_concept") or row.get("concept"))
 
 
 def _input(role: str, row: dict) -> dict[str, Any]:
@@ -67,14 +80,11 @@ def add_cash_flow_lines(
         if v["concept_id"] in docs and isinstance(v.get("value"), (int, float))
     }
 
-    ending = next(
-        (
-            pair
-            for name, pair in rows.items()
-            if name.startswith("us-gaap:Cash") and is_balance(evidence_of(pair[0]))
-        ),
-        None,
-    )
+    endings = [
+        pair
+        for name, pair in rows.items()
+        if name.startswith("us-gaap:Cash") and is_balance(evidence_of(pair[0]))
+    ]
     change = next(
         (
             pair
@@ -83,7 +93,10 @@ def add_cash_flow_lines(
         ),
         None,
     )
-    if ending and change:
+    if endings and change:
+        # D-256: the change counts restricted cash or not, and so must the balance
+        restricted = _with_restricted(change)
+        ending = min(endings, key=lambda pair: _with_restricted(pair) != restricted)
         label = beginning_label(ending[1].get("label"))
         _store(
             values,
@@ -202,6 +215,10 @@ def _store(
                 "dimension_value": False,
             },
             "$setOnInsert": {"created_at": datetime.now(timezone.utc)},
+            # calculated here: no filing reported it, so it has no history (D-282)
+            "$unset": dict.fromkeys(
+                ("as_reported", "revisions", "is_revised", "revised_info"), ""
+            ),
         },
         upsert=True,
     )

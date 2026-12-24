@@ -756,3 +756,18 @@ def test_breakdown_node_skips_llm_when_missing_stored_member_is_absent_from_html
         }
     )
     assert out["bundles"] == [bundle]
+
+
+@pytest.mark.parametrize(
+    ("concept", "label", "family"),
+    [
+        ("us-gaap:CostOfSalesMember", "Cost of revenue", None),
+        ("x:CostOfSalesAsAPercentOfRevenueMember", "Cost of revenue", None),
+        ("us-gaap:CostOfRevenueAbstract", "Cost of revenue:", None),
+        ("us-gaap:CostOfRevenue", "Cost of revenue", "cost_of_revenue"),
+        ("x:TotalCostOfSales", "Total", "cost_of_revenue"),
+    ],
+)
+def test_a_member_is_never_a_cost_line(concept, label, family):
+    """D-271: a member named after cost of sales was stored as an income line."""
+    assert FlexibleXBRLExtractor._classify_rev_cost_family(concept, label) == family

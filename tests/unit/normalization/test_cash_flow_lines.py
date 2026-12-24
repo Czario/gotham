@@ -262,3 +262,30 @@ def test_a_fiscal_year_gets_only_its_beginning_balance():
     concept = db.concepts.find_one({"_id": derived[0]["concept_id"]})
     assert concept["concept"] == BEGINNING_BALANCE
     assert concept["label"] == "Cash—beginning of period"
+
+
+def test_the_opening_balance_uses_the_closing_balance_the_change_belongs_to():
+    """Cash with and without restricted cash are both stored (D-256)."""
+    db = mongomock.MongoClient()["t"]
+    plain = "us-gaap:CashAndCashEquivalentsAtCarryingValue"
+    total = "us-gaap:CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"
+    for name, value, instant in (
+        (plain, 8_079.0, True),
+        (total, 8_204.0, True),
+        (total + "PeriodIncreaseDecreaseIncludingExchangeRateEffect", -905.0, False),
+    ):
+        row = {"cik": "1", "statement_type": "cashflow", "concept": name, "path": "4"}
+        db.values.insert_one(
+            {
+                "cik": "1",
+                "statement_type": "cashflow",
+                "concept_id": db.concepts.insert_one(row).inserted_id,
+                "value": value,
+                "dimension_value": False,
+                "reporting_period": {"fiscal_year": 2017},
+                **_sign(name, **({"instant": True} if instant else {})),
+            }
+        )
+    add_cash_flow_lines(db.values, db.concepts, "1", 2017, None)
+    opening = db.concepts.find_one({"concept": BEGINNING_BALANCE})
+    assert db.values.find_one({"concept_id": opening["_id"]})["value"] == 9_109.0

@@ -3,7 +3,9 @@
 The hierarchy step plans placements against the stored concept rows it read;
 persist checks, under the company lock, that those rows are still the same
 before it writes the plan. Only placement fields count, so value enrichment
-or bookkeeping fields never look like a conflict.
+or bookkeeping fields never look like a conflict. The computed ``system:`` rows
+(margins, free cash flow) are left out: the ratio engine writes them at any time and
+no plan places a line of the filing by them (D-253).
 """
 
 from __future__ import annotations
@@ -39,9 +41,13 @@ def _placement(row: Mapping[str, Any]) -> list[str]:
     return out
 
 
+def _is_planned(row: Mapping[str, Any]) -> bool:
+    return not str(row.get("concept") or "").startswith("system:")
+
+
 def fingerprint_rows(rows: Iterable[Mapping[str, Any]]) -> str:
     """A digest of the rows' placement, independent of row order."""
-    canonical = sorted(_placement(r) for r in rows)
+    canonical = sorted(_placement(r) for r in rows if _is_planned(r))
     payload = json.dumps(canonical, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
@@ -49,7 +55,7 @@ def fingerprint_rows(rows: Iterable[Mapping[str, Any]]) -> str:
 def placement_snapshot(rows: Iterable[Mapping[str, Any]]) -> dict[str, dict[str, str]]:
     """Each row's placement fields by ``_id``, kept to say later what changed."""
     snap: dict[str, dict[str, str]] = {}
-    for row in rows:
+    for row in filter(_is_planned, rows):
         key = str(row.get("_id"))
         snap[key] = dict(zip(PLACEMENT_FIELDS, _placement(row), strict=True))
     return snap

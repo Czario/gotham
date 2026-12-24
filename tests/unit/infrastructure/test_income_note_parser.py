@@ -115,3 +115,32 @@ def test_the_most_precise_figure_of_a_total_tagged_twice_is_used():
 
 def test_lines_that_do_not_add_up_are_not_attached():
     assert _run({**VALUES, "x:Deferred": (35.0, 10.0)}).children == []
+
+
+def _balance(own_tag, value=317.0, kind="duration"):
+    """Taxes of 501 on a balance sheet; the third part of their note is ``own_tag``."""
+    top = _Node("x:TaxAbstract", True)
+    names = ("us-gaap:Taxes", "us-gaap:Unrecognized", "us-gaap:Interest", own_tag)
+    nodes = [_Node(n) for n in names]
+    facts = []
+    for node, figure in zip(nodes, (501.0, 159.0, 25.0, value), strict=True):
+        node.periodType = kind if node.qname == own_tag else "instant"
+        fact = _fact(node, PERIODS[0], figure)
+        fact.context.isInstantPeriod = node.periodType == "instant"
+        fact.context.isStartEndPeriod = not fact.context.isInstantPeriod
+        facts.append(fact)
+    rels = _Rels([(top, n) for n in nodes])
+    definition = SimpleNamespace(definition="9 - Disclosure - Tax (Details)")
+    model = SimpleNamespace(
+        facts=facts, relationshipSet=lambda *_: rels, roleTypes={NOTE: [definition]}
+    )
+    face = _item("us-gaap:Taxes")
+    _Parser()._attach_note_components(model, [face])
+    return {c.concept_name for c in face.children}
+
+
+def test_a_balance_the_filer_declared_with_a_period_is_a_part_of_the_note():
+    """D-340: only the filer's own tag; a standard one with a period is a change."""
+    parts = {"us-gaap:Unrecognized", "us-gaap:Interest"}
+    assert _balance("abc:TransitionTax") == parts | {"abc:TransitionTax"}
+    assert _balance("us-gaap:Additions") == set()

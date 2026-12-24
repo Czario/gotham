@@ -55,6 +55,23 @@ def derivation(method: str, inputs: Iterable[Mapping[str, Any]]) -> dict[str, An
     return {"method": method, "inputs": [dict(i) for i in inputs]}
 
 
+def replaced_before(evidence: Any) -> float:
+    """What the lines a quarter's line replaced had in the quarters before (D-327).
+
+    A line that took over others in the middle of a year has their earlier quarters in
+    its year-to-date figures, but in no quarter of its own (D-311). Whoever subtracts the
+    quarters from such a figure subtracts this as well.
+    """
+    derived = evidence.get("derived") if isinstance(evidence, Mapping) else None
+    if not is_derivation(derived):
+        return 0.0
+    return sum(
+        float(i.get("value") or 0.0)
+        for i in derived["inputs"]  # type: ignore[index]
+        if (i.get("evidence") or {}).get("line_replaced")
+    )
+
+
 NOT_REPORTED: Mapping[str, Any] = {"not_reported": True}
 
 

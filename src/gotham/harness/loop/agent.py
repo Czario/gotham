@@ -139,6 +139,9 @@ class _Run:
         state = self.state
         self.absorb(contents)
         state.step += 1
+        warning = self.policy.step_warning(state)
+        if warning:
+            state.transcript.append(user_message(warning))
         state.transcript = self.policy.prepare_messages(state, state.transcript)
         deadline.check_budget()  # HAR-6: job deadline / token / cost budget
         if self.context_tokens:

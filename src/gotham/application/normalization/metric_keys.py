@@ -57,7 +57,11 @@ def _figures(values: list[dict], cadence: str) -> dict[Any, dict]:
             continue
         found.setdefault(doc.get("concept_id"), {})[
             (cadence, int(year), int(quarter))
-        ] = Figure(value, bool(doc.get("calculated")))
+        ] = Figure(
+            value,
+            bool(doc.get("calculated")),
+            str(doc.get("reported_concept") or ""),
+        )
     return found
 
 

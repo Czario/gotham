@@ -116,6 +116,24 @@ JOB_NON_RETRYABLE_MARKERS = (
 )
 
 
+#: The provider refuses the account itself: every further call fails the same way.
+_ACCOUNT_REFUSED = (
+    "insufficient balance",
+    "insufficient_balance",
+    "insufficient_quota",
+    "payment required",
+    "error code: 402",
+    "error code: 401",
+    "invalid api key",
+)
+
+
+def account_is_refused(error: object) -> bool:
+    """True when a provider error means no call can succeed until the user acts (D-279)."""
+    low = str(error or "").lower()
+    return any(marker in low for marker in _ACCOUNT_REFUSED)
+
+
 def job_is_retryable(last_error: str) -> bool:
     """False when the job's error text names a failure a re-run would repeat."""
     low = str(last_error or "").lower()
@@ -125,6 +143,7 @@ def job_is_retryable(last_error: str) -> bool:
 
 
 __all__ = [
+    "account_is_refused",
     "JOB_NON_RETRYABLE_MARKERS",
     "PERMANENT_TYPES",
     "TRANSIENT_HTTP_STATUS",

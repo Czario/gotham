@@ -16,6 +16,8 @@
       "has_fact_for": "(self, concept: 'str', context_id: 'str') -> 'bool'",
       "is_instant": "(self, context_id: 'str') -> 'bool'",
       "is_year_to_date": "(self, context_id: 'str') -> 'bool'",
+      "printed_sign": "(self, *, label: 'str', value: 'float', unit: 'str' = 'USD', reporting_period: 'dict[str, Any] | None' = None, tables: 'Collection[int]' = ()) -> 'int | None'",
+      "statement_tables": "(self, items: 'Iterable[dict[str, Any]]', reporting_period: 'dict[str, Any] | None') -> 'list[int]'",
       "verify": "(self, *, fact_id: 'str', context_id: 'str', concept: 'str', value: 'float', reporting_period: 'dict[str, Any] | None' = None, form_type: 'str | None' = None, statement_type: 'str | None' = None, dimensions: 'dict[str, Any] | None' = None) -> 'VerifiedSign'",
       "verify_by_identity": "(self, *, context_id: 'str', concept: 'str', value: 'float', reporting_period: 'dict[str, Any] | None' = None, form_type: 'str | None' = None, statement_type: 'str | None' = None, dimensions: 'dict[str, Any] | None' = None) -> 'VerifiedSign'",
       "verify_rendered_table_cell": "(self, *, label: 'str', value: 'float', concept: 'str' = '', unit: 'str' = 'USD', reporting_period: 'dict[str, Any] | None' = None, table_id: 'int | None' = None) -> 'VerifiedSign'",

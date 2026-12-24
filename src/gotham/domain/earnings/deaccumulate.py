@@ -51,7 +51,10 @@ def quarter_from_ytd(
 
 
 def ytd_in_stored_sign(
-    ytd: Number, prior_quarters: Sequence[Number], quarter: Number
+    ytd: Number,
+    prior_quarters: Sequence[Number],
+    quarter: Number,
+    printed: Optional[Number] = None,
 ) -> Number:
     """*ytd* with the sign its stored quarters use (D-219).
 
@@ -59,8 +62,14 @@ def ytd_in_stored_sign(
     amount where the stored quarters hold it as printed, in brackets. Subtracting
     one from the other would add them. *quarter* is the stored figure of the quarter
     the year-to-date ends in: the sign that lands nearer to the stored total is used.
+
+    *printed* is the figure in the stored sign when both filings say how they print
+    the line. It decides unless the figure is the stored total itself: a restated
+    figure can really change direction (D-265).
     """
     total = sum(prior_quarters) + quarter
+    if printed is not None and abs(-printed - total) > max(abs(total) * 0.005, 1.0):
+        return printed
     return -ytd if abs(-ytd - total) < abs(ytd - total) else ytd
 
 

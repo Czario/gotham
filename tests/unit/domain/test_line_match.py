@@ -249,3 +249,24 @@ def test_incompatible_financial_concepts_never_auto_merge():
         )
         is None
     )
+
+
+def test_a_tag_given_to_another_printed_line_does_not_take_the_row():
+    """D-316: the 10-K's tag of "accrued" is that of "other long-term" in the 10-Q."""
+    stored = [
+        _row(
+            "accrued", "x:AccruedAndOther", {1: -98}, label="Accrued and other current"
+        ),
+        _row("long", "x:OtherNoncurrent", {0: 10}, label="Other long-term"),
+    ]
+    filed = [
+        FiledLine("x:AccruedAndOther", {1: -69, 2: -57}, label="Other long-term"),
+        FiledLine("x:Accrued", {1: -29, 2: 58}, label="Accrued and other current"),
+    ]
+    assert _match(filed, stored) == {
+        "x:Accrued": ("accrued", "same_label"),
+        "x:AccruedAndOther": ("long", "same_label"),
+    }
+    # figures that repeat speak louder than the name
+    same = [FiledLine("x:AccruedAndOther", {1: -98}, label="Other long-term"), filed[1]]
+    assert _match(same, stored)["x:AccruedAndOther"][0] == "accrued"

@@ -1,9 +1,11 @@
 """``SECDataScraperApp``: writing prepared statements through the filing agent (D-145)."""
 
+import copy
 import os
 from pathlib import Path
-from typing import Dict, List
+from typing import Any, Dict, List, Mapping
 
+from gotham.domain.errors import HIERARCHY_CHANGED
 from gotham.interface.cli.scraper_base import ScraperMixinBase, logger
 
 
@@ -25,6 +27,32 @@ def agent_outcome(final_state: dict) -> dict:
         "decided_by": decision.get("decided_by"),
         "reason": reason,
     }
+
+
+#: tries of one filing whose stored rows another program changed meanwhile (D-253)
+_SAVE_TRIES = 3
+
+
+def _run_filing_graph(graph: Any, agent_state: Mapping[str, Any]) -> Dict:
+    """Run the filing graph, and again when another program changed the stored rows
+    between its plan and its save: nothing was written, and a new run plans from the
+    rows as they are now."""
+    pristine = copy.deepcopy(agent_state.get("statement_docs"))
+    final_state: Dict = graph.invoke(dict(agent_state))
+    for again in range(2, _SAVE_TRIES + 1):
+        if final_state.get("status") != "failed" or HIERARCHY_CHANGED not in str(
+            final_state.get("error") or ""
+        ):
+            break
+        logger.warning(
+            "%s: the stored rows changed during the save; planning again (try %d of %d)",
+            agent_state.get("accession_number"),
+            again,
+            _SAVE_TRIES,
+        )
+        docs = copy.deepcopy(pristine)
+        final_state = graph.invoke({**agent_state, "statement_docs": docs})
+    return final_state
 
 
 def _delete_is_quarter_scoped(
@@ -139,7 +167,9 @@ class AgentWriteMixin(ScraperMixinBase):
                 getattr(getattr(self, "_presenter", None), "detail_callback", None)
             )
             try:
-                final_state = self._build_filing_agent_graph().invoke(agent_state)
+                final_state = _run_filing_graph(
+                    self._build_filing_agent_graph(), agent_state
+                )
             finally:
                 set_detail_callback(None)
 

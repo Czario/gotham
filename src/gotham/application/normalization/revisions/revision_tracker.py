@@ -243,6 +243,7 @@ def merge_value_observation(
     only_if_revised: bool = False,
     fill_missing: bool = False,
     reported: Optional[Dict[str, Any]] = None,
+    sign_is_printed: bool = False,
 ) -> Dict[str, Any]:
     """Merge an incoming observation with ``existing_doc``.
 
@@ -254,6 +255,9 @@ def merge_value_observation(
     figure that still has the other sign changed from a gain to a loss, or back.
 
     ``reported`` is the tag and label this filing gave the figure under (D-237).
+
+    ``sign_is_printed`` says the sign was read from the page: when the same filing is
+    read again, it replaces the sign stored from that filing before (D-321).
 
     Returns a dict with:
       * ``action``: ``"insert"`` | ``"update"`` | ``"skip"``
@@ -348,11 +352,14 @@ def merge_value_observation(
                     prev_r.get("decimals"),
                     obs.get("decimals"),
                 )
-                or _is_sign_artifact(
-                    prev_r.get("value"),
-                    obs["value"],
-                    is_comparative=is_comparative,
-                    only_if_revised=only_if_revised,
+                or (
+                    not sign_is_printed
+                    and _is_sign_artifact(
+                        prev_r.get("value"),
+                        obs["value"],
+                        is_comparative=is_comparative,
+                        only_if_revised=only_if_revised,
+                    )
                 )
             ):
                 return {

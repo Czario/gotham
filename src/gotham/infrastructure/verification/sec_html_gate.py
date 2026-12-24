@@ -12,7 +12,7 @@ from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Collection, Iterable
 from urllib.parse import urljoin, urlsplit
 
 import requests
@@ -899,6 +899,13 @@ _BALANCE_SUFFIX = re.compile(
 _YTD_DAYS = {2: (165, 200), 3: (255, 295)}
 
 
+def _normalized_label(text: str) -> tuple[str, set[str]]:
+    cleaned = re.sub(r"\(\d+\)|\[[a-z0-9]+\]", " ", text.lower())
+    tokens = [t for t in re.split(r"[^a-z0-9]+", cleaned) if t]
+    sig = {t for t in tokens if len(t) >= 2 and not t.isdigit()}
+    return " ".join(tokens), sig
+
+
 class SecHtmlSignVerifier:
     """Match the selected XBRL fact, not a concept or a neighboring period."""
 
@@ -1350,24 +1357,17 @@ class SecHtmlSignVerifier:
             )
         return matches[0]
 
-    def verify_rendered_table_cell(
+    def _matching_cells(
         self,
         *,
         label: str,
         value: float,
-        concept: str = "",
         unit: str = "USD",
         reporting_period: dict[str, Any] | None = None,
         table_id: int | None = None,
-    ) -> VerifiedSign:
-        """Verify a value with no iXBRL fact id against one visible rendered cell.
-
-        SH-1 (D3, D-133). Verified only when exactly one visible cell matches
-        (an exact label beats a fuzzy one), the cell's column header names a
-        year of *reporting_period*, the value equals the cell at the scale the
-        table or document declares (no guessing), and no other claim already
-        used the cell. The sign is the one the cell shows.
-        """
+    ) -> list[tuple[bool, str, str, float, str]]:
+        """Visible cells that print ``value`` in a row named ``label`` and a column of the
+        period's year: (exact label, cell id, table, signed value, text)."""
         if not label or not str(label).strip():
             raise SignVerificationError(
                 "missing label for HTML table cell verification"
@@ -1381,13 +1381,7 @@ class SecHtmlSignVerifier:
         if not supplied.is_finite():
             raise SignVerificationError("non-finite numeric value for HTML table cell")
 
-        def _norm_lbl(text: str) -> tuple[str, set[str]]:
-            cleaned = re.sub(r"\(\d+\)|\[[a-z0-9]+\]", " ", text.lower())
-            tokens = [t for t in re.split(r"[^a-z0-9]+", cleaned) if t]
-            sig = {t for t in tokens if len(t) >= 2 and not t.isdigit()}
-            return " ".join(tokens), sig
-
-        target_norm, target_tokens = _norm_lbl(str(label))
+        target_norm, target_tokens = _normalized_label(str(label))
         if not target_norm:
             raise SignVerificationError("empty normalized label for HTML table cell")
 
@@ -1468,7 +1462,7 @@ class SecHtmlSignVerifier:
                 row_lbl = str(row[0] or "").strip()
                 if not row_lbl:
                     continue
-                row_norm, row_tokens = _norm_lbl(row_lbl)
+                row_norm, row_tokens = _normalized_label(row_lbl)
                 if not row_norm:
                     continue
                 label_matches = row_norm == target_norm or (
@@ -1540,7 +1534,99 @@ class SecHtmlSignVerifier:
                         )
                     )
 
-        claim = (str(concept or ""), target_norm, str(supplied))
+        return found
+
+    def statement_tables(
+        self, items: Iterable[dict[str, Any]], reporting_period: dict[str, Any] | None
+    ) -> list[int]:
+        """The tables of a page without inline tags that print this statement: the one
+        with most of its figures, and one next to it where the statement goes on."""
+        if self._facts:
+            return []
+        hits: dict[int, int] = {}
+        for item in items:
+            label = item.get("original_label") or item.get("label")
+            if not label or not item.get("value") or item.get("calculated"):
+                continue
+            try:
+                found = self._matching_cells(
+                    label=str(label),
+                    value=item["value"],
+                    unit=str(item.get("unit") or item.get("unit_id") or "USD"),
+                    reporting_period=reporting_period,
+                )
+            except SignVerificationError:
+                continue
+            for table in {int(f[2].split(":")[1]) for f in found}:
+                hits[table] = hits.get(table, 0) + 1
+        if not hits:
+            return []
+        most = max(hits, key=lambda table: (hits[table], -table))
+        if hits[most] < 4:
+            return []
+        return [
+            t for t in (most, most - 1, most + 1) if t == most or hits.get(t, 0) > 3
+        ]
+
+    def printed_sign(
+        self,
+        *,
+        label: str,
+        value: float,
+        unit: str = "USD",
+        reporting_period: dict[str, Any] | None = None,
+        tables: Collection[int] = (),
+    ) -> int | None:
+        """1 or -1: how a page without inline tags prints a figure of its XBRL (D-318).
+
+        The figure itself is known, only its sign is asked. ``tables`` are those of its
+        statement. No other table is asked: a note can deduct what the statement adds.
+        """
+        if self._facts or not value or not tables:
+            return None
+        try:
+            found = self._matching_cells(
+                label=label, value=value, unit=unit, reporting_period=reporting_period
+            )
+        except SignVerificationError:
+            return None
+        own = {f"table:{table}" for table in tables}
+        found = [f for f in found if f[2] in own]
+        signs = {f[3] > 0 for f in found if f[0]} or {f[3] > 0 for f in found}
+        if len(signs) != 1:
+            return None
+        return 1 if signs.pop() else -1
+
+    def verify_rendered_table_cell(
+        self,
+        *,
+        label: str,
+        value: float,
+        concept: str = "",
+        unit: str = "USD",
+        reporting_period: dict[str, Any] | None = None,
+        table_id: int | None = None,
+    ) -> VerifiedSign:
+        """Verify a value with no iXBRL fact id against one visible rendered cell.
+
+        SH-1 (D3, D-133). Verified only when exactly one visible cell matches
+        (an exact label beats a fuzzy one), the cell's column header names a
+        year of *reporting_period*, the value equals the cell at the scale the
+        table or document declares (no guessing), and no other claim already
+        used the cell. The sign is the one the cell shows.
+        """
+        found = self._matching_cells(
+            label=label,
+            value=value,
+            unit=unit,
+            reporting_period=reporting_period,
+            table_id=table_id,
+        )
+        claim = (
+            str(concept or ""),
+            _normalized_label(str(label))[0],
+            str(Decimal(str(value))),
+        )
         found = [
             f for f in found if self._consumed_cells.get(f[1], claim) == claim
         ] or found
@@ -1660,25 +1746,99 @@ class UnavailableHtmlVerifier:
         return False
 
 
-def _note_unmatched(item: dict[str, Any], verifier: Any, statement_type: Any) -> None:
-    """A value with no matching filing cell: set its sign and period facts (D-224).
+def _printed_sign(
+    item: dict[str, Any],
+    verifier: Any,
+    period: dict[str, Any] | None,
+    tables: Collection[int],
+    alike: Collection[tuple[str, float]] = (),
+) -> int | None:
+    ask = getattr(verifier, "printed_sign", None)
+    if not callable(ask) or item.get("calculated"):
+        return None
+    for name in ("original_label", "fact_label", "label"):
+        if item.get(name):
+            if _printed_as(item, name) in alike:
+                return None
+            sign = ask(
+                label=str(item[name]),
+                value=item["value"],
+                unit=str(item.get("unit") or item.get("unit_id") or "USD"),
+                reporting_period=period,
+                tables=tables,
+            )
+            if sign in (1, -1):
+                return sign
+    return None
 
-    It takes the sign the XBRL presentation gives it: a negated label
-    (``negatedLabel`` and the like) is shown with the opposite sign.
+
+def _printed_as(item: dict[str, Any], name: str = "") -> tuple[str, float]:
+    """What a line and its figure look like on a page: label and amount."""
+    names = (name,) if name else ("original_label", "fact_label", "label")
+    label = next((str(item[n]) for n in names if item.get(n)), "")
+    value = item.get("value")
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        value = 0.0
+    return _normalized_label(label)[0], abs(float(value))
+
+
+def _alike(bundle: Any) -> set[tuple[str, float]]:
+    """Labels and amounts that two lines of one column have in common (D-332).
+
+    "Other" is a line of the operating and of the investing activities. When both are 5,
+    or one is printed under another name, the page cannot say which sign is whose.
+    """
+    columns = [getattr(bundle, "concepts", None)] + [
+        period.get("concepts")
+        for period in getattr(bundle, "comparative_periods", None) or []
+        if isinstance(period, dict)
+    ]
+    found: set[tuple[str, float]] = set()
+    for column in columns:
+        seen: dict[tuple[str, float], Any] = {}
+        for item in column or []:
+            if not isinstance(item, dict) or not item.get("value"):
+                continue
+            key, concept = _printed_as(item), item.get("concept")
+            if key[0] and seen.setdefault(key, concept) != concept:
+                found.add(key)
+    return found
+
+
+def _note_unmatched(
+    item: dict[str, Any],
+    verifier: Any,
+    statement_type: Any,
+    period: dict[str, Any] | None = None,
+    tables: Collection[int] = (),
+    alike: Collection[tuple[str, float]] = (),
+) -> None:
+    """A value with no tagged filing cell: set its sign and period facts (D-224).
+
+    A page without inline tags still prints the figure, with its sign (D-318). A figure
+    that is not found there takes the sign the XBRL presentation gives it: a negated
+    label (``negatedLabel`` and the like) is shown with the opposite sign.
     """
     previous = item.get("sign_info")
     info: dict[str, Any] = {}
     role = str(item.get("preferred_label_role") or "")
     value = item.get("value")
+    number = (
+        value
+        if isinstance(value, (int, float)) and not isinstance(value, bool)
+        else None
+    )
     if isinstance(previous, dict) and previous.get("sign_from"):
         # checked again at write time: the sign was already set
-        info["sign_from"] = previous["sign_from"]
-    elif (
-        "negated" in role.lower()
-        and isinstance(value, (int, float))
-        and not isinstance(value, bool)
-    ):
-        item["value"] = -value
+        for name in ("sign_from", "reversed"):
+            if name in previous:
+                info[name] = previous[name]
+    elif number and (printed := _printed_sign(item, verifier, period, tables, alike)):
+        info["sign_from"] = "filing_page"
+        info["reversed"] = number * printed < 0
+        item["value"] = abs(number) * printed
+    elif "negated" in role.lower() and number is not None:
+        item["value"] = -number
         info["sign_from"] = "xbrl_negated_label"
     else:
         info["sign_from"] = "xbrl"
@@ -1734,12 +1894,25 @@ def verify_statement_bundle(bundle: Any, verifier: Any) -> dict[str, Any]:
     unmatched: list[dict[str, str]] = []
     unmatched_values: dict[str, float] = {}
     statement_type = getattr(bundle, "statement_type", None)
+    own_tables: list[int] = []
+    alike = _alike(bundle)
+    if callable(getattr(verifier, "statement_tables", None)):
+        items = getattr(bundle, "concepts", None) or []
+        own_tables = verifier.statement_tables(
+            [item for item in items if isinstance(item, dict)],
+            getattr(bundle, "reporting_period", None),
+        )
 
-    def not_matched(item: dict[str, Any], concept: str, reason: str) -> bool:
+    def not_matched(
+        item: dict[str, Any],
+        concept: str,
+        reason: str,
+        period: dict[str, Any] | None = None,
+    ) -> bool:
         """Keep a value with no matching cell; False only when it has no value."""
         if item.get("value") is None:
             return False
-        _note_unmatched(item, verifier, statement_type)
+        _note_unmatched(item, verifier, statement_type, period, own_tables, alike)
         unmatched.append({"concept": concept, "reason": reason})
         if item.get("fact_id"):
             unmatched_values[str(item["fact_id"])] = item["value"]
@@ -1824,7 +1997,7 @@ def verify_statement_bundle(bundle: Any, verifier: Any) -> dict[str, Any]:
                     dimensions=dimensions,
                 )
         except SignVerificationError as exc:
-            return not_matched(item, concept, str(exc))
+            return not_matched(item, concept, str(exc), period)
         # D-218: does the filing print the figure with the opposite of its XBRL sign
         # (a provision in brackets)? Checked again at write time the item already
         # carries the printed sign, so the first answer stands.

@@ -31,10 +31,16 @@ from gotham.domain.statements.derivation import (
     evidence_of,
     is_balance,
     is_derivation,
+    replaced_before,
 )
 from gotham.domain.periods.fiscal import ANNUAL_REPORT_FORMS, is_annual_form
 from gotham.application.normalization.runtime import NormalizationConfig, runtime
 from gotham.domain.statements.models import ValueDocument
+from gotham.domain.statements.known import (
+    first_figure_again,
+    given_again_after,
+    known_on,
+)
 from gotham.domain.statements.reported import reported_fields
 
 logger = logging.getLogger(__name__)
@@ -129,7 +135,7 @@ class PeriodBasedFinancialCalculationService:
         # Cache for canonical period_dates to ensure consistency across filings
         # Key: (company_cik, statement_type, fiscal_year, quarter)
         # Value: canonical period_date string
-        # (accession, row tag) -> the name and unit a filing gave the figure (D-237)
+        # (accession, statement, row tag) -> the name and unit a filing gave the figure (D-237)
         self._reported_names: Dict[tuple, Dict[str, str]] = {}
         self._canonical_period_date_cache: Dict[tuple, str] = {}
 
@@ -262,7 +268,10 @@ class PeriodBasedFinancialCalculationService:
                 "accession_number", filing_doc.get("accessionNumber", "")
             )
             items = self._items_under_row_names(
-                stmt.get("data", []), stmt.get("_rows") or {}, str(accession)
+                stmt.get("data", []),
+                stmt.get("_rows") or {},
+                str(accession),
+                str(statement_type),
             )
             values = self._extract_financial_values(items, evidence)
 
@@ -272,6 +281,8 @@ class PeriodBasedFinancialCalculationService:
             enriched_period["_cik"] = company_cik
             enriched_period["_statement_type"] = statement_type
             enriched_period["accession_number"] = accession
+            if filing_doc.get("filing_date"):
+                enriched_period["_filed_on"] = filing_doc["filing_date"]
 
             if is_quarterly_form(form_type):
                 period_data.append(
@@ -302,13 +313,18 @@ class PeriodBasedFinancialCalculationService:
         return period_data, annual_data
 
     def _items_under_row_names(
-        self, items: list, rows: Dict[str, Any], accession: str
+        self,
+        items: list,
+        rows: Dict[str, Any],
+        accession: str,
+        statement_type: str,
     ) -> list:
         """The filing's lines under the tag their stored row goes by now (D-236).
 
         Quarters are subtracted from each other by tag; a line renamed between two
         10-Qs must still meet its own earlier quarter. ``rows`` is where the load put
-        each line. The tag the filing used is remembered for the stored value.
+        each line. The tag the filing used is remembered for the stored value, by
+        statement: one tag can stand in two statements of a filing (D-268).
         """
         tags = (
             {
@@ -325,7 +341,9 @@ class PeriodBasedFinancialCalculationService:
             concept = item.get("concept")
             tag = tags.get(rows.get(concept)) or concept
             if concept:
-                self._reported_names[(accession, tag)] = reported_fields(item)
+                self._reported_names[(accession, statement_type, tag)] = (
+                    reported_fields(item)
+                )
             named.append(item if tag == concept else {**item, "concept": tag})
         return named
 
@@ -351,6 +369,7 @@ class PeriodBasedFinancialCalculationService:
         statement_type: str,
         fiscal_year: int,
         exclude_quarters: Optional[set] = None,
+        filed_on: Optional[str] = None,
     ) -> List[PeriodData]:
         """Load existing quarterly periods for a fiscal year from concept_values_quarterly.
 
@@ -358,6 +377,9 @@ class PeriodBasedFinancialCalculationService:
         current run, the in-memory accumulator only contains that quarter. Loading the
         other quarters (Q1, Q2, Q3) for the same fiscal year from target_db allows
         deaccumulation to compute 3-month individual cash flow figures.
+
+        ``filed_on``: the day of the filing whose year to date they are subtracted from.
+        They are given as they were known then (D-333).
         """
         exclude = set(exclude_quarters or ())
         missing_quarters = [q for q in (1, 2, 3) if q not in exclude]
@@ -453,7 +475,7 @@ class PeriodBasedFinancialCalculationService:
             db_evidence: Dict[str, Optional[Dict[str, Any]]] = {}
             for d in q_docs:
                 cname = concept_map.get(d.get("concept_id"))
-                val = d.get("value")
+                val = known_on(d, filed_on)
                 if not cname or val is None:
                     continue
                 try:
@@ -474,6 +496,10 @@ class PeriodBasedFinancialCalculationService:
             enriched_rp["period_date"] = period_date
             enriched_rp["_cik"] = company_cik
             enriched_rp["_statement_type"] = canonical_stmt_type
+            if filed_on:
+                # these are the figures of that day: saved again, they must not take
+                # the place of what a later filing gave (D-342)
+                enriched_rp["_filed_on"] = filed_on
             if rep_acc:
                 enriched_rp["accession_number"] = rep_acc
 
@@ -578,6 +604,14 @@ class PeriodBasedFinancialCalculationService:
                 statement_type,
                 fiscal_year,
                 exclude_quarters=exclude_quarters,
+                filed_on=min(
+                    (
+                        str(p.reporting_period["_filed_on"])
+                        for p in periods
+                        if p.reporting_period.get("_filed_on")
+                    ),
+                    default=None,
+                ),
             )
             db_calculated_quarters = {
                 (p.reporting_period or {}).get("quarter")
@@ -980,6 +1014,7 @@ class PeriodBasedFinancialCalculationService:
                                 [
                                     q1_individual.get(base_concept, 0.0),
                                     q2_individual.get(base_concept, 0.0),
+                                    replaced_before(q2_ev.get(base_concept)),
                                 ],
                             )
                             individual_values[value_key] = ind_val
@@ -1264,7 +1299,12 @@ class PeriodBasedFinancialCalculationService:
                         )
 
                         reported: Dict[str, str] = self._reported_names.get(
-                            (str(accession_number), str(concept_doc.get("concept"))), {}
+                            (
+                                str(accession_number),
+                                str(statement_type),
+                                str(concept_doc.get("concept")),
+                            ),
+                            {},
                         )
                         value_doc_dict = {**value_doc.to_dict(), **reported}
                         value_doc_dict["calculated"] = is_calculated
@@ -1327,10 +1367,10 @@ class PeriodBasedFinancialCalculationService:
                                 reported_query["reporting_period.period_date"] = (
                                     period_date
                                 )
-                            reported = self.quarterly_value_repo.collection.find_one(
+                            as_filed = self.quarterly_value_repo.collection.find_one(
                                 reported_query
                             )
-                            if reported is not None and reported.get("value") == value:
+                            if as_filed is not None and as_filed.get("value") == value:
                                 logger.debug(
                                     f"Skipping redundant calculated value for {concept} on "
                                     f"{period_date} (equals as-reported value)"
@@ -1357,6 +1397,26 @@ class PeriodBasedFinancialCalculationService:
                             existing = self.quarterly_value_repo.collection.find_one(
                                 unique_query
                             ) or self.quarterly_value_repo.collection.find_one(query)
+                            if existing:
+                                by = (existing.get("revised_info") or {}).get(
+                                    "revised_by_accession"
+                                )
+                                if (by and by != accession_number) or given_again_after(
+                                    existing, rp.get("_filed_on")
+                                ):
+                                    # a later filing restated or merged this quarter:
+                                    # its own filing is not the newest word (D-304).
+                                    # Cash flow too: its filing can be loaded again
+                                    # after the later one (D-313)
+                                    first = first_figure_again(
+                                        existing, str(accession_number or ""), value
+                                    )
+                                    if first and is_calculated:
+                                        self.quarterly_value_repo.collection.update_one(
+                                            {"_id": existing["_id"]}, {"$set": first}
+                                        )
+                                    skipped_exists += 1
+                                    break
                             if existing:
                                 existing_val = existing.get("value")
                                 try:

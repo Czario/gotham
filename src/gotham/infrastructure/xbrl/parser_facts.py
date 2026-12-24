@@ -297,6 +297,13 @@ class FactMixin(ExtractorMixinBase):
 
             return max(facts, key=_fallback_rank) if facts else None
 
+        # A slice (one segment, one kind of asset) is not the line's total, however
+        # recent it is: it only stands in when the filing has no total at all (D-276)
+        totals = [
+            s for s in scored_facts if not getattr(s[1].context, "qnameDims", None)
+        ]
+        scored_facts = totals or scored_facts
+
         # Log period filtering results for debugging
         best_fact_info = max(scored_facts, key=lambda x: x[0])
         best_fact, best_score, best_duration = (

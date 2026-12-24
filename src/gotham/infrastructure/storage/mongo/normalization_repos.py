@@ -24,6 +24,7 @@ from gotham.domain.concepts.row_identity import (
     POLLUTED_PATH_SEGMENTS,
     is_polluted_path,
     parent_path_of,
+    part_of_slice,
     slice_key,
 )
 from gotham.domain.statements.models import (
@@ -672,6 +673,19 @@ class ConceptRepository:
             alias_query["parent_header"] = {"$in": [None, ""]}
         reserved = set(reserved_signatures or ())
         alias_res = self.collection.find_one(alias_query)
+        if alias_res and part_of_slice(
+            alias_res.get("dimension_signature"), dimension_signature
+        ):  # D-286: another row of the tag may still be the line renamed
+            alias_res = next(
+                (
+                    doc
+                    for doc in self.collection.find(alias_query)
+                    if not part_of_slice(
+                        doc.get("dimension_signature"), dimension_signature
+                    )
+                ),
+                None,
+            )
         if (
             alias_res
             and str(alias_res.get("dimension_signature") or "") not in reserved
@@ -700,7 +714,10 @@ class ConceptRepository:
                     if _clean_label(
                         doc.get("label")
                     ) == cleaned_target and not is_polluted_path(doc.get("path")):
-                        if str(doc.get("dimension_signature") or "") in reserved:
+                        own = doc.get("dimension_signature")
+                        if str(own or "") in reserved or part_of_slice(
+                            own, dimension_signature
+                        ):
                             continue
                         return doc
 

@@ -6,7 +6,7 @@
   },
   "auto_calculate_q4_for_fiscal_year": {
     "kind": "function",
-    "signature": "(db: 'Any', cik: 'str', fiscal_year: 'int', *, only_annual_concept_ids: 'Optional[set]' = None, only_existing: 'bool' = False, statement_types: 'Optional[tuple[str, ...] | list[str]]' = None, on_existing: 'str' = 'overwrite', counts: 'Optional[Dict[str, int]]' = None) -> 'Dict[str, int]'"
+    "signature": "(db: 'Any', cik: 'str', fiscal_year: 'int', *, only_annual_concept_ids: 'Optional[set]' = None, only_existing: 'bool' = False, statement_types: 'Optional[tuple[str, ...] | list[str]]' = None, on_existing: 'str' = 'overwrite', counts: 'Optional[Dict[str, int]]' = None, proven_in_q4: 'frozenset[Any]' = frozenset(), as_first_filed: 'frozenset[Any]' = frozenset()) -> 'Dict[str, int]'"
   },
   "calculate_q4_for_company": {
     "kind": "function",

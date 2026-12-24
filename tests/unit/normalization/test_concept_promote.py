@@ -429,3 +429,32 @@ def test_promotion_reparents_direct_children_and_drops_stale_duplicates(mocker):
     assert reparent_set["path"] == "002.002"
     assert "parent_concept" not in reparent_set
     assert "parent_path" not in reparent_set
+
+
+def test_a_tag_that_changes_only_its_capitals_keeps_its_breakdown(mocker):
+    """D-272: both names find one row; its children must stay under it."""
+    service = _service(mocker)
+    old, new = "x:IncreaseinPrepaids", "x:IncreaseInPrepaids"
+    row = {"_id": ObjectId(), "concept": old, "label": "Prepaids", "path": "009"}
+    concept_repo, value_repo = _wire(
+        service, mocker, loser=row, winner=dict(row), children_moved=2
+    )
+
+    receipt = service.promote_concept(
+        "0000000001",
+        "cashflow",
+        "10-K",
+        old,
+        new,
+        children=[{"concept": "m0", "path": "020.001.001"}],
+    )
+
+    assert receipt["in_place_updated"] is True and receipt["deleted"] is False
+    (call,) = [
+        c
+        for c in concept_repo.collection.update_one.call_args_list
+        if "path" in c[0][1].get("$set", {}) or "concept" in c[0][1].get("$set", {})
+    ]
+    assert call[0][0] == {"_id": row["_id"]} and call[0][1]["$set"]["concept"] == new
+    assert not concept_repo.collection.delete_one.called
+    assert not value_repo.collection.update_many.called

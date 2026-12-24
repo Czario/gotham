@@ -246,6 +246,10 @@ def make_align_signs_node(target_db: Any) -> Callable[[dict], dict]:
                 align_sign_conventions,
             )
 
+            from gotham.application.normalization.section_totals import (
+                settle_sections,
+            )
+
             stats = align_sign_conventions(target_db, str(cik))
             due = _lines_with_q4_due(target_db, str(cik))
             if due:
@@ -257,6 +261,8 @@ def make_align_signs_node(target_db: Any) -> Callable[[dict], dict]:
                 )
                 if q4_recomputed:
                     stats = {**stats, "q4_recomputed": q4_recomputed}
+            # last: the totals it compares with are final now (D-292 to D-297)
+            stats = {**stats, "sections": settle_sections(target_db, str(cik))}
         except Exception as exc:  # noqa: BLE001 - cleanup, never fatal
             logger.warning("align_sign_conventions failed for %s: %s", cik, exc)
             stats = {"error": str(exc)}
@@ -281,6 +287,7 @@ def make_company_lines_node(target_db: Any) -> Callable[[dict], dict]:
             from gotham.application.normalization.filing_lines import (
                 give_unique_paths,
                 keep_lines_of_company,
+                uncross_lines,
             )
             from gotham.application.normalization.runtime import runtime
             from gotham.application.normalization.semantic_line_links import (
@@ -292,6 +299,7 @@ def make_company_lines_node(target_db: Any) -> Callable[[dict], dict]:
             semantic: dict[str, int] = {}
             stats: dict[str, Any] = {
                 "new": keep_lines_of_company(repo, str(cik), unified_out=unified_lids),
+                "uncrossed": uncross_lines(repo, str(cik)),
                 "semantic_linked": link_semantic_cadence_lines(
                     repo, str(cik), unified_out=unified_lids, stats_out=semantic
                 ),

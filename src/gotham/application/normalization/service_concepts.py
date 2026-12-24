@@ -27,6 +27,7 @@ from gotham.domain.concepts.canonical import canonical_concept
 from gotham.domain.concepts.labels import clean_label
 from gotham.domain.concepts.primary_name import period_end
 from gotham.domain.concepts.row_identity import is_polluted_path
+from gotham.domain.concepts.line_match import BY_FIGURES
 from gotham.domain.statements.models import (
     ConceptDocument,
     ConceptKey,
@@ -84,6 +85,11 @@ class ConceptMixin(ServiceMixinBase):
         alias_target = self._resolve_concept_alias(
             cik, statement_type, item, form_type, concept_repo
         )
+        match = item.get("_line_match")
+        if match is not None and match.row_id and match.reason in BY_FIGURES:
+            # the filing's own repeated figures say which row this is; a decision by
+            # name is older: filers move a tag from one line to another (D-277)
+            alias_target = None
         if alias_target:
             logger.info(
                 f"Concept '{item['concept']}' resolved by alias to '{alias_target}' "
@@ -147,7 +153,6 @@ class ConceptMixin(ServiceMixinBase):
             logger.debug(f"Found concept in cache: {item['concept']}")
             return self.concept_cache[cache_key]
 
-        match = item.get("_line_match")
         if match is not None:
             # D-236: decided from the figures, together with the filing's other lines
             existing = (
@@ -388,7 +393,8 @@ class ConceptMixin(ServiceMixinBase):
             cik, statement_type, to_concept, dimension_concept=is_dim_promo
         )
         winner_created = False
-        if not winner:
+        # one row under both names (a tag that changed only its capitals) is renamed too
+        if not winner or winner["_id"] == loser["_id"]:
             # IN-PLACE ID-BASED UPDATE:
             # When the target tag does not already exist as a separate row in the DB,
             # update the stored concept row in-place by its _id.

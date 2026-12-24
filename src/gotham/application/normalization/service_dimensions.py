@@ -423,16 +423,27 @@ class DimensionalMixin(ServiceMixinBase):
         if is_polluted_path(path):
             return path
         scope = {"cik": company_cik, "statement_type": statement_type}
-        header = concept_repo.collection.find_one(
-            {**scope, "concept": parent_header, "dimension_concept": {"$ne": True}},
-            {"path": 1},
-        )
-        header_path = (header or {}).get("path")
-        if not header_path and parent_id is not None:
-            # no stored header: the member hangs on the row it breaks down
-            header_path = (
+        line_path = (
+            (
                 concept_repo.collection.find_one({"_id": parent_id}, {"path": 1}) or {}
             ).get("path")
+            if parent_id is not None
+            else None
+        )
+        if is_polluted_path(line_path):
+            line_path = None
+        query = {**scope, "concept": parent_header, "dimension_concept": {"$ne": True}}
+        if line_path:
+            # a header of another line is not this member's: under it the next filing
+            # does not find the member and stores it once more (D-262)
+            query["path"] = {"$regex": f"^{re.escape(line_path)}\\."}
+        header = (
+            concept_repo.collection.find_one(query, {"path": 1})
+            if parent_header
+            else None
+        )
+        # no stored header: the member hangs on the row it breaks down
+        header_path = (header or {}).get("path") or line_path
         if not header_path or is_polluted_path(header_path):
             return path
         if path.startswith(header_path + "."):

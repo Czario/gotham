@@ -45,12 +45,6 @@ _EQUITY_ALIASES: tuple[str, ...] = (
     "us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
     "us-gaap:StockholdersEquity",
 )
-_TEMPORARY_EQUITY_ALIASES: tuple[str, ...] = (
-    "us-gaap:TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests",
-    "us-gaap:TemporaryEquityCarryingAmountAttributableToParent",
-    "us-gaap:TemporaryEquityCarryingAmount",
-    "us-gaap:RedeemablePreferredStockCarryingAmount",
-)
 
 
 @dataclass(frozen=True)
@@ -61,9 +55,9 @@ class SumIdentity:
     target: tuple[str, ...]
     terms: tuple[tuple[tuple[str, ...], int], ...]
     statement_type: str
-    # added when the filing reports it, never required (e.g. redeemable preferred
-    # stock shown between liabilities and equity)
-    optional_terms: tuple[tuple[tuple[str, ...], int], ...] = ()
+    # another total that proves the target, whatever stands between the terms: a filer
+    # can print a line there under any name (D-308)
+    proof: tuple[str, ...] = ()
 
 
 _INCOME_IDENTITIES: tuple[SumIdentity, ...] = (
@@ -93,7 +87,7 @@ _BALANCE_IDENTITIES: tuple[SumIdentity, ...] = (
         ("us-gaap:Assets",),
         ((("us-gaap:Liabilities",), 1), (_EQUITY_ALIASES, 1)),
         "balancesheet",
-        optional_terms=((_TEMPORARY_EQUITY_ALIASES, 1),),
+        proof=("us-gaap:LiabilitiesAndStockholdersEquity",),
     ),
 )
 
@@ -114,6 +108,24 @@ def _resolve(
 
 def _close(target: float, expected: float) -> bool:
     return abs(target - expected) <= max(abs(target) * REL_TOLERANCE, ABS_TOLERANCE)
+
+
+def _proven(
+    target: float,
+    expected: float,
+    proof: Sequence[str],
+    vmap: dict[str, float],
+    used: set[Optional[str]],
+) -> bool:
+    """The other total is the same figure, or the gap is a line of the statement."""
+    _, other = _resolve(vmap, proof)
+    if other is not None:
+        return _close(target, other)
+    gap = target - expected
+    return any(
+        name not in used and abs(value - gap) <= ABS_TOLERANCE
+        for name, value in vmap.items()
+    )
 
 
 def check_math(bundle: Any) -> list[Finding]:
@@ -152,17 +164,12 @@ def check_math(bundle: Any) -> list[Finding]:
         if not complete:
             continue
 
-        for aliases, sign in identity.optional_terms:
-            term_name, term_value = _resolve(vmap, aliases)
-            if term_name is not None and term_value is not None:
-                used[term_name] = term_value
-                expected_stored += sign * term_value
-                expected_abs_subtrahends += sign * (
-                    abs(term_value) if sign < 0 else term_value
-                )
-
         if _close(target_value, expected_stored) or _close(
             target_value, expected_abs_subtrahends
+        ):
+            continue
+        if identity.proof and _proven(
+            target_value, expected_stored, identity.proof, vmap, {target_name, *used}
         ):
             continue
 

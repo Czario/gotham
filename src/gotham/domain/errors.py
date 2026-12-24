@@ -99,6 +99,10 @@ def is_retryable(exc: BaseException) -> bool:
     return isinstance(exc, ProviderError) and exc.retryable
 
 
+#: what the text of a ``StoredHierarchyChangedError`` always says
+HIERARCHY_CHANGED = "stored hierarchy changed"
+
+
 class StoredHierarchyChangedError(DataIntegrityError):
     """The stored hierarchy changed after the hierarchy step planned against it.
 
@@ -112,7 +116,7 @@ class StoredHierarchyChangedError(DataIntegrityError):
     def __init__(self, statements: list[str]) -> None:
         names = ", ".join(sorted(statements))
         super().__init__(
-            f"stored hierarchy changed since it was read: {names}; "
+            f"{HIERARCHY_CHANGED} since it was read: {names}; "
             "retry to plan against the current rows"
         )
         self.statements = sorted(statements)

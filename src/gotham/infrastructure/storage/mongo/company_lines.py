@@ -46,7 +46,13 @@ class MongoCompanyLinesRepo:
         return list(
             self.db[f"concept_values_{cadence}"].find(
                 {"cik": cik, "dimension_value": {"$ne": True}},
-                {"concept_id": 1, "value": 1, "reporting_period": 1, "calculated": 1},
+                {
+                    "concept_id": 1,
+                    "value": 1,
+                    "reporting_period": 1,
+                    "calculated": 1,
+                    "reported_concept": 1,
+                },
             )
         )
 

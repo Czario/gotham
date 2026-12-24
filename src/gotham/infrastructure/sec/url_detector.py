@@ -37,6 +37,9 @@ class SECURLDetector:
         user_agent = user_agent or sec_user_agent_or()
         self.user_agent = user_agent
         self.rate_limit_delay = rate_limit_delay
+        # The SEC did not say which files the last filing has: that it has no XBRL
+        # is then not known (D-341).
+        self.unread = False
         self.session = requests.Session()
         self.session.headers.update(
             {
@@ -103,6 +106,8 @@ class SECURLDetector:
                 )
                 filing_dt = datetime.now()
 
+        self.unread = False
+
         # Determine if this is a modern or legacy filing
         is_modern = filing_dt >= self.MODERN_FILING_CUTOFF
 
@@ -143,8 +148,10 @@ class SECURLDetector:
             if response.status_code == 200:
                 return response.json()
             logger.debug(f"JSON fetch {url} -> HTTP {response.status_code}")
+            self.unread = self.unread or response.status_code != 404
         except Exception as e:
             logger.debug(f"JSON fetch error for {url}: {e}")
+            self.unread = True
         return None
 
     def _get_submission_index(self, cik: str) -> List[Dict[str, Optional[str]]]:
@@ -298,12 +305,10 @@ class SECURLDetector:
         # For legacy filings, the .txt file is often the primary document
         txt_url = f"{directory_url}{accession_number}.txt"
 
-        # Try to access directory - if it exists, use modern discovery
-        if self._check_url_exists(directory_url):
+        # Read the directory - if it answers, use modern discovery
+        xbrl_url = self._discover_xbrl_from_directory(directory_url, accession_number)
+        if xbrl_url or self._check_url_exists(directory_url):
             logger.debug(f"Legacy filing has accessible directory: {directory_url}")
-            xbrl_url = self._discover_xbrl_from_directory(
-                directory_url, accession_number
-            )
             xbrl_candidates = list(getattr(self, "_last_xbrl_candidates", []))
             html_url = self._discover_html_from_directory(
                 directory_url, accession_number
@@ -402,6 +407,7 @@ class SECURLDetector:
                 logger.debug(
                     f"Directory not accessible: {directory_url} (HTTP {response.status_code})"
                 )
+                self.unread = self.unread or response.status_code != 404
                 return None
 
             # Parse directory listing and score every relevant file
@@ -499,6 +505,7 @@ class SECURLDetector:
 
         except Exception as e:
             logger.debug(f"Error discovering XBRL from directory: {e}")
+            self.unread = True
 
         return None
 

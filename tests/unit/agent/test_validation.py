@@ -108,6 +108,24 @@ def test_balance_sheet_identity_reconciles():
     assert check_math(_bundle("balancesheet", items)) == []
 
 
+def test_redeemable_convertible_debt_between_liabilities_and_equity_reconciles():
+    """D-308: the audit took 7,108 of total assets for an error and left it out."""
+    redeemable = "us-gaap:TemporaryEquityValueExcludingAdditionalPaidInCapital"
+    items = [
+        _item("us-gaap:Assets", 7_108, path="001", order_key="a"),
+        _item("us-gaap:Liabilities", 2_833, path="002", order_key="b"),
+        _item(redeemable, 79, path="003", order_key="c"),
+        _item("us-gaap:StockholdersEquity", 4_196, path="004", order_key="d"),
+    ]
+    assert check_math(_bundle("balancesheet", items)) == []
+    assert check_math(_bundle("balancesheet", [*items[:2], items[3]]))
+    # any name will do, and the other total proves the assets without the line
+    own_name = [*items[:2], _item("co:SomethingBetween", 79, path="003"), items[3]]
+    assert check_math(_bundle("balancesheet", own_name)) == []
+    total = _item("us-gaap:LiabilitiesAndStockholdersEquity", 7_108, path="005")
+    assert check_math(_bundle("balancesheet", [*items[:2], items[3], total])) == []
+
+
 def test_redeemable_preferred_stock_between_liabilities_and_equity_reconciles():
     items = [
         _item("us-gaap:Assets", 8_000_000, path="001", order_key="a"),

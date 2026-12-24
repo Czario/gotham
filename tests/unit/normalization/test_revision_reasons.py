@@ -211,6 +211,25 @@ def test_the_same_size_with_the_other_sign_is_still_a_convention():
     assert doc["value"] == -5_477e6 and doc["is_revised"] is False
 
 
+@pytest.mark.parametrize("printed, kept", [(True, 1_572e3), (False, -1_572e3)])
+def test_the_same_filing_read_again_corrects_its_sign_from_the_page(printed, kept):
+    """D-321: the filing prints 1,572; an earlier load stored it as -1,572."""
+    doc, _ = _replay(887e3, -1_572e3)
+    doc["revised_info"] = {**doc["revised_info"], "revision_type": "RESTATED"}
+    again = merge_value_observation(
+        doc,
+        value=1_572e3,
+        form_type="10-K",
+        accession_number=doc["revisions"][-1]["accession_number"],
+        filing_date=doc["revisions"][-1]["filing_date"],
+        is_comparative=True,
+        only_if_revised=True,
+        sign_is_printed=printed,
+    )
+    stored = doc["value"] if again["action"] == "skip" else again["value"]
+    assert stored == kept
+
+
 @pytest.mark.parametrize("filed", [(-127e6, 105e6, -127e6), (-44e6, 7e6, -44e6)])
 def test_a_later_filing_that_goes_back_to_the_original_clears_the_revision(filed):
     doc, seen = _replay(*filed)

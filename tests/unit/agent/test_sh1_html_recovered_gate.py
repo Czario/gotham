@@ -175,3 +175,124 @@ def test_source_label_does_not_choose_the_path(source):
     kept = bundle.concepts[0]["dimensional_facts"]
     assert [f["label"] for f in kept if "sec_html_sign" in f] == ["iPhone"]
     assert len(res["unmatched"]) == 1
+
+
+# ── a page without inline tags prints the sign (D-318) ──────────────────────
+
+UNTAGGED = _html(
+    """
+    <table>
+      <tr><td></td><td>2016</td><td>2015</td></tr>
+      <tr><td>Net income</td><td>614</td><td>631</td></tr>
+      <tr><td>Stock-based compensation expense</td><td>204</td><td>158</td></tr>
+      <tr><td>Inventories</td><td>66</td><td>(95)</td></tr>
+      <tr><td>Accounts payable</td><td>(11)</td><td>(27)</td></tr>
+      <tr><td>Other long-term liabilities</td><td>(97)</td><td>(41)</td></tr>
+    </table>
+    <table>
+      <tr><td></td><td>2016</td><td>2015</td></tr>
+      <tr><td>Segment income</td><td>951</td><td>900</td></tr>
+      <tr><td>Stock-based compensation</td><td>(204)</td><td>(158)</td></tr>
+    </table>
+    """,
+    title="Cash flows (in millions)",
+)
+
+
+def _untagged(html, **changed):
+    lines = {
+        "Net income": (614, ""),
+        "Stock-based compensation": (204, ""),
+        "Inventories": (-66, "negatedLabel"),
+        "Accounts payable": (-11, ""),
+        "Other long-term liabilities": (-97, "negatedLabel"),
+        **changed,
+    }
+    bundle = SimpleNamespace(
+        statement_type="cashflow",
+        form_type="10-K",
+        reporting_period={"end_date": "2016-01-31", "fiscal_year": 2016},
+        concepts=[
+            {
+                "concept": f"x:{label}",
+                "label": label,
+                "value": value * 1e6,
+                "fact_id": f"Fact-{label}",
+                "context_id": "c",
+                "preferred_label_role": role,
+            }
+            for label, (value, role) in lines.items()
+        ],
+    )
+    verify_statement_bundle(bundle, SecHtmlSignVerifier(html))
+    return {c["label"]: c for c in bundle.concepts}
+
+
+def test_the_page_decides_over_a_wrong_negated_label():
+    got = _untagged(UNTAGGED)
+    assert {k: v["value"] / 1e6 for k, v in got.items()} == {
+        "Net income": 614,
+        # the note deducts it, the statement adds it
+        "Stock-based compensation": 204,
+        "Inventories": 66,
+        "Accounts payable": -11,
+        "Other long-term liabilities": -97,
+    }
+    signs = {k: v["sign_info"] for k, v in got.items()}
+    assert signs["Inventories"] == {"sign_from": "filing_page", "reversed": True}
+    assert signs["Other long-term liabilities"]["reversed"] is False
+
+
+def test_a_figure_the_page_does_not_print_keeps_the_sign_of_its_label():
+    got = _untagged(UNTAGGED, Other=(5, "negatedLabel"))["Other"]
+    assert got["value"] == -5e6
+    assert got["sign_info"]["sign_from"] == "xbrl_negated_label"
+
+
+def test_two_lines_with_one_label_and_amount_take_the_sign_of_their_labels():
+    """D-332: the investing line is printed as "Investment in non-affiliates (5)"."""
+    html = UNTAGGED.replace(
+        "<tr><td>Inventories",
+        "<tr><td>Other</td><td>5</td><td>(4)</td></tr><tr><td>Inventories",
+        1,
+    )
+    assert html != UNTAGGED
+
+    def other(concept, value):
+        return {
+            "concept": concept,
+            "label": "Other",
+            "value": value * 1e6,
+            "fact_id": concept,
+            "context_id": "c",
+            "preferred_label_role": "negatedLabel",
+        }
+
+    def signs(*others):
+        bundle = SimpleNamespace(
+            statement_type="cashflow",
+            form_type="10-K",
+            reporting_period={"end_date": "2016-01-31", "fiscal_year": 2016},
+            concepts=[*_untagged(UNTAGGED).values(), *others],
+        )
+        for item in bundle.concepts[: -len(others)]:
+            item.pop("sign_info")
+        verify_statement_bundle(bundle, SecHtmlSignVerifier(html))
+        return [o["value"] / 1e6 for o in others]
+
+    assert signs(other("x:Operating", -5), other("x:Investing", 5)) == [5, -5]
+    assert signs(other("x:Operating", -5), other("x:Investing", 7)) == [5, -7]
+
+
+def test_a_second_check_does_not_turn_the_sign_again():
+    from gotham.domain.statements.sign_convention import is_reversed
+
+    item = _untagged(UNTAGGED)["Inventories"]
+    bundle = SimpleNamespace(
+        statement_type="cashflow",
+        form_type="10-K",
+        reporting_period={"end_date": "2016-01-31", "fiscal_year": 2016},
+        concepts=[item],
+    )
+    verify_statement_bundle(bundle, SecHtmlSignVerifier(UNTAGGED))
+    assert item["value"] == 66e6 and is_reversed(item) is True

@@ -128,6 +128,18 @@ def slice_key(signature: Any) -> str:
     return SEPARATOR.join(pairs)
 
 
+def part_of_slice(one: Any, other: Any) -> bool:
+    """True when one of two signatures uses every axis of the other and more (D-286).
+
+    "Other revenue within one segment" is a part of "other revenue", never its new name.
+    """
+    a, b = (
+        {pair.partition("=")[0] for pair in str(s or "").split(SEPARATOR) if pair}
+        for s in (one, other)
+    )
+    return bool(a and b) and (a < b or b < a)
+
+
 def _iter_dimension_pairs(
     dimensions: Optional[Mapping[str, Any]],
     dimension_details: Optional[Mapping[str, Any]] = None,

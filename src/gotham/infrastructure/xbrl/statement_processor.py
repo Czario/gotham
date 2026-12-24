@@ -6,6 +6,7 @@ import re
 import requests
 import logging
 from datetime import datetime
+from functools import lru_cache
 from typing import Dict, List, Optional
 from gotham.infrastructure.xbrl.sec_data_extractors import (
     extract_period_info_from_sec_api,
@@ -17,6 +18,14 @@ from gotham.domain.periods.fiscal import (
     FiscalYearCalculator,
     is_annual_form,
 )
+from gotham.domain.periods.filing_period import parse_period_end
+from gotham.domain.periods.stated_year import (
+    StatedPeriod,
+    corrected_fiscal_year,
+    stated_periods,
+)
+from gotham.domain.statements.components import note_parent
+from gotham.domain.statements.share_scale import share_factors
 from gotham.infrastructure.xbrl.dimensional_context_filters import (
     apply_dimensional_context_filters,
 )
@@ -26,6 +35,14 @@ from gotham.infrastructure.config.settings import sec_user_agent_or
 from gotham.infrastructure.sec.rate_limiter import _global_rate_limiter
 
 logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=8)
+def _periods_stated_by(company_cik: str) -> tuple[StatedPeriod, ...]:
+    """What the company's filings state about themselves; read once per company."""
+    from gotham.infrastructure.sec.submissions import SECAPIClient
+
+    return tuple(stated_periods(SECAPIClient().get_company_facts(company_cik) or {}))
 
 
 class EnhancedFinancialStatementProcessor:
@@ -241,6 +258,9 @@ class EnhancedFinancialStatementProcessor:
                     return None
 
                 if not financial_data.get("statements"):
+                    if financial_data.get("xbrl_unreachable"):
+                        self.last_outcome = "xbrl_unreachable"
+                        return None
                     if financial_data.get("no_xbrl_available"):
                         logger.warning(
                             f"⏭️  No XBRL for filing {accession_number}: this filing predates "
@@ -268,6 +288,20 @@ class EnhancedFinancialStatementProcessor:
                 )
                 xbrl_fy = xbrl_primary.get("fiscal_year")
                 xbrl_fp = xbrl_primary.get("fiscal_period")
+                if xbrl_fy and xbrl_fy != enhanced_company_info.get("fiscal_year"):
+                    corrected = self._corrected_fiscal_year(
+                        company_cik,
+                        accession_number,
+                        xbrl_fy,
+                        xbrl_fp,
+                        reporting_period.get("end_date"),
+                    )
+                    if corrected:
+                        logger.warning(
+                            f"Filing {accession_number} states fiscal year {xbrl_fy}, "
+                            f"the company's other filings make it {corrected}"
+                        )
+                        xbrl_fy = xbrl_primary["fiscal_year"] = corrected
                 if xbrl_fy and 1990 <= xbrl_fy <= 2100:
                     reporting_period["fiscal_year"] = xbrl_fy
                     # Deduce convention if not already established
@@ -304,6 +338,21 @@ class EnhancedFinancialStatementProcessor:
             )
             self.last_outcome = "xbrl_load_failed"
             return None
+
+    def _corrected_fiscal_year(
+        self,
+        company_cik: str,
+        accession_number: str,
+        stated_year: int,
+        stated_period: Optional[str],
+        end_date: object,
+    ) -> Optional[int]:
+        """The year the company's other filings give this one (D-307)."""
+        end = parse_period_end(end_date)
+        if end is None or not stated_period:
+            return None
+        filing = StatedPeriod(accession_number, stated_year, str(stated_period), end)
+        return corrected_fiscal_year(filing, _periods_stated_by(company_cik))
 
     def _convert_arelle_data_to_result(
         self,
@@ -378,6 +427,7 @@ class EnhancedFinancialStatementProcessor:
             else:
                 logger.debug(f"  {arelle_type} not found in arelle_statements")
 
+        self._correct_share_counts(statements.get("income") or [])
         logger.info(f"Final converted statements: {list(statements.keys())}")
 
         result = {
@@ -390,6 +440,34 @@ class EnhancedFinancialStatementProcessor:
         }
 
         return result
+
+    @staticmethod
+    def _correct_share_counts(items: List[Dict]) -> None:
+        """Share counts that lack their thousands, in every column (D-314).
+
+        The next filings repeat the period in their earlier columns with the same fault.
+        """
+        columns: Dict[Optional[str], Dict[str, Dict]] = {}
+        for item in items:
+            if item.get("dimension_concept"):
+                continue
+            tag = str(item.get("concept")).split(":")[-1]
+            columns.setdefault(None, {}).setdefault(tag, item)
+            for fact in item.get("comparative_facts") or []:
+                column = columns.setdefault(fact.get("period"), {})
+                column.setdefault(tag, fact)
+        for facts in columns.values():
+            figures: Dict[str, Optional[float]] = {}
+            for tag, fact in facts.items():
+                try:
+                    figures[tag] = float(fact.get("value") or "")
+                except (TypeError, ValueError):
+                    continue
+            for tag, factor in share_factors(figures).items():
+                value = float(facts[tag]["value"]) * factor
+                as_text = isinstance(facts[tag]["value"], str)
+                facts[tag]["value"] = str(value) if as_text else value
+                logger.warning(f"{tag} was tagged {factor} times too small; corrected")
 
     def _convert_arelle_hierarchy_to_flat_list(
         self,
@@ -705,6 +783,9 @@ class EnhancedFinancialStatementProcessor:
                     # On Balance Sheets (US-GAAP & IFRS), _cal.xml summation_parent is the exact container parent
                     if calc_p:
                         d["parent_concept"] = calc_p
+                    proven = note_parent(calcs)
+                    if proven in by_concept:  # the save step places it by this (D-278)
+                        d["note_parent"] = proven
                 elif "cash" in st_lower or "flow" in st_lower:
                     c_local = c_name.split(":")[-1]
                     if c_local.startswith(

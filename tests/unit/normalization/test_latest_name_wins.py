@@ -8,6 +8,7 @@ import pytest
 from bson import ObjectId
 
 from gotham.application.normalization.service import FinancialNormalizationService
+from gotham.domain.concepts.line_match import LineMatch
 from gotham.domain.statements.models import StatementBundle
 from gotham.infrastructure.config.normalization import AppConfig
 from gotham.infrastructure.storage.mongo.normalization_repos import ConceptRepository
@@ -209,3 +210,30 @@ def test_a_later_filing_of_the_same_load_still_names_the_row(mocker):
         )
         assert db.concepts.find_one({"_id": row_id})["label"] == label
     assert db.concepts.count_documents({}) == 1
+
+
+@pytest.mark.parametrize("reason, by_figures", [("same_figures", True), ("new", False)])
+def test_the_figures_come_before_a_decision_by_name(mocker, reason, by_figures):
+    """A tag moved to another line goes where its repeated figures are (D-277)."""
+    service, db, row_id = _service(mocker, {"concept": STORED})
+    other = ObjectId()
+    db.concepts.insert_one(
+        {
+            "_id": other,
+            "cik": CIK,
+            "statement_type": "income",
+            "dimension_concept": False,
+            "concept": "x:OtherLine",
+            "path": "005",
+            "line_id": "ln_other",
+        }
+    )
+    match = LineMatch(other if by_figures else None, reason)
+    found = _load(
+        service,
+        {"concept": "us-gaap:CostsAndExpenses"},
+        NEWER_END,
+        _concept_target=STORED,
+        _line_match=match,
+    )
+    assert found == (other if by_figures else row_id)

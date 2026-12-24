@@ -8,24 +8,30 @@ statement. ``keep_company_lines`` gives new rows their ``line_id`` afterwards.
 from __future__ import annotations
 
 import logging
+from collections import Counter
+from types import SimpleNamespace
 from typing import Any, Iterable, Optional
 
 from gotham.application.normalization.row_naming import (
     line_concepts_map,
     row_extra_concepts,
 )
-from gotham.application.normalization.runtime import CompanyLinesRepo
+from gotham.application.normalization.runtime import CompanyLinesRepo, MetricLinesRepo
 from gotham.domain.concepts.company_line import (
     CADENCES,
     plan_lines,
     reconcile_cadence_lines,
 )
+from gotham.domain.concepts.crossed_lines import RowTags, crossed_lines
+from gotham.domain.concepts.labels import clean_label, line_label_key
 from gotham.domain.concepts.line_match import (
+    BY_FIGURES,
     FiledLine,
     LineMatch,
     StoredLine,
     match_lines,
 )
+from gotham.domain.concepts.lost_members import plan_lost_members
 from gotham.domain.concepts.row_identity import is_polluted_path, parent_path_of
 from gotham.domain.concepts.unique_paths import plan_unique_paths
 from gotham.domain.periods.fiscal import is_annual_form
@@ -38,7 +44,9 @@ __all__ = [
     "give_unique_paths",
     "keep_company_lines",
     "keep_lines_of_company",
+    "match_column_lines",
     "match_filing_lines",
+    "uncross_lines",
 ]
 
 STATEMENT_TYPES = ("income", "balancesheet", "cashflow")
@@ -159,6 +167,7 @@ def match_filing_lines(
                 label=item.get("label"),
                 label_shared=bool(item.get("_label_shared")),
                 parent=item.get("parent_concept"),
+                part_of=item.get("note_parent"),
             )
             for item in items
             if item.get("concept") and not item.get("abstract")
@@ -196,6 +205,68 @@ def match_filing_lines(
                 match.reason,
             )
     return matches
+
+
+def match_column_lines(
+    statement: Any,
+    accession_number: Optional[str],
+    column: dict[str, Any],
+    target_form: str,
+    concepts: Any,
+    values: Any,
+    line_ids: dict[str, str],
+) -> dict[str, Any]:
+    """``{tag: row_id}`` for the lines of one earlier-period column (D-254).
+
+    A 10-Q repeats the last year-end, whose rows are annual ones, and filers move a tag
+    from one line to another; so the figures decide here too. Where only the tag speaks,
+    the row of the line this filing's own row belongs to (``line_ids``) comes first.
+    """
+    items = [
+        {**item, "concept": str(item["concept"])}
+        for item in column.get("concepts") or []
+        if item.get("concept")
+    ]
+    shared = Counter(line_label_key(clean_label(i.get("label"))) for i in items)
+    for item in items:
+        key = line_label_key(clean_label(item.get("label")))
+        item["_label_shared"] = shared[key] > 1
+    alone: Any = SimpleNamespace(
+        company_cik=statement.company_cik,
+        statement_type=statement.statement_type,
+        accession_number=accession_number,
+        form_type=target_form,
+        reporting_period={},
+        comparative_periods=[column],
+    )
+    matches = match_filing_lines(alone, items, concepts, values)
+    rows = {
+        str(row["line_id"]): row["_id"]
+        for row in concepts.find(
+            {
+                "cik": statement.company_cik,
+                "statement_type": statement.statement_type,
+                "dimension_concept": {"$ne": True},
+                "line_id": {"$in": sorted(set(line_ids.values()))},
+            }
+        )
+    }
+    found: dict[str, Any] = {}
+    by_figures = {
+        concept: match.row_id
+        for concept, match in matches.items()
+        if match.reason in BY_FIGURES
+    }
+    for concept, match in matches.items():
+        row_id = by_figures.get(concept)
+        if row_id is None:
+            own = rows.get(line_ids.get(concept, ""))
+            row_id = match.row_id if own is None else own
+            if row_id in by_figures.values():
+                row_id = None  # that row is another line of this filing
+        if row_id is not None:
+            found[concept] = row_id
+    return found
 
 
 def keep_company_lines(
@@ -270,12 +341,55 @@ def keep_lines_of_company(
     )
 
 
+def uncross_lines(repo: MetricLinesRepo, cik: str) -> int:
+    """Give two quarterly rows that carry each other's line their own (D-266); return
+    how many rows moved. Their Q4 is calculated again by the company stage."""
+    tags: dict[Any, list[str]] = {}
+    for cadence in CADENCES:
+        for figure in repo.figures(cik, cadence):
+            tag = figure.get("reported_concept")
+            if tag and figure.get("value") is not None:
+                tags.setdefault(figure["concept_id"], []).append(str(tag))
+
+    moved = 0
+    for statement_type in STATEMENT_TYPES:
+        annual, quarterly = (
+            [
+                RowTags(r["_id"], str(r["line_id"]), tuple(tags.get(r["_id"], ())))
+                for r in repo.rows(cik, statement_type, cadence)
+                if r.get("line_id")
+                and not r.get("dimension_concept")
+                and not r.get("abstract")
+            ]
+            for cadence in CADENCES
+        )
+        moves = crossed_lines(annual, quarterly)
+        if not moves:
+            continue
+        for row_id, line_id in moves.items():
+            repo.move_row("quarterly", row_id, {"line_id": line_id})
+        repo.save_lines(
+            [
+                {**line, "q4_due": True}
+                for line in repo.lines(cik, statement_type)
+                if line["line_id"] in moves.values()
+            ]
+        )
+        moved += len(moves)
+        logger.info("%s %s: crossed lines put right: %s", cik, statement_type, moves)
+    return moved
+
+
 def give_unique_paths(repo: CompanyLinesRepo, cik: str) -> int:
-    """Move apart the rows of a company that share a path (D-240); return how many
-    rows moved."""
+    """Move apart the rows of a company that share a path (D-240) and bring members back
+    under their line (D-315); return how many rows moved."""
     moved = 0
     for cadence in CADENCES:
         for statement_type in STATEMENT_TYPES:
+            lost = plan_lost_members(repo.rows(cik, statement_type, cadence))
+            for row_id, fields in lost.items():
+                repo.move_row(cadence, row_id, fields)
+            moved += len(lost)
             plan = plan_unique_paths(repo.rows(cik, statement_type, cadence))
             for row_id, fields in plan.items():
                 repo.move_row(cadence, row_id, fields)

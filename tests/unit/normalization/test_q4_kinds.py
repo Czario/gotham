@@ -132,3 +132,27 @@ def test_q4_eps_is_left_out_when_the_share_count_is_missing():
     db = _db(lines)
     auto_calculate_q4_for_fiscal_year(db, CIK, FY)
     assert _q4(db, "EarningsPerShareBasic") is None
+
+
+def test_the_year_of_a_line_that_replaced_another_has_more_than_its_quarters():
+    """D-327: the first quarter of the replaced line is in the year and is not Q4."""
+    db = _db({"PaymentsToAcquireInvestments": (100, 0, 30, 20)})
+    second = db["concept_values_quarterly"].docs[1]
+    second.pop("sec_html_sign")
+    second["derived"] = {
+        "method": "quarter_from_ytd",
+        "inputs": [
+            {"role": "q2_ytd", "value": 40, "evidence": {"fact_id": "f"}},
+            {
+                "role": "earlier quarters of Old",
+                "value": 10,
+                "evidence": {"line_replaced": True},
+            },
+        ],
+    }
+    auto_calculate_q4_for_fiscal_year(db, CIK, FY)
+    row = db["normalized_concepts_quarterly"].docs[0]["_id"]
+    fourth = db["concept_values_quarterly"].find_one(
+        {"concept_id": row, "reporting_period.quarter": 4}
+    )
+    assert fourth["value"] == 40

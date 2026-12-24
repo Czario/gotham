@@ -236,6 +236,7 @@ def run_agent_loop(
     role: str | None = None,
     granted_permissions: Collection[ToolPermission] | None = None,
     task_label: str | None = None,
+    warn_before_cap: bool = False,
 ) -> dict[str, Any] | None:
     """Run the tool-calling agent loop.
 
@@ -257,6 +258,8 @@ def run_agent_loop(
             AI message when the agent never called the terminal tool.
         chat_llm: Pre-built tool-calling chat model (tests / dependency
             injection).  When ``None``, ``build_chat_llm()`` is used.
+        warn_before_cap: Tell the model, before its second-to-last step, to
+            call the terminal tool now.
         on_event: Optional structured event sink.  Receives dicts such as
             ``{"event": "tool_call", "step": n, "tool": name, "args": {...}}``
             — used by the audit trail (P7).
@@ -303,6 +306,7 @@ def run_agent_loop(
             finalize_validator=finalize_validator,
             granted_permissions=granted_permissions,
             task_label=task_label or role or finalize_name,
+            warn_before_cap=warn_before_cap,
         ),
         system_prompt=with_untrusted_rule(system_prompt, tools),  # SEC-1a
         initial_message=initial_message,
@@ -373,7 +377,9 @@ class FilingsLoopPolicy(LoopPolicy):
         finalize_validator: Callable[[dict[str, Any]], str | None] | None,
         granted_permissions: Collection[ToolPermission] | None = None,
         task_label: str = "agent",
+        warn_before_cap: bool = False,
     ) -> None:
+        self.warn_before_cap = warn_before_cap
         self.granted_permissions = granted_permissions  # SEC-6a
         self.task_label = task_label
         self.ticker = ticker
@@ -440,6 +446,17 @@ class FilingsLoopPolicy(LoopPolicy):
         bound = chat_llm.bind_tools(all_tools)
         self.registry = ToolRegistry(all_tools, self.granted_permissions)
         return bound
+
+    def step_warning(self, state: LoopState) -> str | None:
+        if not self.warn_before_cap or state.step != max(1, state.max_steps - 1):
+            return None
+        left = state.max_steps - state.step + 1
+        return (
+            f"Step limit: {left} model call(s) left, including this one. Stop "
+            f"searching and call {self.finalize_name} now with everything you have "
+            "found (an empty list if there is nothing). A run that ends without "
+            f"{self.finalize_name} saves nothing."
+        )
 
     def call_model(self, state: LoopState, bound_llm: Any, messages: list[Any]) -> Any:
         step = state.step

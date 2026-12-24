@@ -47,7 +47,8 @@ def test_weighted_shares_q4_uses_the_annual_as_the_average_of_four_quarters():
 
 
 def test_weighted_shares_q4_is_withheld_when_it_is_not_positive():
-    assert q4_weighted_shares(100.0, 300.0, 300.0, 300.0) is None
+    # 2.5 times the year is no stock split (D-323)
+    assert q4_weighted_shares(100.0, 250.0, 250.0, 250.0) is None
 
 
 def test_q4_eps_is_net_income_over_shares_to_a_cent():

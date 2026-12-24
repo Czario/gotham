@@ -201,9 +201,14 @@ def make_guidance_extract_node(
                     chat_llm=chat_llm,
                     on_event=on_event,
                     role="guidance",
+                    warn_before_cap=True,
                 )
                 if isinstance(result, dict):
                     raw_records = result.get("guidance")
+                else:
+                    # not the same as a filing without guidance
+                    error = "the guidance agent ended without a result"
+                    logger.warning("guidance: %s for %s", error, state.get("cik"))
             except BackgroundCancelledError:
                 # The filing run ended first and cancelled this pass on purpose.
                 error = "cancelled: the filing run ended first"

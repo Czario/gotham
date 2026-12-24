@@ -418,6 +418,20 @@ def test_context_overflow_surfaces_as_provider_error(pipeline, monkeypatch):
             ea.run_agent_loop("S", "M", [])
 
 
+def test_a_refused_account_stops_the_filing_before_it_is_saved():
+    """D-279: saved without its hierarchy step, it would be skipped as stored later."""
+    from gotham.application.filings.steps.hierarchy import make_hierarchy_agent_node
+    from gotham.domain.errors import ConfigError
+
+    refusal = RuntimeError("Error code: 402 - Insufficient Balance")
+    node = make_hierarchy_agent_node(
+        _Service([]), chat_llm=ScriptedChatModel([refusal])
+    )
+    state = {"cik": "0000000001", "ticker": "ACME", "status": "validated"}
+    with pytest.raises(ConfigError, match="not saved"):
+        node({**state, "bundles": [_hierarchy_bundle()]})
+
+
 def test_filings_hierarchy_node_overflow_still_writes_and_says_why():
     """FA hierarchy degrades on the provider error: no exception, the statement
     is still written (default placement, D-148) and the error is in the plan

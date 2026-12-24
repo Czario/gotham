@@ -14,5 +14,9 @@
   "is_derivation": {
     "kind": "function",
     "signature": "(derived: 'Any') -> 'bool'"
+  },
+  "replaced_before": {
+    "kind": "function",
+    "signature": "(evidence: 'Any') -> 'float'"
   }
 }

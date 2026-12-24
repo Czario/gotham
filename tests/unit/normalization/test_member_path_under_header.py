@@ -56,3 +56,23 @@ def test_unknown_header_or_no_header_leaves_the_path_alone():
     repo = _repo([])
     assert _under(repo, "custom:Missing", "001.001.002") == "001.001.002"
     assert _under(repo, None, "001.001.002") == "001.001.002"
+
+
+def test_a_member_is_never_placed_under_another_line():
+    """D-262: there the next filing did not find it and stored it once more."""
+    repo = _repo(
+        [
+            {**_row("us-gaap:ShareBasedCompensation", "023"), "_id": "other"},
+            _row("custom:CompensationSegmentation", "023.001"),
+            {**_row("us-gaap:AllocatedCompensation", "018"), "_id": "line"},
+        ]
+    )
+
+    def place(path):
+        return DimensionalMixin._path_under_header(
+            repo, CIK, "income", "custom:CompensationSegmentation", path, "line"
+        )
+
+    assert place("023.001.004") == "018.001"
+    repo.collection.insert_one(_row("custom:CompensationSegmentation", "018.001"))
+    assert place("023.001.004") == "018.001.001"

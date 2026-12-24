@@ -21,6 +21,10 @@ import time
 from gotham.application.filings.agents.hierarchy.prompts import (
     AGENTIC_HIERARCHY_SYSTEM_PROMPT,
 )
+from gotham.application.filings.steps.agent_tree import (
+    new_plan_rows,
+    only_adds,
+)
 from gotham.application.filings.tools.hierarchy import build_unified_hierarchy_tools
 from gotham.domain.concepts.segmentation import (
     build_parent_specific_segmentation_header,
@@ -34,6 +38,7 @@ from gotham.domain.errors import ConfigError
 from gotham.harness.loop.filings_loop import run_agent_loop
 from gotham.harness.orchestration.background import BackgroundCancelledError
 from gotham.harness.orchestration.deadline import JobBudgetExceededError
+from gotham.harness.orchestration.failure_rules import account_is_refused
 from gotham.harness.tracing.failures import record_failure
 from gotham.harness.tracing.hooks import report_call, report_detail
 
@@ -1541,11 +1546,19 @@ def make_hierarchy_agent_node(
                         role="hierarchy",
                         on_event=on_event,
                         finalize_validator=_validate_all_placed,
+                        warn_before_cap=True,
                         task_label=f"{stmt_type} hierarchy",
                     )
                 except FATAL_ERRORS:
                     raise
                 except Exception as exc:  # noqa: BLE001 — degrade, but record it
+                    if account_is_refused(exc):
+                        # every later filing would be saved without its hierarchy
+                        # step too, and then be skipped as stored (D-279)
+                        raise ConfigError(
+                            f"the LLM provider refuses the account; the filing is "
+                            f"not saved: {exc}"
+                        ) from exc
                     logger.warning(
                         "hierarchy agent failed for %s/%s: %s",
                         bundle.company_cik,
@@ -1562,7 +1575,28 @@ def make_hierarchy_agent_node(
                     bundle._agent_error = f"{type(exc).__name__}: {exc}"[:300]
                     agent_result = None
 
-                if not agent_result and stored:
+                renames = {
+                    str(m["same_as"]): str(c)
+                    for c, m in (proposal.get("merges") or {}).items()
+                    if isinstance(m, dict)
+                    and m.get("same_as")
+                    and m.get("keep_tag") == "incoming"
+                }
+                complete = (
+                    not agent_result
+                    and not no_new_concept
+                    and _validate_all_placed({}) is None
+                    and only_adds(proposal.get("_preview"), _stored_preview(), renames)
+                )
+                if complete:  # D-259: only the closing call is missing
+                    logger.warning(
+                        "hierarchy agent for %s/%s did not finish; every new line has "
+                        "its place and no stored one moved, so its tree is used",
+                        bundle.company_cik,
+                        bundle.statement_type,
+                    )
+
+                if not agent_result and stored and not complete:
                     # D-174: an agent that never finalized leaves a half-applied
                     # preview (headers removed, members re-pathed).  Using it
                     # splits the tree, so fall back to the stored placement;
@@ -1577,13 +1611,6 @@ def make_hierarchy_agent_node(
                         bundle.statement_type,
                     )
                     preview_fb = _stored_preview()
-                    renames = {
-                        str(m["same_as"]): str(c)
-                        for c, m in (proposal.get("merges") or {}).items()
-                        if isinstance(m, dict)
-                        and m.get("same_as")
-                        and m.get("keep_tag") == "incoming"
-                    }
                     for item in preview_fb["rows"]:
                         item["concept"] = renames.get(item["concept"], item["concept"])
                         if item.get("parent") in renames:
@@ -1843,7 +1870,11 @@ def make_hierarchy_agent_node(
                 for i in list(abstracts)
                 if isinstance(i, dict)
             }
-            for r in rows:
+            for r in new_plan_rows(
+                rows,
+                stored_by_concept,
+                getattr(bundle, "dimensional_concepts", None) or [],
+            ):
                 c = r.get("concept")
                 if not c or c in concrete_concepts_set:
                     continue

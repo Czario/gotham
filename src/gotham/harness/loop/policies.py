@@ -48,6 +48,10 @@ class LoopPolicy:
         """The messages to send at step ``state.step`` (they replace the transcript)."""
         return messages
 
+    def step_warning(self, state: LoopState) -> Optional[str]:
+        """A user turn to add before step ``state.step``'s model call, or None."""
+        return None
+
     def call_model(self, state: LoopState, bound_llm: Any, messages: list[Any]) -> Any:
         """Call the model for step ``state.step``; report and wrap errors."""
         raise NotImplementedError

@@ -23,6 +23,9 @@ logger = logging.getLogger(__name__)
 
 from arelle import XbrlConst
 
+# XBRL names that give a table its shape and never hold a figure (D-271)
+_STRUCTURE_SUFFIXES = ("Member", "Axis", "Domain", "Table", "LineItems", "Abstract")
+
 
 class DimensionMixin(ExtractorMixinBase):
     """Mixin of ``FlexibleXBRLExtractor``: dimensional (axis/member) facts, revenue/cost sibling harvesting and dimension defaults."""
@@ -585,6 +588,8 @@ class DimensionMixin(ExtractorMixinBase):
         cls, concept_name: str, label: str = ""
     ) -> Optional[str]:
         local = str(concept_name or "").split(":")[-1]
+        if local.endswith(_STRUCTURE_SUFFIXES):
+            return None  # "CostOfSalesMember" is a place in a breakdown, not a line
         if local in cls._REVENUE_SIBLING_LOCAL_NAMES:
             return "revenue"
         if local in cls._COST_OF_REVENUE_SIBLING_LOCAL_NAMES:

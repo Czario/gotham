@@ -151,7 +151,7 @@ def run_cal_q4(
     target_statement: Optional[str],
 ) -> None:
     """``--cal-q4``: Q4 from stored annual and Q1-Q3 values (D-207)."""
-    from gotham.application.xbrl_ingest.q4 import calculate_q4_for_company
+    from gotham.application.normalization.section_totals import recalculate_q4
 
     if args.upsert and args.replace:
         print("❌ --cal-q4: use --upsert or --replace, not both")
@@ -175,7 +175,7 @@ def run_cal_q4(
     print(f"\nCalculating Q4 for {len(companies)} company(ies) (mode={mode})...")
     for cik in companies:
         lbl = progress.cik_labels.get(cik) or cik
-        res = calculate_q4_for_company(
+        res = recalculate_q4(
             db,
             cik,
             mode=mode,

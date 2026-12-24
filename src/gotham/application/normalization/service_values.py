@@ -22,6 +22,7 @@ from gotham.domain.statements.sign_convention import (
     as_printed,
     in_stored_sign,
     mark_for_value,
+    printed_sign_stands,
 )
 from gotham.domain.concepts.labels import clean_label
 from gotham.domain.concepts.row_identity import (
@@ -32,6 +33,21 @@ from gotham.domain.statements.models import (
     ValueDocument,
 )
 from gotham.domain.statements.reported import reported_fields, reported_name
+
+
+def _mark_of(item: Dict[str, Any]) -> Dict[str, Any]:
+    """How the filing shows a figure's sign: a page without inline XBRL has only
+    ``sign_info`` (D-258)."""
+    for name in ("sec_html_sign", "sign_info"):
+        if item.get(name):
+            return {"sec_html_sign": None, "sign_info": None, name: item[name]}
+    return {}
+
+
+def _names_of(snapshot: Dict[str, Any]) -> Dict[str, Any]:
+    """The tag and label a figure was first reported under, when they are known."""
+    names = ("reported_concept", "reported_label")
+    return {name: snapshot[name] for name in names if snapshot.get(name)}
 
 
 class ValueWriteMixin(ServiceMixinBase):
@@ -124,6 +140,14 @@ class ValueWriteMixin(ServiceMixinBase):
                 was_aligned = printed_value != existing_value
                 existing_value = printed_value
             existing_val = existing_value.get("value")
+            merged_on = (existing_value.get("merged_away") or {}).get("filing_date")
+            if (
+                existing_val is None
+                and merged_on
+                and str(getattr(filing, "filing_date", None) or "9")[:10]
+                < str(merged_on)[:10]
+            ):
+                return existing_value.get("_id")  # an older filing read again (D-288)
 
             # Upgrade 2: If an incoming verified value differs from a legacy unverified
             # DB row (missing sec_html_sign), check the original filing's HTML. If the
@@ -154,10 +178,11 @@ class ValueWriteMixin(ServiceMixinBase):
                     "is_revised": False,
                     "revisions": [orig_as_rep],
                     "legacy_correction": stale_heal,
-                    "sec_html_sign": item["sec_html_sign"],
+                    **_mark_of(item),
                     "corrected_from": existing_val,
                     "corrected_at": datetime.utcnow(),
                 }
+                healed_fields.update(_names_of(orig_as_rep))
                 if existing_value.get("filing_date"):
                     healed_fields["filing_date"] = existing_value["filing_date"]
                 value_repo.collection.update_one(
@@ -176,7 +201,9 @@ class ValueWriteMixin(ServiceMixinBase):
             merged = merge_value_observation(
                 existing_value,
                 value=in_stored_sign(existing_value, item, value)
-                if is_comparative and not in_stored_convention
+                if is_comparative
+                and not in_stored_convention
+                and not printed_sign_stands(statement.statement_type, item)
                 else value,
                 form_type=filing.form_type,
                 accession_number=filing.accession_number,
@@ -187,7 +214,21 @@ class ValueWriteMixin(ServiceMixinBase):
                 is_comparative=is_comparative,
                 only_if_revised=only_if_revised,
                 reported=reported_name(item),
+                sign_is_printed=printed_sign_stands(statement.statement_type, item),
             )
+            if existing_val is None and existing_value.get("merged_away"):
+                # a filing that shows the line on its own again (D-255)
+                latest = merged.get("winning_revision") or {}
+                if merged["action"] == "skip" and latest.get("value") is not None:
+                    value_repo.collection.update_one(
+                        {"_id": existing_value["_id"]},
+                        {
+                            "$set": {"value": latest["value"]},
+                            "$unset": {"merged_away": ""},
+                        },
+                    )
+                    self._note_changed_year(clean_reporting_period)
+                    return existing_value.get("_id")
             if merged["action"] == "skip":
                 self._note_concept_change(
                     value_repo, existing_value, reported_name(item), filing
@@ -298,6 +339,8 @@ class ValueWriteMixin(ServiceMixinBase):
                 update_fields["corrected_at"] = datetime.utcnow()
 
             unset_fields: Dict[str, Any] = {}
+            if existing_value.get("merged_away"):
+                unset_fields["merged_away"] = ""
             if "earning_data" in existing_value:
                 unset_fields["earning_data"] = ""
             if merged.get("revised_info") is None and "revised_info" in existing_value:
@@ -703,10 +746,11 @@ class ValueWriteMixin(ServiceMixinBase):
                     "is_revised": False,
                     "revisions": [orig_as_rep],
                     "legacy_correction": stale_heal,
-                    "sec_html_sign": dimension_data["sec_html_sign"],
+                    **_mark_of(dimension_data),
                     "corrected_from": existing_val,
                     "corrected_at": datetime.utcnow(),
                 }
+                healed_fields.update(_names_of(orig_as_rep))
                 if existing_value.get("filing_date"):
                     healed_fields["filing_date"] = existing_value["filing_date"]
                 value_repo.collection.update_one(
@@ -726,6 +770,7 @@ class ValueWriteMixin(ServiceMixinBase):
                 existing_value,
                 value=in_stored_sign(existing_value, dimension_data, float(new_val))
                 if is_comparative
+                and not printed_sign_stands(statement.statement_type, dimension_data)
                 else float(new_val),
                 form_type=filing.form_type,
                 accession_number=filing.accession_number,

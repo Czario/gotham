@@ -66,6 +66,8 @@ class RevisionContextMixin(ServiceMixinBase):
         existing_val = existing_value.get("value")
         if existing_val is None:
             return None
+        if existing_value.get("derived") or existing_value.get("calculated"):
+            return None  # a computed quarter is printed nowhere: no proof (D-258)
         try:
             if abs(float(existing_val) - float(incoming_value)) <= max(
                 abs(float(incoming_value)) * 1e-6, 1.0
@@ -85,6 +87,11 @@ class RevisionContextMixin(ServiceMixinBase):
             or (existing_value.get("reporting_period") or {}).get("accession_number")
         )
         if not orig_acc or orig_acc == incoming_accession:
+            return None
+        first: Dict[str, Any] = as_rep or existing_value
+        if first.get("fact_id"):
+            # read from the filing's own tagged fact: another number on the page is a
+            # part, a subtotal or a changed line, and the later one a revision (D-285)
             return None
 
         from gotham.application.normalization.revisions.evidence import (

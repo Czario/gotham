@@ -118,9 +118,39 @@ def q4_weighted_shares(
     annual: float, q1: float, q2: float, q3: float, *, ndigits: int = 0
 ) -> Optional[float]:
     """``4 x annual - (Q1 + Q2 + Q3)``; ``None`` when the result is not positive
-    (the quarters do not average to the annual figure, so it cannot be trusted)."""
-    result = 4.0 * annual - (q1 + q2 + q3)
+    (the quarters do not average to the annual figure, so it cannot be trusted).
+
+    The year and some quarters can count shares after a stock split and the others before
+    it. The result is then far from all of them, and those quarters are first counted
+    like the year (D-323). New shares sold in a year give no such result.
+    """
+    quarters = [q1, q2, q3]
+    result = 4.0 * annual - sum(quarters)
+    if not 0 < result <= _FAR * max(annual, *quarters):
+        quarters = [_like(annual, q) for q in quarters]
+        result = 4.0 * annual - sum(quarters)
+        if result > _TOO_FAR * max(annual, *quarters):
+            return None
     return round(result, ndigits) if result > 0 else None
+
+
+#: a fourth quarter this much above every other figure can be a split; a large purchase
+#: paid in shares gives one too, but never twice as much
+_FAR = 1.4
+_TOO_FAR = 2.0
+_NEAR_SPLIT = 0.1
+
+
+def _like(annual: float, quarter: float) -> float:
+    """``quarter`` times the whole number (or its inverse) that makes it like the year."""
+    if annual <= 0 or quarter <= 0:
+        return quarter
+    up = annual >= quarter
+    ratio = annual / quarter if up else quarter / annual
+    split = round(ratio)
+    if split < 2 or abs(ratio / split - 1) > _NEAR_SPLIT:
+        return quarter
+    return quarter * split if up else quarter / split
 
 
 def q4_eps(

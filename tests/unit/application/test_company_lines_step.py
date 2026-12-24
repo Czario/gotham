@@ -27,7 +27,12 @@ def test_rows_without_an_id_get_one_and_both_cadences_share_it():
         for cadence in ("annual", "quarterly")
     }
     assert ids == {db["company_lines"].find_one()["line_id"]}
-    assert state["company_lines"] == {"new": 2, "semantic_linked": 0, "moved": 0}
+    assert state["company_lines"] == {
+        "new": 2,
+        "uncrossed": 0,
+        "semantic_linked": 0,
+        "moved": 0,
+    }
 
 
 def test_a_failure_does_not_stop_the_load():

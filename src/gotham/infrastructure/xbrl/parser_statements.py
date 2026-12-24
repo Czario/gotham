@@ -21,11 +21,17 @@ logger = logging.getLogger(__name__)
 from arelle import XbrlConst
 
 
+from gotham.domain.statements.column_dates import column_date, is_other_date
+from gotham.domain.concepts.row_identity import member_owner
 from gotham.domain.statements.components import (
     decompose,
     is_income_result,
     is_reconciliation_concept,
     latest_reported_period,
+)
+from gotham.domain.statements.printed_members import (
+    MemberFact,
+    sums_of_printed_members,
 )
 from gotham.infrastructure.xbrl.parser_models import (
     ExtractorMixinBase,
@@ -127,6 +133,17 @@ class StatementMixin(ExtractorMixinBase):
 
             if statement_match:
                 statement_type = statement_match["type"]
+                # "Statements of Comprehensive Loss" reads like an income statement;
+                # the one with revenue or operating income, then the one not named
+                # comprehensive, is the income statement (D-280)
+                income_rank = (0, 0)
+                if statement_type == "income_statement":
+                    core = any(
+                        p["concept"] in all_concepts_in_role
+                        and "ProfitLoss" not in p["concept"]
+                        for p in key_concepts.get("income_statement", [])
+                    )
+                    income_rank = (int(not core), int("comprehensive" in role_desc))
 
                 # Special handling: If this is comprehensive_income, also create an income_statement
                 # Many companies report a single "Statement of Comprehensive Income" that includes
@@ -201,10 +218,18 @@ class StatementMixin(ExtractorMixinBase):
                     # A real (non-synthesized) role always beats a synthesized one,
                     # regardless of priority numbers
                     existing_is_synthesized = existing_role.get("synthesized", False)
-                    if not existing_is_synthesized and statement_match[
-                        "priority"
-                    ] >= existing_role.get("priority", 100):
-                        continue
+                    if not existing_is_synthesized:
+                        rank = (*income_rank, statement_match["priority"])
+                        if rank >= (
+                            *existing_role.get("income_rank", (0, 0)),
+                            existing_role.get("priority", 100),
+                        ):
+                            continue
+                        identified_roles = {
+                            k: v
+                            for k, v in identified_roles.items()
+                            if v is not existing_role
+                        }
                     # If existing is synthesized and new is real, fall through to replace it
                     if existing_is_synthesized and statement_match.get(
                         "synthesized", False
@@ -231,6 +256,7 @@ class StatementMixin(ExtractorMixinBase):
                     "description": role_type.definition,
                     "role_uri": role_uri,
                     "priority": statement_match["priority"],
+                    "income_rank": income_rank,
                     "taxonomy_info": statement_match["taxonomy_info"],
                 }
 
@@ -548,8 +574,47 @@ class StatementMixin(ExtractorMixinBase):
                 hierarchy,
                 duration=self.current_statement_type == "income_statement",
             )
+        self._drop_other_dates(hierarchy)
 
         return hierarchy
+
+    def _drop_other_dates(self, hierarchy: List[FinancialLineItem]) -> None:
+        """Take out figures of another date than the column the filing reports (D-273)."""
+        from gotham.domain.periods.fiscal import PeriodParser
+
+        items: List[FinancialLineItem] = []
+        todo = list(hierarchy)
+        while todo:
+            item = todo.pop()
+            items.append(item)
+            todo.extend(item.children or [])
+        balances = self.current_statement_type == "balance_sheet"
+
+        def end_of(period: Any) -> Any:
+            # a cash flow statement also shows opening balances: only its flows count
+            if not period or (" to " in str(period)) == balances:
+                return None
+            return PeriodParser.extract_end_date_from_period_string(str(period))
+
+        column = column_date(end_of(i.period) for i in items if i.value is not None)
+        if column is None:
+            return
+        for item in items:
+            if item.value is not None and is_other_date(end_of(item.period), column):
+                logger.info(
+                    "%s has no figure for %s, only for %s: left out",
+                    item.concept_name,
+                    column.date(),
+                    item.period,
+                )
+                item.value = None
+            facts = item.all_dimensional_facts
+            if facts:
+                item.all_dimensional_facts = [
+                    f
+                    for f in facts
+                    if not is_other_date(end_of(f.get("period")), column)
+                ]
 
     @staticmethod
     def _is_disclosure_role(modelXbrl, role_uri: str) -> bool:
@@ -586,6 +651,15 @@ class StatementMixin(ExtractorMixinBase):
         if not face:
             return
 
+        def is_late(node) -> bool:
+            """The filer's own tag for a balance, declared with a period (D-340)."""
+            return (
+                not duration
+                and getattr(node, "periodType", None) == "duration"
+                and getattr(node, "balance", None) is not None
+                and member_owner(str(node.qname)) == "own"
+            )
+
         by_concept: Dict[str, List[Any]] = {}
         for fact in modelXbrl.facts:
             try:
@@ -598,7 +672,7 @@ class StatementMixin(ExtractorMixinBase):
                     and (
                         fact.context.isStartEndPeriod
                         if duration
-                        else fact.context.isInstantPeriod
+                        else fact.context.isInstantPeriod or is_late(fact.concept)
                     )
                 ):
                     by_concept.setdefault(str(fact.concept.qname), []).append(fact)
@@ -645,8 +719,11 @@ class StatementMixin(ExtractorMixinBase):
             return (
                 node is not None
                 and not getattr(node, "isAbstract", False)
-                and getattr(node, "periodType", None)
-                == ("duration" if duration else "instant")
+                and (
+                    getattr(node, "periodType", None)
+                    == ("duration" if duration else "instant")
+                    or is_late(node)
+                )
                 and getattr(node, "isMonetary", False)
             )
 
@@ -736,20 +813,16 @@ class StatementMixin(ExtractorMixinBase):
                     }
                     if duration and dated:
                         dated = latest_reported_period(dated, pool)
+                    kinds = {n: getattr(k, "balance", None) for n, k in nodes.items()}
                     found = (
                         decompose(
                             dated,
                             pool,
                             min_dates=2 if duration else 1,
-                            balances=(
-                                {
-                                    n: getattr(k, "balance", None)
-                                    for n, k in nodes.items()
-                                }
-                                if duration
-                                else None
-                            ),
+                            balances=kinds if duration else None,
                             side=getattr(line, "balance", None),
+                            kinds=None if duration else kinds,
+                            late=frozenset(n for n, k in nodes.items() if is_late(k)),
                         )
                         if dated and len(pool) >= 2
                         else []
@@ -762,6 +835,110 @@ class StatementMixin(ExtractorMixinBase):
                         )
                         continue
                     attach(face[str(line.qname)], found, rel_set)
+
+    def _printed_members(self, pres_rel_set) -> Dict[str, Dict[str, Optional[str]]]:
+        """``{axis: {member: the member it is under, or None}}`` of one statement."""
+        printed: Dict[str, Dict[str, Optional[str]]] = {}
+
+        def walk(node, axis, above, seen):
+            for rel in pres_rel_set.fromModelObject(node) or []:
+                child = rel.toModelObject
+                name = str(getattr(child, "qname", ""))
+                if not name or name in seen:
+                    continue
+                if name.endswith("Axis"):
+                    continue
+                printed[axis][name] = above
+                walk(child, axis, name, seen | {name})
+
+        for rel in getattr(pres_rel_set, "modelRelationships", None) or []:
+            node = rel.toModelObject
+            name = str(getattr(node, "qname", ""))
+            if name.endswith("Axis") and name not in printed:
+                printed[name] = {}
+                walk(node, name, None, {name})
+        return printed
+
+    def _add_up_printed_members(
+        self, item: FinancialLineItem, concept, concept_facts, pres_rel_set
+    ) -> None:
+        """A line the statement gives only by member is the sum of the members it prints,
+        in its own period and in the earlier ones (D-289)."""
+
+        def dims(fact):
+            return getattr(fact.context, "qnameDims", None) or {}
+
+        facts = [f for f in concept_facts if f.context is not None]
+        if (
+            item.value is None
+            or not facts
+            or not getattr(concept, "isMonetary", False)
+            or any(not dims(f) for f in facts)
+        ):
+            return
+        printed = self._printed_members(pres_rel_set)
+        if not any(printed.values()):
+            return
+        members = [
+            MemberFact(
+                item.period,
+                {
+                    str(axis): str(getattr(dim, "memberQname", None))
+                    for axis, dim in dims(fact).items()
+                },
+                float(str(fact.effectiveValue).replace(",", "")),
+            )
+            for fact in facts
+            if self._period_text(fact) == item.period and fact.xValue is not None
+        ]
+        members += [
+            MemberFact(
+                fact["period"],
+                {
+                    str(info.get("axis_qname")): str(info.get("member_qname"))
+                    for info in fact["dimension_details"].values()
+                },
+                fact["value"],
+                fact,
+            )
+            for fact in item.comparative_dimensional_facts
+        ]
+        for period, found in sums_of_printed_members(members, printed).items():
+            if period == item.period:
+                if len(found.facts) > 1:
+                    item.value, item.fact_id = found.value, None
+                    item.dimensions = []
+                continue
+            first = found.facts[0].source
+            item.comparative_facts.append(
+                {
+                    **{
+                        key: first[key]
+                        for key in (
+                            "concept",
+                            "label",
+                            "context_id",
+                            "decimals",
+                            "unit",
+                            "period",
+                            "period_type",
+                            "start_date",
+                            "end_date",
+                        )
+                    },
+                    "value": found.value,
+                    "fact_id": first["fact_id"] if len(found.facts) == 1 else None,
+                }
+            )
+
+    @staticmethod
+    def _period_text(fact) -> Optional[str]:
+        context = fact.context
+        if getattr(context, "isInstantPeriod", False):
+            return str(context.instantDatetime)
+        if getattr(context, "isStartEndPeriod", False):
+            return f"{context.startDatetime} to {context.endDatetime}"
+        return None
 
     def _build_hierarchy_tree(
         self, modelXbrl, concept, pres_rel_set, level=0, visited=None, arc=None
@@ -1115,6 +1292,13 @@ class StatementMixin(ExtractorMixinBase):
             comparative_dimensional_facts=comparative_dimensional_facts,
             calculations=calculations,
         )
+
+        try:
+            self._add_up_printed_members(
+                line_item, concept, concept_facts, pres_rel_set
+            )
+        except (AttributeError, TypeError, ValueError) as exc:
+            logger.debug("printed members of %s skipped: %s", concept_name, exc)
 
         # Process children
         child_rels = pres_rel_set.fromModelObject(concept)

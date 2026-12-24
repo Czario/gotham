@@ -3,8 +3,10 @@
 from gotham.domain.statements.sign_convention import (
     aligned_fields,
     as_printed,
+    in_stored_sign,
     is_reversed,
     mark_for_value,
+    printed_sign_stands,
     values_to_flip,
 )
 
@@ -75,3 +77,16 @@ def test_a_comparative_that_keeps_the_stored_sign_says_so():
     kept = {"value": -60.0, "sec_html_sign": mark_for_value(mark, 60.0, -60.0)}
     assert is_reversed(kept) is True
     assert mark_for_value(mark, 60.0, 60.0) == mark
+
+
+def test_a_cash_flow_sign_read_from_the_page_is_never_turned():
+    """D-321: "other" is printed 1,572 in both filings; the filer turned its XBRL."""
+    page = {"sign_info": {"sign_from": "filing_page", "reversed": True}}
+    label = {"sign_info": {"sign_from": "xbrl_negated_label"}}
+    assert printed_sign_stands("cashflow", page)
+    assert printed_sign_stands("cashflow", {"sec_html_sign": {"reversed": True}})
+    assert not printed_sign_stands("cashflow", label)
+    assert not printed_sign_stands("income", page)
+    # an income statement line still follows its stored convention
+    stored = {"value": 887.0, "sec_html_sign": {"reversed": False}}
+    assert in_stored_sign(stored, page, 1572.0) == -1572.0

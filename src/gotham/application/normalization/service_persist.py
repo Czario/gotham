@@ -6,8 +6,9 @@ this mixin with the others.
 
 from gotham.domain.forms import is_quarterly_form
 import re
+from contextlib import contextmanager
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Iterator, Optional
 
 from bson import ObjectId
 
@@ -20,17 +21,31 @@ from gotham.application.normalization.service_base import (
 from gotham.application.xbrl_ingest.cash_flow_lines import add_cash_flow_lines
 from gotham.application.normalization.filing_lines import (
     keep_company_lines,
+    match_column_lines,
     match_filing_lines,
+)
+from gotham.application.normalization.merged_lines import (
+    empty_merged_lines,
+    lines_that_complete,
+    note_given,
+    second_places,
+    section_values,
+    turn_restated_signs,
 )
 from gotham.application.normalization.runtime import runtime
 from gotham.application.sec_sources import sec_sources
 from gotham.domain.concepts.labels import clean_label, shared_labels
 from gotham.domain.concepts.row_identity import is_polluted_path
 from gotham.domain.earnings.deaccumulate import quarter_from_ytd, ytd_in_stored_sign
+from gotham.domain.statements.derivation import evidence_of, replaced_before
 from gotham.domain.statements.models import (
     StatementBundle,
 )
-from gotham.domain.statements.sign_convention import mark_for_value
+from gotham.domain.statements.sign_convention import (
+    known_in_stored_sign,
+    mark_for_value,
+    printed_sign_stands,
+)
 from gotham.domain.statements.valued_rows import rows_to_write
 
 
@@ -203,6 +218,19 @@ class PersistMixin(ServiceMixinBase):
         for item in promoted_concepts:
             label = (clean_label(item.get("label")) or "").lower()
             item["_label_shared"] = label in ambiguous
+        # the rows of earlier filings; only a filing with note parts needs them (D-278)
+        stored_before: set = set()
+        if any(i.get("note_parent") for i in promoted_concepts):
+            scope = {
+                "cik": statement.company_cik,
+                "statement_type": statement.statement_type,
+            }
+            stored_before.update(concept_repo.collection.distinct("_id", scope))
+            stored_before -= self._rows_only_of(
+                self._get_value_repo_by_form_type(filing.form_type).collection,
+                scope,
+                filing.accession_number,
+            )
         # D-236: the rows of all lines are decided together, from the figures
         self.last_line_matches = match_filing_lines(
             bundle,
@@ -260,6 +288,14 @@ class PersistMixin(ServiceMixinBase):
                 statement.statement_type,
                 promoted_concepts,
                 promoted_ids,
+            )
+            self._place_new_parts(
+                concept_repo,
+                statement.company_cik,
+                statement.statement_type,
+                promoted_concepts,
+                promoted_ids,
+                stored_before,
             )
 
         # PHASE 3: Dimensional concepts
@@ -571,6 +607,108 @@ class PersistMixin(ServiceMixinBase):
                     other["path"] = new + str(other["path"])[len(old) :]
             item["path"] = new
 
+    @staticmethod
+    def _rows_only_of(values: Any, scope: dict, accession: Optional[str]) -> set:
+        """The rows whose figures all come from this filing: it is read again, and its
+        rows are placed as on the first read (D-278)."""
+        if not accession:
+            return set()
+        other = {"$nin": [accession, None]}
+        ours = values.distinct("concept_id", {**scope, "accession_number": accession})
+        others = values.distinct(
+            "concept_id",
+            {
+                **scope,
+                "$or": [
+                    {"accession_number": other},
+                    {"revisions": {"$elemMatch": {"accession_number": other}}},
+                ],
+            },
+        )
+        return set(ours) - set(others)
+
+    @staticmethod
+    def _place_new_parts(
+        concept_repo: Any,
+        cik: str,
+        statement_type: str,
+        items: list,
+        ids: list,
+        stored_before: set,
+    ) -> None:
+        """A new row that is a proven part of a line stands under that line (D-278).
+
+        The sum in the note is proof; the hierarchy step can take the line for another
+        one that had its tag before. A grouping header in between stands, and so does
+        every row stored by an earlier filing.
+        """
+        col = concept_repo.collection
+        scope = {"cik": cik, "statement_type": statement_type}
+        ids_by_tag = {
+            str(i.get("concept")): c for i, c in zip(items, ids, strict=True) if c
+        }
+        part_of = {
+            str(i.get("concept")): str(i["note_parent"])
+            for i in items
+            if i.get("note_parent")
+        }
+
+        def depth(tag: str) -> int:
+            seen: set[str] = set()
+            while tag in part_of and tag not in seen:
+                seen.add(tag)
+                tag = part_of[tag]
+            return len(seen)
+
+        for tag in sorted(part_of, key=depth):  # a line before its own parts
+            row_id, line_id = ids_by_tag.get(tag), ids_by_tag.get(part_of[tag])
+            if not row_id or not line_id or row_id in stored_before:
+                continue
+            if row_id == line_id:
+                continue
+            paths = {
+                str(d["path"]): d
+                for d in col.find(
+                    {**scope, "dimension_concept": {"$ne": True}},
+                    {"path": 1, "concept": 1},
+                )
+                if d.get("path")
+            }
+            own = {d["_id"]: p for p, d in paths.items()}
+            old, base = own.get(row_id), own.get(line_id)
+            if not old or not base or is_polluted_path(old) or is_polluted_path(base):
+                continue
+            above = old.rpartition(".")[0]
+            while above and str(paths.get(above, {}).get("concept")).startswith(
+                "custom:"
+            ):
+                above = above.rpartition(".")[0]
+            if above == base or base.startswith(old + "."):
+                continue
+            used = col.distinct(
+                "path", {**scope, "path": {"$regex": f"^{re.escape(base)}\\.\\d+$"}}
+            )
+            last = max((int(p.rsplit(".", 1)[1]) for p in used), default=0)
+            new = f"{base}.{last + 1:03d}"
+            for doc in list(
+                col.find(
+                    {**scope, "path": {"$regex": f"^{re.escape(old)}(\\.|$)"}},
+                    {"path": 1},
+                )
+            ):
+                moved = new + doc["path"][len(old) :]
+                level = moved.count(".")
+                col.update_one(
+                    {"_id": doc["_id"]},
+                    {"$set": {"path": moved, "hierarchy_level": level, "level": level}},
+                )
+            for other in items:
+                path = str(other.get("path") or "")
+                if ids_by_tag.get(str(other.get("concept"))) == row_id:
+                    other["path"], other["parent_concept"] = new, part_of[tag]
+                elif path.startswith(old + "."):
+                    other["path"] = new + path[len(old) :]
+
     def _persist_comparative_period_slices(
         self,
         *,
@@ -623,15 +761,45 @@ class PersistMixin(ServiceMixinBase):
             )
 
             ambiguous_here = shared_labels(sl.get("concepts") or [])
+            same_rows = target_is_annual == same_cadence_annual
+            names = {str(c.get("concept")) for c in sl.get("concepts") or []}
+            column_rows: Dict[str, Any] = {}
+            if not same_rows or names - set(concept_mapping):
+                column_rows = match_column_lines(
+                    statement,
+                    filing.accession_number,
+                    sl,
+                    target_ft,
+                    concept_repo.collection,
+                    value_repo.collection,
+                    {} if same_rows else self._line_ids_of(filing, concept_mapping),
+                )
+            taken = set(column_rows.values()) | (
+                {concept_mapping[n] for n in names if n in concept_mapping}
+                if same_rows
+                else set()
+            )
+
+            before = section_values(
+                concept_repo.collection,
+                value_repo.collection,
+                comp_stmt,
+                None if target_is_annual else comp_q,
+            )
+
+            places = second_places(concept_repo.collection, before)
 
             def _resolve_target_cid(
                 c_name: str, lbl: Optional[str] = None
             ) -> Optional[ObjectId]:
-                if (
-                    target_is_annual == same_cadence_annual
-                    and c_name in concept_mapping
-                ):
+                cid = _row_of(c_name, lbl)
+                return places.get(cid, cid)
+
+            def _row_of(c_name: str, lbl: Optional[str] = None) -> Optional[ObjectId]:
+                if same_rows and c_name in concept_mapping:
                     return concept_mapping[c_name]
+                if c_name in column_rows:
+                    return column_rows[c_name]
                 existing = concept_repo.find_existing(
                     statement.company_cik,
                     statement.statement_type,
@@ -641,7 +809,42 @@ class PersistMixin(ServiceMixinBase):
                     if (clean_label(lbl) or "").lower() in ambiguous_here
                     else lbl,
                 )
-                return existing["_id"] if existing else None
+                # a row that is another line of this column is never this one's too
+                if existing and (c_name not in names or existing["_id"] not in taken):
+                    return existing["_id"]
+                return None
+
+            comp_q_ = None if target_is_annual else comp_q
+            #: {row: figure} this filing gives for this period
+            column: Dict[Any, float] = {}
+
+            def _one_figure(name: Any) -> Any:
+                """One figure that cannot be written never costs the others (D-258)."""
+                return self._figure_guard(statement, name)
+
+            def _empty_merged_lines() -> None:
+                """D-255: a line this filing folded into another keeps no figure."""
+                turned = turn_restated_signs(
+                    concept_repo.collection,
+                    value_repo.collection,
+                    comp_stmt,
+                    None if target_is_annual else comp_q,
+                    column,
+                    filing,
+                )
+                shown = taken | (set(concept_mapping.values()) if same_rows else set())
+                emptied = empty_merged_lines(
+                    concept_repo.collection,
+                    value_repo.collection,
+                    comp_stmt,
+                    None if target_is_annual else comp_q,
+                    before,
+                    shown,
+                    filing,
+                    column,
+                )
+                if emptied or turned:
+                    self._note_changed_year(comp_rp)
 
             if (
                 p_kind in ("ytd_6m", "ytd_9m")
@@ -649,6 +852,8 @@ class PersistMixin(ServiceMixinBase):
                 and comp_q in (2, 3)
             ):
                 prior_qs = [1] if comp_q == 2 else [1, 2]
+                #: lines the quarters before do not have, with their figure if they had none
+                without_priors: Dict[Any, tuple[dict, float]] = {}
                 for c_item in sl.get("concepts") or []:
                     cid = _resolve_target_cid(c_item["concept"], c_item.get("label"))
                     if not cid:
@@ -666,18 +871,24 @@ class PersistMixin(ServiceMixinBase):
                     )
                     by_q = {
                         (d.get("reporting_period") or {}).get("quarter"): float(
-                            d["value"]
+                            d["value"] or 0.0
                         )
                         for d in prior_docs
+                        # a quarter whose figure moved to another line has none (D-298)
                         if isinstance(d.get("value"), (int, float))
+                        or d.get("merged_away")
                     }
-                    if not all(pq in by_q for pq in prior_qs):
-                        continue
                     marks = c_item.get("sign_info") or {}
                     if marks.get("instant"):
                         continue  # a balance is not a sum of quarters
                     ytd = float(c_item["value"])
-                    priors = [by_q[pq] for pq in prior_qs]
+                    if not all(pq in by_q for pq in prior_qs):
+                        without_priors[cid] = (c_item, ytd - sum(by_q.values()))
+                        continue
+                    priors = [
+                        *(by_q[pq] for pq in prior_qs),
+                        *(replaced_before(evidence_of(d)) for d in prior_docs),
+                    ]
                     target = value_repo.collection.find_one(
                         {
                             "cik": statement.company_cik,
@@ -688,9 +899,16 @@ class PersistMixin(ServiceMixinBase):
                         }
                     )
                     own = (target or {}).get("as_reported") or target or {}
-                    if isinstance(own.get("value"), (int, float)):
+                    if isinstance(
+                        own.get("value"), (int, float)
+                    ) and not printed_sign_stands("cashflow", c_item):
                         printed = ytd
-                        ytd = ytd_in_stored_sign(ytd, priors, float(own["value"]))
+                        ytd = ytd_in_stored_sign(
+                            ytd,
+                            priors,
+                            float(own["value"]),
+                            known_in_stored_sign(prior_docs, c_item, ytd),
+                        )
                         # the mark says when the figure was turned
                         c_item = {
                             **c_item,
@@ -701,18 +919,42 @@ class PersistMixin(ServiceMixinBase):
                             },
                         }
                     standalone_val = quarter_from_ytd(ytd, priors, ndigits=6)
-                    self._create_value_record(
-                        concept_id=cid,
-                        statement=comp_stmt,
-                        filing=filing,
-                        item=c_item,
-                        value=standalone_val,
-                        is_calculated=True,
-                        is_comparative=True,
-                        only_if_revised=only_if_revised,
-                        in_stored_convention=True,
-                        target_form_override=target_ft,
-                    )
+                    column[cid] = standalone_val
+                    with _one_figure(c_item["concept"]):
+                        self._create_value_record(
+                            concept_id=cid,
+                            statement=comp_stmt,
+                            filing=filing,
+                            item=c_item,
+                            value=standalone_val,
+                            is_calculated=True,
+                            is_comparative=True,
+                            only_if_revised=only_if_revised,
+                            in_stored_convention=True,
+                            target_form_override=target_ft,
+                        )
+                _empty_merged_lines()
+                for cid in lines_that_complete(
+                    concept_repo.collection,
+                    value_repo.collection,
+                    comp_stmt,
+                    comp_q,
+                    {cid: value for cid, (_, value) in without_priors.items()},
+                ):
+                    c_item, standalone_val = without_priors[cid]
+                    with _one_figure(c_item["concept"]):
+                        self._create_value_record(
+                            concept_id=cid,
+                            statement=comp_stmt,
+                            filing=filing,
+                            item=c_item,
+                            value=standalone_val,
+                            is_calculated=True,
+                            is_comparative=True,
+                            only_if_revised=True,
+                            fill_missing=True,
+                            target_form_override=target_ft,
+                        )
                 continue
 
             if p_kind not in ("annual", "quarterly"):
@@ -722,27 +964,31 @@ class PersistMixin(ServiceMixinBase):
                 cid = _resolve_target_cid(c_item["concept"], c_item.get("label"))
                 if not cid:
                     continue
-                self._create_value_record(
-                    concept_id=cid,
-                    statement=comp_stmt,
-                    filing=filing,
-                    item=c_item,
-                    value=float(c_item["value"]),
-                    # a three-month cash flow column is a quarter already: it must
-                    # not be read as year to date and subtracted from (D-219)
-                    is_calculated=bool(c_item.get("calculated", False))
-                    or (
-                        p_kind == "quarterly"
-                        and statement.statement_type == "cashflow"
-                        and not (
-                            c_item.get("sec_html_sign") or c_item.get("sign_info") or {}
-                        ).get("instant")
-                    ),
-                    is_comparative=True,
-                    only_if_revised=True,
-                    fill_missing=True,  # also in --fill-revised runs (D-230)
-                    target_form_override=target_ft,
-                )
+                column[cid] = float(c_item["value"])
+                with _one_figure(c_item["concept"]):
+                    self._create_value_record(
+                        concept_id=cid,
+                        statement=comp_stmt,
+                        filing=filing,
+                        item=c_item,
+                        value=float(c_item["value"]),
+                        # a three-month cash flow column is a quarter already: it must
+                        # not be read as year to date and subtracted from (D-219)
+                        is_calculated=bool(c_item.get("calculated", False))
+                        or (
+                            p_kind == "quarterly"
+                            and statement.statement_type == "cashflow"
+                            and not (
+                                c_item.get("sec_html_sign")
+                                or c_item.get("sign_info")
+                                or {}
+                            ).get("instant")
+                        ),
+                        is_comparative=True,
+                        only_if_revised=True,
+                        fill_missing=True,  # also in --fill-revised runs (D-230)
+                        target_form_override=target_ft,
+                    )
 
             for df_entry in sl.get("dimensional_facts") or []:
                 p_concept = df_entry.get("parent_concept")
@@ -768,16 +1014,47 @@ class PersistMixin(ServiceMixinBase):
                         )
                 if not dim_cid:
                     continue
-                self._create_dimensional_value_record(
-                    dimensional_concept_id=dim_cid,
-                    statement=comp_stmt,
-                    filing=filing,
-                    dimension_data=dim_data,
-                    is_comparative=True,
-                    only_if_revised=True,
-                    fill_missing=True,  # also in --fill-revised runs (D-230)
-                    target_form_override=target_ft,
-                )
+                with _one_figure(p_concept):
+                    self._create_dimensional_value_record(
+                        dimensional_concept_id=dim_cid,
+                        statement=comp_stmt,
+                        filing=filing,
+                        dimension_data=dim_data,
+                        is_comparative=True,
+                        only_if_revised=True,
+                        fill_missing=True,  # also in --fill-revised runs (D-230)
+                        target_form_override=target_ft,
+                    )
+
+            note_given(value_repo.collection, comp_stmt, comp_q_, column, filing)
+            _empty_merged_lines()
+
+    @contextmanager
+    def _figure_guard(self, statement: Any, name: Any) -> Iterator[None]:
+        try:
+            yield
+        except Exception as exc:  # noqa: BLE001 - reported with the statement's defects
+            logger.error(
+                "persist: earlier-period value not written for %s %s %r: %s",
+                statement.company_cik,
+                statement.statement_type,
+                name,
+                exc,
+                exc_info=True,
+            )
+            self.last_write_failures.append(
+                {"concept": name, "stage": "comparative", "error": str(exc)}
+            )
+
+    def _line_ids_of(
+        self, filing: Any, concept_mapping: Dict[str, ObjectId]
+    ) -> Dict[str, str]:
+        """``{tag: line_id}`` of the rows this filing was written to."""
+        rows = self._get_concept_repo_by_form_type(filing.form_type).collection.find(
+            {"_id": {"$in": list(concept_mapping.values())}}, {"line_id": 1}
+        )
+        lines = {r["_id"]: str(r["line_id"]) for r in rows if r.get("line_id")}
+        return {c: lines[i] for c, i in concept_mapping.items() if i in lines}
 
     def _align_period_dates_for_fiscal_period(
         self,

@@ -595,3 +595,19 @@ def test_products_and_services_stay_open_when_that_is_not_shown(over):
     plan = plan_metrics(_products_and_services(**over))
     assert not _keys(plan, "cost_of_revenue")
     assert set(plan.review["cost_of_revenue"]) == {"products", "services"}
+
+
+def test_a_figure_counts_by_the_tag_it_was_filed_under():
+    """D-261: a row carries only its latest tag; the earlier years used another."""
+    payable, trade = "us-gaap:AccountsPayableCurrent", "us-gaap:AccountsPayableTrade"
+    line = _line("payable", trade, {}, statement="balancesheet")
+    line = line._replace(
+        figures={
+            ("annual", 2019, 0): Figure(5 * M, tag=payable),
+            ("annual", 2020, 0): Figure(6 * M, tag=trade),
+        }
+    )
+
+    record = _keys(plan_metrics([line]), "accounts_payable")["payable"]
+
+    assert "not_in" not in record

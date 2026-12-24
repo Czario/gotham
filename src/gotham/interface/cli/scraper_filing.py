@@ -4,6 +4,7 @@ import time
 from datetime import datetime
 from typing import Dict, Optional
 
+from gotham.domain.errors import HIERARCHY_CHANGED
 from gotham.domain.periods.fiscal import is_annual_form
 from gotham.infrastructure.observability.error_handling import (
     safe_processing_operation,
@@ -400,6 +401,8 @@ class FilingRunMixin(ScraperMixinBase):
         agent = getattr(self, "_last_agent_outcome", None) or {}
         if "could not be downloaded" in str(agent.get("reason") or ""):
             return "the filing page could not be downloaded from the SEC"
+        if HIERARCHY_CHANGED in str(agent.get("reason") or ""):
+            return "another program changed the stored rows during the save"
         return None
 
     def process_filing_with_full_data(self, cik: str, filing_info: Dict) -> bool:

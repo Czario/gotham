@@ -79,6 +79,19 @@ def test_empty_statement_has_a_fingerprint():
     assert fingerprint_rows([]) != fingerprint_rows(_rows())
 
 
+def test_computed_rows_are_no_conflict():
+    """The ratio engine adds its margin rows at any time (D-253)."""
+    from gotham.domain.concepts.hierarchy_version import (
+        describe_changes,
+        placement_snapshot,
+    )
+
+    rows = _rows()
+    margin = {"_id": ObjectId(), "concept": "system:NetMargin", "path": "100.003"}
+    assert fingerprint_rows([*rows, margin]) == fingerprint_rows(rows)
+    assert describe_changes(placement_snapshot(rows), [*rows, margin]) == []
+
+
 def test_error_is_retryable_text():
     from gotham.harness.orchestration.failure_rules import job_is_retryable
 
@@ -267,3 +280,51 @@ def test_persist_diagnostic_never_fails_the_check(monkeypatch, lock) -> None:
         monkeypatch, lock, moved, {key: fingerprint_rows(rows)}, {key: {"x": 1}}
     )
     assert calls == [] and "stored hierarchy changed" in out["error"]
+
+
+# ── a filing that met a conflict is planned again (D-253) ────────────────────
+
+
+class _Graph:
+    """Fails with ``error`` the first ``failures`` times; spoils the docs it is given."""
+
+    def __init__(self, failures, error):
+        self.failures, self.error, self.seen = failures, error, []
+
+    def invoke(self, state):
+        self.seen.append(copy.deepcopy(state["statement_docs"]))
+        state["statement_docs"][0]["data"] = "used"
+        if len(self.seen) <= self.failures:
+            return {**state, "status": "failed", "error": self.error}
+        return {**state, "status": "saved"}
+
+
+@pytest.mark.parametrize(
+    ("failures", "error", "runs", "status"),
+    [
+        (1, str(StoredHierarchyChangedError(["10-Q|income"])), 2, "saved"),
+        (9, str(StoredHierarchyChangedError(["10-Q|income"])), 3, "failed"),
+        (9, "No values to write", 1, "failed"),
+    ],
+)
+def test_filing_is_planned_again_after_a_conflict(failures, error, runs, status):
+    from gotham.interface.cli.scraper_agent_write import _run_filing_graph
+
+    graph = _Graph(failures, error)
+    out = _run_filing_graph(
+        graph, {"accession_number": "a", "statement_docs": [{"data": [1]}]}
+    )
+    assert out["status"] == status
+    assert graph.seen == [[{"data": [1]}]] * runs
+
+
+def test_a_conflict_that_stays_is_tried_again_after_the_load():
+    from types import SimpleNamespace
+
+    from gotham.interface.cli.scraper_filing import FilingRunMixin
+
+    app = SimpleNamespace(
+        financial_processor=None,
+        _last_agent_outcome={"reason": str(StoredHierarchyChangedError(["x"]))},
+    )
+    assert FilingRunMixin._transient_failure_reason(app)

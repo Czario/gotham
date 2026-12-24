@@ -23,7 +23,9 @@ __all__ = [
     "as_printed",
     "in_stored_sign",
     "is_reversed",
+    "known_in_stored_sign",
     "mark_for_value",
+    "printed_sign_stands",
     "values_to_flip",
 ]
 
@@ -42,7 +44,9 @@ def is_reversed(doc: Mapping[str, Any]) -> Optional[bool]:
             return None
         return sign["reversed"] != bool(sign.get("aligned"))
     if isinstance(marker, Mapping):
-        printed_reversed = marker.get("sign_from") == "xbrl_negated_label"
+        printed_reversed = marker.get("sign_from") == "xbrl_negated_label" or bool(
+            marker.get("reversed")
+        )
         return printed_reversed != bool(marker.get("aligned"))
     return None
 
@@ -115,6 +119,21 @@ def as_printed(doc: Mapping[str, Any]) -> dict[str, Any]:
     return dict(doc)
 
 
+def printed_sign_stands(statement_type: Any, incoming: Mapping[str, Any]) -> bool:
+    """Is the sign of ``incoming`` the direction of the money (D-321)?
+
+    On a cash flow statement brackets mean money going out, in every filing. A filer that
+    turned the sign of its XBRL and prints the same as before did not turn the figure.
+    Only a sign read from the page counts, not one taken from the XBRL labels.
+    """
+    if statement_type != "cashflow":
+        return False
+    info = incoming.get("sign_info")
+    return bool(incoming.get("sec_html_sign")) or (
+        isinstance(info, Mapping) and info.get("sign_from") == "filing_page"
+    )
+
+
 def in_stored_sign(
     stored: Mapping[str, Any], incoming: Mapping[str, Any], value: float
 ) -> float:
@@ -128,6 +147,29 @@ def in_stored_sign(
         return value
     tag, other = _tag(stored), _tag(incoming)
     return -value if not tag or not other or tag == other else value
+
+
+def known_in_stored_sign(
+    stored: Sequence[Mapping[str, Any]], incoming: Mapping[str, Any], value: float
+) -> Optional[float]:
+    """``value`` in the sign of the ``stored`` figures of its line when both say how
+    they were printed, else None. A first quarter counts: a year-to-date figure of
+    three months is stored as filed, only marked as calculated."""
+
+    def evidence(doc: Mapping[str, Any]) -> dict[str, Any]:
+        return {m: doc[m] for m in _MARKS if doc.get(m)}
+
+    theirs = evidence(incoming)
+    if is_reversed(theirs) is None:
+        return None
+    for doc in stored:
+        ours = evidence(doc)
+        if is_reversed(ours) is None or (
+            _tag(ours) and _tag(theirs) and _tag(ours) != _tag(theirs)
+        ):
+            continue
+        return in_stored_sign(ours, theirs, value)
+    return None
 
 
 def mark_for_value(

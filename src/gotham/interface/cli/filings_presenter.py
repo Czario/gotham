@@ -368,6 +368,8 @@ def format_step_line(node_name: str, state: dict) -> Optional[str]:
             return f"{_prefix('guidance')}no MD&A text available — skipped"
         if info.get("status") == "disabled":
             return f"{_prefix('guidance')}disabled"
+        if info.get("status") == "error":
+            return f"{_prefix('guidance')}extraction failed: {info.get('error')}"
         return (
             f"{_prefix('guidance')}{info.get('normalized', 0)} record(s) extracted"
             f"  ({info.get('dropped', 0)} dropped, currency {info.get('currency')})"
@@ -813,6 +815,8 @@ class StepPresenter:
                 return "disabled", None
             if kind == "no_mda_text":
                 return "no MD&A text available", None
+            if kind == "error":
+                return f"extraction failed: {info.get('error')}", False
             found = int(info.get("normalized", 0) or 0)
             if found <= 0:
                 return "no forward-looking guidance found", None

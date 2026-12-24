@@ -333,6 +333,40 @@ def test_single_quarter_q3_deaccumulates_using_already_calculated_db_quarters(
     assert q3_cap["value"] == -496000000.0 and q3_cap["calculated"] is True
 
 
+def test_a_third_quarter_has_no_part_of_a_line_replaced_in_the_second(qcom_setup):
+    """D-327: the 9 months hold the first quarter of the line this one replaced. It was
+    taken off the second quarter, so the third must not get it."""
+    service, values_col, op_cf_id, capex_id = qcom_setup
+    cik = "0000804328"
+    _seed_db_row(
+        values_col, cik, capex_id, 2026, 1, "2025-12-28", -1e6, calculated=True
+    )
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 2, "2026-03-29", -23822e6, calculated=True
+    )
+    second = values_col.find_one(
+        {"concept_id": op_cf_id, "reporting_period.quarter": 2}
+    )
+    second["derived"] = {
+        "method": "quarter_from_ytd",
+        "inputs": [
+            {"role": "q2_ytd", "value": -42404e6, "evidence": {"fact_id": "f"}},
+            {
+                "role": "earlier quarters of Old",
+                "value": -18582e6,
+                "evidence": {"line_replaced": True},
+            },
+        ],
+    }
+    _seed_db_row(
+        values_col, cik, op_cf_id, 2026, 3, "2026-06-28", -58100e6, calculated=False
+    )
+    stmts = [_make_cf_stmt(cik, 2026, 3, "2026-06-28", -58100e6, -1.0)]
+    service.process_company_from_statements(cik, stmts)
+    third = values_col.find_one({"concept_id": op_cf_id, "reporting_period.quarter": 3})
+    assert third["value"] == -15696e6
+
+
 def test_single_quarter_q3_deaccumulates_when_db_q2_is_still_cumulative(qcom_setup):
     """Extracting Q3 cashflow alone when Q1 and Q2 in DB have calculated=False (raw YTD)
     must deaccumulate both Q2 and Q3 to 3-month values."""
@@ -398,6 +432,83 @@ def test_single_quarter_q2_deaccumulates_using_db_q1(qcom_setup):
     )
     assert q2_op["value"] == 2449000000.0 and q2_op["calculated"] is True
     assert q2_cap["value"] == -533000000.0 and q2_cap["calculated"] is True
+
+
+def test_an_older_filing_read_again_stands_on_the_quarters_known_then(qcom_setup):
+    """D-333: the first quarter was restated a year after the half year was filed."""
+    service, values_col, op_cf_id, capex_id = qcom_setup
+    cik = "0000804328"
+    for concept, first, half in ((op_cf_id, 5, 3), (capex_id, -2, 0)):
+        for quarter, value in ((1, first), (2, half)):
+            _seed_db_row(
+                values_col,
+                cik,
+                concept,
+                2026,
+                quarter,
+                f"2025-0{quarter * 3}-28",
+                value,
+            )
+            values_col.docs[-1]["calculated"] = True
+    op_1, op_2, capex_1, capex_2 = values_col.docs
+    op_1["calculated"] = False  # then the first quarter is saved again as well (D-342)
+    later = {"accession_number": "later", "filing_date": "2026-05-20"}
+    op_1.update(
+        value=7.0,
+        as_reported={"value": 5.0, "filing_date": "2025-05-20"},
+        revisions=[
+            {"value": 5.0, "filing_date": "2025-05-20"},
+            {"value": 7.0, **later},
+        ],
+    )
+    capex_1.update(
+        value=None,
+        as_reported={"value": -2.0, "filing_date": "2025-05-20"},
+        merged_away=later,
+    )
+    statement = _make_cf_stmt(cik, 2026, 2, "2025-06-28", 9, -2)
+    statement["_filing_doc"]["filing_date"] = "2025-08-20"
+
+    service.process_company_from_statements(cik, [statement])
+    assert op_2["value"] == 4.0
+    assert capex_2["value"] == 0.0
+
+    # the half year was given again too: its own filing does not take that back
+    op_2.update(value=6.0, revisions=[{"value": 6.0, **later}])
+    service.process_company_from_statements(cik, [statement])
+    assert op_2["value"] == 6.0
+    # and the first quarter, only read for the subtraction, keeps its newest figure
+    assert op_1["value"] == 7.0
+    assert capex_1["value"] is None
+
+
+def test_a_filing_read_again_corrects_its_own_first_figure_of_a_merged_line(qcom_setup):
+    """D-342: the half year was once stored as the first figure of the second quarter."""
+    service, values_col, op_cf_id, capex_id = qcom_setup
+    cik, own = "0000804328", "0000804328-26-000002"
+    for concept, quarter, value in (
+        (op_cf_id, 1, 5e8),
+        (capex_id, 1, -1e8),
+        (capex_id, 2, -2e8),
+    ):
+        day = f"2025-0{quarter * 3}-28"
+        _seed_db_row(values_col, cik, concept, 2026, quarter, day, value)
+        values_col.docs[-1]["calculated"] = True
+    half = values_col.docs[-1]
+    first = {"value": -2e8, "accession_number": own}
+    later = {"accession_number": "later", "filing_date": "2026-08-20"}
+    half.update(
+        value=None,
+        as_reported=dict(first),
+        revisions=[{**first, "role": "original_primary"}],
+        merged_away=later,
+    )
+    statement = _make_cf_stmt(cik, 2026, 2, "2025-06-28", 9e8, -2e8)
+    statement["_filing_doc"].update(filing_date="2025-08-20", accession_number=own)
+    service.process_company_from_statements(cik, [statement])
+    assert half["value"] is None
+    assert half["as_reported"]["value"] == -1e8
+    assert half["revisions"][0]["value"] == -1e8
 
 
 def test_deaccumulate_company_cashflow_in_db_repairs_existing_company(qcom_setup):
@@ -586,3 +697,79 @@ def test_immediate_per_quarter_deaccumulation_during_q1_q2_q3_reload(qcom_setup)
     assert q3_op["value"] == 3813000000.0 and q3_op["calculated"] is True
     # And cashflow statements are not left pending in _quarterly_accumulator for end-of-company stage
     assert app._quarterly_accumulator.get(cik, []) == []
+
+
+@pytest.mark.parametrize("stored_as_filed", [False, True])
+def test_a_calculated_income_figure_meets_the_row_that_is_stored(
+    mocker, stored_as_filed
+):
+    """D-267: gross profit was already stored, and saving it again ended the period."""
+    from gotham.application.normalization.quarterly import PeriodData
+
+    row = ObjectId()
+    stored = {
+        "_id": "the value",
+        "cik": "1",
+        "concept_id": row,
+        "dimension_value": False,
+        "value": 816e6,
+        "calculated": not stored_as_filed,
+        "source": "derived_accounting_identity",
+        "reporting_period": {"fiscal_year": 2012, "quarter": 2},
+    }
+    values = InMemoryCollection([stored], enforce_unique=True)
+    updates = []
+    mocker.patch.object(
+        values,
+        "update_one",
+        lambda query, change, **_: updates.append((query, change)),
+        create=True,
+    )
+    service = PeriodBasedFinancialCalculationService.__new__(
+        PeriodBasedFinancialCalculationService
+    )
+    service._reported_names = {}
+    service.quarterly_value_repo = MagicMock(collection=values)
+    service._find_concept_in_any_collection = MagicMock(return_value={"_id": row})
+    service._get_or_set_canonical_period_date = MagicMock(return_value="2012-06-30")
+
+    service._save_period_data(
+        PeriodData(
+            fiscal_year=2012,
+            period_date="2012-06-30",
+            form_type="10-Q",
+            filing_id=ObjectId(),
+            statement_id=ObjectId(),
+            reporting_period={
+                "fiscal_year": 2012,
+                "quarter": 2,
+                "period_date": "2012-06-30",
+                "_cik": "1",
+                "_statement_type": "income",
+                "accession_number": "a",
+            },
+            values={"us-gaap:GrossProfit_2012-06-30": 817e6},
+        ),
+        is_calculated=True,
+    )
+
+    ((query, change),) = updates
+    assert query == {"_id": "the value"}
+    assert change["$set"]["value"] == 817e6
+    # the stored document itself is never written back into the row
+    assert not {"_id", "source"} & set(change["$set"])
+
+
+def test_one_tag_in_two_statements_keeps_the_name_of_each():
+    """D-268: deferred tax stands in the tax note and in the cash flow statement."""
+    service = PeriodBasedFinancialCalculationService.__new__(
+        PeriodBasedFinancialCalculationService
+    )
+    service._reported_names = {}
+    tag = "us-gaap:DeferredIncomeTaxExpenseBenefit"
+    for statement, label in (("income", "Total deferred"), ("cashflow", "Deferred")):
+        service._items_under_row_names(
+            [{"concept": tag, "label": label}], {}, "a", statement
+        )
+    names = {k[1]: v["reported_label"] for k, v in service._reported_names.items()}
+    assert names == {"income": "Total deferred", "cashflow": "Deferred"}

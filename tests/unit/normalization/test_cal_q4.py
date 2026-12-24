@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import mongomock
+import pytest
 from bson import ObjectId
 
 from gotham.application.xbrl_ingest.q4 import (
+    _is_sign_flip_mismatch,
     auto_calculate_q4_for_fiscal_year,
     calculate_q4_for_company,
 )
@@ -213,3 +215,68 @@ def test_skips_sign_flip_mismatch_and_rate_concepts():
     auto_calculate_q4_for_fiscal_year(db, CIK, FY, statement_types=["income"])
     assert _q4(db, q_int) is None
     assert _q4(db, q_m) is None
+
+
+@pytest.mark.parametrize(
+    ("annual", "quarters", "refused"),
+    [
+        (3424.0, (-411.0, -420.0, -399.0), True),  # the year has the wrong sign
+        (549.0, (-139.0, -279.0, -412.0), True),  # so has a year of running totals
+        (-37.0, (183.0, 1.0, 174.0), False),  # an expense that turned into a benefit
+        (100.0, (20.0, 30.0, 25.0), False),
+        (5.0, (0.0, 0.0, 0.0), False),
+    ],
+)
+def test_a_year_of_the_other_sign_can_be_a_real_turn(annual, quarters, refused):
+    """D-263: the year's deferred tax was -37 after 183, 1 and 174: Q4 is -395."""
+    assert _is_sign_flip_mismatch(annual, *quarters) is refused
+
+
+@pytest.mark.parametrize(
+    ("quarters_merged", "prepaid_q4", "taxes_q4"),
+    [(True, -78, None), (False, -34, -44)],
+)
+def test_q4_of_a_merged_line_follows_its_quarters(
+    quarters_merged, prepaid_q4, taxes_q4
+):
+    """D-269: taxes receivable went into prepaid expenses, for the year (-45 to 355)
+    and, when the next year's 10-Qs did the same, for the quarters."""
+    db = mongomock.MongoClient().db
+    rows = {
+        (cadence, name): _concept(db, cadence, f"x:{name}", name)
+        for cadence in ("annual", "quarterly")
+        for name in ("Prepaid", "Taxes")
+    }
+
+    def restate(cadence, name, value, by, quarter=None, first=None):
+        query = {"concept_id": rows[cadence, name]}
+        if quarter:
+            query["reporting_period.quarter"] = quarter
+        change = {
+            "value": value,
+            "is_revised": True,
+            "as_reported": {"value": float(first), "accession_number": "old"},
+            "revised_info": {"revised_by_accession": by},
+        }
+        if value is None:
+            change["merged_away"] = {"accession_number": by}
+        db[f"concept_values_{cadence}"].update_one(query, {"$set": change})
+
+    for name, year, quarters in (
+        ("Prepaid", -45, (-1, -15, 5)),
+        ("Taxes", 400, (0, 444, 0)),
+    ):
+        _value(db, "annual", rows["annual", name], year)
+        for n, v in enumerate(quarters, 1):
+            _value(db, "quarterly", rows["quarterly", name], v, n)
+    auto_calculate_q4_for_fiscal_year(db, CIK, FY, statement_types=["income"])
+    assert _q4(db, rows["quarterly", "Taxes"]) == -44
+
+    if quarters_merged:
+        restate("quarterly", "Prepaid", 429.0, "10-Q", 2, first=-15)
+        restate("quarterly", "Taxes", None, "10-Q", 2, first=444)
+    restate("annual", "Prepaid", 355.0, "10-K", first=-45)
+    restate("annual", "Taxes", None, "10-K", first=400)
+    auto_calculate_q4_for_fiscal_year(db, CIK, FY, statement_types=["income"])
+    assert _q4(db, rows["quarterly", "Prepaid"]) == prepaid_q4
+    assert _q4(db, rows["quarterly", "Taxes"]) == taxes_q4

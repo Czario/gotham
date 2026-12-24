@@ -202,6 +202,7 @@ class FlexibleXBRLExtractor(PeriodMixin, StatementMixin, FactMixin, DimensionMix
         # when the filing has no real XBRL instance and no companion amendment supplies
         # one (i.e. a genuine pre-XBRL-era filing), so the caller can skip it cleanly.
         self._no_xbrl_available = False
+        self._xbrl_unreachable = False
 
         try:
             # Extract CIK and accession number from URL
@@ -283,6 +284,11 @@ class FlexibleXBRLExtractor(PeriodMixin, StatementMixin, FactMixin, DimensionMix
                 if amendment_xbrl_url:
                     return amendment_xbrl_url
 
+                if self.url_detector.unread:
+                    # the SEC did not answer: whether there is XBRL is not known (D-341)
+                    self._xbrl_unreachable = True
+                    return filing_url
+
                 # No real XBRL instance and no companion amendment with XBRL: this filing
                 # genuinely has no XBRL (e.g. pre-2012 filings that predate the XBRL mandate).
                 # Signal the caller so it can skip cleanly instead of attempting a doomed parse.
@@ -325,6 +331,18 @@ class FlexibleXBRLExtractor(PeriodMixin, StatementMixin, FactMixin, DimensionMix
         try:
             # Intelligently resolve the optimal XBRL URL
             optimal_url = self._resolve_optimal_xbrl_url(filing_url)
+
+            if self._xbrl_unreachable:
+                logger.warning(
+                    f"The SEC did not list the files of {filing_url}; not read"
+                )
+                return {
+                    "filing_info": {"original_url": filing_url},
+                    "statements": {},
+                    "xbrl_unreachable": True,
+                    "discovered_taxonomies": [],
+                    "processing_time": time.time() - start_time,
+                }
 
             # If resolution determined this filing genuinely has no XBRL (pre-XBRL era,
             # no instance in the accession and no companion amendment), skip the doomed

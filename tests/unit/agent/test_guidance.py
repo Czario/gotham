@@ -365,6 +365,61 @@ def test_extract_guidance_node_handles_empty_report():
     assert out["guidance_extract"]["status"] == "empty"
 
 
+class _SearchingChat(_StubChat):
+    """Searches on every step; finalizes only once told to, if it obeys."""
+
+    def __init__(self, payload, *, obeys: bool):
+        super().__init__(payload)
+        self.obeys = obeys
+        self.calls = 0
+        self.warned_at: list[int] = []
+
+    def invoke(self, messages):
+        self.calls += 1
+        warned = any("Step limit" in str(m.content) for m in messages)
+        if warned:
+            self.warned_at.append(self.calls)
+        if warned and self.obeys:
+            return super().invoke(messages)
+        return AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "search",
+                    "args": {"query": f"expect {self.calls}"},
+                    "id": f"s{self.calls}",
+                }
+            ],
+        )
+
+
+def _run_searching(*, obeys: bool):
+    chat = _SearchingChat(GUIDANCE_JSON, obeys=obeys)
+    node = make_guidance_extract_node(
+        chat_llm=chat,
+        mda_provider=lambda state: "We expect fiscal 2025 revenue of $108.0 billion.",
+    )
+    return chat, node(_state())
+
+
+def test_guidance_agent_is_told_to_finalize_before_its_last_step():
+    chat, out = _run_searching(obeys=True)
+
+    assert chat.warned_at == [chat.calls]  # warned once, then finalized
+    assert out["guidance_extract"]["status"] == "extracted"
+    assert len(out["guidance_records"]) == 1
+
+
+def test_guidance_run_without_a_result_is_an_error_not_empty():
+    chat, out = _run_searching(obeys=False)
+
+    # the warning stays in the transcript: the last two calls both see it
+    assert chat.warned_at == [chat.calls - 1, chat.calls]
+    assert out["guidance_extract"]["status"] == "error"
+    assert "without a result" in out["guidance_extract"]["error"]
+    assert out["guidance_records"] == []
+
+
 def test_save_guidance_node_upserts_and_scores(monkeypatch):
     calls = {}
 

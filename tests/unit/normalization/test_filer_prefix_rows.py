@@ -154,3 +154,52 @@ def test_a_narrower_slice_that_only_repeats_the_wider_one_goes():
 )
 def test_a_narrower_slice_with_its_own_content_stays(narrow):
     assert narrower_duplicates([_ads(1, "p=ads", a=1.0, b=2.0, c=3.0), narrow]) == []
+
+
+def test_a_line_given_only_for_one_segment_from_now_on_continues_when_equal():
+    """D-286: the figures of both agree where they overlap, and one follows the other."""
+    wide = _ads(1, "p=ads", a=1.0, b=2.0, c=3.0)
+    assert narrower_duplicates([wide, _ads(2, "p=ads|s=fam", b=2.0, c=3.0, d=4.0)]) == [
+        (1, 2)
+    ]
+    part = _ads(2, "p=ads|s=fam", b=1.0, c=2.0, d=4.0)
+    assert narrower_duplicates([wide, part]) == []
+    between = SliceRow(3, "p", "p=ads", None, {"a": 1.0, "b": 2.0, "e": 5.0}, "ads")
+    inside = _ads(2, "p=ads|s=fam", a=1.0, b=2.0, c=9.0)
+    assert narrower_duplicates([between, inside]) == []
+
+
+def test_the_part_of_a_line_in_one_segment_is_not_the_line(monkeypatch):
+    """D-286: neither the tag nor the label makes a part the stored total."""
+    db = mongomock.MongoClient()["t"]
+    collection = property(lambda self: db.normalized_concepts_annual)
+    monkeypatch.setattr(ConceptRepository, "collection", collection)
+    repo = ConceptRepository.__new__(ConceptRepository)
+    db.normalized_concepts_annual.insert_many(
+        [
+            {"_id": PARENT, "cik": CIK, "concept": "us-gaap:Revenues", "path": "001"},
+            {
+                "cik": CIK,
+                "statement_type": "income",
+                "dimension_concept": True,
+                "concept": "us-gaap:ServiceOtherMember",
+                "label": "Service, Other",
+                "path": "001.001",
+                "dimension_signature": "p=us-gaap:serviceothermember",
+            },
+        ]
+    )
+
+    def find(signature):
+        return repo.find_dimensional_existing(
+            CIK,
+            "income",
+            "product",
+            "us-gaap:ServiceOtherMember",
+            PARENT,
+            dimension_signature=signature,
+            label="Service, Other",
+        )
+
+    assert find("p=us-gaap:serviceothermember")
+    assert find("p=us-gaap:serviceothermember|s=x:appsmember") is None
