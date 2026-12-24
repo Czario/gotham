@@ -66,6 +66,7 @@ from gotham.domain.statements.concept_kind import (
     q4_weighted_shares,
 )
 from gotham.domain.statements.derivation import evidence_of
+from gotham.domain.statements.stock_splits import load_splits, ratios_since
 
 logger = logging.getLogger(__name__)
 
@@ -358,6 +359,12 @@ def _find_q3_ending_cash(
     return None
 
 
+def _year_splits(db: Any, cik: str, annual: dict[str, Any]) -> tuple[float, ...]:
+    """Ratios of the stock splits since the year of ``annual`` began (D-344)."""
+    period = annual.get("reporting_period") or {}
+    return ratios_since(load_splits(db, cik), period.get("end_date"))
+
+
 def _eps_context(
     db: Any, concept: str, cik: str, fiscal_year: int, currency: str
 ) -> Q4Context:
@@ -395,6 +402,7 @@ def _eps_context(
         ):
             continue
         ctx.annual_by_local[local] = annual
+        ctx.splits = _year_splits(db, cik, annual)
         ctx.q_cid_by_local[local] = quarterly["_id"]
         ctx.q_vals_by_cid[quarterly["_id"]] = {
             q: float(r["value"]) for q, r in q_rows.items()
@@ -681,7 +689,9 @@ def calculate_q4_for_period(
             # never with a missing quarter, not even in allow_incomplete mode
             shares = (
                 q4_weighted_shares(
-                    annual_value, *(float(q_rows[q]["value"]) for q in (1, 2, 3))
+                    annual_value,
+                    *(float(q_rows[q]["value"]) for q in (1, 2, 3)),
+                    splits=_year_splits(db, cik, annual_value_row),
                 )
                 if len(q_rows) == 3
                 else None

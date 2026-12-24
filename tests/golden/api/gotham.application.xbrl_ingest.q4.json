@@ -1,6 +1,6 @@
 {
   "Q4Context": {
-    "init": "(annual_by_local: 'dict[str, dict[str, Any]]', q_cid_by_local: 'dict[str, Any]', q_vals_by_cid: 'dict[Any, dict[int, float]]', q_evid_by_cid: 'dict[Any, dict[int, Optional[dict[str, Any]]]]', fiscal_year: 'int') -> None",
+    "init": "(annual_by_local: 'dict[str, dict[str, Any]]', q_cid_by_local: 'dict[str, Any]', q_vals_by_cid: 'dict[Any, dict[int, float]]', q_evid_by_cid: 'dict[Any, dict[int, Optional[dict[str, Any]]]]', fiscal_year: 'int', splits: 'tuple[float, ...]' = ()) -> None",
     "kind": "class",
     "methods": {}
   },

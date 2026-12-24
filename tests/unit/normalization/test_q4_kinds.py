@@ -44,6 +44,7 @@ def _db(lines=LINES):
             "normalized_concepts_quarterly",
             "concept_values_annual",
             "concept_values_quarterly",
+            "stock_splits",
         )
     }
     for local, (annual, *quarters) in lines.items():

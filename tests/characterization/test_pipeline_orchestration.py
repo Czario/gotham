@@ -415,6 +415,9 @@ def test_company_graph_runs_every_step_whatever_the_status(monkeypatch):
         cp, "make_metric_keys_node", lambda *a, **k: rec.node("give_metric_keys")
     )
     monkeypatch.setattr(
+        cp, "make_stock_splits_node", lambda *a, **k: rec.node("adjust_stock_splits")
+    )
+    monkeypatch.setattr(
         cp, "make_stock_audit_node", lambda *a, **k: rec.node("stock_audit")
     )
     out = cp.build_company_graph(quarterly_service=object()).invoke({"cik": "1"})
@@ -425,6 +428,7 @@ def test_company_graph_runs_every_step_whatever_the_status(monkeypatch):
         "keep_company_lines",
         "align_sign_conventions",
         "give_metric_keys",
+        "adjust_stock_splits",
         "stock_audit",
     ]
     assert out == {"status": "x"}

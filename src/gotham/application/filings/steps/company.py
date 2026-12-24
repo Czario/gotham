@@ -352,3 +352,33 @@ def make_metric_keys_node(target_db: Any) -> Callable[[dict], dict]:
         }
 
     return give_metric_keys_node
+
+
+def make_stock_splits_node(target_db: Any) -> Callable[[dict], dict]:
+    """Build the ``adjust_stock_splits`` node (D-344): share counts and per-share figures
+    get their value after later stock splits beside the filed one."""
+
+    def adjust_stock_splits_node(state: dict) -> dict:
+        cik = state.get("cik")
+        if target_db is None or not cik:
+            return {**state, "status": _next_status(state, "splits_adjusted")}
+        try:
+            from gotham.application.normalization.runtime import runtime
+            from gotham.application.normalization.stock_splits import (
+                adjust_company_for_splits,
+            )
+
+            repo = runtime().stock_splits(target_db)
+            stats: dict[str, Any] = dict(
+                adjust_company_for_splits(repo, str(cik)).counts()
+            )
+        except Exception as exc:  # noqa: BLE001 - the next load adjusts them
+            logger.error("adjust_stock_splits failed for %s: %s", cik, exc)
+            stats = {"error": str(exc)}
+        return {
+            **state,
+            "stock_splits": stats,
+            "status": _next_status(state, "splits_adjusted"),
+        }
+
+    return adjust_stock_splits_node

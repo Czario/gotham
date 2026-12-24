@@ -33,6 +33,7 @@ ENTRY_POINTS = [
     ("scripts/normalization/repair_net_income_aliases.py", "main"),
     ("scripts/normalization/repair_dimension_rows.py", "main"),
     ("scripts/normalization/check_company.py", "main"),
+    ("scripts/normalization/adjust_stock_splits.py", "main"),
     ("scripts/normalization/give_metric_keys.py", "main"),
     ("scripts/normalization/migrate_line_ids.py", "main"),
     ("scripts/normalization/settle_breakdown_links.py", "main"),

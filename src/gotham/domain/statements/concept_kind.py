@@ -18,6 +18,7 @@ Pure rules, no I/O.
 
 from __future__ import annotations
 
+import math
 from enum import Enum
 from typing import Optional, Sequence
 
@@ -115,7 +116,13 @@ def eps_inputs(concept: str) -> Optional[tuple[Sequence[str], Sequence[str]]]:
 
 
 def q4_weighted_shares(
-    annual: float, q1: float, q2: float, q3: float, *, ndigits: int = 0
+    annual: float,
+    q1: float,
+    q2: float,
+    q3: float,
+    *,
+    ndigits: int = 0,
+    splits: Sequence[float] = (),
 ) -> Optional[float]:
     """``4 x annual - (Q1 + Q2 + Q3)``; ``None`` when the result is not positive
     (the quarters do not average to the annual figure, so it cannot be trusted).
@@ -123,8 +130,11 @@ def q4_weighted_shares(
     The year and some quarters can count shares after a stock split and the others before
     it. The result is then far from all of them, and those quarters are first counted
     like the year (D-323). New shares sold in a year give no such result.
+
+    ``splits`` are the ratios of the known splits since the year began, oldest first
+    (D-344). They also find a three-for-two split, which gives no far result.
     """
-    quarters = [q1, q2, q3]
+    quarters = [_on_basis_of(annual, q, splits) for q in (q1, q2, q3)]
     result = 4.0 * annual - sum(quarters)
     if not 0 < result <= _FAR * max(annual, *quarters):
         quarters = [_like(annual, q) for q in quarters]
@@ -139,6 +149,27 @@ def q4_weighted_shares(
 _FAR = 1.4
 _TOO_FAR = 2.0
 _NEAR_SPLIT = 0.1
+
+
+#: shares seldom change by more than this within a year without a split
+_SAME_BASIS = math.log(1.25)
+
+
+def _on_basis_of(annual: float, quarter: float, splits: Sequence[float]) -> float:
+    """``quarter`` times the splits that only one of the two figures counts."""
+    if annual <= 0 or quarter <= 0:
+        return quarter
+    runs = [
+        math.prod(splits[i:j])
+        for i in range(len(splits))
+        for j in range(i + 1, len(splits) + 1)
+    ]
+
+    def off(factor: float) -> float:
+        return abs(math.log(quarter * factor / annual))
+
+    best = min([1.0, *runs, *(1 / r for r in runs)], key=off)
+    return quarter * best if off(best) < _SAME_BASIS else quarter
 
 
 def _like(annual: float, quarter: float) -> float:

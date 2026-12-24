@@ -4150,6 +4150,16 @@ Old and new rules on 45 filings of 45 other companies: the same parts everywhere
 - When a 10-K merged lines and later 10-Qs merged the quarters too, Q4 takes the new year (D-269). That was asked for the filing as a whole: debt issuance costs merged in the financing section made "other" of the operating section take the new year (33 instead of 11), while its quarters still have the old lines. It is now asked for each section.
 - Free cash flow is calculated again at the end of the settling where one of its two figures changed since.
 
+## D-344 — Share figures on the share basis of today (owner)
+- A filing counts shares as they were when it was filed, and later filings restate only two or three years. A row of earnings per share was therefore on several bases (6.63, 1.13, 3.85, 0.17 in one row), and its growth was wrong.
+- The filed `value` stays as it is: line matching, revisions and the ratio engine read it. A share or per-share value of the income statement, and common shares on the balance sheet, get `split_adjusted` beside it: the value for the pages, the factor, a status and the splits with a label ("10-for-1"). It is there only when a split came after the period.
+- The splits come from `stock_splits`, which the price service fills. The new last-but-one step of a company load (`adjust_stock_splits`) writes the field. `adjust_stock_splits` (script) does it without a load, for a split that came later.
+- Which splits a figure already has is read from its filing. Often only the year of the filing is known, and older loads already adjusted some figures and still name the first filing. Then the size decides: a share count is compared with the periods after it, earnings per share with the profit and the share count. When nothing fits, the status is `review` and the filed figure is shown.
+- A split that the share counts speak against is not applied: price sources give some spin-offs a ratio of exactly two. Ratios like 4-for-3 need a proof. The company keeps all of them in `stock_splits`, with `in_figures`.
+- Q4 share counts use the known splits instead of guessing a whole number (D-323), so a 3-for-2 split is found too. The guess stays for companies without split data.
+
+In the local data (281 companies with splits, nothing written) jumps of more than 1.4 times in share counts fall from 669 to 311. What is left is mergers, new listings and counts that are wrong for another reason. 255 figures of about 12,700 are left for review.
+
 ## D-345 — A breakdown link follows the place of its row
 - `breakdown_of` was written once, when the line was made, and never read again from the row. Until D-240's path became the only parent, it came from a stored parent id that did not follow a moved row: a segment's revenue under revenue was linked to total costs.
 - A load now ends by checking every link against the final paths. A link stays when its total stands anywhere above the row. Otherwise the nearest total above that has figures for the same periods takes its place.

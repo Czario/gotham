@@ -8,6 +8,7 @@ Runs ONCE per company, after the per-filing loop has finished:
         → keep_company_lines
         → align_sign_conventions
         → give_metric_keys
+        → adjust_stock_splits
         → stock_audit
         → END
 """
@@ -26,6 +27,7 @@ from gotham.application.filings.steps.company import (
     make_companyfacts_node,
     make_merge_breakdowns_node,
     make_quarterly_node,
+    make_stock_splits_node,
 )
 from gotham.application.filings.agents.stock_audit.agent import make_stock_audit_node
 
@@ -82,6 +84,11 @@ def build_company_graph(
             description="Say which lines are revenue, net income and the other metrics.",
         ),
         Step(
+            "adjust_stock_splits",
+            with_hooks(make_stock_splits_node(target_db)),
+            description="Put share figures of all periods on the share basis of today.",
+        ),
+        Step(
             "stock_audit",
             with_hooks(
                 make_stock_audit_node(
@@ -100,7 +107,8 @@ def build_company_graph(
         "merge_duplicate_breakdowns": "keep_company_lines",
         "keep_company_lines": "align_sign_conventions",
         "align_sign_conventions": "give_metric_keys",
-        "give_metric_keys": "stock_audit",
+        "give_metric_keys": "adjust_stock_splits",
+        "adjust_stock_splits": "stock_audit",
         "stock_audit": END,
     }
 

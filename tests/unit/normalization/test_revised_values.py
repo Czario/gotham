@@ -840,6 +840,7 @@ def test_q4_calculator_propagates_revised_and_preserves_as_reported():
             )
         ),
         "concept_values_quarterly": qv_col,
+        "stock_splits": MagicMock(find=MagicMock(return_value=[])),
     }
 
     auto_calculate_q4_for_fiscal_year(db, "0000320193", 2025)
@@ -987,6 +988,7 @@ def test_q4_balancesheet_preserves_filing_dates_and_revisions():
             )
         ),
         "concept_values_quarterly": qv_col,
+        "stock_splits": MagicMock(find=MagicMock(return_value=[])),
     }
 
     written = auto_calculate_q4_for_fiscal_year(

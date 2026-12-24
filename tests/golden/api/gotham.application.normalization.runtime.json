@@ -27,9 +27,20 @@
     "methods": {}
   },
   "NormalizationRuntime": {
-    "init": "(connect: 'Callable[[Any], Any]', concept_repo: 'Callable[..., Any]', value_repo: 'Callable[..., Any]', company_repo: 'Callable[[Any], Any]', company_lines: 'Callable[[Any], MetricLinesRepo]', duplicate_key_error: 'type[Exception]', sec_user_agent: 'Callable[[], Optional[str]]', revision_llm_verify_enabled: 'Callable[[], bool]', build_llm: 'Callable[..., Any]', member_llm_match_enabled: 'Callable[[], bool]', metric_llm_suggest_enabled: 'Callable[[], bool]') -> None",
+    "init": "(connect: 'Callable[[Any], Any]', concept_repo: 'Callable[..., Any]', value_repo: 'Callable[..., Any]', company_repo: 'Callable[[Any], Any]', company_lines: 'Callable[[Any], MetricLinesRepo]', stock_splits: 'Callable[[Any], StockSplitsRepo]', duplicate_key_error: 'type[Exception]', sec_user_agent: 'Callable[[], Optional[str]]', revision_llm_verify_enabled: 'Callable[[], bool]', build_llm: 'Callable[..., Any]', member_llm_match_enabled: 'Callable[[], bool]', metric_llm_suggest_enabled: 'Callable[[], bool]') -> None",
     "kind": "class",
     "methods": {}
+  },
+  "StockSplitsRepo": {
+    "init": "(*args, **kwargs)",
+    "kind": "class",
+    "methods": {
+      "save": "(self, cadence: 'str', records: 'dict[Any, Optional[dict]]', *, cik: 'str') -> 'None'",
+      "save_company_splits": "(self, cik: 'str', splits: 'list[dict]') -> 'None'",
+      "share_rows": "(self, cik: 'str', cadence: 'str') -> 'list[dict]'",
+      "splits": "(self, cik: 'str') -> 'tuple[Split, ...]'",
+      "values": "(self, cik: 'str', cadence: 'str', row_ids: 'list[Any]') -> 'list[dict]'"
+    }
   },
   "configure_normalization": {
     "kind": "function",

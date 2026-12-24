@@ -85,6 +85,7 @@ def _q4_db(q_signed=(True, True, True), annual_signed=True):
         "normalized_concepts_quarterly": _FakeColl(),
         "concept_values_annual": _FakeColl(),
         "concept_values_quarterly": _FakeColl(),
+        "stock_splits": _FakeColl(),
     }
     cik = "0000745732"
     a_id, q_id = ObjectId(), ObjectId()

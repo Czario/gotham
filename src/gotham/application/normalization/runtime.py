@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Optional, Protocol
 
 from gotham.application.runtime import Slot
+from gotham.domain.statements.stock_splits import Split
 
 
 class NormalizationConfig(Protocol):
@@ -67,6 +68,28 @@ class MetricLinesRepo(CompanyLinesRepo, Protocol):
         ...
 
 
+class StockSplitsRepo(Protocol):
+    """The share figures of a company and what later stock splits make of them (D-344)."""
+
+    def splits(self, cik: str) -> tuple[Split, ...]: ...
+
+    def share_rows(self, cik: str, cadence: str) -> list[dict]:
+        """The rows of the income statement and the balance sheet."""
+        ...
+
+    def values(self, cik: str, cadence: str, row_ids: list[Any]) -> list[dict]: ...
+
+    def save(
+        self, cadence: str, records: dict[Any, Optional[dict]], *, cik: str
+    ) -> None:
+        """Set ``split_adjusted`` of each value; ``None`` takes it away."""
+        ...
+
+    def save_company_splits(self, cik: str, splits: list[dict]) -> None:
+        """Keep the splits on the company, for its page."""
+        ...
+
+
 @dataclass(frozen=True)
 class NormalizationRuntime:
     #: opens the normalization database from ``config.database``
@@ -78,6 +101,8 @@ class NormalizationRuntime:
     company_repo: Callable[[Any], Any]
     #: the lasting line identities over a database (D-236)
     company_lines: Callable[[Any], MetricLinesRepo]
+    #: share figures and stock splits over a database (D-344)
+    stock_splits: Callable[[Any], StockSplitsRepo]
     #: what an insert raises on a unique-index conflict
     duplicate_key_error: type[Exception]
     #: SEC ``User-Agent`` for revision evidence fetches (``None``: default)

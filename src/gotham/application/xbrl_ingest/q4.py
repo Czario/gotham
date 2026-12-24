@@ -48,6 +48,7 @@ from gotham.domain.statements.quarter_rows import (
     group_changed,
     pair_quarters,
 )
+from gotham.domain.statements.stock_splits import Split, load_splits, ratios_since
 
 
 # The reason a revised input gives; a derived Q4 inherits it (D-150).
@@ -359,6 +360,16 @@ class Q4Context:
     q_vals_by_cid: dict[Any, dict[int, float]]
     q_evid_by_cid: dict[Any, dict[int, Optional[dict[str, Any]]]]
     fiscal_year: int
+    #: ratios of the stock splits since the year began (D-344)
+    splits: tuple[float, ...] = ()
+
+
+def _year_splits(
+    splits: tuple[Split, ...], annual_vals: list[dict]
+) -> tuple[float, ...]:
+    ends = ((v.get("reporting_period") or {}).get("end_date") for v in annual_vals)
+    end = next((e for e in ends if isinstance(e, datetime)), None)
+    return ratios_since(splits, end)
 
 
 def _q4_of(
@@ -375,7 +386,7 @@ def _q4_of(
         return None
     annual = float(a_row["value"])
     if weighted_shares:
-        value = q4_weighted_shares(annual, qm[1], qm[2], qm[3])
+        value = q4_weighted_shares(annual, qm[1], qm[2], qm[3], splits=ctx.splits)
         method = "q4_weighted_shares"
     else:
         replaced = _replaced(ctx.q_evid_by_cid.get(cid))
@@ -477,6 +488,7 @@ def auto_calculate_q4_for_fiscal_year(
 
     now = datetime.now(timezone.utc)
     written: Dict[str, int] = {}
+    company_splits = load_splits(db, cik)
 
     target_stmts = (
         tuple(statement_types)
@@ -742,7 +754,12 @@ def auto_calculate_q4_for_fiscal_year(
                         q_cid_by_local[local] = a_row["concept_id"]
 
         ctx = Q4Context(
-            annual_by_local, q_cid_by_local, q_vals_by_cid, q_evid_by_cid, fiscal_year
+            annual_by_local,
+            q_cid_by_local,
+            q_vals_by_cid,
+            q_evid_by_cid,
+            fiscal_year,
+            _year_splits(company_splits, annual_vals),
         )
 
         count = 0
@@ -834,7 +851,7 @@ def auto_calculate_q4_for_fiscal_year(
                     q4_orig_val = q4_val
                 elif kind is ConceptKind.WEIGHTED_SHARES:
                     shares_val = q4_weighted_shares(
-                        float(a_val), q_map[1], q_map[2], q_map[3]
+                        float(a_val), q_map[1], q_map[2], q_map[3], splits=ctx.splits
                     )
                     if shares_val is None:
                         continue
@@ -845,6 +862,7 @@ def auto_calculate_q4_for_fiscal_year(
                             q_orig.get(1, q_map[1]),
                             q_orig.get(2, q_map[2]),
                             q_orig.get(3, q_map[3]),
+                            splits=ctx.splits,
                         )
                         or q4_val
                     )

@@ -53,6 +53,7 @@ def test_auto_calculate_q4_needs_no_verified_cell():
         "normalized_concepts_quarterly": _FakeColl(),
         "concept_values_annual": _FakeColl(),
         "concept_values_quarterly": _FakeColl(),
+        "stock_splits": _FakeColl(),
     }
     cik = "0000745732"
 

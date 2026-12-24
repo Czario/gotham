@@ -121,6 +121,7 @@ def _install_normalization(factory: Any) -> None:
     from gotham.infrastructure.config import normalization as config
     from gotham.infrastructure.storage.mongo import company_lines
     from gotham.infrastructure.storage.mongo import normalization_repos as repos
+    from gotham.infrastructure.storage.mongo import stock_splits
 
     # each factory looks its class up per call, so it can be replaced
     configure_normalization(
@@ -130,6 +131,7 @@ def _install_normalization(factory: Any) -> None:
             value_repo=lambda conn, *a: repos.ValueRepository(conn, *a),
             company_repo=lambda conn: repos.CompanyRepository(conn),
             company_lines=lambda db: company_lines.MongoCompanyLinesRepo(db),
+            stock_splits=lambda db: stock_splits.MongoStockSplitsRepo(db),
             duplicate_key_error=DuplicateKeyError,
             sec_user_agent=lambda: config.sec_user_agent(),
             revision_llm_verify_enabled=lambda: config.revision_llm_verify_enabled(),
