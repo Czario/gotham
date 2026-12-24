@@ -35,6 +35,7 @@ ENTRY_POINTS = [
     ("scripts/normalization/check_company.py", "main"),
     ("scripts/normalization/give_metric_keys.py", "main"),
     ("scripts/normalization/migrate_line_ids.py", "main"),
+    ("scripts/normalization/settle_breakdown_links.py", "main"),
     ("scripts/normalization/migrate_theme_metrics.py", "main"),
     ("scripts/store_value_filings.py", "main"),
 ]

@@ -31,7 +31,11 @@ from uuid import uuid4
 from gotham.domain.concepts.canonical import are_distinct_net_income, equivalence_class
 from gotham.domain.concepts.line_match import are_incompatible_concepts, tag_key
 from gotham.domain.concepts.line_survivors import build_survivor_map, survivor
-from gotham.domain.concepts.row_identity import owner_row_of, slice_key
+from gotham.domain.concepts.row_identity import (
+    is_polluted_path,
+    owner_row_of,
+    slice_key,
+)
 
 __all__ = [
     "CADENCES",
@@ -77,9 +81,12 @@ def _header_slot(header: Any, breakdown: bool, slice_val: Any) -> Optional[str]:
 
 
 def _rank(row: Mapping[str, Any]) -> tuple:
-    """A parent before its breakdown: the breakdown's identity needs the parent's."""
+    """A parent before its breakdown: the breakdown's identity needs the parent's. A
+    member on the statement chooses its line before one that is parked."""
     kind = 2 if row.get("dimension_concept") else int(_is_header(row))
-    return kind, str(row.get("path") or "~").count("."), str(row.get("_id"))
+    parked = kind == 2 and is_polluted_path(row.get("path"))
+    depth = str(row.get("path") or "~").count(".")
+    return kind, parked, depth, str(row.get("_id"))
 
 
 class _Planner:
@@ -97,18 +104,22 @@ class _Planner:
         self.docs = sorted((dict(r) for r in rows), key=_rank)
         self.lines = {str(line["line_id"]): dict(line) for line in lines}
         self.line_of = {r["_id"]: r["line_id"] for r in self.docs if r.get("line_id")}
+        #: tag -> the row on the statement that has it; None when several do
         self.by_name: dict[str, Any] = {}
         self.by_path: dict[str, dict[str, Any]] = {}
         for row in self.docs:
             if not row.get("dimension_concept"):
-                self.by_name.setdefault(str(row.get("concept")), row["_id"])
+                name = str(row.get("concept"))
+                self.by_name[name] = None if name in self.by_name else row["_id"]
             path = str(row.get("path") or "")
-            if path:
+            if path and not is_polluted_path(path):
                 self.by_path.setdefault(path, row)
         self.taken = set(self.line_of.values())
         self.survivor_map = build_survivor_map(self.lines.values())
         #: lines absorbed into another line; no row may take an absorbed id
         self.joined = set(self.survivor_map.keys())
+        self._unplaced: Optional[Counter[str]] = None
+        self._unlinked: Counter[str] = Counter()
         self.row_updates: dict[Any, dict[str, Any]] = {}
         self.changed: set[str] = set()
 
@@ -122,10 +133,18 @@ class _Planner:
         return None
 
     def owner(self, row: Mapping[str, Any]) -> Optional[str]:
-        """The line this row breaks down, or the line a grouping header stands under."""
-        if row.get("dimension_concept") or _is_header(row):
-            return self._ancestor_line(row)
-        return None
+        """The line this row breaks down, or the line a grouping header stands under.
+
+        A member without a place on the statement (``404``, ``555``, or no row above it)
+        breaks down the line whose tag it was filed under (D-345).
+        """
+        breakdown = bool(row.get("dimension_concept"))
+        if not breakdown and not _is_header(row):
+            return None
+        line_id = self._ancestor_line(row)
+        if line_id is None and breakdown:
+            line_id = self.line_of.get(self.by_name.get(str(row.get("concept_name"))))
+        return line_id
 
     def kept_line(self, line_id: str) -> str:
         """The surviving line this one was merged into, else itself."""
@@ -142,6 +161,8 @@ class _Planner:
         names = {tag_key(n) for n in raw_names}
         own_slice = slice_key(row.get("dimension_signature"))
         breakdown = bool(row.get("dimension_concept"))
+        # a member without a place may have a line that was never told its total
+        may_be_unlinked = breakdown and self._only_unlinked(row)
         equiv_names = (
             set()
             if breakdown
@@ -150,17 +171,14 @@ class _Planner:
         fits: list[tuple[tuple, str]] = []
         for line_id, line in self.lines.items():
             kept = self.kept_line(line_id)
+            link = line.get("breakdown_of")
+            link = self.kept_line(link) if link else None
             if (
                 kept in self.taken
                 or kept in self.joined
                 or line.get("statement_type") != row.get("statement_type")
                 or bool(line.get("dimension")) != breakdown
-                or (
-                    self.kept_line(line["breakdown_of"])
-                    if line.get("breakdown_of")
-                    else None
-                )
-                != owner
+                or (link != owner and not (may_be_unlinked and link is None))
                 or _header_slot(line.get("header"), breakdown, line.get("slice"))
                 != _header_slot(row.get("parent_header"), breakdown, own_slice)
             ):
@@ -189,7 +207,8 @@ class _Planner:
             fits.append(
                 (
                     (
-                        not same_slice,
+                        (line.get("slice") or "") != own_slice,
+                        link != owner,
                         not exact_name,
                         tag_key(row.get("concept")) not in known,
                         self._apart(first),
@@ -202,6 +221,26 @@ class _Planner:
         fits.sort()
         best = {kept for score, kept in fits if score == fits[0][0]}
         return best.pop() if len(best) == 1 else None
+
+    def _only_unlinked(self, row: Mapping[str, Any]) -> bool:
+        """This row, without a place, and one line without a total have this member; with
+        more of either, nothing says which belong together."""
+        if self._ancestor_line(row) is not None:
+            return False
+        tag = tag_key(row.get("concept"))
+        if self._unplaced is None:
+            self._unplaced = Counter(
+                tag_key(r.get("concept"))
+                for r in self.docs
+                if r.get("dimension_concept") and self._ancestor_line(r) is None
+            )
+            self._unlinked = Counter(
+                name
+                for line in self.lines.values()
+                if line.get("dimension") and not line.get("breakdown_of")
+                for name in {tag_key(c) for c in line.get("concepts") or []}
+            )
+        return self._unplaced[tag] == 1 and self._unlinked[tag] == 1
 
     def _apart(self, first: Optional[str]) -> tuple:
         """How far a line's first period is from the one being loaded. Two lines may

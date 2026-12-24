@@ -140,6 +140,96 @@ def test_deep_nested_breakdown_inherits_owning_statement_line_from_path():
     assert store.lines[store.line("annual", "ads")]["breakdown_of"] == rev_lid
 
 
+def _member(row_id, concept, path, concept_name):
+    return _row(
+        row_id,
+        concept,
+        path=path,
+        concept_name=concept_name,
+        dimension_concept=True,
+        dimension_signature=f"Axis={concept}",
+    )
+
+
+@pytest.mark.parametrize("path", ["404.001", "555.002", "016.008"])
+def test_a_member_without_a_place_breaks_down_the_line_it_was_filed_under(path):
+    store = Store()
+    store.load(
+        "annual",
+        _row("rev", "us-gaap:Revenues", path="001"),
+        _row("x", "co:Unrelated", path=path[:3] if path[0] != "0" else "404"),
+        _member("eu", "co:EuropeMember", path, "us-gaap:Revenues"),
+    )
+
+    line = store.lines[store.line("annual", "eu")]
+    assert line["breakdown_of"] == store.line("annual", "rev")
+
+
+def test_a_member_whose_tag_two_rows_have_is_linked_to_neither():
+    store = Store()
+    store.load(
+        "annual",
+        _row("a", "us-gaap:Revenues", path="001"),
+        _row("b", "us-gaap:Revenues", path="002"),
+        _member("eu", "co:EuropeMember", "404.001", "us-gaap:Revenues"),
+    )
+
+    assert store.lines[store.line("annual", "eu")]["breakdown_of"] is None
+
+
+def test_a_parked_member_finds_its_line_again_when_that_has_no_link():
+    store = Store()
+    rows = (
+        _row("rev", "us-gaap:Revenues", path="001"),
+        _member("eu", "co:EuropeMember", "404", "us-gaap:Revenues"),
+    )
+    store.load("annual", *rows)
+    known = store.line("annual", "eu")
+    store.lines[known]["breakdown_of"] = None
+    store.delete_stock()
+
+    store.load("annual", *(dict(r) for r in rows))
+
+    assert store.line("annual", "eu") == known
+
+
+def test_a_member_on_the_statement_chooses_its_line_before_a_parked_one():
+    store = Store()
+    revenue = _row("rev", "us-gaap:Revenues", path="001")
+    shown = _member("shown", "country:US", "001.003.001", "us-gaap:Revenues")
+    parked = _member("a", "country:US", "404", "us-gaap:Revenues")
+    store.load("annual", revenue, shown)
+    known = store.line("annual", "shown")
+    store.delete_stock()
+
+    store.load("annual", revenue, parked, shown)
+
+    assert store.line("annual", "shown") == known != store.line("annual", "a")
+
+
+def test_two_parked_members_do_not_share_out_one_line_without_a_link():
+    store = Store()
+    totals = (
+        _row("rev", "us-gaap:Revenues", path="001"),
+        _row("cost", "us-gaap:Costs", path="002"),
+    )
+    store.load(
+        "annual", *totals, _member("eu", "co:EuropeMember", "404", "us-gaap:Costs")
+    )
+    known = store.line("annual", "eu")
+    store.lines[known]["breakdown_of"] = None
+    store.delete_stock()
+
+    store.load(
+        "annual",
+        *totals,
+        _member("r", "co:EuropeMember", "404", "us-gaap:Revenues"),
+        _member("c", "co:EuropeMember", "404", "us-gaap:Costs"),
+    )
+
+    assert known not in (store.line("annual", "r"), store.line("annual", "c"))
+
+
 def test_a_grouping_header_belongs_to_its_parent():
     store = Store()
     store.load(

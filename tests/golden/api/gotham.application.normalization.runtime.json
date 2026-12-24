@@ -14,6 +14,7 @@
     "init": "(*args, **kwargs)",
     "kind": "class",
     "methods": {
+      "all_figures": "(self, cik: 'str', cadence: 'str') -> 'list[dict]'",
       "figures": "(self, cik: 'str', cadence: 'str') -> 'list[dict]'",
       "reviews": "(self, cik: 'str') -> 'list[dict]'",
       "save_metrics": "(self, cik: 'str', metrics: 'dict[str, dict]') -> 'None'",

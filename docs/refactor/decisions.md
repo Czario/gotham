@@ -4149,3 +4149,11 @@ Old and new rules on 45 filings of 45 other companies: the same parts everywhere
 ## D-343 — A merge counts in its own section
 - When a 10-K merged lines and later 10-Qs merged the quarters too, Q4 takes the new year (D-269). That was asked for the filing as a whole: debt issuance costs merged in the financing section made "other" of the operating section take the new year (33 instead of 11), while its quarters still have the old lines. It is now asked for each section.
 - Free cash flow is calculated again at the end of the settling where one of its two figures changed since.
+
+## D-345 — A breakdown link follows the place of its row
+- `breakdown_of` was written once, when the line was made, and never read again from the row. Until D-240's path became the only parent, it came from a stored parent id that did not follow a moved row: a segment's revenue under revenue was linked to total costs.
+- A load now ends by checking every link against the final paths. A link stays when its total stands anywhere above the row. Otherwise the nearest total above that has figures for the same periods takes its place.
+- The figures can overrule the place: lines that add up to the linked total keep it, also when they stand under a wider one (five notes that are one liability, shown under all liabilities). A row that is parked, has no total above it or has no figures keeps its link, and so does a line whose annual and quarterly rows, both with figures, say different totals.
+- `404` and `555` are no parents. A new line of a parked member was linked to whatever row was parked there. It is linked to the line whose tag it was filed under now, and to none when two rows have that tag.
+- After a reload a member finds its line by its total, so a wrong total also gave it a new id. Members on the statement choose their line before parked ones, and a line without a link is taken only when one line and one parked row have the member.
+- `settle_breakdown_links` (script) does the same for stored companies. A line without a link does not get one (KB-37).

@@ -17,6 +17,7 @@ from gotham.application.normalization.row_naming import (
     row_extra_concepts,
 )
 from gotham.application.normalization.runtime import CompanyLinesRepo, MetricLinesRepo
+from gotham.domain.concepts.breakdown_links import plan_breakdown_links
 from gotham.domain.concepts.company_line import (
     CADENCES,
     plan_lines,
@@ -46,6 +47,8 @@ __all__ = [
     "keep_lines_of_company",
     "match_column_lines",
     "match_filing_lines",
+    "plan_links_of_company",
+    "settle_breakdown_links",
     "uncross_lines",
 ]
 
@@ -395,3 +398,44 @@ def give_unique_paths(repo: CompanyLinesRepo, cik: str) -> int:
                 repo.move_row(cadence, row_id, fields)
             moved += len(plan)
     return moved
+
+
+def _figures_by_row(values: Iterable[dict]) -> dict[Any, dict]:
+    figures: dict[Any, dict] = {}
+    for doc in values:
+        period = doc.get("reporting_period") or {}
+        value = _number(doc.get("value"))
+        if value is None or period.get("fiscal_year") is None:
+            continue
+        # a member's figure may name the line it splits, and its own row beside it
+        row_id = doc.get("dimensional_concept_id") or doc.get("concept_id")
+        key = (period["fiscal_year"], period.get("quarter"))
+        figures.setdefault(row_id, {})[key] = value
+    return figures
+
+
+def plan_links_of_company(repo: MetricLinesRepo, cik: str) -> dict[str, dict]:
+    """``{line_id: {breakdown_of, was}}``: the links that name the wrong total (D-345)."""
+    figures = {c: _figures_by_row(repo.all_figures(cik, c)) for c in CADENCES}
+    plan: dict[str, dict] = {}
+    for statement_type in STATEMENT_TYPES:
+        lines = repo.lines(cik, statement_type)
+        was = {str(line["line_id"]): line.get("breakdown_of") for line in lines}
+        rows = {c: repo.rows(cik, statement_type, c) for c in CADENCES}
+        for line_id, total in plan_breakdown_links(rows, lines, figures).items():
+            plan[line_id] = {"breakdown_of": total, "was": was[line_id]}
+    return plan
+
+
+def settle_breakdown_links(repo: MetricLinesRepo, cik: str) -> dict[str, dict]:
+    """Write ``plan_links_of_company``. Needs the final paths of the rows."""
+    plan = plan_links_of_company(repo, cik)
+    if plan:
+        repo.save_lines(
+            [
+                {"line_id": line_id, "breakdown_of": link["breakdown_of"]}
+                for line_id, link in plan.items()
+            ]
+        )
+        logger.info("%s: breakdown links put right: %s", cik, plan)
+    return plan

@@ -50,6 +50,10 @@ class MetricLinesRepo(CompanyLinesRepo, Protocol):
         """The company's own figures, without those of breakdowns."""
         ...
 
+    def all_figures(self, cik: str, cadence: str) -> list[dict]:
+        """Every figure of the company, those of breakdowns too."""
+        ...
+
     def save_metrics(self, cik: str, metrics: dict[str, dict]) -> None:
         """Make ``metrics`` the metrics of each line; a line not named has none."""
         ...

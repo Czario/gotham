@@ -287,6 +287,7 @@ def make_company_lines_node(target_db: Any) -> Callable[[dict], dict]:
             from gotham.application.normalization.filing_lines import (
                 give_unique_paths,
                 keep_lines_of_company,
+                settle_breakdown_links,
                 uncross_lines,
             )
             from gotham.application.normalization.runtime import runtime
@@ -306,6 +307,10 @@ def make_company_lines_node(target_db: Any) -> Callable[[dict], dict]:
                 "moved": give_unique_paths(repo, str(cik)),
             }
             stats.update(semantic)
+            # last: a link is read from the final paths (D-345)
+            relinked = settle_breakdown_links(repo, str(cik))
+            if relinked:
+                stats["relinked"] = len(relinked)
             if unified_lids:
                 stats["unified_line_ids"] = unified_lids
         except Exception as exc:  # noqa: BLE001 - the next load gives the ids
